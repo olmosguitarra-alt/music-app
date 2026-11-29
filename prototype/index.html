@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=116" />
+  <link rel="manifest" href="manifest.json?v=117" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236b172b'/%3E%3Cpath d='M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4' stroke='%23f7efe7' stroke-opacity='.45' stroke-width='1.5' fill='none'/%3E%3Ctext x='18' y='45' font-family='Georgia,serif' font-size='38' fill='%23fcf8f4'%3EC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=116" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@400;600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css?v=117" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -257,11 +257,12 @@
         </div>
       </div>
     </div>
+  </main>
 
-    <!-- ================================================================= -->
-    <!-- EDITOR DE COMPOSICIÓN DE PDF (Mesa de Trabajo / Lightbox Grid)    -->
-    <!-- ================================================================= -->
-    <div class="modal-backdrop hidden" id="pdfModal" onclick="requestClosePdfModal(event)">
+  <!-- =================================================================== -->
+  <!-- EDITOR DE COMPOSICIÓN DE PDF (Accesible desde Biblioteca y Estudio) -->
+  <!-- =================================================================== -->
+  <div class="modal-backdrop hidden" id="pdfModal" onclick="requestClosePdfModal(event)">
       <div class="linearity-inspector-modal workshop-wide pdf-struct-editor pdf-lightbox-editor" onclick="event.stopPropagation()">
         <!-- A. Barra Superior (Header del Editor) -->
         <header class="pdf-lightbox-header">
@@ -407,14 +408,13 @@
           </div>
         </div>
       </div>
-    </div>
-  </main>
+  </div>
 
   <!-- =================================================================== -->
-  <!-- 2. VISOR INTELIGENTE UNIFICADO (V90: ENSAYO ↔ CONCIERTO)            -->
+  <!-- 2. VISOR INTELIGENTE UNIFICADO (MODO ESTUDIO ↔ MODO CONCIERTO)      -->
   <!-- =================================================================== -->
   <main id="mode-performer" class="canvas-view is-study-mode">
-    <!-- BARRA SUPERIOR SOBRIA (Única fuente de título + chips vivos) -->
+    <!-- BARRA SUPERIOR ERGONÓMICA (Edición rápida a la izquierda + Switch/Chips a la derecha) -->
     <header class="performer-top-bar study-tools" id="performerTopBar">
       <div class="perf-top-left">
         <div class="perf-top-left-row">
@@ -422,14 +422,26 @@
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
             <span>Biblioteca</span>
           </button>
-          <button type="button" class="perf-util-btn perf-editor-shortcut hidden" onclick="switchMode('editor')" title="Abrir en Editor de Partitura" aria-label="Editor">
+          <button type="button" class="perf-util-btn perf-quick-cut-btn" id="btnStudyQuickPdfEdit" onclick="openCurrentScoreInPdfWorkshop()" title="Editor rápido de páginas PDF" aria-label="Editor rápido de páginas PDF">
+            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+          </button>
+          <button type="button" class="perf-util-btn perf-editor-shortcut" id="btnStudyFullEditor" onclick="switchMode('editor')" title="Abrir en Modo Editor" aria-label="Modo Editor">
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9M3 12h6M3 16h13M3 20h18"/><path d="M13.5 14.5L19.5 4.5l2.5 1.5-6 10-3 1.5z"/></svg>
           </button>
         </div>
 
-        <button class="bookmark-star-btn perf-top-star" id="btnPerformerBookmark" onclick="togglePageBookmark()" title="Marcar página favorita" aria-label="Favorito de página">
-          ☆
-        </button>
+        <!-- Estrella de favoritos + indicador discreto para menú desplegable (★ N) -->
+        <div class="perf-star-wrap" id="bookmarkStarWrap">
+          <div class="perf-star-chip" id="bookmarkStarChip">
+            <button type="button" class="bookmark-star-btn perf-top-star" id="btnPerformerBookmark" onclick="togglePageBookmark()" title="Marcar página favorita" aria-label="Marcar página favorita">
+              ☆
+            </button>
+            <button type="button" class="perf-star-caret" id="btnBookmarkDropdown" onclick="toggleBookmarksPopover(event)" title="Páginas favoritas" aria-label="Páginas favoritas">
+              <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+          <div class="perf-bookmarks-popover hidden" id="bookmarksPopover" onclick="event.stopPropagation()"></div>
+        </div>
 
         <!-- Selector de vista de página solo con iconos dinámicos -->
         <button type="button" class="perf-util-btn perf-layout-btn" id="btnPerformerLayout" onclick="cyclePageLayout()" title="Vista: Página completa" aria-label="Vista: Página completa">
@@ -439,42 +451,30 @@
         </button>
       </div>
 
-      <!-- BARRA CONTEXTUAL DE REVELACIÓN PROGRESIVA (FASE B - A1 & A2): ✎ Anotar | ▶ Ensayar | ♪ Escuchar | ✦ IA | ⋮ Más -->
-      <nav class="glass-pill perf-context-toolbar" id="perfContextToolbar" aria-label="Contexto de estudio">
-        <button type="button" class="pctx-btn" id="btnCtxAnnotate" data-pctx="annotate" onclick="togglePerformerContext('annotate', event)" title="Modo Anotar (Pluma, Lápiz, Marcador, Sellos)">
-          <span class="pctx-sym" aria-hidden="true">✎</span>
-          <span class="pctx-lbl">Anotar</span>
-        </button>
-        <button type="button" class="pctx-btn" id="btnCtxRehearse" data-pctx="rehearse" onclick="togglePerformerContext('rehearse', event)" title="Modo Ensayar (Metrónomo, Entrenador y Afinador)">
-          <span class="pctx-sym" aria-hidden="true">▶</span>
-          <span class="pctx-lbl">Ensayar</span>
-        </button>
-        <button type="button" class="pctx-btn" id="btnCtxListen" data-pctx="listen" onclick="togglePerformerContext('listen', event)" title="Modo Escuchar (Seguimiento y Escucha Activa)">
-          <span class="pctx-sym" aria-hidden="true">♪</span>
-          <span class="pctx-lbl">Escuchar</span>
-        </button>
-        <button type="button" class="pctx-btn" id="btnCtxAi" data-pctx="ai" onclick="togglePerformerContext('ai', event)" title="Cadenza AI / BachGPT contextualizado en esta obra">
-          <span class="pctx-sym" aria-hidden="true">✦</span>
-          <span class="pctx-lbl">IA</span>
-        </button>
-        <button type="button" class="pctx-btn pctx-more-btn" id="btnCtxMore" data-pctx="more" onclick="togglePerformerContext('more', event)" title="Más opciones de partitura" aria-label="Más opciones">
-          <span class="pctx-sym" aria-hidden="true">⋮</span>
-        </button>
-      </nav>
-
+      <!-- LÍNEA HORIZONTAL COMPACTA (Izquierda a Derecha): Switch Estudio/Concierto → Escuchar (♪) → Metrónomo → Afinador -->
       <div class="perf-top-right">
         <div class="perf-mode-switch" role="tablist" aria-label="Modo del visor">
-          <button type="button" class="perf-switch-btn active" id="perfSwitchStudy" onclick="setPerformanceMode('study')" role="tab" aria-selected="true">
+          <button type="button" class="perf-switch-btn active" id="perfSwitchStudy" onclick="setPerformanceMode('study')" role="tab" aria-selected="true" title="Modo Estudio">
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-            <span>Ensayo</span>
+            <span>Estudio</span>
           </button>
-          <button type="button" class="perf-switch-btn" id="perfSwitchConcert" onclick="setPerformanceMode('concert')" role="tab" aria-selected="false">
+          <button type="button" class="perf-switch-btn" id="perfSwitchConcert" onclick="setPerformanceMode('concert')" role="tab" aria-selected="false" title="Modo Concierto">
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
             <span>Concierto</span>
           </button>
         </div>
 
         <div class="perf-quick-utils">
+          <!-- Chip Escuchar (Audio de estudio): icono minimalista de nota musical sin texto -->
+          <div class="perf-live-chip perf-listen-chip" id="listenLiveChip">
+            <button type="button" class="perf-chip-main perf-chip-icon-only" id="btnPerformerListen" onclick="toggleListenPopover(event)" title="Audio de estudio" aria-label="Audio de estudio">
+              <svg viewBox="0 0 24 24" class="v-ico" id="listenTopIcon" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <ellipse cx="9" cy="18" rx="3.2" ry="2.4" transform="rotate(-18 9 18)"/>
+                <path d="M12 17.2V4.5c2.6 1.3 4.8 2.9 4.8 5.8 0 1.4-.5 2.7-1.4 3.7"/>
+              </svg>
+            </button>
+          </div>
+
           <!-- Chip vivo de Metrónomo: icono lineal que parpadea al ritmo -->
           <div class="perf-live-chip" id="metroLiveChip">
             <button type="button" class="perf-chip-main" id="btnPerformerMetronome" onclick="toggleMetronomePlay()" title="Iniciar / Detener Metrónomo">
@@ -526,7 +526,7 @@
           </div>
 
           <div class="folio-footer" id="performerFolioFooter">
-            <span id="performerFooterLeft">Modo Ensayo • Pluma Activa</span>
+            <span id="performerFooterLeft">Modo Estudio • Pluma Activa</span>
             <span id="performerFooterRight">Folio 1 / 10</span>
           </div>
         </div>
@@ -714,12 +714,12 @@
       </div>
     </div>
 
-    <!-- POPOVER COMPACTO DE METRÓNOMO ESPECIALIZADO -> ESPACIO DE ENSAYO CONTEXTUAL (FASE B - F1 & G1) -->
+    <!-- POPOVER COMPACTO DE METRÓNOMO ESPECIALIZADO EN MODO ESTUDIO -->
     <div class="perf-utility-popover metro-pro-popover study-tools hidden" id="metronomePopover" onclick="event.stopPropagation()">
       <div class="perf-pop-head metro-pop-head" id="metroPopoverHeader">
         <div class="metro-title-group">
           <span class="metro-drag-grip" aria-hidden="true">⋮⋮</span>
-          <span>Ensayo</span>
+          <span>Metrónomo</span>
           <span class="metro-agogic-badge" id="metroAgogicLabel">Adagio</span>
         </div>
         <div class="metro-session-timer-pill" id="metroSessionTimerPill" title="Tiempo de práctica activa en esta sesión">00:00</div>
@@ -882,22 +882,47 @@
         </div>
       </div>
 
-      <button type="button" class="perf-pop-primary-btn" id="btnMetroPlay" onclick="toggleMetronomePlay()">▶ Iniciar ensayo</button>
+      <button type="button" class="perf-pop-primary-btn" id="btnMetroPlay" onclick="toggleMetronomePlay()">▶ Iniciar metrónomo</button>
     </div>
 
-    <!-- POPOVER CONTEXTUAL: MODO ESCUCHAR (♪ — REPRODUCTOR DE REFERENCIA CON BUCLE A-B + VELOCIDAD + ESCUCHA ACTIVA) (FASE C - H1) -->
+    <!-- VENTANA FLOTANTE COMPACTA: AUDIO DE ESTUDIO (Archivo local Web Audio API + Enlace YouTube / Spotify) -->
     <div class="perf-utility-popover perf-listen-popover study-tools hidden" id="performerListenPopover" onclick="event.stopPropagation()">
-      <div class="perf-pop-head">
-        <span>♪ Audio de Referencia &amp; Escucha</span>
-        <button type="button" class="ref-audio-load-btn" onclick="document.getElementById('referenceAudioFileInput').click()" title="Cargar grabación de referencia (.mp3, .wav, .m4a)">
-          ＋ Cargar audio
+      <div class="perf-pop-head study-audio-head">
+        <span class="study-audio-title">Audio de estudio</span>
+        <div class="study-audio-load-actions">
+          <button type="button" class="study-audio-icon-btn" id="btnLoadLocalStudyAudio" onclick="document.getElementById('referenceAudioFileInput').click()" title="Cargar archivo de audio local (MP3, WAV, M4A, OGG)" aria-label="Cargar archivo de audio local">
+            <svg viewBox="0 0 24 24" class="v-ico plus-mini" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="12" y1="6" x2="12" y2="18"/><line x1="6" y1="12" x2="18" y2="12"/></svg>
+            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          </button>
+          <button type="button" class="study-audio-icon-btn" id="btnToggleExternalAudioUrl" onclick="toggleExternalAudioUrlInput(event)" title="Vincular enlace externo (YouTube / Spotify)" aria-label="Vincular enlace de YouTube o Spotify">
+            <svg viewBox="0 0 24 24" class="v-ico plus-mini" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="12" y1="6" x2="12" y2="18"/><line x1="6" y1="12" x2="18" y2="12"/></svg>
+            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Campo desplegable para enlace externo (YouTube / Spotify) -->
+      <div class="study-audio-url-bar hidden" id="refExternalUrlBar">
+        <input type="url" id="refExternalUrlInput" class="study-audio-url-input" placeholder="Pegar enlace de YouTube o Spotify..." autocomplete="off" onkeydown="if(event.key==='Enter') loadExternalStudyAudioUrl()" />
+        <button type="button" class="study-audio-url-ok" onclick="loadExternalStudyAudioUrl()" title="Cargar enlace" aria-label="Cargar enlace">
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
       </div>
 
-      <!-- Reproductor Local con Bucle A-B y Velocidad con preservación de tono -->
+      <!-- Reproductor ligero embebido (YouTube / Spotify) + aviso técnico CORS/DRM -->
+      <div class="ref-external-player-wrap hidden" id="refExternalPlayerWrap">
+        <div class="ref-ext-bar">
+          <span class="ref-ext-badge" id="refExternalSourceBadge">Enlace externo</span>
+          <button type="button" class="ref-ext-clear-btn" onclick="clearExternalStudyAudio()" title="Quitar enlace y volver a audio local" aria-label="Cerrar enlace externo">✕</button>
+        </div>
+        <div class="ref-ext-iframe-box" id="refExternalIframeSlot"></div>
+        <p class="ref-ext-cors-notice">El control avanzado de tempo y afinación mediante Web Audio API aplica nativamente a archivos de audio cargados localmente.</p>
+      </div>
+
+      <!-- Reproductor Local con Web Audio API: Tempo, Afinación y Bucle A-B -->
       <div class="ref-audio-player-box" id="refAudioPlayerBox">
         <div class="ref-audio-track-info">
-          <span class="ref-audio-filename" id="refAudioFilenameLabel">Síntesis de referencia / Sin archivo externo</span>
+          <span class="ref-audio-filename" id="refAudioFilenameLabel">Síntesis de estudio / Sin archivo local</span>
           <span class="ref-audio-time" id="refAudioTimeLabel">00:00 / 00:00</span>
         </div>
 
@@ -905,7 +930,7 @@
 
         <div class="ref-audio-transport-row">
           <button type="button" class="ref-audio-play-btn" id="btnRefAudioPlay" onclick="toggleReferenceAudioPlay()">
-            ▶ Escuchar
+            ▶ Reproducir
           </button>
           <div class="ref-ab-loop-group" title="Repetir fragmento entre punto A y punto B">
             <button type="button" class="ref-ab-btn" id="btnRefLoopA" onclick="setReferenceAudioLoopPoint('A')">A</button>
@@ -915,7 +940,7 @@
         </div>
 
         <div class="ref-audio-speed-row">
-          <span class="ref-speed-lbl">Velocidad:</span>
+          <span class="ref-speed-lbl">Tempo</span>
           <div class="metro-pills-group" id="refAudioSpeedGroup">
             <button type="button" class="metro-pill-btn" onclick="setReferenceAudioSpeed(0.5, this)">0.5×</button>
             <button type="button" class="metro-pill-btn" onclick="setReferenceAudioSpeed(0.75, this)">0.75×</button>
@@ -923,47 +948,18 @@
             <button type="button" class="metro-pill-btn" onclick="setReferenceAudioSpeed(1.25, this)">1.25×</button>
           </div>
         </div>
-      </div>
 
-      <div class="ref-audio-divider"></div>
-
-      <!-- Disparo Acústico por Micrófono para Escucha Activa (Fase D - H2) -->
-      <div class="acoustic-trigger-box">
-        <div class="acoustic-trigger-row">
-          <label class="acoustic-chk-lbl">
-            <input type="checkbox" id="chkAcousticMicTrigger" checked onchange="toggleAcousticMicTriggerPref(this.checked)" />
-            <span>Esperar 1ª nota real (Micrófono)</span>
-          </label>
-          <span class="acoustic-status-pill" id="acousticMicStatusPill">Listo</span>
-        </div>
-        <div class="acoustic-sens-row">
-          <span>Sensibilidad:</span>
-          <div class="metro-pills-group" id="acousticSensGroup">
-            <button type="button" class="metro-pill-btn" onclick="setAcousticTriggerSensitivity('low', this)">Baja</button>
-            <button type="button" class="metro-pill-btn active" onclick="setAcousticTriggerSensitivity('med', this)">Media</button>
-            <button type="button" class="metro-pill-btn" onclick="setAcousticTriggerSensitivity('high', this)">Alta</button>
+        <div class="ref-audio-speed-row" id="refAudioPitchRow">
+          <span class="ref-speed-lbl">Afinación</span>
+          <div class="metro-pills-group" id="refAudioPitchGroup">
+            <button type="button" class="metro-pill-btn" onclick="setReferenceAudioPitch(-2, this)" title="-2 semitonos">-2</button>
+            <button type="button" class="metro-pill-btn" onclick="setReferenceAudioPitch(-1, this)" title="-1 semitono (415 Hz)">-1</button>
+            <button type="button" class="metro-pill-btn active" onclick="setReferenceAudioPitch(0, this)" title="Afinación original (0 st)">0</button>
+            <button type="button" class="metro-pill-btn" onclick="setReferenceAudioPitch(1, this)" title="+1 semitono">+1</button>
+            <button type="button" class="metro-pill-btn" onclick="setReferenceAudioPitch(2, this)" title="+2 semitonos">+2</button>
           </div>
         </div>
       </div>
-
-      <button type="button" class="perf-pop-primary-btn" id="btnStudyAudioFollowToggle" onclick="toggleAudioFollowFromContext()">
-        Activar Seguimiento de Compases
-      </button>
-    </div>
-
-    <div class="perf-utility-popover perf-more-popover study-tools hidden" id="performerMorePopover" onclick="event.stopPropagation()">
-      <button type="button" class="perf-more-item" onclick="cyclePageLayout(); closePerformerMorePopover();">
-        <span>Cambiar disposición (1 Pág / Media / 2 Págs)</span>
-      </button>
-      <button type="button" class="perf-more-item" onclick="openCurrentScoreInPdfWorkshop()">
-        <span>Mesa de Trabajo PDF (Páginas y Metadatos)</span>
-      </button>
-      <button type="button" class="perf-more-item" onclick="switchMode('editor'); closePerformerMorePopover();">
-        <span>Cuaderno de Notación / Tablatura</span>
-      </button>
-      <button type="button" class="perf-more-item" onclick="toggleSettingsDrawer(true); closePerformerMorePopover();">
-        <span>Temas visuales y Configuración</span>
-      </button>
     </div>
 
     <!-- POPOVER COMPACTO DE AFINADOR TIPO PINZA (FENDER / DONNER CLIP-ON) -->
@@ -1022,11 +1018,11 @@
       </button>
     </div>
 
-    <!-- CONTROL SUPERIOR IZQUIERDO PARA REGRESAR A ENSAYO DESDE CONCIERTO -->
+    <!-- CONTROL SUPERIOR IZQUIERDO PARA REGRESAR A MODO ESTUDIO DESDE CONCIERTO -->
     <div class="concert-exit-overlay" id="concertExitOverlay">
-      <button type="button" class="concert-return-btn" id="btnReturnToStudy" onclick="setPerformanceMode('study')" title="Volver al modo Ensayo">
+      <button type="button" class="concert-return-btn" id="btnReturnToStudy" onclick="setPerformanceMode('study')" title="Volver a Modo Estudio" aria-label="Volver a Modo Estudio">
         <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-        <span>Ensayo</span>
+        <span>Estudio</span>
       </button>
     </div>
 
@@ -1224,7 +1220,7 @@
       <button class="seg-btn" data-mode="performer" data-label="Partitura"
               onclick="switchMode('performer')"
               onpointerdown="startModeLongPress(this)" onpointerup="endModeLongPress()" onpointerleave="endModeLongPress()" onpointercancel="endModeLongPress()"
-              title="Visor (Ensayo / Concierto)" aria-label="Visor de Partitura">
+              title="Visor (Modo Estudio / Concierto)" aria-label="Visor de Partitura">
         <!-- Corchea y pluma unificadas -->
         <svg viewBox="0 0 24 24" class="v-ico">
           <ellipse cx="8.5" cy="17.5" rx="3.2" ry="2.4" transform="rotate(-18 8.5 17.5)"/>
@@ -1308,7 +1304,7 @@
     <div class="settings-section">
       <span class="settings-label">Atajos &amp; Pedal Bluetooth</span>
       <div class="settings-pedal-hint">
-        <span>Pedal Izq / Der (← →, RePág / AvPág, Espacio) activos en Ensayo y Concierto.</span>
+        <span>Pedal Izq / Der (← →, RePág / AvPág, Espacio) activos en Modo Estudio y Concierto.</span>
       </div>
     </div>
 
@@ -1336,7 +1332,7 @@
     <div class="settings-section">
       <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
       <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V115 (Network-First)</span>
+        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V117 (Network-First)</span>
         <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
           📲 Instalar Cadenza en este dispositivo
         </button>
@@ -1433,6 +1429,6 @@
     <span class="pdf-loading-text">Cargando...</span>
   </div>
 
-  <script src="app.js?v=116"></script>
+  <script src="app.js?v=117"></script>
 </body>
 </html>

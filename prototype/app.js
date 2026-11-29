@@ -186,6 +186,16 @@ async function deleteScoreFromLibrary(scoreId) {
   });
   saveProgramsState();
 
+  try {
+    const rawLast = localStorage.getItem("cadenza_last_studied");
+    if (rawLast) {
+      const parsedLast = JSON.parse(rawLast);
+      if (parsedLast && String(parsedLast.pdfId) === String(id)) {
+        localStorage.removeItem("cadenza_last_studied");
+      }
+    }
+  } catch (_) {}
+
   renderLibrary();
   renderSetlistDrawer();
 }
@@ -464,24 +474,54 @@ function showPilotBanner(msg) {
 }
 
 // ==========================================================================
-// RENDERIZADO DE PÁGINAS EN EL VISOR INTELIGENTE UNIFICADO (ENSAYO / CONCIERTO)
+// RENDERIZADO DE PÁGINAS EN EL VISOR INTELIGENTE UNIFICADO (ESTUDIO / CONCIERTO)
 // ==========================================================================
 let performanceMode = "study"; // 'study' | 'concert'
+const LAST_STUDIED_KEY = "cadenza_last_studied";
 const LAST_SESSION_STORAGE_KEY = "cadenza_last_study_session_v1";
 
 function saveLastStudySessionState() {
   if (!activeScore) return;
+  const curPage = Math.max(1, Number(pageNum) || 1);
+  const displayTitle = activeScore.clean || activeScore.title || "Partitura";
+  const now = Date.now();
   try {
+    const lastStudied = {
+      pdfId: String(activeScore.id),
+      title: displayTitle,
+      lastPage: curPage,
+      timestamp: now
+    };
+    localStorage.setItem(LAST_STUDIED_KEY, JSON.stringify(lastStudied));
+
     const payload = {
       scoreId: activeScore.id,
-      pageNum: pageNum || 1,
+      pageNum: curPage,
       totalPages: activeScore.pageCount || 10,
       bpm: typeof metroBpm === "number" ? metroBpm : 76,
       performanceMode: performanceMode || "study",
-      updatedAt: Date.now()
+      updatedAt: now
     };
     localStorage.setItem(LAST_SESSION_STORAGE_KEY, JSON.stringify(payload));
   } catch (_) {}
+}
+
+function loadLastStudiedRecord() {
+  try {
+    const raw = localStorage.getItem(LAST_STUDIED_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && (parsed.pdfId !== undefined || parsed.title)) {
+        return {
+          pdfId: parsed.pdfId !== undefined ? String(parsed.pdfId) : "",
+          title: parsed.title || "",
+          lastPage: Math.max(1, parseInt(parsed.lastPage, 10) || 1),
+          timestamp: Number(parsed.timestamp) || 0
+        };
+      }
+    }
+  } catch (_) {}
+  return null;
 }
 
 function loadLastStudySessionState() {
@@ -496,6 +536,36 @@ function loadLastStudySessionState() {
   }
 }
 
+function resolveScoreFromLastStudied(record, legacySession) {
+  if (record) {
+    const byId = scores.find((s) => String(s.id) === String(record.pdfId));
+    if (byId) return byId;
+    if (record.pdfId) {
+      const byFile = scores.find(
+        (s) =>
+          (s.rawFilename && s.rawFilename === record.pdfId) ||
+          s.title === record.pdfId ||
+          s.clean === record.pdfId
+      );
+      if (byFile) return byFile;
+    }
+    if (record.title) {
+      const lowerTitle = record.title.toLowerCase();
+      const byTitle = scores.find(
+        (s) =>
+          (s.clean && s.clean.toLowerCase() === lowerTitle) ||
+          (s.title && s.title.toLowerCase() === lowerTitle)
+      );
+      if (byTitle) return byTitle;
+    }
+  }
+  if (legacySession && legacySession.scoreId) {
+    const byLegacy = scores.find((s) => Number(s.id) === Number(legacySession.scoreId));
+    if (byLegacy) return byLegacy;
+  }
+  return null;
+}
+
 async function resumeLastStudySession(scoreId, targetPage = 1) {
   await openScoreById(scoreId, "study", targetPage);
 }
@@ -504,10 +574,18 @@ function renderContinueStudyingBanner() {
   const banner = document.getElementById("continueStudyingBanner");
   if (!banner) return;
 
+  const lastStudied = loadLastStudiedRecord();
   const session = loadLastStudySessionState();
-  let targetScore = session ? scores.find((s) => s.id === Number(session.scoreId)) : null;
-  let targetPage = session ? Math.max(1, Number(session.pageNum) || 1) : 1;
-  let targetBpm = session && session.bpm ? Number(session.bpm) : null;
+  let targetScore = resolveScoreFromLastStudied(lastStudied, session);
+  let targetPage = lastStudied
+    ? lastStudied.lastPage
+    : session
+      ? Math.max(1, Number(session.pageNum) || 1)
+      : 1;
+  const targetBpm =
+    session && targetScore && Number(session.scoreId) === Number(targetScore.id) && session.bpm
+      ? Number(session.bpm)
+      : null;
 
   if (!targetScore) {
     const recentIds = Object.keys(recentScoreTimes || {})
@@ -515,35 +593,49 @@ function renderContinueStudyingBanner() {
       .sort((a, b) => (recentScoreTimes[b] || 0) - (recentScoreTimes[a] || 0));
     if (recentIds.length > 0) {
       targetScore = scores.find((s) => s.id === recentIds[0]);
+      targetPage = 1;
     }
   }
 
   if (!targetScore || currentClassification !== "all") {
     banner.classList.add("hidden");
+    banner.onclick = null;
     return;
   }
 
   const totalPages = Math.max(1, targetScore.pageCount || 10);
-  targetPage = Math.min(totalPages, targetPage);
+  targetPage = Math.max(1, Math.min(totalPages, targetPage));
   const title = targetScore.clean || targetScore.title;
   const composer = (targetScore.composer || "").split("(")[0].trim();
   const bpmBadge = targetBpm ? `<span class="cs-meta-pill">♩ = ${targetBpm} BPM</span>` : "";
 
+  const thumbHtml = targetScore.thumbDataUrl
+    ? `<img src="${targetScore.thumbDataUrl}" alt="${title}" class="cs-thumb-img" />`
+    : `<div class="cs-thumb-sheet" aria-hidden="true">
+         <span></span><span></span><span></span><span></span>
+       </div>`;
+
+  banner.onclick = () => resumeLastStudySession(targetScore.id, targetPage);
   banner.innerHTML = `
-    <div class="cs-banner-left">
-      <span class="cs-eyebrow">CONTINUAR ESTUDIANDO</span>
-      <div class="cs-work-row">
-        <strong class="cs-work-title">${title}</strong>
-        <span class="cs-work-composer">${composer}</span>
+    <div class="cs-banner-main">
+      <div class="cs-thumb-box">
+        ${thumbHtml}
       </div>
-      <div class="cs-meta-row">
-        <span class="cs-meta-pill">Pág. ${targetPage} de ${totalPages}</span>
-        ${bpmBadge}
-        <span class="cs-meta-pill subtle">${targetScore.period || "Clásico"} • ${targetScore.group || "Solo"}</span>
+      <div class="cs-banner-left">
+        <span class="cs-eyebrow">CONTINUAR ESTUDIANDO</span>
+        <div class="cs-work-row">
+          <strong class="cs-work-title">${title}</strong>
+          <span class="cs-work-composer">${composer}</span>
+        </div>
+        <div class="cs-meta-row">
+          <span class="cs-meta-pill">Pág. ${targetPage} de ${totalPages}</span>
+          ${bpmBadge}
+          <span class="cs-meta-pill subtle">${targetScore.period || "Clásico"} • ${targetScore.group || "Solo"}</span>
+        </div>
       </div>
     </div>
     <div class="cs-banner-actions">
-      <button type="button" class="cs-resume-btn" onclick="resumeLastStudySession(${targetScore.id}, ${targetPage})">
+      <button type="button" class="cs-resume-btn" onclick="event.stopPropagation(); resumeLastStudySession(${targetScore.id}, ${targetPage})">
         <svg viewBox="0 0 24 24" class="v-ico"><polygon points="6 3 20 12 6 21 6 3"/></svg>
         <span>Continuar en Pág. ${targetPage}</span>
       </button>
@@ -553,11 +645,13 @@ function renderContinueStudyingBanner() {
 }
 
 async function openScoreById(scoreId, targetMode = "study", initialPage = 1) {
-  const found = scores.find((s) => s.id === Number(scoreId));
+  const found = scores.find((s) => Number(s.id) === Number(scoreId));
   if (!found) return;
   activeScore = found;
   pageNum = Math.max(1, parseInt(initialPage, 10) || 1);
+  halfPagePhase = 0;
   markScoreRecent(found.id);
+  saveLastStudySessionState();
 
   const displayTitle = found.clean || found.title;
   const shortComp = (found.composer || "").split("(")[0].trim();
@@ -573,14 +667,15 @@ async function openScoreById(scoreId, targetMode = "study", initialPage = 1) {
   if (headTitle) headTitle.textContent = displayTitle;
   if (headSub) headSub.textContent = found.composer || "";
 
-  switchMode("performer");
-  setPerformanceMode(targetMode === "concert" ? "concert" : "study", { skipRender: true });
+  const resolvedMode = targetMode === "concert" ? "concert" : "study";
+  switchMode("performer", { skipRender: true, targetPerfState: resolvedMode });
   loadMetronomePresetForScore(found.id);
 
   if (found.isRealPdf && found.pdfBytes && window.pdfjsLib) {
     const loadingTask = window.pdfjsLib.getDocument({ data: found.pdfBytes.slice(0) });
     currentPdfDocInstance = await loadingTask.promise;
     found.pageCount = currentPdfDocInstance.numPages;
+    pageNum = Math.max(1, Math.min(found.pageCount, pageNum));
     await renderActiveScorePage();
   } else {
     currentPdfDocInstance = null;
@@ -2064,9 +2159,12 @@ async function commitAndSavePdfChanges() {
   }
   syncActiveReaderHeadersForScore(s);
 
-  // Si la partitura editada es la activa en el visor (Estudio/Concierto), recargar su instancia PDF.js
+  // Si la partitura editada es la activa en el visor (Estudio/Concierto), recargar su instancia PDF.js sin salir del visor
   if (typeof activeScore !== "undefined" && activeScore && activeScore.id === s.id) {
     activeScore = s;
+    if (typeof pdfRenderedPageCache !== "undefined" && pdfRenderedPageCache.clear) {
+      pdfRenderedPageCache.clear();
+    }
     if (s.isRealPdf && s.pdfBytes && window.pdfjsLib) {
       try {
         const loadingTask = window.pdfjsLib.getDocument({ data: s.pdfBytes.slice(0) });
@@ -2076,6 +2174,7 @@ async function commitAndSavePdfChanges() {
         console.warn("Error recargando visor con nuevo PDF:", err);
       }
     }
+    pageNum = Math.max(1, Math.min(s.pageCount || 1, pageNum || 1));
     if (typeof renderActiveScorePage === "function") {
       await renderActiveScorePage();
     }
@@ -2085,6 +2184,7 @@ async function commitAndSavePdfChanges() {
   pdfWorkshopUndoStack = [];
   updatePdfUndoButtonState();
   refreshDynamicLibraryFilters();
+  renderLibrary();
   if (typeof renderSetlistDrawer === "function") renderSetlistDrawer();
   triggerPdfToast("Cambios guardados");
   setTimeout(() => forceClosePdfModalDiscard(), 320);
@@ -2160,10 +2260,10 @@ function syncMonolithicBottomCapsule(active) {
   }
 }
 
-function switchMode(mode) {
+function switchMode(mode, opts = {}) {
   // Compatibilidad con llamadas legadas 'study' o 'concert' -> unificadas en 'performer'
   let targetView = mode;
-  let targetPerfState = null;
+  let targetPerfState = opts.targetPerfState || null;
   if (mode === "study" || mode === "concert") {
     targetView = "performer";
     targetPerfState = mode;
@@ -2181,10 +2281,13 @@ function switchMode(mode) {
 
   if (targetView === "performer") {
     const desired = targetPerfState || performanceMode || "study";
-    setPerformanceMode(desired);
+    setPerformanceMode(desired, opts);
   } else {
     document.body.classList.remove("mode-concert-active", "concert-immersion");
     syncMonolithicBottomCapsule(false);
+    if (targetView === "library") {
+      renderContinueStudyingBanner();
+    }
   }
 
   if (targetView === "editor") setTimeout(setupEditorCanvas, 40);
@@ -2233,6 +2336,8 @@ function setPerformanceMode(modeState, opts = {}) {
     document.getElementById("brushPopover")?.classList.add("hidden");
     document.getElementById("stampPopover")?.classList.add("hidden");
     document.getElementById("metronomePopover")?.classList.add("hidden");
+    document.getElementById("performerListenPopover")?.classList.add("hidden");
+    document.getElementById("bookmarksPopover")?.classList.add("hidden");
     closeTunerPopoverAndStop();
   } else {
     document.body.classList.remove("concert-immersion");
@@ -2249,8 +2354,8 @@ function setPerformanceMode(modeState, opts = {}) {
       const prog = typeof getActiveProgram === "function" ? getActiveProgram() : null;
       footerLeft.textContent = prog ? `Programa: ${prog.name}` : "Modo Concierto • Toca el centro para ocultar controles";
     } else {
-      const names = { pen: "Pluma Activa", marker: "Marcador Activo", eraser: "Borrador Activo" };
-      footerLeft.textContent = `Modo Ensayo • ${names[studyTool] || "Pluma Activa"}`;
+      const names = { pen: "Pluma Activa", pencil: "Lápiz Activo", marker: "Marcador Activo", eraser: "Borrador Activo", smarttext: "Texto Activo" };
+      footerLeft.textContent = `Modo Estudio • ${names[studyTool] || "Pluma Activa"}`;
     }
   }
 
@@ -3365,11 +3470,18 @@ function populateBachWorkSelect() {
     .join("");
 }
 
-// Al tocar el botón flotante principal de BachGPT abajo a la derecha -> Abre o cierra sin volver a repetir el saludo ya leído
+// Al tocar el botón flotante principal de BachGPT -> Si está en Modo Estudio, precarga automáticamente el contexto del PDF actual (Modo Obra Actual)
 function handleMainBachFabClick() {
   const win = document.getElementById("bachGptWindow");
   if (!win.classList.contains("hidden")) {
     toggleBachGptChat(false);
+    return;
+  }
+  const performerActive =
+    document.getElementById("mode-performer")?.classList.contains("active") ||
+    document.body.classList.contains("mode-performer-active");
+  if (performerActive && activeScore) {
+    openBachGptSpecificWorkMode(activeScore.id, { fromStudyViewer: true });
   } else {
     openBachGptGeneralMode(false);
   }
@@ -3470,7 +3582,7 @@ function openAiForWork(scoreId) {
   openBachGptSpecificWorkMode(scoreId);
 }
 
-function openBachGptSpecificWorkMode(scoreId) {
+function openBachGptSpecificWorkMode(scoreId, opts = {}) {
   const targetId = Number(scoreId) || (activeScore ? activeScore.id : 1);
   const isSameWorkAlreadyLoaded =
     bachContextMode === "work" && bachLastInitializedWorkId === targetId;
@@ -3494,9 +3606,31 @@ function openBachGptSpecificWorkMode(scoreId) {
 
   const work = scores.find((s) => s.id === bachSelectedWorkId) || scores[0];
   const title = work.clean || work.title;
+  const shortComposer = (work.composer || "Compositor").split("(")[0].trim();
+  const isCurrentActive = Boolean(activeScore && activeScore.id === work.id);
+  const currentPage = isCurrentActive ? pageNum || 1 : 1;
 
-  document.getElementById("bachModeTag").textContent = "OBRA ESPECÍFICA";
-  document.getElementById("bachCurrentWorkLabel").textContent = `Enfocado en: ${title}`;
+  document.getElementById("bachModeTag").textContent = "OBRA ACTUAL";
+  document.getElementById("bachCurrentWorkLabel").textContent = `${title} — ${shortComposer} • Pág. ${currentPage}`;
+
+  const userInput = document.getElementById("bachUserInput");
+  if (userInput) {
+    userInput.placeholder = `Consulta sobre "${title}" (${shortComposer}, Pág. ${currentPage})...`;
+    if (opts.fromStudyViewer) {
+      const currentVal = userInput.value || "";
+      if (!currentVal.trim() || userInput.dataset.autoPreloaded === "1") {
+        userInput.value = `Sobre "${title}" de ${shortComposer} (Pág. ${currentPage}): `;
+        userInput.dataset.autoPreloaded = "1";
+      }
+      setTimeout(() => {
+        try {
+          userInput.focus();
+          const endPos = userInput.value.length;
+          userInput.setSelectionRange(endPos, endPos);
+        } catch (_) {}
+      }, 40);
+    }
+  }
 
   document.getElementById("bachQuickPrompts").innerHTML = `
     <button class="bach-chip" onclick="askBachTopic('history')">📜 Contexto Histórico y Época</button>
@@ -3505,7 +3639,7 @@ function openBachGptSpecificWorkMode(scoreId) {
     <button class="bach-chip" onclick="askBachTopic('links')">▶ Videos, Audios y Versiones</button>
   `;
 
-  // Si ya estaba cargada esta misma obra y solo reabrió la ventana, no repetir todo el mensaje desde el inicio
+  // Si ya estaba cargada esta misma obra y solo reabrió la ventana, conservar el historial actualizando cabecera y página
   if (isSameWorkAlreadyLoaded) {
     return;
   }
@@ -3514,7 +3648,7 @@ function openBachGptSpecificWorkMode(scoreId) {
   const box = document.getElementById("bachChatMessages");
   box.innerHTML = "";
 
-  const linksHtml = work.aiData.links
+  const linksHtml = (work.aiData?.links || [])
     .map(
       (lnk) =>
         `<a href="${lnk.url}" target="_blank" rel="noopener noreferrer" class="bach-chat-link">${lnk.label} ↗</a>`
@@ -3522,11 +3656,12 @@ function openBachGptSpecificWorkMode(scoreId) {
     .join("");
 
   appendBachMessage(
-    `¡Ja, mein lieber Kollege! Me has invocado directamente sobre la partitura de <strong>"${title}"</strong>.<br>
+    `¡Ja, mein lieber Kollege! Me has invocado en <strong>Modo Obra Actual</strong> sobre <strong>"${title}"</strong>.<br>
     • <strong>Compositor:</strong> ${work.composer}<br>
+    • <strong>Página actual en visor:</strong> Pág. ${currentPage} de ${work.pageCount || 10}<br>
     • <strong>Época y Estilo:</strong> Periodo ${work.period} (${work.group})<br>
-    • <strong>Contexto Histórico:</strong> ${work.aiData.history}<br><br>
-    Aquí tienes <strong>referencias externas, videos, audios y distintas versiones de interpretación</strong>:<div class="bach-links-stack">${linksHtml}</div>`
+    • <strong>Contexto Histórico:</strong> ${work.aiData?.history || ""}<br><br>
+    Aquí tienes <strong>referencias externas, videos, audios y versiones de estudio</strong>:<div class="bach-links-stack">${linksHtml}</div>`
   );
 }
 
@@ -3589,7 +3724,7 @@ function runCadenzaAiQuickAction(actionKey) {
       appendBachMessage(
         `<strong>⚡ Ejercicio Técnico Aplicado — ${title} (Pág. ${p}):</strong><br>
         • <strong>Variante rítmica con puntillo:</strong> En el panel <em>▶ Ensayar</em>, selecciona la subdivisión <strong>♩.♪ (Puntillo)</strong> a <strong>${Math.max(44, bpmVal - 8)} BPM</strong> y practica el pasaje invirtiendo el patrón largo-corto.<br>
-        • <strong>Registro:</strong> Pulsa <em>"＋ Guardar pasaje"</em> en el panel de Ensayo para registrar la Pág. ${p} y medir tu evolución mañana.`
+        • <strong>Registro:</strong> Pulsa <em>"＋ Guardar pasaje"</em> en el panel del Metrónomo para registrar la Pág. ${p} y medir tu evolución mañana.`
       );
     }, 200);
   }
@@ -3814,6 +3949,7 @@ async function sendUserMessageToBach() {
   const text = (input.value || "").trim();
   if (!text) return;
   input.value = "";
+  delete input.dataset.autoPreloaded;
   appendUserMessage(text);
 
   const loadingEl = appendBachLoadingBubble();
@@ -3837,7 +3973,7 @@ async function sendUserMessageToBach() {
     const passages = (typeof rehearsalPassagesByScore === "object" && rehearsalPassagesByScore[String(work.id)]) || [];
     ctxInstruction =
       `Estás en Cadenza AI (personalidad Maestro BachGPT), enfocado en la obra "${title}" del compositor ${work.composer} (Periodo ${work.period}, dotación: ${work.group}). ` +
-      `Contexto vivo del atril del músico: Página actual ${activeP} de ${work.pageCount || 10}, tempo de ensayo actual ♩ = ${metroBpm} BPM, estado de estudio: "${work.studyStatus || "En estudio"}", pasajes difíciles guardados: ${passages.length}. ` +
+      `Contexto vivo del atril del músico: Página actual ${activeP} de ${work.pageCount || 10}, tempo de estudio actual ♩ = ${metroBpm} BPM, estado de estudio: "${work.studyStatus || "En estudio"}", pasajes difíciles guardados: ${passages.length}. ` +
       `Datos de referencia de esta partitura: Historia: ${work.aiData.history} | Teoría: ${work.aiData.theory} | Interpretación: ${work.aiData.performance}.`;
     const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(work.composer.split("(")[0] + " " + title + " " + text)}`;
     extraLinksHtml = `<div class="bach-links-stack"><a href="${searchUrl}" target="_blank" rel="noopener noreferrer" class="bach-chat-link">▶ Buscar "${text}" sobre ${title} en YouTube ↗</a></div>`;
@@ -3877,7 +4013,8 @@ async function sendUserMessageToBach() {
   } else {
     const work = scores.find((s) => s.id === Number(bachSelectedWorkId)) || scores[0];
     const title = work.clean || work.title;
-    appendBachMessage(`Hablando específicamente de tu partitura <strong>${title}</strong> de <em>${work.composer}</em>: ${work.aiData.performance}${extraLinksHtml}`);
+    const activeP = activeScore && activeScore.id === work.id ? pageNum || 1 : 1;
+    appendBachMessage(`Hablando específicamente de tu partitura <strong>${title}</strong> de <em>${work.composer}</em> (Pág. ${activeP}): ${work.aiData.performance}${extraLinksHtml}`);
   }
 }
 
@@ -4350,13 +4487,32 @@ function closePerformerListenPopover() {
     activePerformerContext = "read";
     syncPerformerContextButtonsUI();
   }
+  syncListenChipActiveState();
+}
+
+function toggleListenPopover(e) {
+  if (e) e.stopPropagation();
+  document.getElementById("metronomePopover")?.classList.add("hidden");
+  document.getElementById("bookmarksPopover")?.classList.add("hidden");
+  closeTunerPopoverAndStop();
+  const pop = document.getElementById("performerListenPopover");
+  if (!pop) return;
+  const willShow = pop.classList.contains("hidden");
+  pop.classList.toggle("hidden", !willShow);
+  syncListenChipActiveState();
 }
 
 function openCurrentScoreInPdfWorkshop() {
   closePerformerMorePopover();
-  const sId = activeScore ? activeScore.id : 1;
-  switchMode("library");
-  setTimeout(() => openPdfModalById(sId), 80);
+  document.getElementById("metronomePopover")?.classList.add("hidden");
+  document.getElementById("performerListenPopover")?.classList.add("hidden");
+  document.getElementById("bookmarksPopover")?.classList.add("hidden");
+  closeTunerPopoverAndStop();
+  if (typeof saveStudyAnnotationsForCurrentPage === "function") {
+    saveStudyAnnotationsForCurrentPage();
+  }
+  const sId = activeScore ? activeScore.id : (scores[0] ? scores[0].id : 1);
+  openPdfModalById(sId);
 }
 
 function toggleAudioFollowFromContext() {
@@ -4423,7 +4579,7 @@ function togglePerformerContext(ctxName, e) {
     const ctxLabels = {
       read: "Modo Lectura • Toca laterales o usa pedal para pasar página",
       annotate: "Modo Anotar • Pluma y sellos activos",
-      rehearse: `Modo Ensayo • ♩ = ${metroBpm} BPM`,
+      rehearse: `Modo Estudio • ♩ = ${metroBpm} BPM`,
       listen: "Modo Escucha • Seguimiento de partitura",
       ai: "Cadenza AI • Asistencia musical contextual",
       more: "Opciones de partitura"
@@ -4851,6 +5007,34 @@ function setBrushOpacity(val) {
   if (lbl) lbl.textContent = `${pct}%`;
 }
 
+const BOOKMARKS_STORAGE_KEY = "cadenza_study_bookmarks_v1";
+
+function loadStudyBookmarksFromStorage() {
+  try {
+    const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return;
+    Object.entries(parsed).forEach(([k, arr]) => {
+      if (Array.isArray(arr)) {
+        studyBookmarks[k] = new Set(arr.map((n) => parseInt(n, 10)).filter((n) => n > 0));
+      }
+    });
+  } catch (_) {}
+}
+
+function saveStudyBookmarksToStorage() {
+  try {
+    const serialized = {};
+    Object.entries(studyBookmarks).forEach(([k, setObj]) => {
+      if (setObj && setObj.size > 0) {
+        serialized[k] = [...setObj].sort((a, b) => a - b);
+      }
+    });
+    localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(serialized));
+  } catch (_) {}
+}
+
 function togglePageBookmark() {
   const sId = activeScore ? activeScore.id : 1;
   if (!studyBookmarks[sId]) studyBookmarks[sId] = new Set();
@@ -4859,17 +5043,68 @@ function togglePageBookmark() {
   } else {
     studyBookmarks[sId].add(pageNum);
   }
+  saveStudyBookmarksToStorage();
   updateBookmarkButton();
   renderStudyPageScrubber();
+  const pop = document.getElementById("bookmarksPopover");
+  if (pop && !pop.classList.contains("hidden")) {
+    renderBookmarksPopover();
+  }
 }
 
 function updateBookmarkButton() {
   const btn = document.getElementById("btnPerformerBookmark");
+  const chip = document.getElementById("bookmarkStarChip");
   if (!btn) return;
   const sId = activeScore ? activeScore.id : 1;
-  const isBm = studyBookmarks[sId]?.has(pageNum);
-  btn.classList.toggle("bookmarked", Boolean(isBm));
+  const isBm = Boolean(studyBookmarks[sId]?.has(pageNum));
+  const hasAny = Boolean(studyBookmarks[sId] && studyBookmarks[sId].size > 0);
+  btn.classList.toggle("bookmarked", isBm);
   btn.textContent = isBm ? "★" : "☆";
+  if (chip) {
+    chip.classList.toggle("is-bookmarked", isBm);
+    chip.classList.toggle("has-bookmarks", hasAny);
+  }
+}
+
+function renderBookmarksPopover() {
+  const pop = document.getElementById("bookmarksPopover");
+  if (!pop) return;
+  const sId = activeScore ? activeScore.id : 1;
+  const bms = studyBookmarks[sId] ? [...studyBookmarks[sId]].sort((a, b) => a - b) : [];
+
+  if (bms.length === 0) {
+    pop.innerHTML = `<span class="bm-pop-empty">☆ —</span>`;
+    return;
+  }
+
+  pop.innerHTML = bms
+    .map(
+      (p) =>
+        `<button type="button" class="bm-pop-item ${p === pageNum ? "active" : ""}" onclick="jumpToBookmarkedPage(${p})" aria-label="Ir a página ${p}">★ ${p}</button>`
+    )
+    .join("");
+}
+
+function toggleBookmarksPopover(e) {
+  if (e) e.stopPropagation();
+  const pop = document.getElementById("bookmarksPopover");
+  if (!pop) return;
+  const willShow = pop.classList.contains("hidden");
+  if (willShow) {
+    document.getElementById("metronomePopover")?.classList.add("hidden");
+    document.getElementById("performerListenPopover")?.classList.add("hidden");
+    closeTunerPopoverAndStop();
+    renderBookmarksPopover();
+    pop.classList.remove("hidden");
+  } else {
+    pop.classList.add("hidden");
+  }
+}
+
+async function jumpToBookmarkedPage(targetPage) {
+  document.getElementById("bookmarksPopover")?.classList.add("hidden");
+  await jumpToPage(targetPage);
 }
 
 function renderStudyPageScrubber() {
@@ -5033,7 +5268,7 @@ function setStudyTool(tool) {
       eraser: "Borrador Activo",
       smarttext: "Texto / Tinta Activo"
     };
-    fl.textContent = `Modo Ensayo • ${names[tool] || "Pluma"}`;
+    fl.textContent = `Modo Estudio • ${names[tool] || "Pluma"}`;
   }
 }
 
@@ -5896,6 +6131,7 @@ async function turnPage(dir) {
       if (halfPagePhase === 0) {
         halfPagePhase = 1;
         syncHalfPageVisual();
+        saveLastStudySessionState();
         showConcertPageToast();
         return;
       }
@@ -6172,16 +6408,155 @@ async function toggleAudioFollow() {
 }
 
 // ==========================================================================
-// REPRODUCTOR DE AUDIO DE REFERENCIA CON BUCLE A-B Y CONTROL DE VELOCIDAD (FASE C - H1)
+// AUDIO DE ESTUDIO: ARCHIVO LOCAL (WEB AUDIO API TEMPO + AFINACIÓN + BUCLE A-B)
+// Y ENLACE EXTERNO SEGURO (YOUTUBE / SPOTIFY IFRAME)
 // ==========================================================================
 let refAudioElement = null;
 let refAudioObjectUrl = null;
 let refAudioLoopA = null;
 let refAudioLoopB = null;
 let refAudioSpeed = 1.0;
+let refAudioPitchSemitones = 0;
 let refSynthTimer = null;
 let refSynthPositionSec = 0;
+let refExternalAudioActive = false;
+let refWebAudioNodes = null;
 const REF_SYNTH_DURATION_SEC = 32;
+
+function syncListenChipActiveState() {
+  const chip = document.getElementById("listenLiveChip");
+  const pop = document.getElementById("performerListenPopover");
+  if (!chip) return;
+  const localPlaying = Boolean((refAudioElement && refAudioElement.src && !refAudioElement.paused) || refSynthTimer);
+  const popOpen = Boolean(pop && !pop.classList.contains("hidden"));
+  chip.classList.toggle("active", localPlaying || refExternalAudioActive || popOpen);
+}
+
+function createWebAudioDualDelayPitchShifter(ctx) {
+  const input = ctx.createGain();
+  const output = ctx.createGain();
+  const dryGain = ctx.createGain();
+  const wetGain = ctx.createGain();
+  dryGain.gain.value = 1;
+  wetGain.gain.value = 0;
+
+  // Shifter granular dual-delay (Jungle topology) 100% nativo en Web Audio API
+  const windowSec = 0.085;
+  const delay1 = ctx.createDelay(0.5);
+  const delay2 = ctx.createDelay(0.5);
+  const modGain1 = ctx.createGain();
+  const modGain2 = ctx.createGain();
+  const fadeGain1 = ctx.createGain();
+  const fadeGain2 = ctx.createGain();
+
+  const sr = ctx.sampleRate || 44100;
+  const len = Math.max(256, Math.floor(sr * windowSec));
+  const sawBuf1 = ctx.createBuffer(1, len, sr);
+  const sawBuf2 = ctx.createBuffer(1, len, sr);
+  const winBuf1 = ctx.createBuffer(1, len, sr);
+  const winBuf2 = ctx.createBuffer(1, len, sr);
+  const s1 = sawBuf1.getChannelData(0);
+  const s2 = sawBuf2.getChannelData(0);
+  const w1 = winBuf1.getChannelData(0);
+  const w2 = winBuf2.getChannelData(0);
+
+  for (let i = 0; i < len; i++) {
+    const p1 = i / len;
+    const p2 = (p1 + 0.5) % 1;
+    s1[i] = 1 - p1;
+    s2[i] = 1 - p2;
+    w1[i] = Math.sin(Math.PI * p1);
+    w2[i] = Math.sin(Math.PI * p2);
+  }
+
+  const saw1 = ctx.createBufferSource();
+  const saw2 = ctx.createBufferSource();
+  const win1 = ctx.createBufferSource();
+  const win2 = ctx.createBufferSource();
+  saw1.buffer = sawBuf1;
+  saw2.buffer = sawBuf2;
+  win1.buffer = winBuf1;
+  win2.buffer = winBuf2;
+  saw1.loop = saw2.loop = win1.loop = win2.loop = true;
+
+  fadeGain1.gain.value = 0;
+  fadeGain2.gain.value = 0;
+  modGain1.gain.value = 0;
+  modGain2.gain.value = 0;
+
+  saw1.connect(modGain1);
+  saw2.connect(modGain2);
+  modGain1.connect(delay1.delayTime);
+  modGain2.connect(delay2.delayTime);
+  win1.connect(fadeGain1.gain);
+  win2.connect(fadeGain2.gain);
+
+  input.connect(dryGain);
+  dryGain.connect(output);
+
+  input.connect(delay1);
+  input.connect(delay2);
+  delay1.connect(fadeGain1);
+  delay2.connect(fadeGain2);
+  fadeGain1.connect(wetGain);
+  fadeGain2.connect(wetGain);
+  wetGain.connect(output);
+
+  saw1.start();
+  saw2.start();
+  win1.start();
+  win2.start();
+
+  const setSemitones = (semitones) => {
+    const st = Number(semitones) || 0;
+    if (Math.abs(st) < 0.01) {
+      dryGain.gain.setTargetAtTime(1, ctx.currentTime, 0.015);
+      wetGain.gain.setTargetAtTime(0, ctx.currentTime, 0.015);
+      return;
+    }
+    const pitchRatio = Math.pow(2, st / 12);
+    // d(delay)/dt = 1 - pitchRatio; con rampa descendente s(t) = 1 - t/W => pendiente = -modGain / W
+    // Para obtener pitchRatio > 1 necesitamos d(delay)/dt < 0 => rampa decreciente con signo positivo
+    const slope = pitchRatio - 1;
+    const rate = Math.max(0.08, Math.abs(slope));
+    saw1.playbackRate.setValueAtTime(rate, ctx.currentTime);
+    saw2.playbackRate.setValueAtTime(rate, ctx.currentTime);
+    win1.playbackRate.setValueAtTime(rate, ctx.currentTime);
+    win2.playbackRate.setValueAtTime(rate, ctx.currentTime);
+
+    if (slope >= 0) {
+      delay1.delayTime.setValueAtTime(0.004, ctx.currentTime);
+      delay2.delayTime.setValueAtTime(0.004, ctx.currentTime);
+      modGain1.gain.setValueAtTime(windowSec, ctx.currentTime);
+      modGain2.gain.setValueAtTime(windowSec, ctx.currentTime);
+    } else {
+      delay1.delayTime.setValueAtTime(windowSec + 0.004, ctx.currentTime);
+      delay2.delayTime.setValueAtTime(windowSec + 0.004, ctx.currentTime);
+      modGain1.gain.setValueAtTime(-windowSec, ctx.currentTime);
+      modGain2.gain.setValueAtTime(-windowSec, ctx.currentTime);
+    }
+    dryGain.gain.setTargetAtTime(0, ctx.currentTime, 0.015);
+    wetGain.gain.setTargetAtTime(1, ctx.currentTime, 0.015);
+  };
+
+  return { input, output, setSemitones };
+}
+
+function ensureReferenceWebAudioRouting() {
+  if (!refAudioElement || refWebAudioNodes) return;
+  try {
+    const ctx = getPerformerAudioCtx();
+    if (!ctx) return;
+    const mediaSource = ctx.createMediaElementSource(refAudioElement);
+    const shifter = createWebAudioDualDelayPitchShifter(ctx);
+    mediaSource.connect(shifter.input);
+    shifter.output.connect(ctx.destination);
+    shifter.setSemitones(refAudioPitchSemitones);
+    refWebAudioNodes = { mediaSource, shifter };
+  } catch (err) {
+    console.warn("Web Audio routing fallback:", err);
+  }
+}
 
 function formatAudioSeconds(sec) {
   const s = Math.max(0, Math.floor(sec || 0));
@@ -6202,6 +6577,7 @@ function updateReferenceAudioTimeUI(curSec, totalSec) {
 function handleReferenceAudioUpload(fileList) {
   if (!fileList || fileList.length === 0) return;
   const file = fileList[0];
+  clearExternalStudyAudio();
   stopReferenceAudioPlayback();
 
   if (refAudioObjectUrl) {
@@ -6228,7 +6604,8 @@ function handleReferenceAudioUpload(fileList) {
         refAudioElement.play();
       } else {
         const btn = document.getElementById("btnRefAudioPlay");
-        if (btn) btn.textContent = "▶ Escuchar";
+        if (btn) btn.textContent = "▶ Reproducir";
+        syncListenChipActiveState();
       }
     });
     refAudioElement.addEventListener("loadedmetadata", () => {
@@ -6238,10 +6615,15 @@ function handleReferenceAudioUpload(fileList) {
 
   refAudioElement.src = refAudioObjectUrl;
   refAudioElement.playbackRate = refAudioSpeed;
+  ensureReferenceWebAudioRouting();
+  if (refWebAudioNodes?.shifter) {
+    refWebAudioNodes.shifter.setSemitones(refAudioPitchSemitones);
+  }
   clearReferenceAudioLoop();
 
   const fnLbl = document.getElementById("refAudioFilenameLabel");
-  if (fnLbl) fnLbl.textContent = `🎵 ${file.name}`;
+  if (fnLbl) fnLbl.textContent = file.name;
+  syncListenChipActiveState();
 }
 
 function stopReferenceAudioPlayback() {
@@ -6253,15 +6635,17 @@ function stopReferenceAudioPlayback() {
     refSynthTimer = null;
   }
   const btn = document.getElementById("btnRefAudioPlay");
-  if (btn) btn.textContent = "▶ Escuchar";
+  if (btn) btn.textContent = "▶ Reproducir";
+  syncListenChipActiveState();
 }
 
 function playSynthReferenceNote(noteIdx) {
   const ctx = getPerformerAudioCtx();
   if (!ctx) return;
-  // Motivo barroco de referencia (Adagio BWV 1034 en Mi menor)
+  // Motivo barroco de referencia (Adagio BWV 1034 en Mi menor) con desplazamiento de afinación
   const motifFreqs = [329.63, 392.0, 493.88, 659.25, 587.33, 493.88, 440.0, 392.0, 369.99, 493.88, 329.63, 246.94];
-  const freq = motifFreqs[noteIdx % motifFreqs.length];
+  const pitchFactor = Math.pow(2, (refAudioPitchSemitones || 0) / 12);
+  const freq = motifFreqs[noteIdx % motifFreqs.length] * pitchFactor;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = "triangle";
@@ -6277,19 +6661,29 @@ function playSynthReferenceNote(noteIdx) {
 
 function toggleReferenceAudioPlay() {
   const btn = document.getElementById("btnRefAudioPlay");
+  const ctx = getPerformerAudioCtx();
+  if (ctx && ctx.state === "suspended") {
+    ctx.resume().catch(() => {});
+  }
+
   if (refAudioElement && refAudioElement.src) {
+    ensureReferenceWebAudioRouting();
     if (refAudioElement.paused) {
       refAudioElement.playbackRate = refAudioSpeed;
+      if (refWebAudioNodes?.shifter) {
+        refWebAudioNodes.shifter.setSemitones(refAudioPitchSemitones);
+      }
       refAudioElement.play();
       if (btn) btn.textContent = "❚❚ Pausar";
     } else {
       refAudioElement.pause();
-      if (btn) btn.textContent = "▶ Escuchar";
+      if (btn) btn.textContent = "▶ Reproducir";
     }
+    syncListenChipActiveState();
     return;
   }
 
-  // Modo síntesis de referencia integrada cuando no se ha cargado un MP3 externo
+  // Modo síntesis de referencia integrada cuando no se ha cargado un archivo local
   if (refSynthTimer) {
     stopReferenceAudioPlayback();
     return;
@@ -6310,6 +6704,7 @@ function toggleReferenceAudioPlay() {
     playSynthReferenceNote(stepCount);
     updateReferenceAudioTimeUI(refSynthPositionSec, REF_SYNTH_DURATION_SEC);
   }, Math.max(180, Math.round(500 / refAudioSpeed)));
+  syncListenChipActiveState();
 }
 
 function seekReferenceAudio(pctVal) {
@@ -6393,6 +6788,151 @@ function setReferenceAudioSpeed(speed, btn) {
     stopReferenceAudioPlayback();
     toggleReferenceAudioPlay();
   }
+}
+
+function setReferenceAudioPitch(semitones, btn) {
+  refAudioPitchSemitones = parseInt(semitones, 10) || 0;
+  document.querySelectorAll("#refAudioPitchGroup .metro-pill-btn").forEach((b) => {
+    b.classList.toggle("active", b === btn);
+  });
+  if (refAudioElement && refAudioElement.src) {
+    ensureReferenceWebAudioRouting();
+    if (refWebAudioNodes?.shifter) {
+      refWebAudioNodes.shifter.setSemitones(refAudioPitchSemitones);
+    }
+  }
+}
+
+function toggleExternalAudioUrlInput(e) {
+  if (e) e.stopPropagation();
+  const bar = document.getElementById("refExternalUrlBar");
+  const btn = document.getElementById("btnToggleExternalAudioUrl");
+  if (!bar) return;
+  const willShow = bar.classList.contains("hidden");
+  bar.classList.toggle("hidden", !willShow);
+  btn?.classList.toggle("active", willShow);
+  if (willShow) {
+    setTimeout(() => document.getElementById("refExternalUrlInput")?.focus(), 40);
+  }
+}
+
+function parseExternalStudyAudioUrl(rawUrl) {
+  const str = (rawUrl || "").trim();
+  if (!str) return null;
+
+  // 1. Spotify URI (spotify:track:ID)
+  const spUri = str.match(/^spotify:(track|album|playlist|episode):([a-zA-Z0-9]+)/i);
+  if (spUri) {
+    const kind = spUri[1].toLowerCase();
+    const id = spUri[2];
+    return {
+      provider: "Spotify",
+      embedUrl: `https://open.spotify.com/embed/${kind}/${id}?utm_source=generator&theme=0`,
+      height: 80
+    };
+  }
+
+  try {
+    const u = new URL(str.startsWith("http") ? str : `https://${str}`);
+    const host = u.hostname.toLowerCase();
+
+    // 2. YouTube / YouTube Music / youtu.be
+    if (host.includes("youtu.be")) {
+      const vid = u.pathname.replace(/^\/+/, "").split("/")[0];
+      if (vid && /^[a-zA-Z0-9_-]{6,15}$/.test(vid)) {
+        return {
+          provider: "YouTube",
+          embedUrl: `https://www.youtube-nocookie.com/embed/${vid}?playsinline=1&rel=0`,
+          height: 112
+        };
+      }
+    }
+    if (host.includes("youtube.com")) {
+      let vid = u.searchParams.get("v") || "";
+      if (!vid) {
+        const parts = u.pathname.split("/").filter(Boolean);
+        if ((parts[0] === "embed" || parts[0] === "shorts" || parts[0] === "live") && parts[1]) {
+          vid = parts[1];
+        }
+      }
+      const listId = u.searchParams.get("list") || "";
+      if (vid && /^[a-zA-Z0-9_-]{6,15}$/.test(vid)) {
+        const listQuery = listId ? `&list=${encodeURIComponent(listId)}` : "";
+        return {
+          provider: "YouTube",
+          embedUrl: `https://www.youtube-nocookie.com/embed/${vid}?playsinline=1&rel=0${listQuery}`,
+          height: 112
+        };
+      }
+      if (listId) {
+        return {
+          provider: "YouTube",
+          embedUrl: `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(listId)}&playsinline=1&rel=0`,
+          height: 112
+        };
+      }
+    }
+
+    // 3. Spotify Web URL (open.spotify.com/[intl-xx/]track|album|playlist|episode/ID)
+    if (host.includes("spotify.com")) {
+      const spMatch = u.pathname.match(/\/(track|album|playlist|episode)\/([a-zA-Z0-9]+)/i);
+      if (spMatch) {
+        const kind = spMatch[1].toLowerCase();
+        const id = spMatch[2];
+        return {
+          provider: "Spotify",
+          embedUrl: `https://open.spotify.com/embed/${kind}/${id}?utm_source=generator&theme=0`,
+          height: 80
+        };
+      }
+    }
+  } catch (_) {}
+
+  return null;
+}
+
+function loadExternalStudyAudioUrl() {
+  const inp = document.getElementById("refExternalUrlInput");
+  const slot = document.getElementById("refExternalIframeSlot");
+  const wrap = document.getElementById("refExternalPlayerWrap");
+  const localBox = document.getElementById("refAudioPlayerBox");
+  const badge = document.getElementById("refExternalSourceBadge");
+  const pop = document.getElementById("performerListenPopover");
+  if (!inp || !slot || !wrap) return;
+
+  const parsed = parseExternalStudyAudioUrl(inp.value);
+  if (!parsed) {
+    inp.classList.add("is-invalid");
+    inp.placeholder = "Ingresa un enlace válido de YouTube o Spotify";
+    setTimeout(() => inp.classList.remove("is-invalid"), 1400);
+    return;
+  }
+
+  stopReferenceAudioPlayback();
+  refExternalAudioActive = true;
+
+  if (badge) badge.textContent = `${parsed.provider} (Enlace externo)`;
+  slot.innerHTML = `<iframe src="${parsed.embedUrl}" height="${parsed.height}" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" title="Reproductor externo ${parsed.provider}"></iframe>`;
+
+  wrap.classList.remove("hidden");
+  localBox?.classList.add("hidden");
+  document.getElementById("refExternalUrlBar")?.classList.add("hidden");
+  document.getElementById("btnToggleExternalAudioUrl")?.classList.remove("active");
+  pop?.classList.add("has-external-embed");
+  syncListenChipActiveState();
+}
+
+function clearExternalStudyAudio() {
+  const slot = document.getElementById("refExternalIframeSlot");
+  const wrap = document.getElementById("refExternalPlayerWrap");
+  const localBox = document.getElementById("refAudioPlayerBox");
+  const pop = document.getElementById("performerListenPopover");
+  refExternalAudioActive = false;
+  if (slot) slot.innerHTML = "";
+  wrap?.classList.add("hidden");
+  localBox?.classList.remove("hidden");
+  pop?.classList.remove("has-external-embed");
+  syncListenChipActiveState();
 }
 
 // ==========================================================================
@@ -7693,6 +8233,9 @@ function renderMetronomeBeatsStrip() {
 function toggleMetronomePopover(e) {
   if (e) e.stopPropagation();
   closeTunerPopoverAndStop();
+  document.getElementById("performerListenPopover")?.classList.add("hidden");
+  document.getElementById("bookmarksPopover")?.classList.add("hidden");
+  syncListenChipActiveState();
   syncRehearsalContextBanner();
   const pop = document.getElementById("metronomePopover");
   if (!pop) return;
@@ -8080,7 +8623,7 @@ function toggleMetronomePlay() {
       rehearsalSessionInterval = null;
     }
     recordCompletedRehearsalSession();
-    if (btn) btn.textContent = "▶ Iniciar ensayo";
+    if (btn) btn.textContent = "▶ Iniciar metrónomo";
     if (chip) chip.classList.remove("active");
     if (timerPill) timerPill.classList.remove("is-running");
     return;
@@ -8111,7 +8654,7 @@ function toggleMetronomePlay() {
   runMetronomeScheduler();
   metroLookaheadTimer = setInterval(runMetronomeScheduler, 25);
 
-  if (btn) btn.textContent = "■ Detener ensayo";
+  if (btn) btn.textContent = "■ Detener metrónomo";
   if (chip) chip.classList.add("active");
 }
 
@@ -8405,6 +8948,9 @@ function cycleTunerInstrument() {
 function toggleTunerPopover(e) {
   if (e) e.stopPropagation();
   document.getElementById("metronomePopover")?.classList.add("hidden");
+  document.getElementById("performerListenPopover")?.classList.add("hidden");
+  document.getElementById("bookmarksPopover")?.classList.add("hidden");
+  syncListenChipActiveState();
   const pop = document.getElementById("tunerPopover");
   if (!pop) return;
 
@@ -9029,7 +9575,7 @@ function saveProgramQuickOrder(fromWorkMenu = false) {
 // Gestor global unificado para cerrar menús y popovers al tocar fuera (Fase B - M2)
 document.addEventListener("pointerdown", (e) => {
   const isMainControl = e.target.closest(
-    ".floating-hud-top, .lib-unified-row, .lib-filter-bar, .bottom-nav-dock, #floatingImportFab, #bachGptFab, #btnSettingsDrawer, .work-more-btn, #perfContextToolbar"
+    ".floating-hud-top, .performer-top-bar, #fountainPenAnchor, .lib-unified-row, .lib-filter-bar, .bottom-nav-dock, #floatingImportFab, #bachGptFab, #btnSettingsDrawer, .work-more-btn"
   );
 
   const floatingMenus = [
@@ -9042,10 +9588,10 @@ document.addEventListener("pointerdown", (e) => {
     { id: "settingsDrawer", trigger: "#btnSettingsDrawer", close: () => document.getElementById("settingsDrawer")?.classList.add("hidden") },
     { id: "brushPopover", trigger: "#btnBrushStyle", close: () => document.getElementById("brushPopover")?.classList.add("hidden") },
     { id: "stampPopover", trigger: "#btnStamps", close: () => { if (studyTool !== "stamp") document.getElementById("stampPopover")?.classList.add("hidden"); } },
-    { id: "metronomePopover", trigger: "#metroLiveChip, #btnCtxRehearse", close: () => { document.getElementById("metronomePopover")?.classList.add("hidden"); if (activePerformerContext === "rehearse") { activePerformerContext = "read"; syncPerformerContextButtonsUI(); } } },
+    { id: "metronomePopover", trigger: "#metroLiveChip", close: () => { document.getElementById("metronomePopover")?.classList.add("hidden"); if (activePerformerContext === "rehearse") { activePerformerContext = "read"; syncPerformerContextButtonsUI(); } } },
     { id: "tunerPopover", trigger: "#tunerLiveChip", close: () => closeTunerPopoverAndStop() },
-    { id: "performerListenPopover", trigger: "#btnCtxListen", close: () => closePerformerListenPopover() },
-    { id: "performerMorePopover", trigger: "#btnCtxMore", close: () => closePerformerMorePopover() }
+    { id: "performerListenPopover", trigger: "#listenLiveChip", close: () => closePerformerListenPopover() },
+    { id: "bookmarksPopover", trigger: "#bookmarkStarWrap", close: () => document.getElementById("bookmarksPopover")?.classList.add("hidden") }
   ];
 
   let closedAny = false;
@@ -9095,6 +9641,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   await loadSavedPdfsFromDb();
   loadScoreMetadataOverrides();
   loadFavoritesState();
+  loadStudyBookmarksFromStorage();
   loadProgramsState();
   await loadStudyAnnotationsFromStorage();
   initBachGptWidget();
@@ -9107,6 +9654,12 @@ window.addEventListener("DOMContentLoaded", async () => {
   initFolioZoomAndPan();
   syncSettingsGeminiKeyInput();
   initCadenzaPwaServiceWorker();
+  const bachInp = document.getElementById("bachUserInput");
+  if (bachInp) {
+    bachInp.addEventListener("input", () => {
+      delete bachInp.dataset.autoPreloaded;
+    });
+  }
   const perfSvg = document.getElementById("performerSvg");
   if (perfSvg) perfSvg.innerHTML = buildPortraitScoreSvg(-1);
   initStudyInteraction();
@@ -9203,6 +9756,8 @@ async function exportCadenzaFullBackup() {
       metronomePresets: JSON.parse(localStorage.getItem(METRO_STORAGE_KEY) || "{}"),
       rehearsalPassages: rehearsalPassagesByScore,
       rehearsalSessions: JSON.parse(localStorage.getItem(REHEARSAL_SESSIONS_STORAGE_KEY) || "[]"),
+      studyBookmarks: JSON.parse(localStorage.getItem(BOOKMARKS_STORAGE_KEY) || "{}"),
+      lastStudied: loadLastStudiedRecord(),
       lastStudySession: loadLastStudySessionState()
     };
 
@@ -9282,6 +9837,15 @@ async function importCadenzaBackupFile(fileList) {
       localStorage.setItem(REHEARSAL_SESSIONS_STORAGE_KEY, JSON.stringify(data.rehearsalSessions));
     }
 
+    if (data.studyBookmarks && typeof data.studyBookmarks === "object") {
+      localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(data.studyBookmarks));
+      loadStudyBookmarksFromStorage();
+    }
+
+    if (data.lastStudied) {
+      localStorage.setItem(LAST_STUDIED_KEY, JSON.stringify(data.lastStudied));
+    }
+
     if (data.lastStudySession) {
       localStorage.setItem(LAST_SESSION_STORAGE_KEY, JSON.stringify(data.lastStudySession));
     }
@@ -9321,7 +9885,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   navigator.serviceWorker
-    .register("./sw.js?v=116", { updateViaCache: "none" })
+    .register("./sw.js?v=117", { updateViaCache: "none" })
     .then((reg) => {
       reg.update().catch(() => {});
     })

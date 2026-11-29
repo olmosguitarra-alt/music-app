@@ -1,7 +1,7 @@
 {
   "name": "Cadenza — Estación de Trabajo Musical",
   "short_name": "Cadenza",
-  "description": "Lectura, anotación, ensayo e interpretación de partituras para tablets y móvil.",
+  "description": "Lectura, anotación, estudio e interpretación de partituras para tablets y móvil.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
