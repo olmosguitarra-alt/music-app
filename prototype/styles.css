@@ -16470,10 +16470,24 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   font-weight: 600 !important;
 }
 
-/* 2. Punto 2: En Modo Estudio, evitar que las zonas laterales invisibles de paso de página
-      intercepten toques destinados a colocar sellos o escribir sobre la partitura */
-#mode-performer.is-study-mode .invisible-page-zone {
+/* 2. Punto 2: En Modo Estudio, habilitar las zonas laterales invisibles de paso de página cuando el riel de escritura
+      está cerrado, y desactivarlas únicamente cuando el riel de escritura o los sellos están activos */
+#mode-performer.is-study-mode:not(.rail-open-drawing) .invisible-page-zone {
+  pointer-events: auto !important;
+}
+
+#mode-performer.is-study-mode.rail-open-drawing .invisible-page-zone {
   pointer-events: none !important;
+}
+
+#mode-performer.is-study-mode:not(.rail-open-drawing) #performerCanvas,
+#mode-performer.is-study-mode:not(.rail-open-drawing) #performerCanvasRight {
+  pointer-events: none !important;
+}
+
+#mode-performer.is-study-mode.rail-open-drawing #performerCanvas,
+#mode-performer.is-study-mode.rail-open-drawing #performerCanvasRight {
+  pointer-events: auto !important;
 }
 
 /* 3. Punto 3: Cabeceras de arrastre táctil fluido (dedo o stylus) para Sellos, Metrónomo y Audio de estudio */
@@ -16575,5 +16589,89 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
     width: 136px !important;
   }
 }
+
+/* ==========================================================================
+   V121 — VISUALIZACIÓN MINIMALISTA DE ENLACE EXTERNO EN AUDIO DE ESTUDIO,
+          SELLOS VISIBLES SOBRE PDF Y BOTÓN DE ARRASTRE CON RETORNO A ORIGEN
+   ========================================================================== */
+
+/* Visualización minimalista cuando se inserta un enlace externo en Audio de estudio (sin textos periféricos) */
+#mode-performer #performerListenPopover.has-external-embed .ref-external-player-wrap {
+  position: relative !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  gap: 0 !important;
+}
+
+#mode-performer #performerListenPopover.has-external-embed .ref-ext-bar,
+#mode-performer #performerListenPopover.has-external-embed .ref-ext-cors-notice {
+  display: none !important;
+}
+
+#mode-performer #performerListenPopover.has-external-embed .ref-ext-iframe-box {
+  border-radius: 10px !important;
+  overflow: hidden !important;
+}
+
+#mode-performer #performerListenPopover .ref-ext-floating-close {
+  position: absolute !important;
+  top: 6px !important;
+  right: 6px !important;
+  width: 22px !important;
+  height: 22px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  border: 0.5px solid rgba(255, 255, 255, 0.25) !important;
+  background: rgba(18, 16, 14, 0.72) !important;
+  color: #ffffff !important;
+  font-size: 11px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  z-index: 12 !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+}
+
+#mode-performer #performerListenPopover .ref-ext-floating-close:hover {
+  background: rgba(18, 16, 14, 0.92) !important;
+}
+
+/* Botón de agarre (⋮⋮) con área táctil cómoda para arrastrar o tocar (toque simple regresa a posición inicial) */
+.stamp-drag-grip,
+.metro-drag-grip,
+.study-audio-drag-grip {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 22px !important;
+  height: 22px !important;
+  border-radius: 6px !important;
+  padding: 0 3px !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
+}
+
+.stamp-drag-grip:hover,
+.metro-drag-grip:hover,
+.study-audio-drag-grip:hover {
+  background: color-mix(in srgb, var(--accent) 15%, transparent) !important;
+  color: var(--accent) !important;
+  opacity: 1 !important;
+}
+
+/* Garantizar que la capa de sellos y texto de molde esté siempre visible por encima del PDF y del lienzo de dibujo */
+#mode-performer .mold-layer {
+  z-index: 25 !important;
+}
+
+#mode-performer .mold-item.is-stamp-badge {
+  font-family: "Georgia", "Times New Roman", serif;
+  font-weight: 700;
+  font-style: italic;
+  user-select: none;
+}
+
 
 

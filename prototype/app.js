@@ -4333,7 +4333,7 @@ const stampProfiles = {
 };
 
 let studyTool = "pen";
-let inkColor = "#23426e";
+let inkColor = "#201c19";
 let autoMold = false;
 let selectedStamp = null;
 
@@ -4361,14 +4361,25 @@ function switchStampTab(key, btn) {
   if (sel && sel.value !== key) sel.value = key;
   const grid = document.getElementById("stampGrid");
   if (!grid) return;
-  grid.innerHTML = (stampProfiles[key] || [])
-    .map((st) => {
+  const list = stampProfiles[key] || [];
+  if (studyTool === "stamp" && (!selectedStamp || !list.includes(selectedStamp))) {
+    selectedStamp = list[0] || "mf";
+  }
+  grid.innerHTML = list
+    .map((st, idx) => {
       const activeCls = selectedStamp === st && studyTool === "stamp" ? " active" : "";
       const longAttr = st.length >= 6 ? ' data-long="true"' : "";
-      const safe = st.replace(/'/g, "\\'");
-      return `<button type="button" class="stamp-btn${activeCls}"${longAttr} onclick="chooseStamp('${safe}', this)">${st}</button>`;
+      const safeKey = String(key).replace(/'/g, "\\'");
+      return `<button type="button" class="stamp-btn${activeCls}"${longAttr} data-stamp-idx="${idx}" onclick="chooseStampByIndex('${safeKey}', ${idx}, this)">${st}</button>`;
     })
     .join("");
+}
+
+function chooseStampByIndex(catKey, idx, btn) {
+  const list = stampProfiles[catKey] || [];
+  const st = list[idx];
+  if (!st) return;
+  chooseStamp(st, btn);
 }
 
 function toggleStampPopover(forceState) {
@@ -4530,12 +4541,26 @@ function toggleSmartFontPopover(forceState) {
   }
 }
 
-function bindFloatingPopoverDrag(popoverId, headerId) {
+function resetFloatingPopoverPosition(popoverId) {
+  const pop = document.getElementById(popoverId);
+  if (!pop) return;
+  pop.classList.remove("is-user-dragged");
+  pop.style.removeProperty("left");
+  pop.style.removeProperty("top");
+  pop.style.removeProperty("right");
+  pop.style.removeProperty("bottom");
+  pop.style.removeProperty("transform");
+  pop.style.removeProperty("width");
+}
+
+function bindFloatingPopoverDrag(popoverId, headerId, gripSelector) {
   const pop = document.getElementById(popoverId);
   const header = document.getElementById(headerId);
   if (!pop || !header) return;
 
   let isDragging = false;
+  let hasMoved = false;
+  let startedOnGrip = false;
   let activePointerId = null;
   let startX = 0;
   let startY = 0;
@@ -4548,6 +4573,11 @@ function bindFloatingPopoverDrag(popoverId, headerId) {
   header.addEventListener("pointerdown", (e) => {
     if (e.target.closest("button, input, select, a, .metro-beat-node")) return;
     isDragging = true;
+    hasMoved = false;
+    startedOnGrip = Boolean(
+      (gripSelector && e.target.closest(gripSelector)) ||
+      e.target.closest(".stamp-drag-grip, .metro-drag-grip, .study-audio-drag-grip")
+    );
     activePointerId = e.pointerId;
     header.style.cursor = "grabbing";
     try {
@@ -4559,14 +4589,6 @@ function bindFloatingPopoverDrag(popoverId, headerId) {
     origTop = rect.top;
     startX = e.clientX;
     startY = e.clientY;
-
-    pop.classList.add("is-user-dragged");
-    pop.style.setProperty("left", `${origLeft}px`, "important");
-    pop.style.setProperty("top", `${origTop}px`, "important");
-    pop.style.setProperty("right", "auto", "important");
-    pop.style.setProperty("bottom", "auto", "important");
-    pop.style.setProperty("transform", "none", "important");
-    pop.style.setProperty("width", `${rect.width}px`, "important");
     e.preventDefault();
     e.stopPropagation();
   });
@@ -4575,6 +4597,20 @@ function bindFloatingPopoverDrag(popoverId, headerId) {
     if (!isDragging || (activePointerId !== null && e.pointerId !== activePointerId)) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
+
+    if (!hasMoved) {
+      if (Math.hypot(dx, dy) < 5) return;
+      hasMoved = true;
+      const rect = pop.getBoundingClientRect();
+      pop.classList.add("is-user-dragged");
+      pop.style.setProperty("left", `${origLeft}px`, "important");
+      pop.style.setProperty("top", `${origTop}px`, "important");
+      pop.style.setProperty("right", "auto", "important");
+      pop.style.setProperty("bottom", "auto", "important");
+      pop.style.setProperty("transform", "none", "important");
+      pop.style.setProperty("width", `${rect.width}px`, "important");
+    }
+
     const w = pop.offsetWidth || 240;
     const h = pop.offsetHeight || 180;
     const newX = Math.max(6, Math.min(window.innerWidth - w - 6, origLeft + dx));
@@ -4590,12 +4626,20 @@ function bindFloatingPopoverDrag(popoverId, headerId) {
 
   const endDrag = (e) => {
     if (!isDragging || (activePointerId !== null && e.pointerId !== activePointerId)) return;
+    const wasTapWithoutMove = !hasMoved;
+    const shouldResetPosition = wasTapWithoutMove && (startedOnGrip || pop.classList.contains("is-user-dragged"));
     isDragging = false;
+    hasMoved = false;
+    startedOnGrip = false;
     activePointerId = null;
     header.style.cursor = "grab";
     try {
       header.releasePointerCapture(e.pointerId);
     } catch (_) {}
+
+    if (shouldResetPosition) {
+      resetFloatingPopoverPosition(popoverId);
+    }
   };
 
   header.addEventListener("pointerup", endDrag);
@@ -4603,8 +4647,8 @@ function bindFloatingPopoverDrag(popoverId, headerId) {
 }
 
 function initStampPaletteDrag() {
-  bindFloatingPopoverDrag("stampPopover", "stampPaletteHeader");
-  bindFloatingPopoverDrag("performerListenPopover", "studyAudioHeader");
+  bindFloatingPopoverDrag("stampPopover", "stampPaletteHeader", ".stamp-drag-grip");
+  bindFloatingPopoverDrag("performerListenPopover", "studyAudioHeader", ".study-audio-drag-grip");
 }
 
 let brushWidth = 2.4;
@@ -4828,9 +4872,13 @@ function togglePerformerContext(ctxName, e) {
 }
 
 function isWritingAllowed() {
-  if (performanceMode === "study") return true;
   const performer = document.getElementById("mode-performer");
-  return Boolean(performer && performer.classList.contains("rail-open-drawing"));
+  if (!performer) return false;
+  if (performer.classList.contains("rail-open-drawing")) return true;
+  const stampPop = document.getElementById("stampPopover");
+  if (stampPop && !stampPop.classList.contains("hidden")) return true;
+  if (studyTool === "stamp" && selectedStamp) return true;
+  return false;
 }
 
 let committedLayerCanvas = null;
@@ -6384,29 +6432,54 @@ function initStudyInteraction() {
     });
   });
 
-  // Gestos táctiles en Modo Concierto: swipe lateral (página) y swipe desde la base (emerger HUD)
+  // Gestos táctiles en Modo Estudio (cuando la pluma/sellos no están abiertos) y en Modo Concierto:
+  // Deslizamiento horizontal para cambio de página manual:
+  //   - Deslizamiento hacia la izquierda (dx < 0) -> página anterior (turnPage(-1))
+  //   - Deslizamiento hacia la derecha (dx > 0) -> siguiente página (turnPage(1))
   if (stage) {
     let swipeStartX = 0;
     let swipeStartY = 0;
-    stage.addEventListener("touchstart", (e) => {
-      if (performanceMode !== "concert" || isWritingAllowed() || e.touches.length !== 1) return;
-      swipeStartX = e.touches[0].clientX;
-      swipeStartY = e.touches[0].clientY;
-    }, { passive: true });
-    stage.addEventListener("touchend", (e) => {
-      if (performanceMode !== "concert" || isWritingAllowed() || e.changedTouches.length !== 1) return;
-      const dx = e.changedTouches[0].clientX - swipeStartX;
-      const dy = e.changedTouches[0].clientY - swipeStartY;
-      // Deslizar desde la base hacia arriba revela el HUD de Concierto
-      if (swipeStartY >= window.innerHeight - 90 && dy < -32 && Math.abs(dy) > Math.abs(dx)) {
+    let swipePointerId = null;
+
+    stage.addEventListener("pointerdown", (e) => {
+      if (isWritingAllowed() || isMultiTouchPinching) {
+        swipePointerId = null;
+        return;
+      }
+      if (e.target.closest("button, .floating-bottom-bar, .concert-exit-overlay, .concert-audio-satellite, .mold-item, .perf-utility-popover, .concepts-popover")) {
+        swipePointerId = null;
+        return;
+      }
+      swipePointerId = e.pointerId;
+      swipeStartX = e.clientX;
+      swipeStartY = e.clientY;
+    });
+
+    stage.addEventListener("pointerup", (e) => {
+      if (swipePointerId === null || e.pointerId !== swipePointerId) return;
+      swipePointerId = null;
+      if (isWritingAllowed() || isMultiTouchPinching || zoomScale > 1.05) return;
+
+      const dx = e.clientX - swipeStartX;
+      const dy = e.clientY - swipeStartY;
+
+      // En Modo Concierto: deslizar desde la base hacia arriba revela el HUD
+      if (performanceMode === "concert" && swipeStartY >= window.innerHeight - 90 && dy < -32 && Math.abs(dy) > Math.abs(dx)) {
         document.body.classList.remove("concert-immersion");
         scheduleConcertAutoHide();
         return;
       }
-      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-        turnPage(dx < 0 ? 1 : -1);
+
+      // Deslizamiento horizontal: Izquierda (dx < 0) -> Página anterior (-1) | Derecha (dx > 0) -> Siguiente página (+1)
+      if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        lastPageSwipeTimestamp = performance.now();
+        turnPage(dx < 0 ? -1 : 1);
       }
-    }, { passive: true });
+    });
+
+    stage.addEventListener("pointercancel", () => {
+      swipePointerId = null;
+    });
   }
 }
 
@@ -6693,20 +6766,23 @@ function scheduleConcertAutoHide() {
   }, 3500);
 }
 
+let lastPageSwipeTimestamp = 0;
+
 function handlePerformerStageTap(e) {
   if (isWritingAllowed()) return;
+  if (performance.now() - lastPageSwipeTimestamp < 320) return;
   if (e.target.closest("button, .floating-bottom-bar, .concert-exit-overlay, .concert-audio-satellite, .mold-item")) {
     if (performanceMode === "concert") scheduleConcertAutoHide();
     return;
   }
 
-  // En modo Lectura (Ensayo sin pluma abierta) o Concierto: Lateral izquierdo (<= 30%) retrocede, Lateral derecho (> 62%) avanza
+  // En modo Lectura (Estudio sin pluma/sellos abiertos) o Concierto: Lateral izquierdo (<= 32%) retrocede, Lateral derecho (>= 65%) avanza
   const xRatio = (e.clientX || 0) / Math.max(1, window.innerWidth);
-  if (xRatio < 0.30) {
+  if (xRatio <= 0.32) {
     turnPage(-1);
     return;
   }
-  if (xRatio > 0.62) {
+  if (xRatio >= 0.65) {
     turnPage(1);
     return;
   }
@@ -9187,7 +9263,7 @@ function initMetronomePopover() {
   renderMetronomeBeatsStrip();
   setMetronomeBpm(metroBpm, { fromTrainer: true });
   syncRehearsalContextBanner();
-  bindFloatingPopoverDrag("metronomePopover", "metroPopoverHeader");
+  bindFloatingPopoverDrag("metronomePopover", "metroPopoverHeader", ".metro-drag-grip");
 }
 
 // ==========================================================================
@@ -9998,6 +10074,10 @@ document.addEventListener("pointerdown", (e) => {
   const isMainControl = e.target.closest(
     ".floating-hud-top, .performer-top-bar, #fountainPenAnchor, .lib-unified-row, .lib-filter-bar, .bottom-nav-dock, #floatingImportFab, #bachGptFab, #btnSettingsDrawer, .work-more-btn"
   );
+  // Si el usuario toca sobre el lienzo del visor o áreas de página, permitir cerrar menús emergentes sin bloquear el toque en la partitura
+  const isPerformerStageAction = Boolean(
+    e.target.closest("#performerStage, #performerSpreadWrap, .invisible-page-zone, .draw-layer, .mold-layer")
+  );
 
   const floatingMenus = [
     { id: "workActionsMenu", trigger: ".work-more-btn", close: () => closeWorkActionsMenu() },
@@ -10022,6 +10102,8 @@ document.addEventListener("pointerdown", (e) => {
     const el = document.getElementById(m.id);
     if (el && !el.classList.contains("hidden") && !e.target.closest(`#${m.id}`)) {
       if (m.trigger && e.target.closest(m.trigger)) continue;
+      // Si el usuario tiene un sello activo y toca la partitura para estamparlo, no cerrar la paleta de sellos
+      if (m.id === "stampPopover" && (studyTool === "stamp" || selectedStamp)) continue;
       m.close();
       closedAny = true;
     }
@@ -10048,7 +10130,7 @@ document.addEventListener("pointerdown", (e) => {
     }
   }
 
-  if (closedAny && !isMainControl) {
+  if (closedAny && !isMainControl && !isPerformerStageAction) {
     e.preventDefault();
     e.stopPropagation();
     const suppressNextClick = (ev) => {
@@ -10190,7 +10272,7 @@ async function exportCadenzaFullBackup() {
   try {
     const backupPayload = {
       app: "Cadenza",
-      version: "V120",
+      version: "V121",
       exportedAt: new Date().toISOString(),
       annotations: {
         strokes: studyPageStrokes,
@@ -10332,7 +10414,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   navigator.serviceWorker
-    .register("./sw.js?v=120", { updateViaCache: "none" })
+    .register("./sw.js?v=121", { updateViaCache: "none" })
     .then((reg) => {
       reg.update().catch(() => {});
     })
