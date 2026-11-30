@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=118" />
+  <link rel="manifest" href="manifest.json?v=119" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236b172b'/%3E%3Cpath d='M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4' stroke='%23f7efe7' stroke-opacity='.45' stroke-width='1.5' fill='none'/%3E%3Ctext x='18' y='45' font-family='Georgia,serif' font-size='38' fill='%23fcf8f4'%3EC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@400;600;700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=118" />
+  <link rel="stylesheet" href="styles.css?v=119" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -422,9 +422,6 @@
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
             <span>Biblioteca</span>
           </button>
-          <button type="button" class="perf-util-btn perf-quick-cut-btn" id="btnStudyQuickPdfEdit" onclick="openCurrentScoreInPdfWorkshop()" title="Editor rápido de páginas PDF" aria-label="Editor rápido de páginas PDF">
-            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
-          </button>
           <button type="button" class="perf-util-btn perf-editor-shortcut" id="btnStudyFullEditor" onclick="switchMode('editor')" title="Abrir en Modo Editor" aria-label="Modo Editor">
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9M3 12h6M3 16h13M3 20h18"/><path d="M13.5 14.5L19.5 4.5l2.5 1.5-6 10-3 1.5z"/></svg>
           </button>
@@ -443,11 +440,24 @@
           <div class="perf-bookmarks-popover hidden" id="bookmarksPopover" onclick="event.stopPropagation()"></div>
         </div>
 
-        <!-- Selector de vista de página solo con iconos dinámicos -->
-        <button type="button" class="perf-util-btn perf-layout-btn" id="btnPerformerLayout" onclick="cyclePageLayout()" title="Vista: Página completa" aria-label="Vista: Página completa">
-          <span id="performerLayoutIcon" class="perf-layout-ico">
-            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg>
-          </span>
+        <!-- Selector de vista de página (1 Pág / 2 Págs) + pestaña para mostrar/ocultar portada del PDF -->
+        <div class="perf-layout-wrap" id="layoutOptionsWrap">
+          <div class="perf-star-chip perf-layout-chip" id="layoutStarChip">
+            <button type="button" class="perf-util-btn perf-layout-btn" id="btnPerformerLayout" onclick="cyclePageLayout()" title="Vista: Página completa" aria-label="Vista: Página completa">
+              <span id="performerLayoutIcon" class="perf-layout-ico">
+                <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg>
+              </span>
+            </button>
+            <button type="button" class="perf-star-caret perf-layout-caret" id="btnLayoutDropdown" onclick="toggleLayoutOptionsPopover(event)" title="Portada y emparejamiento de páginas" aria-label="Configurar portada y páginas adjuntas">
+              <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+          <div class="perf-bookmarks-popover perf-layout-popover hidden" id="layoutOptionsPopover" onclick="event.stopPropagation()"></div>
+        </div>
+
+        <!-- Tijeras (Editor rápido de páginas PDF) colocado entre el cambio de vista de página y la pluma -->
+        <button type="button" class="perf-util-btn perf-quick-cut-btn" id="btnStudyQuickPdfEdit" onclick="openCurrentScoreInPdfWorkshop()" title="Editor rápido de páginas PDF" aria-label="Editor rápido de páginas PDF">
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
         </button>
       </div>
 
@@ -678,10 +688,10 @@
         </div>
       </div>
       <div class="brush-pop-section">
-        <span class="brush-pop-label">Rechazo de palma</span>
+        <span class="brush-pop-label">Entrada de escritura</span>
         <div class="popover-segmented">
-          <button type="button" class="p-seg active" id="btnPalmAuto" onclick="setFingerDrawAllowed(false, this)">Solo Stylus</button>
-          <button type="button" class="p-seg" id="btnPalmFinger" onclick="setFingerDrawAllowed(true, this)">Con dedo</button>
+          <button type="button" class="p-seg" id="btnPalmAuto" onclick="setFingerDrawAllowed(false, this)">Solo Stylus</button>
+          <button type="button" class="p-seg active" id="btnPalmFinger" onclick="setFingerDrawAllowed(true, this)">Stylus y dedo</button>
         </div>
       </div>
     </div>
@@ -1018,11 +1028,10 @@
       </button>
     </div>
 
-    <!-- CONTROL SUPERIOR IZQUIERDO PARA REGRESAR A MODO ESTUDIO DESDE CONCIERTO -->
+    <!-- CONTROL SUPERIOR IZQUIERDO PARA REGRESAR A MODO ESTUDIO DESDE CONCIERTO (SOLO FLECHA LINEAL MINIMALISTA) -->
     <div class="concert-exit-overlay" id="concertExitOverlay">
-      <button type="button" class="concert-return-btn" id="btnReturnToStudy" onclick="setPerformanceMode('study')" title="Volver a Modo Estudio" aria-label="Volver a Modo Estudio">
+      <button type="button" class="concert-return-btn concert-return-icon-only" id="btnReturnToStudy" onclick="setPerformanceMode('study')" title="Volver a Modo Estudio" aria-label="Volver a Modo Estudio">
         <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-        <span>Estudio</span>
       </button>
     </div>
 
@@ -1332,7 +1341,7 @@
     <div class="settings-section">
       <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
       <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V118 (Network-First)</span>
+        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V119 (Network-First)</span>
         <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
           📲 Instalar Cadenza en este dispositivo
         </button>
@@ -1429,6 +1438,6 @@
     <span class="pdf-loading-text">Cargando...</span>
   </div>
 
-  <script src="app.js?v=118"></script>
+  <script src="app.js?v=119"></script>
 </body>
 </html>

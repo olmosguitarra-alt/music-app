@@ -701,7 +701,31 @@ async function renderActiveScorePage() {
   const isTwoPages = layouts[layoutIdx] === "2 Págs";
   const spreadWrap = document.getElementById("performerSpreadWrap");
   const rightSheet = document.getElementById("performerSheetRight");
-  const hasSecondPage = isTwoPages && pageNum + 1 <= total;
+  const coverShown = typeof isScoreCoverShown === "function" ? isScoreCoverShown() : true;
+  const coverAlone = typeof isScoreCoverAlone === "function" ? isScoreCoverAlone() : false;
+  if (!coverShown && total > 1 && pageNum === 1) {
+    pageNum = 2;
+  }
+  if (isTwoPages && total > 1) {
+    if (!coverShown) {
+      // Sin portada: pares 2-3, 4-5, 6-7...
+      if (pageNum > 2 && pageNum % 2 === 1 && pageNum < total) {
+        pageNum -= 1;
+      }
+    } else if (coverAlone) {
+      // Portada sola (Pág. 1 sola) y luego 2-3, 4-5, 6-7...
+      if (pageNum > 1 && pageNum % 2 === 1 && pageNum < total) {
+        pageNum -= 1;
+      }
+    } else {
+      // Páginas adjuntas estándar: 1-2, 3-4, 5-6...
+      if (pageNum % 2 === 0) {
+        pageNum = Math.max(1, pageNum - 1);
+      }
+    }
+  }
+  const isStandaloneCover = isTwoPages && coverShown && coverAlone && pageNum === 1;
+  const hasSecondPage = isTwoPages && !isStandaloneCover && pageNum + 1 <= total;
 
   if (spreadWrap && rightSheet) {
     spreadWrap.classList.toggle("two-pages", hasSecondPage);
@@ -722,6 +746,10 @@ async function renderActiveScorePage() {
   const isRealPdf = Boolean(activeScore.isRealPdf && currentPdfDocInstance);
   if (sheetEl) sheetEl.classList.toggle("folio-real-pdf-clean", isRealPdf);
   if (rightSheet) rightSheet.classList.toggle("folio-real-pdf-clean", isRealPdf);
+
+  // Sincronizar etiquetas de página una vez aplicada la preferencia de portada
+  if (metaRight) metaRight.textContent = `Pág. ${pageNum} / ${total}`;
+  if (footerRight) footerRight.textContent = `Folio ${pageNum} / ${total}`;
 
   if (isRealPdf) {
     if (svgEl) svgEl.classList.add("hidden");
@@ -764,8 +792,9 @@ async function renderActiveScorePage() {
   if (typeof renderStudyPageScrubber === "function") renderStudyPageScrubber();
 }
 
-// Caché en memoria de páginas PDF renderizadas (Fase C - N1)
+// Caché en memoria de páginas PDF renderizadas (Fase C - N1) y cancelación segura de tareas activas
 const pdfRenderedPageCache = new Map();
+const activePdfRenderTasks = new WeakMap();
 
 function getPdfRenderCacheKey(scoreId, pNum, cw, ch, boost) {
   return `${scoreId}:${pNum}:${Math.round(cw / 16)}x${Math.round(ch / 16)}:${boost.toFixed(1)}`;
@@ -773,37 +802,78 @@ function getPdfRenderCacheKey(scoreId, pNum, cw, ch, boost) {
 
 async function renderPdfPageToCanvas(pdfPage, canvas, containerEl, zoomBoost = 1) {
   if (!pdfPage || !canvas || !containerEl) return;
-  const cw = Math.max(320, containerEl.clientWidth || 760);
-  const ch = Math.max(420, containerEl.clientHeight || 920);
-  const boost = Math.max(1, Math.min(2.5, zoomBoost || 1));
+
+  // Cancelar cualquier renderizado previo en curso sobre este mismo canvas para evitar inversión o corrupción
+  const prevTask = activePdfRenderTasks.get(canvas);
+  if (prevTask && typeof prevTask.cancel === "function") {
+    try {
+      prevTask.cancel();
+    } catch (_) {}
+    activePdfRenderTasks.delete(canvas);
+  }
+
+  const cw = Math.max(240, containerEl.clientWidth || window.innerWidth || 760);
+  const ch = Math.max(240, containerEl.clientHeight || window.innerHeight || 920);
+  const boost = Math.max(1, Math.min(2.2, zoomBoost || 1));
+  const dpr = Math.min(2.25, Math.max(1.25, window.devicePixelRatio || 1.5));
   const scoreId = activeScore ? activeScore.id : 0;
   const cacheKey = getPdfRenderCacheKey(scoreId, pdfPage.pageNumber, cw, ch, boost);
 
   const cachedBitmap = pdfRenderedPageCache.get(cacheKey);
   if (cachedBitmap && cachedBitmap.width > 0 && cachedBitmap.height > 0) {
-    canvas.width = cachedBitmap.width;
-    canvas.height = cachedBitmap.height;
+    if (canvas.width !== cachedBitmap.width) canvas.width = cachedBitmap.width;
+    if (canvas.height !== cachedBitmap.height) canvas.height = cachedBitmap.height;
     const ctx = canvas.getContext("2d");
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(cachedBitmap, 0, 0);
     return;
   }
 
-  const unscaled = pdfPage.getViewport({ scale: 1 });
-  const scale = Math.min(cw / unscaled.width, ch / unscaled.height) * (window.devicePixelRatio || 1.5) * boost;
-  const viewport = pdfPage.getViewport({ scale });
+  const baseRotation = typeof pdfPage.rotate === "number" ? pdfPage.rotate : 0;
+  const unscaled = pdfPage.getViewport({ scale: 1, rotation: baseRotation });
+  const fitCssScale = Math.min(cw / Math.max(1, unscaled.width), ch / Math.max(1, unscaled.height));
+  const renderScale = fitCssScale * dpr * boost;
+  const viewport = pdfPage.getViewport({ scale: renderScale, rotation: baseRotation });
 
-  canvas.width = viewport.width;
-  canvas.height = viewport.height;
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  await pdfPage.render({ canvasContext: ctx, viewport }).promise;
+  // Renderizar en un buffer offscreen para que el canvas visible jamás parpadee ni quede en blanco al hacer zoom
+  const off = document.createElement("canvas");
+  off.width = Math.max(1, Math.round(viewport.width));
+  off.height = Math.max(1, Math.round(viewport.height));
+  const offCtx = off.getContext("2d", { alpha: false });
+  offCtx.setTransform(1, 0, 0, 1, 0, 0);
+  offCtx.fillStyle = "#ffffff";
+  offCtx.fillRect(0, 0, off.width, off.height);
+
+  const renderTask = pdfPage.render({
+    canvasContext: offCtx,
+    viewport,
+    background: "#ffffff"
+  });
+  activePdfRenderTasks.set(canvas, renderTask);
 
   try {
-    const off = document.createElement("canvas");
-    off.width = canvas.width;
-    off.height = canvas.height;
-    off.getContext("2d").drawImage(canvas, 0, 0);
+    await renderTask.promise;
+  } catch (err) {
+    if (err && (err.name === "RenderingCancelledException" || String(err).includes("cancelled"))) {
+      return;
+    }
+    console.warn("Aviso renderizando página PDF:", err);
+    return;
+  } finally {
+    if (activePdfRenderTasks.get(canvas) === renderTask) {
+      activePdfRenderTasks.delete(canvas);
+    }
+  }
+
+  if (canvas.width !== off.width) canvas.width = off.width;
+  if (canvas.height !== off.height) canvas.height = off.height;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(off, 0, 0);
+
+  try {
     if (pdfRenderedPageCache.size > 8) {
       const oldestKey = pdfRenderedPageCache.keys().next().value;
       pdfRenderedPageCache.delete(oldestKey);
@@ -4259,7 +4329,7 @@ let selectedStamp = null;
 
 let eraserMode = "stroke"; // 'stroke' | 'pixel'
 let strictPenMode = false;
-let fingerDrawAllowed = false;
+let fingerDrawAllowed = true;
 
 function setEraserMode(mode, btn) {
   eraserMode = mode === "pixel" ? "pixel" : "stroke";
@@ -4270,7 +4340,7 @@ function setEraserMode(mode, btn) {
 
 function setFingerDrawAllowed(allowed, btn) {
   fingerDrawAllowed = Boolean(allowed);
-  if (allowed) strictPenMode = false;
+  strictPenMode = !fingerDrawAllowed;
   document.getElementById("btnPalmAuto")?.classList.toggle("active", !fingerDrawAllowed);
   document.getElementById("btnPalmFinger")?.classList.toggle("active", fingerDrawAllowed);
   if (btn) btn.classList.add("active");
@@ -4597,13 +4667,20 @@ function isWritingAllowed() {
 let committedLayerCanvas = null;
 let committedLayerCanvasRight = null;
 
+function getDrawingCanvasDpr() {
+  return Math.min(2.25, Math.max(1.25, window.devicePixelRatio || 1.5));
+}
+
 function ensureCommittedLayer(width, height, pageOffset = 0) {
+  const dpr = getDrawingCanvasDpr();
   if (pageOffset === 1) {
     if (!committedLayerCanvasRight) committedLayerCanvasRight = document.createElement("canvas");
     if (committedLayerCanvasRight.width !== width || committedLayerCanvasRight.height !== height) {
       committedLayerCanvasRight.width = width;
       committedLayerCanvasRight.height = height;
     }
+    const cCtx = committedLayerCanvasRight.getContext("2d");
+    cCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     return committedLayerCanvasRight;
   }
   if (!committedLayerCanvas) committedLayerCanvas = document.createElement("canvas");
@@ -4611,36 +4688,40 @@ function ensureCommittedLayer(width, height, pageOffset = 0) {
     committedLayerCanvas.width = width;
     committedLayerCanvas.height = height;
   }
+  const cCtx = committedLayerCanvas.getContext("2d");
+  cCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return committedLayerCanvas;
 }
 
 function calcDynamicWidth(baseWidth, pressure) {
-  const p = Math.max(0.05, Math.min(1.0, pressure || 0.5));
-  return baseWidth * (0.25 + 1.5 * p);
+  // Curva de tinta profesional (tipo StaffPad / GoodNotes): núcleo firme y bordes nítidos de alta densidad
+  const p = Math.max(0.18, Math.min(1.0, pressure || 0.65));
+  return baseWidth * (0.58 + 0.92 * Math.pow(p, 0.82));
 }
 
 function applyStrokeContextStyle(ctx, stroke) {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  ctx.imageSmoothingEnabled = true;
   if (stroke.tool === "marker") {
     ctx.globalCompositeOperation = "multiply";
-    ctx.globalAlpha = 0.35;
+    ctx.globalAlpha = 0.38;
     ctx.fillStyle = stroke.color || "#d4af37";
     ctx.strokeStyle = stroke.color || "#d4af37";
     return Math.max(14, (stroke.baseWidth || 2.4) * 5.5);
   }
   if (stroke.tool === "pencil") {
     ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = Math.min(0.7, (stroke.opacity ?? 1) * 0.7);
+    ctx.globalAlpha = Math.min(0.84, (stroke.opacity ?? 1) * 0.84);
     ctx.fillStyle = stroke.color || "#201c19";
     ctx.strokeStyle = stroke.color || "#201c19";
-    return (stroke.baseWidth || 2.0) * 0.85;
+    return (stroke.baseWidth || 2.2) * 0.92;
   }
   ctx.globalCompositeOperation = "source-over";
-  ctx.globalAlpha = Math.min(1.0, Math.max(0.1, stroke.opacity ?? 1.0));
+  ctx.globalAlpha = Math.min(1.0, Math.max(0.25, stroke.opacity ?? 1.0));
   ctx.fillStyle = stroke.color || "#23426e";
   ctx.strokeStyle = stroke.color || "#23426e";
-  return stroke.baseWidth || 2.4;
+  return (stroke.baseWidth || 2.4) * 1.12;
 }
 
 function subdivideStrokeSpine(pts) {
@@ -4658,7 +4739,7 @@ function subdivideStrokeSpine(pts) {
     const m2p = (p1.p + p2.p) / 2;
 
     const dist = Math.hypot(m2x - m1x, m2y - m1y);
-    const steps = Math.max(2, Math.min(12, Math.ceil(dist / 2.5)));
+    const steps = Math.max(2, Math.min(14, Math.ceil(dist / 1.8)));
     for (let s = 1; s <= steps; s++) {
       const t = s / steps;
       const it = 1 - t;
@@ -4679,7 +4760,7 @@ function renderStrokeToCtx(ctx, stroke) {
   const baseW = applyStrokeContextStyle(ctx, stroke);
 
   if (pts.length === 1) {
-    const r = calcDynamicWidth(baseW, pts[0].p) / 2;
+    const r = Math.max(0.8, calcDynamicWidth(baseW, pts[0].p) / 2);
     ctx.beginPath();
     ctx.arc(pts[0].x, pts[0].y, r, 0, Math.PI * 2);
     ctx.fill();
@@ -4688,7 +4769,7 @@ function renderStrokeToCtx(ctx, stroke) {
     return;
   }
 
-  // Subdividir en espina Bézier continua y dibujar cinta poligonal única (cero círculos)
+  // Subdividir en espina Bézier continua y dibujar cinta poligonal única + borde micro-sellado para nitidez de tinta real
   const spine = subdivideStrokeSpine(pts);
   const leftPts = [];
   const rightPts = [];
@@ -4732,6 +4813,13 @@ function renderStrokeToCtx(ctx, stroke) {
 
   ctx.closePath();
   ctx.fill();
+
+  // Sellar el contorno con un micro-trazo del mismo color para eliminar bordes débiles o difuminados
+  if (stroke.tool !== "marker") {
+    ctx.lineWidth = 0.45;
+    ctx.stroke();
+  }
+
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "source-over";
 }
@@ -4739,10 +4827,15 @@ function renderStrokeToCtx(ctx, stroke) {
 function redrawSingleFolioCanvas(pageOffset = 0) {
   const { canvas } = getFolioElements(pageOffset);
   if (!canvas || canvas.width === 0 || canvas.height === 0) return;
+  const dpr = getDrawingCanvasDpr();
   const ctx = canvas.getContext("2d");
   const cache = ensureCommittedLayer(canvas.width, canvas.height, pageOffset);
   const cCtx = cache.getContext("2d");
+  cCtx.save();
+  cCtx.setTransform(1, 0, 0, 1, 0, 0);
   cCtx.clearRect(0, 0, cache.width, cache.height);
+  cCtx.restore();
+  cCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const key = getStudyPageKey(pageOffset);
   const list = studyPageStrokes[key] || [];
@@ -4750,8 +4843,11 @@ function redrawSingleFolioCanvas(pageOffset = 0) {
     renderStrokeToCtx(cCtx, list[i]);
   }
 
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(cache, 0, 0);
+  ctx.restore();
 }
 
 function redrawStudyCanvas() {
@@ -5283,12 +5379,17 @@ function setInk(color, btn) {
 }
 
 function setupStudyCanvas() {
+  const dpr = getDrawingCanvasDpr();
   [0, 1].forEach((offset) => {
     const { canvas, wrap } = getFolioElements(offset);
     if (!canvas || !wrap) return;
     if (wrap.clientWidth > 0 && wrap.clientHeight > 0) {
-      canvas.width = wrap.clientWidth;
-      canvas.height = wrap.clientHeight;
+      const targetW = Math.round(wrap.clientWidth * dpr);
+      const targetH = Math.round(wrap.clientHeight * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
     }
   });
 }
@@ -5671,6 +5772,7 @@ let panY = 0;
 const MIN_ZOOM = 1.0;
 const MAX_ZOOM = 3.5;
 let pdfZoomSharpTimer = null;
+let isMultiTouchPinching = false;
 
 function applyFolioTransform() {
   const layer = document.getElementById("folioTransformLayer");
@@ -5715,17 +5817,22 @@ function scheduleAdaptivePdfSharpness() {
         await renderPdfPageToCanvas(page2, pdfCanvasRight, document.getElementById("performerWrapRight"), zoomScale);
       }
     } catch (_) {}
-  }, 250);
+  }, 260);
 }
 
 function initFolioZoomAndPan() {
-  const wrap = document.getElementById("performerWrap");
-  if (!wrap) return;
+  const stage = document.getElementById("performerSpreadWrap") || document.getElementById("performerWrap");
+  if (!stage) return;
   const activeTouches = new Map();
   let lastDist = 0;
   let lastMid = null;
-  let lastTwoFingerTapTime = 0;
   let wasPinching = false;
+
+  const getActiveBoundsWrap = () => {
+    const spread = document.getElementById("performerSpreadWrap");
+    if (spread && spread.classList.contains("two-pages")) return spread;
+    return document.getElementById("performerWrap") || stage;
+  };
 
   const clampPan = () => {
     if (zoomScale <= 1.01) {
@@ -5734,52 +5841,49 @@ function initFolioZoomAndPan() {
       panY = 0;
       return;
     }
+    const refEl = document.getElementById("performerWrap") || getActiveBoundsWrap();
     const maxPanX = 0;
-    const minPanX = wrap.clientWidth * (1 - zoomScale);
+    const minPanX = refEl.clientWidth * (1 - zoomScale);
     const maxPanY = 0;
-    const minPanY = wrap.clientHeight * (1 - zoomScale);
+    const minPanY = refEl.clientHeight * (1 - zoomScale);
     panX = Math.max(minPanX, Math.min(maxPanX, panX));
     panY = Math.max(minPanY, Math.min(maxPanY, panY));
   };
 
-  wrap.addEventListener("pointerdown", (e) => {
+  stage.addEventListener("pointerdown", (e) => {
     // 1 Stylus nunca activa zoom ni paneo
     if (e.pointerType !== "touch") return;
     activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    if (activeTouches.size === 2) {
+    if (activeTouches.size >= 2) {
+      isMultiTouchPinching = true;
       wasPinching = true;
+      window.dispatchEvent(new CustomEvent("cadenza:cancel-active-stroke"));
       const pts = Array.from(activeTouches.values());
       lastDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       lastMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
-
-      const now = performance.now();
-      if (now - lastTwoFingerTapTime < 300) {
-        resetFolioZoom();
-        lastTwoFingerTapTime = 0;
-      } else {
-        lastTwoFingerTapTime = now;
-      }
     }
-  });
+  }, { capture: true });
 
-  wrap.addEventListener("pointermove", (e) => {
+  stage.addEventListener("pointermove", (e) => {
     if (e.pointerType !== "touch" || !activeTouches.has(e.pointerId)) return;
     activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    if (activeTouches.size === 2) {
+    if (activeTouches.size >= 2) {
       e.preventDefault();
       const pts = Array.from(activeTouches.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
 
-      if (lastDist > 0 && lastMid) {
-        const r = wrap.getBoundingClientRect();
-        const factor = dist / lastDist;
+      if (lastDist > 8 && lastMid) {
+        const refEl = document.getElementById("performerWrap") || stage;
+        const r = refEl.getBoundingClientRect();
+        const rawFactor = dist / lastDist;
+        // Limitar saltos bruscos de hardware táctil para evitar que el zoom se regrese de golpe
+        const factor = Math.max(0.82, Math.min(1.22, rawFactor));
         const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomScale * factor));
         const scaleRatio = nextScale / zoomScale;
 
-        // Mantener anclado el punto medio bajo los dedos
         const anchorX = mid.x - r.left;
         const anchorY = mid.y - r.top;
         panX = anchorX - (anchorX - panX) * scaleRatio + (mid.x - lastMid.x);
@@ -5791,7 +5895,7 @@ function initFolioZoomAndPan() {
       lastDist = dist;
       lastMid = mid;
     }
-  });
+  }, { capture: true });
 
   const endTouch = (e) => {
     if (e.pointerType !== "touch") return;
@@ -5799,6 +5903,9 @@ function initFolioZoomAndPan() {
     if (activeTouches.size < 2) {
       lastDist = 0;
       lastMid = null;
+      if (activeTouches.size === 0) {
+        isMultiTouchPinching = false;
+      }
       if (wasPinching) {
         wasPinching = false;
         scheduleAdaptivePdfSharpness();
@@ -5806,8 +5913,8 @@ function initFolioZoomAndPan() {
     }
   };
 
-  wrap.addEventListener("pointerup", endTouch);
-  wrap.addEventListener("pointercancel", endTouch);
+  stage.addEventListener("pointerup", endTouch, { capture: true });
+  stage.addEventListener("pointercancel", endTouch, { capture: true });
 }
 
 let palmRejectionToastShown = false;
@@ -5815,11 +5922,9 @@ let palmRejectionToastShown = false;
 function showPalmRejectionAutoToast() {
   if (palmRejectionToastShown) return;
   palmRejectionToastShown = true;
-  document.getElementById("btnPalmAuto")?.classList.add("active");
-  document.getElementById("btnPalmFinger")?.classList.remove("active");
   const fl = document.getElementById("performerFooterLeft");
   if (fl && performanceMode === "study") {
-    fl.textContent = "Stylus detectado • Rechazo de palma activo";
+    fl.textContent = "Stylus y dedo activos para escritura";
   }
 }
 
@@ -5829,48 +5934,61 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
   let activeStroke = null;
   let activePointerId = null;
   let lastPt = null;
-  let lastPressure = 0.5;
+  let lastPressure = 0.65;
   let rafDrawPending = false;
 
   const getPt = (e) => getDocPtFromClient(e.clientX, e.clientY, pageOffset);
 
   const computePressure = (e, pt) => {
     if (e.pointerType === "pen" && typeof e.pressure === "number" && e.pressure > 0) {
-      lastPressure = Math.max(0.08, Math.min(1.0, e.pressure));
+      lastPressure = Math.max(0.22, Math.min(1.0, e.pressure));
       return lastPressure;
     }
     const now = performance.now();
     if (!lastPt) {
-      lastPressure = 0.55;
+      lastPressure = 0.68;
       return lastPressure;
     }
     const dt = Math.max(4, now - lastPt.t);
     const dist = Math.hypot(pt.x - lastPt.x, pt.y - lastPt.y);
     const vel = dist / dt;
-    const raw = Math.max(0.18, Math.min(0.85, 0.85 - vel * 0.24));
-    lastPressure = lastPressure * 0.65 + raw * 0.35;
+    const raw = Math.max(0.32, Math.min(0.92, 0.90 - vel * 0.18));
+    lastPressure = lastPressure * 0.62 + raw * 0.38;
     return lastPressure;
   };
 
   const flushActiveStrokeFrame = () => {
     rafDrawPending = false;
     if (!activeStroke) return;
+    const dpr = getDrawingCanvasDpr();
     const ctx = canvas.getContext("2d");
     const cache = ensureCommittedLayer(canvas.width, canvas.height, pageOffset);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(cache, 0, 0);
+    ctx.restore();
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     renderStrokeToCtx(ctx, activeStroke);
+    ctx.restore();
   };
+
+  // Si el usuario apoya un segundo dedo para hacer pinch-to-zoom, cancelar el trazo en curso sin manchar la partitura
+  window.addEventListener("cadenza:cancel-active-stroke", () => {
+    if (!drawing) return;
+    drawing = false;
+    activePointerId = null;
+    activeStroke = null;
+    lastPt = null;
+    redrawSingleFolioCanvas(pageOffset);
+  });
 
   const down = (e) => {
     if (!isWritingAllowed()) return;
+    if (isMultiTouchPinching) return;
 
-    // Rechazo de Palma Nativo Automático (Tablet-First L1)
-    if (e.pointerType === "pen") {
-      strictPenMode = true;
-      fingerDrawAllowed = false;
-      showPalmRejectionAutoToast();
-    }
+    // Permitir escritura tanto con stylus como con el dedo (salvo que el usuario elija explícitamente "Solo Stylus")
     if ((strictPenMode || !fingerDrawAllowed) && e.pointerType === "touch") return;
 
     activeAnnotationOffset = pageOffset;
@@ -5929,6 +6047,7 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
 
   const move = (e) => {
     if (!drawing || e.pointerId !== activePointerId) return;
+    if (isMultiTouchPinching) return;
     if (!isWritingAllowed()) return;
     if ((strictPenMode || !fingerDrawAllowed) && e.pointerType === "touch") return;
 
@@ -5944,7 +6063,8 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     let added = false;
     for (const ev of events) {
       const pt = getPt(ev);
-      if (lastPt && Math.hypot(pt.x - lastPt.x, pt.y - lastPt.y) < 2.0) continue;
+      // Umbral sub-píxel de 0.55px para eliminar latencia del stylus y capturar micro-curvas al instante
+      if (lastPt && Math.hypot(pt.x - lastPt.x, pt.y - lastPt.y) < 0.55) continue;
       const p = computePressure(ev, pt);
       const relT = studyTool === "smarttext" ? Math.max(0, Math.round(performance.now() - smartBatchStartTime)) : 0;
       lastPt = { x: pt.x, y: pt.y, p, t: performance.now() };
@@ -5952,9 +6072,14 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       added = true;
     }
 
-    if (added && !rafDrawPending) {
-      rafDrawPending = true;
-      requestAnimationFrame(flushActiveStrokeFrame);
+    if (added) {
+      // Para stylus ('pen'), renderizar sincrónicamente en el evento para latencia cero
+      if (e.pointerType === "pen") {
+        flushActiveStrokeFrame();
+      } else if (!rafDrawPending) {
+        rafDrawPending = true;
+        requestAnimationFrame(flushActiveStrokeFrame);
+      }
     }
   };
 
@@ -5983,11 +6108,20 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       if (!studyPageStrokes[key]) studyPageStrokes[key] = [];
       studyPageStrokes[key].push(completed);
 
+      const dpr = getDrawingCanvasDpr();
       const cache = ensureCommittedLayer(canvas.width, canvas.height, pageOffset);
-      renderStrokeToCtx(cache.getContext("2d"), completed);
+      const cCtx = cache.getContext("2d");
+      cCtx.save();
+      cCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderStrokeToCtx(cCtx, completed);
+      cCtx.restore();
+
       const ctx = canvas.getContext("2d");
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(cache, 0, 0);
+      ctx.restore();
     }
 
     lastPt = null;
@@ -6070,15 +6204,161 @@ function clearStudyLayer() {
 }
 
 // ==========================================================================
-// 3. CONTROLES DE ESCENARIO, LAYOUT (1/2 PÁGS) Y UTILIDADES DE ENSAYO
+// 3. CONTROLES DE ESCENARIO, LAYOUT (1/2 PÁGS), PORTADA PDF Y UTILIDADES DE ENSAYO
 // ==========================================================================
 let audioTimer = null;
 let followedSys = 0;
 let layoutIdx = 0;
-let halfPagePhase = 0; // 0 = mitad superior, 1 = mitad inferior (Media Pág)
+let halfPagePhase = 0;
 let concertAutoHideTimer = null;
 let pageToastTimer = null;
-const layouts = ["1 Pág", "Media Pág", "2 Págs"];
+const layouts = ["1 Pág", "2 Págs"];
+
+const PDF_COVER_PREFS_STORAGE_KEY = "cadenza_pdf_cover_prefs_v1";
+let pdfCoverPrefsByScore = {};
+
+function loadPdfCoverPrefsFromStorage() {
+  try {
+    const raw = localStorage.getItem(PDF_COVER_PREFS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        pdfCoverPrefsByScore = parsed;
+      }
+    }
+  } catch (_) {}
+}
+
+function savePdfCoverPrefsToStorage() {
+  try {
+    localStorage.setItem(PDF_COVER_PREFS_STORAGE_KEY, JSON.stringify(pdfCoverPrefsByScore));
+  } catch (_) {}
+}
+
+function getActiveScoreCoverPref() {
+  const sid = activeScore ? String(activeScore.id) : "default";
+  if (!pdfCoverPrefsByScore[sid]) {
+    pdfCoverPrefsByScore[sid] = { showCover: true, coverAlone: false };
+  }
+  return pdfCoverPrefsByScore[sid];
+}
+
+function isScoreCoverShown() {
+  return getActiveScoreCoverPref().showCover !== false;
+}
+
+function isScoreCoverAlone() {
+  return Boolean(getActiveScoreCoverPref().coverAlone);
+}
+
+async function setScoreCoverVisibility(showCover) {
+  const pref = getActiveScoreCoverPref();
+  pref.showCover = Boolean(showCover);
+  savePdfCoverPrefsToStorage();
+  if (!pref.showCover && pageNum === 1 && (activeScore?.pageCount || 1) > 1) {
+    pageNum = 2;
+  } else if (pref.showCover && pageNum === 2 && layouts[layoutIdx] === "2 Págs" && !pref.coverAlone) {
+    pageNum = 1;
+  }
+  renderLayoutOptionsPopover();
+  await renderActiveScorePage();
+}
+
+async function setScoreCoverPairing(coverAlone) {
+  const pref = getActiveScoreCoverPref();
+  pref.coverAlone = Boolean(coverAlone);
+  if (pref.coverAlone && !pref.showCover) {
+    pref.showCover = true;
+  }
+  savePdfCoverPrefsToStorage();
+  renderLayoutOptionsPopover();
+  await renderActiveScorePage();
+}
+
+async function setPageLayoutMode(targetIdx) {
+  const nextIdx = targetIdx === 1 ? 1 : 0;
+  if (layoutIdx !== nextIdx) {
+    saveStudyAnnotationsForCurrentPage();
+    layoutIdx = nextIdx;
+    halfPagePhase = 0;
+    syncHalfPageVisual();
+    updateLayoutButtonIcon();
+    await renderActiveScorePage();
+  }
+  renderLayoutOptionsPopover();
+}
+
+function toggleLayoutOptionsPopover(e) {
+  if (e) e.stopPropagation();
+  const pop = document.getElementById("layoutOptionsPopover");
+  if (!pop) return;
+  const willOpen = pop.classList.contains("hidden");
+  document.getElementById("bookmarksPopover")?.classList.add("hidden");
+  document.getElementById("metronomePopover")?.classList.add("hidden");
+  document.getElementById("tunerPopover")?.classList.add("hidden");
+  document.getElementById("performerListenPopover")?.classList.add("hidden");
+  if (willOpen) {
+    renderLayoutOptionsPopover();
+    pop.classList.remove("hidden");
+  } else {
+    pop.classList.add("hidden");
+  }
+}
+
+function renderLayoutOptionsPopover() {
+  const pop = document.getElementById("layoutOptionsPopover");
+  if (!pop) return;
+  const isTwo = layouts[layoutIdx] === "2 Págs";
+  const showCover = isScoreCoverShown();
+  const coverAlone = isScoreCoverAlone();
+
+  pop.innerHTML = `
+    <div class="bm-pop-head">
+      <span class="bm-pop-title">Vista de Página y Portada</span>
+    </div>
+    <div class="layout-opt-body">
+      <div class="layout-opt-section">
+        <span class="layout-opt-label">Disposición en pantalla</span>
+        <div class="layout-opt-segmented">
+          <button type="button" class="layout-seg-btn ${!isTwo ? "active" : ""}" onclick="setPageLayoutMode(0)">
+            1 Página
+          </button>
+          <button type="button" class="layout-seg-btn ${isTwo ? "active" : ""}" onclick="setPageLayoutMode(1)">
+            2 Páginas
+          </button>
+        </div>
+      </div>
+      <div class="layout-opt-section">
+        <span class="layout-opt-label">Portada del PDF (Pág. 1)</span>
+        <div class="layout-opt-segmented">
+          <button type="button" class="layout-seg-btn ${showCover ? "active" : ""}" onclick="setScoreCoverVisibility(true)">
+            Mostrar portada
+          </button>
+          <button type="button" class="layout-seg-btn ${!showCover ? "active" : ""}" onclick="setScoreCoverVisibility(false)">
+            Ocultar portada
+          </button>
+        </div>
+      </div>
+      <div class="layout-opt-section">
+        <span class="layout-opt-label">Páginas adjuntas en vista doble</span>
+        <div class="layout-opt-list">
+          <button type="button" class="layout-pair-btn ${showCover && !coverAlone ? "active" : ""}" onclick="setScoreCoverVisibility(true); setScoreCoverPairing(false)">
+            <span class="lp-title">Páginas 1–2, 3–4, 5–6</span>
+            <span class="lp-sub">Inicia con portada e interior juntos</span>
+          </button>
+          <button type="button" class="layout-pair-btn ${showCover && coverAlone ? "active" : ""}" onclick="setScoreCoverVisibility(true); setScoreCoverPairing(true)">
+            <span class="lp-title">Portada sola · luego 2–3, 4–5</span>
+            <span class="lp-sub">Desplaza el emparejamiento tras la portada</span>
+          </button>
+          <button type="button" class="layout-pair-btn ${!showCover ? "active" : ""}" onclick="setScoreCoverVisibility(false)">
+            <span class="lp-title">Sin portada · 2–3, 4–5, 6–7</span>
+            <span class="lp-sub">Omite la página 1 del PDF</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
 
 function triggerPageTurnFlash(dir) {
   const el = document.getElementById(dir < 0 ? "pageTurnFlashLeft" : "pageTurnFlashRight");
@@ -6111,8 +6391,7 @@ function showConcertPageToast() {
 function syncHalfPageVisual() {
   const wrap = document.getElementById("performerWrap");
   if (!wrap) return;
-  const isHalfBottom = layouts[layoutIdx] === "Media Pág" && halfPagePhase === 1;
-  wrap.classList.toggle("half-page-bottom", isHalfBottom);
+  wrap.classList.remove("half-page-bottom");
 }
 
 async function turnPage(dir) {
@@ -6121,47 +6400,25 @@ async function turnPage(dir) {
   triggerPageTurnFlash(dir);
   triggerFolioTurnAnimation(dir);
   const total = activeScore.pageCount || 10;
-
-  // Media Pág real: avanza primero mitad superior -> mitad inferior -> siguiente página
-  if (layouts[layoutIdx] === "Media Pág") {
-    if (dir > 0) {
-      if (halfPagePhase === 0) {
-        halfPagePhase = 1;
-        syncHalfPageVisual();
-        saveLastStudySessionState();
-        showConcertPageToast();
-        return;
-      }
-      if (pageNum < total) {
-        halfPagePhase = 0;
-        pageNum += 1;
-        await renderActiveScorePage();
-        syncHalfPageVisual();
-        showConcertPageToast();
-      }
-      return;
-    } else {
-      if (halfPagePhase === 1) {
-        halfPagePhase = 0;
-        syncHalfPageVisual();
-        showConcertPageToast();
-        return;
-      }
-      if (pageNum > 1) {
-        halfPagePhase = 1;
-        pageNum -= 1;
-        await renderActiveScorePage();
-        syncHalfPageVisual();
-        showConcertPageToast();
-      }
-      return;
-    }
-  }
+  const coverShown = isScoreCoverShown();
+  const coverAlone = isScoreCoverAlone();
+  const minPage = !coverShown && total > 1 ? 2 : 1;
 
   halfPagePhase = 0;
   syncHalfPageVisual();
-  const step = layouts[layoutIdx] === "2 Págs" ? 2 : 1;
-  pageNum = Math.max(1, Math.min(total, pageNum + dir * step));
+
+  const isTwoPages = layouts[layoutIdx] === "2 Págs";
+  if (isTwoPages && coverShown && coverAlone) {
+    if (dir > 0) {
+      pageNum = pageNum === 1 ? Math.min(total, 2) : Math.min(total, pageNum + 2);
+    } else {
+      pageNum = pageNum <= 2 ? 1 : Math.max(1, pageNum - 2);
+    }
+  } else {
+    const step = isTwoPages ? 2 : 1;
+    pageNum = Math.max(minPage, Math.min(total, pageNum + dir * step));
+  }
+
   await renderActiveScorePage();
   showConcertPageToast();
 }
@@ -6170,18 +6427,16 @@ function updateLayoutButtonIcon() {
   const iconEl = document.getElementById("performerLayoutIcon");
   const btnEl = document.getElementById("btnPerformerLayout");
   const lbl = document.getElementById("pageModeLabel");
-  const mode = layouts[layoutIdx];
+  const mode = layouts[layoutIdx] || "1 Pág";
   if (lbl) lbl.textContent = mode;
 
   const svgs = {
     "1 Pág": `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg>`,
-    "Media Pág": `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><line x1="5" y1="12" x2="19" y2="12" stroke-dasharray="2 2"/><path d="M8 7.5h8" stroke-width="1.8"/></svg>`,
     "2 Págs": `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="8.5" height="16" rx="1.5"/><rect x="13" y="4" width="8.5" height="16" rx="1.5"/></svg>`
   };
   const titles = {
-    "1 Pág": "Vista: Página completa",
-    "Media Pág": "Vista: Media página",
-    "2 Págs": "Vista: Dos páginas"
+    "1 Pág": "Vista: 1 Página",
+    "2 Págs": "Vista: 2 Páginas"
   };
 
   const concertIconEl = document.getElementById("concertLayoutIcon");
@@ -6193,28 +6448,35 @@ function updateLayoutButtonIcon() {
   }
 }
 
-let userManuallyChangedLayout = false;
+let lastDetectedIsLandscape = window.innerWidth > window.innerHeight;
 
 async function cyclePageLayout() {
-  userManuallyChangedLayout = true;
   saveStudyAnnotationsForCurrentPage();
   layoutIdx = (layoutIdx + 1) % layouts.length;
   halfPagePhase = 0;
   syncHalfPageVisual();
   updateLayoutButtonIcon();
+  renderLayoutOptionsPopover();
   await renderActiveScorePage();
 }
 
-function autoAdaptLayoutForTabletOrientation() {
-  if (userManuallyChangedLayout) return;
-  const isWideLandscape = window.innerWidth >= 960 && window.innerWidth / Math.max(1, window.innerHeight) > 1.18;
-  const desiredIdx = isWideLandscape ? 2 : 0; // 2 = '2 Págs', 0 = '1 Pág'
+function autoAdaptLayoutForTabletOrientation(forceFromOrientationChange = false) {
+  const isLandscape = window.innerWidth > window.innerHeight;
+  const orientationChanged = isLandscape !== lastDetectedIsLandscape;
+  lastDetectedIsLandscape = isLandscape;
+
+  if (!forceFromOrientationChange && !orientationChanged) return false;
+
+  const desiredIdx = isLandscape ? 1 : 0; // 1 = '2 Págs' en horizontal, 0 = '1 Pág' en vertical
   if (layoutIdx !== desiredIdx) {
     layoutIdx = desiredIdx;
     halfPagePhase = 0;
     syncHalfPageVisual();
     updateLayoutButtonIcon();
+    renderLayoutOptionsPopover();
+    return true;
   }
+  return false;
 }
 
 function scheduleConcertAutoHide() {
@@ -9588,7 +9850,8 @@ document.addEventListener("pointerdown", (e) => {
     { id: "metronomePopover", trigger: "#metroLiveChip", close: () => { document.getElementById("metronomePopover")?.classList.add("hidden"); if (activePerformerContext === "rehearse") { activePerformerContext = "read"; syncPerformerContextButtonsUI(); } } },
     { id: "tunerPopover", trigger: "#tunerLiveChip", close: () => closeTunerPopoverAndStop() },
     { id: "performerListenPopover", trigger: "#listenLiveChip", close: () => closePerformerListenPopover() },
-    { id: "bookmarksPopover", trigger: "#bookmarkStarWrap", close: () => document.getElementById("bookmarksPopover")?.classList.add("hidden") }
+    { id: "bookmarksPopover", trigger: "#bookmarkStarWrap", close: () => document.getElementById("bookmarksPopover")?.classList.add("hidden") },
+    { id: "layoutOptionsPopover", trigger: "#layoutOptionsWrap", close: () => document.getElementById("layoutOptionsPopover")?.classList.add("hidden") }
   ];
 
   let closedAny = false;
@@ -9639,6 +9902,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   loadScoreMetadataOverrides();
   loadFavoritesState();
   loadStudyBookmarksFromStorage();
+  loadPdfCoverPrefsFromStorage();
   loadProgramsState();
   await loadStudyAnnotationsFromStorage();
   initBachGptWidget();
@@ -9665,8 +9929,9 @@ window.addEventListener("DOMContentLoaded", async () => {
   setupEditorCanvas();
   renderStudyPageScrubber();
   updateBookmarkButton();
-  autoAdaptLayoutForTabletOrientation();
+  autoAdaptLayoutForTabletOrientation(true);
   updateLayoutButtonIcon();
+  renderLayoutOptionsPopover();
 
   ["performerToolRail", "brushPopover", "stampPopover"].forEach((id) => {
     const el = document.getElementById(id);
@@ -9724,13 +9989,34 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-window.addEventListener("resize", () => {
+async function handleViewportOrOrientationChange(forceOrientationCheck = false) {
   saveStudyAnnotationsForCurrentPage();
-  autoAdaptLayoutForTabletOrientation();
-  setupStudyCanvas();
-  restoreStudyAnnotationsForCurrentPage();
+  const layoutChanged = autoAdaptLayoutForTabletOrientation(forceOrientationCheck);
+  pdfRenderedPageCache.clear();
+  const performerView = document.getElementById("mode-performer");
+  if (performerView && performerView.classList.contains("active")) {
+    await renderActiveScorePage();
+  } else {
+    setupStudyCanvas();
+    restoreStudyAnnotationsForCurrentPage();
+  }
   setupEditorCanvas();
+  return layoutChanged;
+}
+
+window.addEventListener("resize", () => {
+  handleViewportOrOrientationChange(false);
 });
+
+window.addEventListener("orientationchange", () => {
+  setTimeout(() => handleViewportOrOrientationChange(true), 80);
+});
+
+if (window.screen && window.screen.orientation && typeof window.screen.orientation.addEventListener === "function") {
+  window.screen.orientation.addEventListener("change", () => {
+    setTimeout(() => handleViewportOrOrientationChange(true), 80);
+  });
+}
 
 // ==========================================================================
 // FASE D (P1 & P2): RESPALDO / RESTAURACIÓN COMPLETA (.cadenza-backup.json) Y PWA ITERATIVA
@@ -9740,7 +10026,7 @@ async function exportCadenzaFullBackup() {
   try {
     const backupPayload = {
       app: "Cadenza",
-      version: "V115",
+      version: "V119",
       exportedAt: new Date().toISOString(),
       annotations: {
         strokes: studyPageStrokes,
@@ -9882,7 +10168,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   navigator.serviceWorker
-    .register("./sw.js?v=118", { updateViaCache: "none" })
+    .register("./sw.js?v=119", { updateViaCache: "none" })
     .then((reg) => {
       reg.update().catch(() => {});
     })
