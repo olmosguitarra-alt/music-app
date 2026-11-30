@@ -4589,12 +4589,9 @@ function togglePerformerContext(ctxName, e) {
 }
 
 function isWritingAllowed() {
+  if (performanceMode === "study") return true;
   const performer = document.getElementById("mode-performer");
-  const railOpen = Boolean(performer && performer.classList.contains("rail-open-drawing"));
-  if (performanceMode === "study") {
-    return railOpen || activePerformerContext === "annotate";
-  }
-  return railOpen;
+  return Boolean(performer && performer.classList.contains("rail-open-drawing"));
 }
 
 let committedLayerCanvas = null;
@@ -9885,7 +9882,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   navigator.serviceWorker
-    .register("./sw.js?v=117", { updateViaCache: "none" })
+    .register("./sw.js?v=118", { updateViaCache: "none" })
     .then((reg) => {
       reg.update().catch(() => {});
     })

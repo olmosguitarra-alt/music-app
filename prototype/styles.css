@@ -15678,3 +15678,302 @@ body.palette-cadenza {
     width: min(296px, calc(100vw - 20px)) !important;
   }
 }
+
+/* ==========================================================================
+   V118 — AUDITORÍA RESPONSIVA INTEGRAL (TABLET & CELULAR):
+   - Cero colisiones, cero elementos ocultos o cortados fuera de pantalla
+   - Biblioteca móvil en 2 niveles editoriales limpios (Buscador + Cinta completa)
+   - Cajón de Configuración, Metrónomo, Audio, Sellos y BachGPT con scroll seguro
+   - Cabecera del Visor y Modo Editor 100% adaptables en pantallas de 340px a 1400px
+   - Escritura siempre habilitada en Modo Estudio sin bloqueos de pointer-events
+   ========================================================================== */
+
+/* 1. Desbloquear siempre el lienzo de escritura en Modo Estudio */
+#mode-performer.is-study-mode #performerCanvas,
+#mode-performer.is-study-mode #performerCanvasRight {
+  pointer-events: auto !important;
+}
+
+/* 2. Cajón de Configuración (#settingsDrawer): scroll vertical suave para que todas las secciones sean visibles en celular y modo horizontal */
+#settingsDrawer.settings-drawer {
+  max-height: calc(100dvh - 28px) !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* 3. Popovers del Visor (Metrónomo, Audio de estudio, Afinador, Trazo, Sellos): contención de altura y scroll interno seguro */
+#mode-performer .perf-utility-popover,
+#mode-performer .concepts-popover {
+  max-height: calc(100dvh - 104px) !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* 4. Tablet mediana y vertical (641px a 1024px): proporción equilibrada en Biblioteca y Visor */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .lib-unified-row {
+    left: 16px !important;
+    right: 16px !important;
+    gap: 8px !important;
+  }
+
+  .lib-unified-row .glass-search {
+    flex: 1 1 160px !important;
+    min-width: 130px !important;
+  }
+
+  .lib-unified-row .lib-filter-bar {
+    flex: 0 1 auto !important;
+    max-width: 62vw !important;
+  }
+
+  .lib-unified-row .filter-ribbon {
+    overflow-x: auto !important;
+    scrollbar-width: none;
+  }
+
+  #mode-performer .performer-top-bar {
+    left: 14px !important;
+    right: 14px !important;
+  }
+}
+
+/* 5. Celular y pantallas compactas (<= 640px): Disposición Editorial en 2 niveles para Biblioteca y cero colisiones en Visor */
+@media (max-width: 640px) {
+  /* 5.1 Biblioteca: Cinto superior en 2 renglones armónicos para que ningún filtro ni "Programas" quede oculto */
+  body.mode-library-active .top-glass-cintillo {
+    height: 134px !important;
+  }
+
+  .lib-unified-row {
+    top: max(52px, calc(env(safe-area-inset-top, 0px) + 44px)) !important;
+    left: 12px !important;
+    right: 12px !important;
+    height: auto !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 7px !important;
+  }
+
+  .lib-unified-row .view-toggle-pill {
+    flex: 0 0 auto !important;
+    height: 34px !important;
+  }
+
+  .lib-unified-row .view-toggle-pill .vt-btn {
+    height: 28px !important;
+    padding: 0 8px !important;
+  }
+
+  .lib-unified-row .glass-search {
+    flex: 1 1 140px !important;
+    min-width: 120px !important;
+    height: 34px !important;
+    padding: 0 10px !important;
+  }
+
+  .lib-unified-row .lib-filter-bar {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 36px !important;
+    order: 3;
+  }
+
+  .lib-unified-row .filter-ribbon {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 3px 5px !important;
+    gap: 4px !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    justify-content: flex-start !important;
+  }
+
+  .lib-unified-row .filter-ribbon .ribbon-tab {
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 9px !important;
+    font-size: 11.5px !important;
+    flex-shrink: 0 !important;
+  }
+
+  body.mode-library-active .catalog-slide {
+    padding-top: 138px !important;
+    padding-bottom: 78px !important;
+  }
+
+  /* 5.2 Vista Lista en Biblioteca móvil: metadatos apilados con elegancia sin truncar el título */
+  .list-detail-row {
+    flex-wrap: wrap !important;
+    gap: 8px 10px !important;
+    padding: 10px 12px !important;
+  }
+
+  .list-col-main {
+    flex: 1 1 calc(100% - 76px) !important;
+    min-width: 0 !important;
+  }
+
+  .list-col-meta {
+    order: 3;
+    width: 100% !important;
+    justify-content: flex-start !important;
+    flex-wrap: wrap !important;
+    gap: 5px !important;
+    padding-top: 4px;
+    border-top: 0.5px solid var(--glass-border);
+  }
+
+  .list-meta-pages {
+    margin-left: auto !important;
+  }
+
+  /* 5.3 Programas en móvil: pie compacto sin desbordar */
+  .setlist-foot {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    padding: 8px 10px !important;
+  }
+
+  .setlist-autosave-pill {
+    font-size: 11px !important;
+    padding: 4px 8px !important;
+  }
+
+  /* 5.4 Cabecera del Visor (#performerTopBar) en celular: margen izquierdo y derecho sin colisión */
+  #mode-performer .performer-top-bar {
+    left: 8px !important;
+    right: 8px !important;
+    top: max(8px, env(safe-area-inset-top)) !important;
+    gap: 4px !important;
+    justify-content: space-between !important;
+  }
+
+  #mode-performer .perf-top-left-row {
+    gap: 4px !important;
+  }
+
+  #mode-performer .perf-back-btn,
+  #mode-performer .perf-quick-cut-btn,
+  #mode-performer .perf-editor-shortcut,
+  #mode-performer .perf-layout-btn {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    padding: 0 !important;
+    border-radius: 10px !important;
+  }
+
+  #mode-performer .perf-top-right {
+    gap: 4px !important;
+    flex-shrink: 1 !important;
+    min-width: 0 !important;
+  }
+
+  #mode-performer .perf-quick-utils {
+    gap: 4px !important;
+  }
+
+  #mode-performer .perf-mode-switch,
+  #mode-performer .perf-live-chip {
+    height: 28px !important;
+    border-radius: 14px !important;
+  }
+
+  #mode-performer .perf-switch-btn {
+    height: 22px !important;
+    padding: 0 7px !important;
+    font-size: 10.5px !important;
+    gap: 3px !important;
+  }
+
+  /* En teléfonos muy estrechos (<= 395px), compactar texto del switch Estudio/Concierto para evitar choque con botones izquierdos */
+  @media (max-width: 395px) {
+    #mode-performer .perf-switch-btn span {
+      font-size: 9.5px !important;
+    }
+    #mode-performer .perf-switch-btn {
+      padding: 0 5px !important;
+    }
+    #mode-performer .perf-chip-main {
+      padding: 0 4px 0 6px !important;
+      font-size: 10px !important;
+    }
+  }
+
+  /* 5.5 Popovers flotantes en el Visor móvil: centrados y contenidos en el ancho de pantalla */
+  #mode-performer #metronomePopover,
+  #mode-performer #performerListenPopover.perf-listen-popover,
+  #mode-performer #tunerPopover {
+    left: 10px !important;
+    right: 10px !important;
+    width: auto !important;
+    max-width: calc(100vw - 20px) !important;
+    top: calc(max(8px, env(safe-area-inset-top)) + 38px) !important;
+    transform: none !important;
+  }
+
+  #mode-performer #stampPopover.stamp-floating-palette {
+    left: 52px !important;
+    top: 104px !important;
+    max-height: calc(100dvh - 160px) !important;
+  }
+
+  /* 5.6 Ventana de Chat BachGPT / Cadenza AI en móvil: ancho completo limpio sin tapar cabecera */
+  .bachgpt-widget-root {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 44px) !important;
+  }
+
+  .bachgpt-chat-window {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: min(460px, calc(100dvh - 118px)) !important;
+    max-height: calc(100dvh - 118px) !important;
+    border-radius: 18px !important;
+  }
+
+  /* 5.7 Barra inferior del Modo Editor (.staffpad-dock) en móvil: deslizable horizontal sin recorte */
+  #mode-editor .staffpad-dock {
+    left: 10px !important;
+    right: 10px !important;
+    transform: none !important;
+    width: auto !important;
+    max-width: calc(100vw - 20px) !important;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 44px) !important;
+    overflow-x: auto !important;
+    justify-content: flex-start !important;
+    scrollbar-width: none;
+    padding: 4px 8px !important;
+  }
+
+  #mode-editor .staffpad-dock::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* 6. Móvil o Tablet pequeña en orientación horizontal de baja altura (max-height: 520px) */
+@media (max-height: 520px) {
+  #mode-performer .fountain-pen-anchor {
+    top: 86px !important;
+  }
+  #mode-performer .concepts-tool-rail {
+    max-height: calc(100dvh - 140px) !important;
+  }
+  #mode-performer .perf-utility-popover,
+  #mode-performer .concepts-popover {
+    max-height: calc(100dvh - 64px) !important;
+  }
+  .bachgpt-chat-window {
+    height: calc(100dvh - 76px) !important;
+    max-height: calc(100dvh - 76px) !important;
+  }
+}
