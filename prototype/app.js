@@ -4365,12 +4365,16 @@ function switchStampTab(key, btn) {
   if (studyTool === "stamp" && (!selectedStamp || !list.includes(selectedStamp))) {
     selectedStamp = list[0] || "mf";
   }
+  const chosenFont = typeof getSelectedSmartTextFont === "function" ? getSelectedSmartTextFont() : null;
+  const fontCss = chosenFont
+    ? ` style="font-family:${chosenFont.fontFamily};font-style:${chosenFont.fontStyle};font-weight:${chosenFont.fontWeight};letter-spacing:${chosenFont.letterSpacing};"`
+    : "";
   grid.innerHTML = list
     .map((st, idx) => {
       const activeCls = selectedStamp === st && studyTool === "stamp" ? " active" : "";
       const longAttr = st.length >= 6 ? ' data-long="true"' : "";
       const safeKey = String(key).replace(/'/g, "\\'");
-      return `<button type="button" class="stamp-btn${activeCls}"${longAttr} data-stamp-idx="${idx}" onclick="chooseStampByIndex('${safeKey}', ${idx}, this)">${st}</button>`;
+      return `<button type="button" class="stamp-btn${activeCls}"${longAttr}${fontCss} data-stamp-idx="${idx}" onclick="chooseStampByIndex('${safeKey}', ${idx}, this)">${st}</button>`;
     })
     .join("");
 }
@@ -4507,6 +4511,24 @@ function selectSmartTextFont(fontId) {
     localStorage.setItem(SMART_TEXT_FONT_STORAGE_KEY, fontId);
   } catch (_) {}
   renderSmartFontPopover();
+  const catSel = document.getElementById("stampCategorySelect");
+  switchStampTab((catSel && catSel.value) || "dynamics");
+  if (selectedMoldId) {
+    const chosenFont = getSelectedSmartTextFont();
+    [0, 1].forEach((offset) => {
+      const key = getStudyPageKey(offset);
+      const list = studyPageMoldItems[key] || [];
+      const found = list.find((m) => m.id === selectedMoldId);
+      if (found) {
+        found.fontFamily = chosenFont.fontFamily;
+        found.fontStyle = chosenFont.fontStyle;
+        found.fontWeight = chosenFont.fontWeight;
+        found.letterSpacing = chosenFont.letterSpacing;
+      }
+    });
+    renderMoldLayer();
+    saveStudyAnnotationsForCurrentPage();
+  }
   resetToolRailInactivityTimer();
 }
 
@@ -5109,10 +5131,15 @@ function createEditorialMoldElement(item, pageOffset = 0) {
   el.style.top = `${item.y}px`;
   el.style.color = item.color || inkColor;
   el.style.fontSize = `${item.fontSize || 17.5}px`;
-  if (item.fontFamily) el.style.fontFamily = item.fontFamily;
-  if (item.fontStyle) el.style.fontStyle = item.fontStyle;
-  if (item.fontWeight) el.style.fontWeight = item.fontWeight;
-  if (item.letterSpacing) el.style.letterSpacing = item.letterSpacing;
+  const chosenFont = typeof getSelectedSmartTextFont === "function" ? getSelectedSmartTextFont() : null;
+  const effFamily = item.fontFamily || (chosenFont && chosenFont.fontFamily) || "";
+  const effStyle = item.fontStyle || (chosenFont && chosenFont.fontStyle) || "";
+  const effWeight = item.fontWeight || (chosenFont && chosenFont.fontWeight) || "";
+  const effSpacing = item.letterSpacing || (chosenFont && chosenFont.letterSpacing) || "";
+  if (effFamily) el.style.fontFamily = effFamily;
+  if (effStyle) el.style.fontStyle = effStyle;
+  if (effWeight) el.style.fontWeight = effWeight;
+  if (effSpacing) el.style.letterSpacing = effSpacing;
 
   const textSpan = document.createElement("span");
   textSpan.className = "mold-text-span";
@@ -6470,10 +6497,10 @@ function initStudyInteraction() {
         return;
       }
 
-      // Deslizamiento horizontal: Izquierda (dx < 0) -> Página anterior (-1) | Derecha (dx > 0) -> Siguiente página (+1)
+      // Deslizamiento horizontal: Izquierda (dx < 0) -> Siguiente página (+1) | Derecha (dx > 0) -> Página anterior (-1)
       if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.25) {
         lastPageSwipeTimestamp = performance.now();
-        turnPage(dx < 0 ? -1 : 1);
+        turnPage(dx < 0 ? 1 : -1);
       }
     });
 
@@ -6486,6 +6513,7 @@ function initStudyInteraction() {
 function addMoldBadge(x, y, text, color, pageOffset = activeAnnotationOffset, opts = {}) {
   const key = getStudyPageKey(pageOffset);
   if (!studyPageMoldItems[key]) studyPageMoldItems[key] = [];
+  const chosenFont = typeof getSelectedSmartTextFont === "function" ? getSelectedSmartTextFont() : null;
   const item = {
     id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     x,
@@ -6493,12 +6521,12 @@ function addMoldBadge(x, y, text, color, pageOffset = activeAnnotationOffset, op
     text,
     color: color || inkColor,
     fontSize: opts.isStamp ? 19.5 : 17.5,
-    isStamp: Boolean(opts.isStamp)
+    isStamp: Boolean(opts.isStamp),
+    fontFamily: opts.fontFamily || (chosenFont ? chosenFont.fontFamily : "'EB Garamond', Georgia, serif"),
+    fontStyle: opts.fontStyle || (chosenFont ? chosenFont.fontStyle : "normal"),
+    fontWeight: opts.fontWeight || (chosenFont ? chosenFont.fontWeight : "600"),
+    letterSpacing: opts.letterSpacing || (chosenFont ? chosenFont.letterSpacing : "0.01em")
   };
-  if (opts.fontFamily) item.fontFamily = opts.fontFamily;
-  if (opts.fontStyle) item.fontStyle = opts.fontStyle;
-  if (opts.fontWeight) item.fontWeight = opts.fontWeight;
-  if (opts.letterSpacing) item.letterSpacing = opts.letterSpacing;
   studyPageMoldItems[key].push(item);
   renderMoldLayer();
 }
@@ -9365,6 +9393,12 @@ let tunerRafId = null;
 let tunerListening = false;
 let tunerSmoothedFreq = 0;
 let tunerHarmonicOsc = null;
+let tunerRecentFreqBuffer = [];
+let tunerStableMidi = null;
+let tunerSmoothedCents = 0;
+let tunerDisplayedLedPos = 0;
+let tunerLastUiRenderTime = 0;
+let tunerHoldUntilTime = 0;
 
 function initClipTuner() {
   try {
@@ -9546,7 +9580,7 @@ function findClosestInstrumentStringLabel(detectedMidi) {
   return best && minDiff <= 3 ? best.label : "";
 }
 
-function renderClipTunerDisplay({ noteLetter, noteAcc, cents, freq, stringLabel, idle = false }) {
+function renderClipTunerDisplay({ noteLetter, noteAcc, cents, ledPos: customLedPos, freq, stringLabel, idle = false }) {
   const screen = document.getElementById("tunerClipScreen");
   const mainNote = document.getElementById("tunerMainNote");
   const accEl = document.getElementById("tunerNoteAcc");
@@ -9564,18 +9598,19 @@ function renderClipTunerDisplay({ noteLetter, noteAcc, cents, freq, stringLabel,
     return;
   }
 
-  const inTune = Math.abs(cents) <= 3;
+  const inTune = Math.abs(cents) <= 4;
   screen?.classList.toggle("is-in-tune", inTune);
   if (mainNote) mainNote.textContent = noteLetter;
   if (accEl) accEl.textContent = noteAcc || "";
   if (badgeEl) badgeEl.textContent = stringLabel || "";
 
-  const sign = cents > 0 ? `+${cents}` : `${cents}`;
+  const displayCents = inTune && Math.abs(cents) <= 2 ? 0 : cents;
+  const sign = displayCents > 0 ? `+${displayCents}` : `${displayCents}`;
   if (subEl) subEl.textContent = `${freq.toFixed(1)} Hz · ${sign}c`;
 
-  // Mapear cents (-50 a +50) a los 11 segmentos LED (-5 a +5)
+  // Mapear cents (-50 a +50) a los 11 segmentos LED (-5 a +5) con histéresis de estabilidad
   const clamped = Math.max(-50, Math.min(50, cents));
-  const ledPos = Math.round(clamped / 10);
+  const ledPos = typeof customLedPos === "number" ? customLedPos : (inTune ? 0 : Math.round(clamped / 10));
 
   leds.forEach((led) => {
     led.classList.remove("lit-ok", "lit-warn", "lit-far");
@@ -9592,7 +9627,8 @@ function renderClipTunerDisplay({ noteLetter, noteAcc, cents, freq, stringLabel,
   });
 }
 
-// Algoritmo de Autocorrelación en el dominio del tiempo para detección precisa de frecuencia fundamental
+// Algoritmo de Autocorrelación Normalizada (NSDF / McLeod Pitch Method simplificado)
+// Evita saltos de octava, rechaza ruido armónico y ofrece estabilidad de afinador físico
 function detectPitchAutocorrelation(buf, sampleRate) {
   const size = buf.length;
   let rms = 0;
@@ -9601,65 +9637,85 @@ function detectPitchAutocorrelation(buf, sampleRate) {
     rms += val * val;
   }
   rms = Math.sqrt(rms / size);
-  if (rms < 0.012) return -1; // Silencio / ruido de fondo bajo
+  if (rms < 0.015) return -1; // Umbral de silencio limpio para no reaccionar a ruido ambiente
 
-  // Recortar bordes hasta cruce por umbral para estabilizar la ventana
-  let r1 = 0;
-  let r2 = size - 1;
-  const thres = 0.2;
-  for (let i = 0; i < size / 2; i++) {
-    if (Math.abs(buf[i]) < thres) {
-      r1 = i;
-      break;
+  // Rango musical útil: ~30 Hz (Si0 bajo) a ~1200 Hz (Re6)
+  const minLag = Math.max(16, Math.floor(sampleRate / 1200));
+  const maxLag = Math.min(Math.floor(size * 0.65), Math.ceil(sampleRate / 30));
+  if (maxLag <= minLag + 4) return -1;
+
+  const nsdf = new Float32Array(maxLag + 1);
+  for (let tau = minLag; tau <= maxLag; tau++) {
+    let acf = 0;
+    let div = 0;
+    const limit = size - tau;
+    for (let i = 0; i < limit; i++) {
+      const a = buf[i];
+      const b = buf[i + tau];
+      acf += a * b;
+      div += a * a + b * b;
+    }
+    nsdf[tau] = div > 1e-8 ? (2 * acf) / div : 0;
+  }
+
+  // Encontrar el primer cruce positivo después del pico inicial para aislar picos reales de periodo
+  let tau = minLag;
+  while (tau < maxLag && nsdf[tau] > 0) {
+    tau++;
+  }
+  while (tau < maxLag && nsdf[tau] <= 0) {
+    tau++;
+  }
+  if (tau >= maxLag) return -1;
+
+  // Recolectar los máximos locales positivos de cada lóbulo de la función NSDF
+  const peaks = [];
+  let curMaxVal = -1;
+  let curMaxLag = -1;
+  let globalMaxVal = 0;
+
+  for (let i = tau; i <= maxLag; i++) {
+    if (nsdf[i] > 0) {
+      if (nsdf[i] > curMaxVal) {
+        curMaxVal = nsdf[i];
+        curMaxLag = i;
+      }
+    } else if (curMaxLag !== -1) {
+      peaks.push({ lag: curMaxLag, val: curMaxVal });
+      if (curMaxVal > globalMaxVal) globalMaxVal = curMaxVal;
+      curMaxVal = -1;
+      curMaxLag = -1;
     }
   }
-  for (let i = 1; i < size / 2; i++) {
-    if (Math.abs(buf[size - i]) < thres) {
-      r2 = size - i;
-      break;
+  if (curMaxLag !== -1) {
+    peaks.push({ lag: curMaxLag, val: curMaxVal });
+    if (curMaxVal > globalMaxVal) globalMaxVal = curMaxVal;
+  }
+
+  // Exigir claridad periódica mínima (0.58) para descartar transitorios de ataque o golpes de caja
+  if (peaks.length === 0 || globalMaxVal < 0.58) return -1;
+
+  // Seleccionar el primer pico que alcance al menos el 86% del máximo global (elimina errores de sub-armónico/octava)
+  const threshold = globalMaxVal * 0.86;
+  const chosen = peaks.find((p) => p.val >= threshold) || peaks[0];
+  let T0 = chosen.lag;
+
+  // Interpolación parabólica para resolución sub-muestra (< 0.2 cents)
+  if (T0 > minLag && T0 < maxLag) {
+    const y1 = nsdf[T0 - 1];
+    const y2 = nsdf[T0];
+    const y3 = nsdf[T0 + 1];
+    const denom = y1 + y3 - 2 * y2;
+    if (Math.abs(denom) > 1e-7) {
+      const delta = (y1 - y3) / (2 * denom);
+      if (Math.abs(delta) < 1) {
+        T0 += delta;
+      }
     }
-  }
-
-  const trimmed = buf.slice(r1, r2);
-  const newSize = trimmed.length;
-  if (newSize < 64) return -1;
-
-  const c = new Float32Array(newSize);
-  for (let i = 0; i < newSize; i++) {
-    let sum = 0;
-    for (let j = 0; j < newSize - i; j++) {
-      sum += trimmed[j] * trimmed[j + i];
-    }
-    c[i] = sum;
-  }
-
-  let d = 0;
-  while (d + 1 < newSize && c[d] > c[d + 1]) {
-    d++;
-  }
-  let maxval = -1;
-  let maxpos = -1;
-  for (let i = d; i < newSize; i++) {
-    if (c[i] > maxval) {
-      maxval = c[i];
-      maxpos = i;
-    }
-  }
-  if (maxpos <= 0) return -1;
-
-  // Interpolación parabólica para precisión sub-muestra
-  let T0 = maxpos;
-  if (T0 > 0 && T0 < newSize - 1) {
-    const x1 = c[T0 - 1];
-    const x2 = c[T0];
-    const x3 = c[T0 + 1];
-    const a = (x1 + x3 - 2 * x2) / 2;
-    const b = (x3 - x1) / 2;
-    if (a) T0 = T0 - b / (2 * a);
   }
 
   const freq = sampleRate / T0;
-  if (freq < 27 || freq > 2200) return -1;
+  if (freq < 30 || freq > 1200) return -1;
   return freq;
 }
 
@@ -9692,12 +9748,18 @@ async function startClipTunerListening() {
 
     const source = ctx.createMediaStreamSource(tunerMicStream);
     tunerAnalyser = ctx.createAnalyser();
-    tunerAnalyser.fftSize = 2048;
+    tunerAnalyser.fftSize = 4096;
     tunerTimeBuffer = new Float32Array(tunerAnalyser.fftSize);
     source.connect(tunerAnalyser);
 
     tunerListening = true;
     tunerSmoothedFreq = 0;
+    tunerRecentFreqBuffer = [];
+    tunerStableMidi = null;
+    tunerSmoothedCents = 0;
+    tunerDisplayedLedPos = 0;
+    tunerLastUiRenderTime = 0;
+    tunerHoldUntilTime = 0;
 
     const updatePitchLoop = () => {
       if (!tunerListening || !tunerAnalyser) return;
@@ -9711,27 +9773,68 @@ async function startClipTunerListening() {
 
       tunerAnalyser.getFloatTimeDomainData(tunerTimeBuffer);
       const detected = detectPitchAutocorrelation(tunerTimeBuffer, ctx.sampleRate);
+      const now = performance.now();
 
       if (detected > 0) {
-        tunerSmoothedFreq = tunerSmoothedFreq === 0
-          ? detected
-          : tunerSmoothedFreq * 0.72 + detected * 0.28;
+        // 1. Filtro de mediana móvil (7 muestras) para descartar picos espurios o saltos momentáneos
+        tunerRecentFreqBuffer.push(detected);
+        if (tunerRecentFreqBuffer.length > 7) {
+          tunerRecentFreqBuffer.shift();
+        }
+        const sorted = [...tunerRecentFreqBuffer].sort((a, b) => a - b);
+        const medianFreq = sorted[Math.floor(sorted.length / 2)];
 
-        // La detección de notas se rige dinámicamente por la frecuencia Hz seleccionada (tunerHz)
+        // 2. Amortiguación exponencial adaptativa: si cambia de cuerda (> 1.4 semitonos), engancha rápido;
+        //    si está afinando la misma cuerda, aplica suavizado viscoso (84% inercia) como aguja física
+        const semitoneJump = tunerSmoothedFreq > 0 ? Math.abs(12 * Math.log2(medianFreq / tunerSmoothedFreq)) : 99;
+        if (tunerSmoothedFreq === 0 || semitoneJump > 1.45) {
+          tunerSmoothedFreq = medianFreq;
+        } else {
+          tunerSmoothedFreq = tunerSmoothedFreq * 0.84 + medianFreq * 0.16;
+        }
+
+        // 3. Histéresis de nota MIDI (+-62 cents para cambiar de nota) evitando parpadeo en el borde entre dos notas
         const exactMidi = 69 + 12 * Math.log2(tunerSmoothedFreq / tunerHz);
-        const nearestMidi = Math.round(exactMidi);
-        const cents = Math.round((exactMidi - nearestMidi) * 100);
-        const noteIndex = ((nearestMidi % 12) + 12) % 12;
-        const noteObj = CHROMATIC_NOTE_NAMES[noteIndex];
-        const stringLabel = findClosestInstrumentStringLabel(nearestMidi);
+        if (tunerStableMidi === null || Math.abs(exactMidi - tunerStableMidi) > 0.62) {
+          tunerStableMidi = Math.round(exactMidi);
+          tunerSmoothedCents = (exactMidi - tunerStableMidi) * 100;
+        } else {
+          const rawCents = (exactMidi - tunerStableMidi) * 100;
+          tunerSmoothedCents = tunerSmoothedCents * 0.82 + rawCents * 0.18;
+        }
 
-        renderClipTunerDisplay({
-          noteLetter: noteObj.letter,
-          noteAcc: noteObj.acc,
-          cents,
-          freq: tunerSmoothedFreq,
-          stringLabel
-        });
+        const roundedCents = Math.max(-50, Math.min(50, Math.round(tunerSmoothedCents)));
+
+        // 4. Histéresis en la barra de segmentos LED (requiere superar 3.5 cents del umbral del segmento para saltar)
+        const targetLed = Math.abs(roundedCents) <= 4 ? 0 : Math.round(roundedCents / 10);
+        const currentLedCenter = tunerDisplayedLedPos * 10;
+        if (targetLed === 0 && Math.abs(tunerSmoothedCents) <= 4.2) {
+          tunerDisplayedLedPos = 0;
+        } else if (Math.abs(tunerSmoothedCents - currentLedCenter) >= 6.8) {
+          tunerDisplayedLedPos = targetLed;
+        }
+
+        tunerHoldUntilTime = now + 950;
+
+        // 5. Cadencia de refresco visual estable (~15 fps / cada 65ms) para lectura cómoda y serena
+        if (now - tunerLastUiRenderTime >= 65) {
+          tunerLastUiRenderTime = now;
+          const noteIndex = ((tunerStableMidi % 12) + 12) % 12;
+          const noteObj = CHROMATIC_NOTE_NAMES[noteIndex];
+          const stringLabel = findClosestInstrumentStringLabel(tunerStableMidi);
+
+          renderClipTunerDisplay({
+            noteLetter: noteObj.letter,
+            noteAcc: noteObj.acc,
+            cents: roundedCents,
+            ledPos: tunerDisplayedLedPos,
+            freq: tunerSmoothedFreq,
+            stringLabel
+          });
+        }
+      } else if (tunerHoldUntilTime > 0 && now > tunerHoldUntilTime) {
+        // Si la cuerda deja de sonar por completo tras ~1s, limpiar suavemente el buffer
+        tunerRecentFreqBuffer = [];
       }
 
       tunerRafId = requestAnimationFrame(updatePitchLoop);
@@ -9755,6 +9858,10 @@ function stopClipTunerListening() {
   }
   tunerAnalyser = null;
   tunerSmoothedFreq = 0;
+  tunerRecentFreqBuffer = [];
+  tunerStableMidi = null;
+  tunerSmoothedCents = 0;
+  tunerDisplayedLedPos = 0;
 }
 
 function toggleImportMenu(e) {
@@ -10272,7 +10379,7 @@ async function exportCadenzaFullBackup() {
   try {
     const backupPayload = {
       app: "Cadenza",
-      version: "V121",
+      version: "V122",
       exportedAt: new Date().toISOString(),
       annotations: {
         strokes: studyPageStrokes,
@@ -10414,7 +10521,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   navigator.serviceWorker
-    .register("./sw.js?v=121", { updateViaCache: "none" })
+    .register("./sw.js?v=122", { updateViaCache: "none" })
     .then((reg) => {
       reg.update().catch(() => {});
     })

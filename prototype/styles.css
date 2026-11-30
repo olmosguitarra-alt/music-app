@@ -16673,5 +16673,153 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   user-select: none;
 }
 
+/* ==========================================================================
+   V122 — VENTANAS FLOTANTES DISCRETAS EN CELULAR (AUDIO DE ESTUDIO, METRÓNOMO,
+          AFINADOR Y SELLOS) SIN ABARCAR TODO EL ANCHO DE LA PANTALLA
+   ========================================================================== */
+@media (max-width: 640px) {
+  /* 1. Metrónomo discreto en esquina superior derecha (~226px) */
+  #mode-performer #metronomePopover:not(.is-user-dragged) {
+    left: auto !important;
+    right: 8px !important;
+    top: calc(max(8px, env(safe-area-inset-top)) + 36px) !important;
+    width: 226px !important;
+    max-width: calc(100vw - 56px) !important;
+    padding: 9px 10px !important;
+    gap: 6px !important;
+    border-radius: 15px !important;
+    transform: none !important;
+  }
+
+  #mode-performer #metronomePopover .rehearsal-context-banner {
+    padding: 5px 8px !important;
+    margin-bottom: 2px !important;
+  }
+
+  #mode-performer #metronomePopover .rcb-work-info strong {
+    font-size: 11px !important;
+  }
+
+  #mode-performer #metronomePopover .rcb-tempo-goal {
+    font-size: 10.5px !important;
+    padding: 2px 7px !important;
+  }
+
+  #mode-performer #metronomePopover .metro-bpm-display strong {
+    font-size: 16px !important;
+  }
+
+  #mode-performer #metronomePopover .metro-step-btn {
+    height: 24px !important;
+    padding: 0 6px !important;
+    font-size: 10.5px !important;
+  }
+
+  #mode-performer #metronomePopover .metro-pill-btn {
+    height: 21px !important;
+    min-width: 24px !important;
+    padding: 0 4px !important;
+    font-size: 10px !important;
+  }
+
+  #mode-performer #metronomePopover .perf-pop-primary-btn {
+    height: 29px !important;
+    font-size: 11.5px !important;
+  }
+
+  /* 2. Audio de estudio discreto en esquina superior derecha (~234px) */
+  #mode-performer #performerListenPopover.perf-listen-popover:not(.is-user-dragged) {
+    left: auto !important;
+    right: 8px !important;
+    top: calc(max(8px, env(safe-area-inset-top)) + 36px) !important;
+    width: 234px !important;
+    max-width: calc(100vw - 56px) !important;
+    padding: 9px 10px !important;
+    gap: 6px !important;
+    border-radius: 15px !important;
+    transform: none !important;
+  }
+
+  #mode-performer #performerListenPopover .ref-audio-player-box {
+    padding: 8px !important;
+    gap: 6px !important;
+  }
+
+  #mode-performer #performerListenPopover .ref-audio-play-btn {
+    height: 28px !important;
+    padding: 0 10px !important;
+    font-size: 11px !important;
+  }
+
+  #mode-performer #performerListenPopover .ref-ab-btn {
+    height: 25px !important;
+    padding: 0 7px !important;
+    font-size: 10.5px !important;
+  }
+
+  #mode-performer #performerListenPopover .metro-pill-btn {
+    height: 21px !important;
+    min-width: 24px !important;
+    padding: 0 4px !important;
+    font-size: 10px !important;
+  }
+
+  /* 3. Afinador tipo pinza compacto en esquina superior derecha (~182px) */
+  #mode-performer #tunerPopover.tuner-clip-popover:not(.is-user-dragged) {
+    left: auto !important;
+    right: 8px !important;
+    top: calc(max(8px, env(safe-area-inset-top)) + 36px) !important;
+    width: 182px !important;
+    max-width: calc(100vw - 64px) !important;
+    padding: 9px 10px !important;
+    gap: 7px !important;
+    border-radius: 15px !important;
+    transform: none !important;
+  }
+
+  #mode-performer #tunerPopover .tuner-clip-screen {
+    padding: 8px 8px 7px !important;
+    gap: 6px !important;
+  }
+
+  #mode-performer #tunerPopover .tuner-main-note {
+    font-size: 32px !important;
+  }
+
+  #mode-performer #tunerPopover .tuner-instrument-cycle-btn {
+    height: 28px !important;
+  }
+
+  /* 4. Paleta de Sellos Especializados compacta y discreta (~154px) junto al riel izquierdo */
+  #mode-performer #stampPopover.stamp-floating-palette:not(.is-user-dragged) {
+    left: 46px !important;
+    right: auto !important;
+    top: calc(max(8px, env(safe-area-inset-top)) + 136px) !important;
+    width: 154px !important;
+    max-width: 158px !important;
+    padding: 7px !important;
+    gap: 5px !important;
+    border-radius: 14px !important;
+    max-height: calc(100dvh - 188px) !important;
+  }
+
+  #mode-performer #stampPopover .stamp-grid-3col {
+    gap: 3.5px !important;
+    max-height: 174px !important;
+  }
+
+  #mode-performer #stampPopover .stamp-grid-3col .stamp-btn {
+    height: 31px !important;
+    min-height: 31px !important;
+    font-size: 12px !important;
+    border-radius: 7px !important;
+  }
+
+  #mode-performer #stampPopover .stamp-grid-3col .stamp-btn[data-long="true"] {
+    font-size: 9.8px !important;
+  }
+}
+
+
 
 
