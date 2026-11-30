@@ -1,0 +1,225 @@
+﻿CADENZA EDITOR
+System Design Context / Product & Technical RFC
+Documento base para iniciar el diseño del modo Editor con el agente de Antigravity
+0. Estado y propósito del documento
+ESTADO: Draft / Working ContextPRODUCTO: CadenzaMÓDULO: EditorPLATAFORMAS OBJETIVO: Android e iOS; prioridad de experiencia en tablet y soporte en teléfono.INPUT PRINCIPAL: stylus; complementado por tacto, teclado virtual/físico, MIDI y micrófono.OBJETIVO: establecer una base funcional, de interacción y arquitectura antes de implementar UI o código.
+Regla para el agente: este documento NO autoriza cambios destructivos ni modificaciones automáticas del producto. Antes de ejecutar cambios, primero agrupar y enumerar los cambios propuestos, explicar por qué son necesarios, qué archivos/módulos afectarían, riesgos y alternativas, y esperar autorización explícita del usuario.
+1. Abstract
+Cadenza Editor será un editor profesional de partituras optimizado para dispositivos móviles, especialmente tablets, cuya interacción principal será la escritura musical mediante stylus. Su propuesta no es replicar literalmente Dorico, Finale o Sibelius, sino combinar sus fortalezas de edición, notación y grabado con una experiencia móvil centrada en el gesto natural de escribir música.
+El sistema debe admitir múltiples métodos de entrada sobre un único modelo musical: escritura manuscrita con stylus, entrada tradicional de notas, tacto, teclado, MIDI y entrada musical mediante micrófono. La salida debe ser una partitura semánticamente editable y con calidad editorial, no una imagen.
+Dos capacidades son requisitos estratégicos adicionales: (1) convertir PDFs de partituras existentes de la biblioteca del usuario en documentos editables compatibles con el motor de Cadenza; y (2) permitir introducir notas mediante la interpretación de un instrumento o voz captada por el micrófono del dispositivo.
+2. Goals and Non-Goals
+GOALS
+NON-GOALS / RESTRICCIONES
+Editor musical profesional orientado a tablet.
+No construir una copia literal de Dorico/Finale/Sibelius.
+Stylus como método de entrada de primera clase.
+No diseñar una interfaz de escritorio reducida para móvil.
+Convivencia fluida con entrada tradicional y MIDI.
+No convertir PDFs únicamente en imágenes anotables.
+Modelo musical único para todos los métodos de entrada.
+No depender de la nube para la edición básica.
+Reconocimiento manuscrito contextual y reversible.
+No imponer correcciones musicales irreversibles.
+Conversión PDF → partitura editable.
+No intentar implementar todas las funciones profesionales en la primera versión.
+Entrada de notas desde instrumento o voz mediante micrófono.
+No asumir que todos los stylus tienen las mismas capacidades.
+Grabado editorial automático + control manual.
+No hacer que reconocimiento de audio o manuscrito destruya el material original.
+3. Competitive Design Principles
+Referentes principales: Dorico, Finale y Sibelius. Referentes directos para escritura manuscrita y movilidad: StaffPad, Notion Mobile, Symphony Pro y aplicaciones Android centradas en stylus.
+Principios a adoptar:
+Dorico: separar conceptualmente contenido musical, presentación editorial y reproducción; automatizar espaciado y grabado.
+Finale: conservar libertad de edición y control detallado cuando la automatización no sea suficiente.
+Sibelius: combinar stylus, tacto, teclado y MIDI sin romper el flujo.
+StaffPad: tratar la escritura manuscrita como método musical real, no como anotación sobre una imagen.
+Notion Mobile/Symphony Pro: estudiar la convivencia de métodos de entrada en dispositivos móviles.
+4. Core Product Concept
+Principio rector: «Escribe como músico. Edita como profesional.»
+El documento musical permanece en el centro. Las herramientas se adaptan al contexto. Stylus, teclado, tacto, MIDI y micrófono no crean documentos distintos: alimentan el mismo motor musical.
+5. Editor Workspaces
+5.1 Escritura
+Captura manuscrita con stylus, reconocimiento contextual, rechazo de palma, zoom/pan con tacto y conversión progresiva a objetos musicales.
+5.2 Edición musical
+Introducción tradicional por teclado virtual/físico, selección, alturas, ritmos, voces, silencios, articulaciones, dinámicas, copiar/pegar, transposición y MIDI.
+5.3 Editorial
+Control de espaciado, sistemas, páginas, colisiones, plicas, agrupaciones, ligaduras, márgenes, formatos de impresión y ajustes gráficos sin alterar el significado musical.
+6. Requisito especial A — PDF existente → documento editable
+Cadenza debe permitir seleccionar un PDF de partitura existente desde la biblioteca del usuario y convertirlo en un documento editable compatible con el motor del Editor. El objetivo NO es editar píxeles del PDF, sino reconstruir una representación musical semántica.
+Pipeline conceptual:
+Importar PDF y conservar el original como fuente inmutable.
+Detectar páginas, sistemas, pentagramas y regiones musicales.
+Reconocer símbolos: claves, armaduras, compases, barras, notas, silencios, alteraciones, ligaduras, dinámicas, articulaciones y texto.
+Reconstruir relaciones musicales y temporales.
+Generar un documento Cadenza editable.
+Marcar elementos con confianza alta/media/baja cuando el reconocimiento sea ambiguo.
+Permitir revisión asistida antes de considerar terminada la conversión.
+Mantener trazabilidad entre objeto reconocido y región del PDF para facilitar corrección.
+Casos difíciles que deben contemplarse desde arquitectura: PDFs escaneados, PDFs vectoriales, manuscritos, partituras con múltiples voces, sistemas complejos, texto editorial, baja resolución, inclinación, ruido, compases irregulares y partituras orquestales.
+Decisión recomendada: no prometer conversión perfecta de cualquier PDF en V1. Diseñar un sistema de confianza y revisión humana que permita mejorar progresivamente el reconocimiento.
+7. Requisito especial B — Entrada musical mediante micrófono
+Cadenza debe permitir introducir material musical captado por el micrófono del dispositivo mientras el usuario toca un instrumento o canta. La función debe producir eventos musicales editables, no una grabación de audio disfrazada de nota.
+Pipeline conceptual:
+Captura de audio local desde micrófono.
+Detección de tono fundamental (pitch) y estabilidad temporal.
+Estimación de onset/offset y duración.
+Análisis de tempo y pulsación.
+Estimación de métrica o alineación con un compás preexistente.
+Conversión a eventos musicales: altura, duración, ataque y posición temporal.
+Cuantización configurable y reversible.
+Inserción en uno o varios pentagramas según contexto.
+Vista previa/revisión antes de comprometer el resultado al documento.
+Debe soportar inicialmente instrumentos monofónicos y voz como caso controlado. El análisis polifónico, acordes complejos y timbres muy ambiguos deben considerarse capacidades posteriores.
+La entrada de audio debe poder trabajar de dos maneras: captura libre para crear material desde cero y captura guiada por un compás/tempo existentes para mejorar la cuantización.
+8. Unified Music Data Model
+Todas las entradas deben converger en un modelo musical semántico común. Una nota no debe existir como «nota de stylus», «nota de MIDI», «nota de audio» o «nota de teclado»: debe existir como objeto musical con metadatos de procedencia.
+Pitch / altura y octava.
+Duración racional y posición temporal.
+Voz y pentagrama.
+Instrumento.
+Alteración y notación contextual.
+Relaciones: ligaduras, beams, articulaciones, dinámicas, tuplets, etc.
+Origen/provenance: handwriting, keyboard, MIDI, audio, PDF conversion.
+Confidence score cuando proceda.
+Historial de interpretación/reconocimiento cuando sea necesario para corrección.
+9. Architecture
+9.1 UI / Interaction Layer
+Canvas musical, gestos, stylus, selección, paneles contextuales y adaptación tablet/teléfono.
+9.2 Input Abstraction Layer
+Normaliza stylus, teclado, MIDI, audio y otras fuentes hacia comandos/eventos musicales.
+9.3 Music Semantic Engine
+Fuente de verdad del contenido musical. Debe ser independiente de la UI.
+9.4 Recognition Services
+Handwriting recognition, PDF recognition y audio-to-music; todos deben devolver eventos/objetos musicales con confianza y trazabilidad.
+9.5 Engraving/Layout Engine
+Convierte el modelo musical en representación editorial, incluyendo espaciado, sistemas, páginas y colisiones.
+9.6 Playback Engine
+Reproducción, MIDI, tempo y futura integración de sonido.
+9.7 Persistence / File Layer
+Formato nativo Cadenza, MusicXML, MIDI, PDF, autosave, recuperación y versionado.
+9.8 Library Integration
+Acceso controlado a PDFs y documentos existentes de la biblioteca de Cadenza.
+10. Interaction Rules
+Stylus escribe; el dedo navega. La interacción debe evitar cambios constantes de herramienta.
+Las operaciones destructivas deben ser reversibles.
+El reconocimiento ambiguo nunca debe borrar el trazo original sin posibilidad de recuperación.
+La automatización debe proponer/corregir de forma visible y reversible.
+La partitura debe ocupar la mayor parte de la pantalla.
+Paneles y herramientas deben ser contextuales y plegables.
+Tablet = composición profesional; teléfono = captura, revisión y edición ligera, sin impedir funciones esenciales.
+No asumir capacidades específicas de un modelo de stylus.
+11. Recognition Confidence & Human-in-the-Loop
+El reconocimiento manuscrito, PDF y audio debe producir niveles de confianza. El sistema debe distinguir entre reconocimiento seguro, probable y ambiguo. Las decisiones ambiguas deben ofrecer una corrección rápida y conservar la evidencia original.
+Esto es especialmente importante para audio: una interpretación musical puede contener fluctuaciones expresivas que no deben convertirse automáticamente en errores de notación.
+12. Data Contracts / Provenance
+Campo
+Tipo conceptual
+Obligatorio
+Propósito
+eventId
+ID estable
+Sí
+Identidad del evento musical.
+sourceType
+enum
+Sí
+handwriting / keyboard / MIDI / audio / PDF.
+confidence
+0..1 / null
+Según fuente
+Confianza del reconocedor.
+musicalPosition
+rational/time position
+Sí
+Ubicación temporal exacta.
+pitch
+musical pitch
+Según evento
+Altura musical.
+duration
+rational duration
+Según evento
+Duración musical.
+voiceId / staffId
+ID
+Según documento
+Contexto estructural.
+sourceEvidence
+referencia
+Cuando aplique
+Trazo, región PDF o fragmento de audio asociado.
+13. Error Handling, Recovery and Offline Behavior
+La edición básica debe funcionar sin conexión.
+El autoguardado debe ser continuo y seguro.
+Un cierre inesperado no debe destruir el último estado válido.
+Los reconocimientos pueden procesarse en segundo plano sin bloquear la edición.
+Si un servicio de reconocimiento no está disponible, el documento debe seguir siendo editable.
+Los originales importados (PDF/audio/trazos) deben preservarse según las políticas de almacenamiento definidas.
+14. Security and Privacy Considerations
+El audio capturado por micrófono debe procesarse localmente cuando sea viable y requerir consentimiento explícito para cualquier procesamiento remoto.
+Los PDFs y partituras del usuario son contenido privado y deben tratarse como documentos del usuario.
+No enviar automáticamente partituras, audio o trazos a servicios externos sin una razón funcional y consentimiento/configuración apropiada.
+Separar datos temporales de reconocimiento de los documentos permanentes.
+Definir retención y eliminación para audio temporal.
+15. MVP / Phased Roadmap
+Fase
+Objetivo
+Entregables
+Criterio de salida
+M1
+Núcleo
+Modelo musical, pentagramas, compases, notas, silencios, entrada stylus básica, teclado, PDF/MusicXML, autosave.
+Una partitura puede crearse y editarse con ambos métodos.
+M2
+Handwriting
+Reconocimiento contextual, voces, tuplets, articulaciones, dinámicas, revisión por confianza.
+Escritura manuscrita utilizable en material real.
+M3
+PDF Import
+Reconocimiento de PDF vectorial/escaneado, reconstrucción semántica, revisión y corrección.
+PDF seleccionado puede convertirse en documento editable con trazabilidad.
+M4
+Audio Input
+Pitch/onset/tempo, cuantización, monofonía, voz, inserción como eventos musicales.
+Usuario puede tocar/cantar y generar notas editables.
+M5
+Editorial Pro
+Layout avanzado, partes, formatos, ajustes manuales, exportación profesional.
+Partituras listas para impresión/uso profesional.
+M6
+Advanced
+Polifonía de audio, IA asistiva, colaboración, sincronización, sonido avanzado.
+Funciones avanzadas integradas sin romper el núcleo.
+16. What the Agent Must NOT Do Without Approval
+No modificar código existente solamente porque parezca necesario.
+No cambiar la arquitectura actual de Cadenza sin presentar primero la propuesta.
+No eliminar funcionalidades existentes.
+No introducir dependencias o servicios externos sin explicar costo, impacto, licencia y alternativa.
+No comenzar una migración tecnológica irreversible.
+No implementar reconocimiento de PDF/audio como prototipo aislado que contradiga el modelo musical central.
+No asumir que una función aprobada implica aprobación de todas sus implementaciones.
+17. Required Working Method for Antigravity
+Paso 1 — Inspeccionar el estado actual del proyecto y localizar arquitectura, frontend, datos y componentes existentes.
+Paso 2 — Comparar el estado real contra este contexto; listar brechas y dependencias.
+Paso 3 — Proponer un plan agrupado de cambios, ordenado por prioridad.
+Paso 4 — Para cada grupo: explicar propósito, archivos afectados, dependencias, riesgos, alternativas y reversibilidad.
+Paso 5 — Esperar autorización del usuario antes de modificar archivos.
+Paso 6 — Implementar únicamente el grupo aprobado.
+Paso 7 — Ejecutar pruebas y mostrar resultados.
+Paso 8 — Actualizar documentación técnica y registrar decisiones.
+18. Open Questions
+¿Qué motor de notación/renderizado se utilizará o se desarrollará?
+¿Qué stack actual de Cadenza condiciona la arquitectura del Editor?
+¿Qué formato nativo tendrá el documento Cadenza?
+¿Qué nivel de reconocimiento manuscrito se puede ejecutar localmente en Android/iOS?
+¿Qué estrategia se utilizará para PDF vectorial frente a PDF escaneado?
+¿Qué motor de pitch/onset se utilizará para audio y qué parte será local?
+¿Cómo se resolverán instrumentos transpositores y notación específica?
+¿Qué nivel de fidelidad editorial es requisito para V1?
+¿Cómo se manejarán licencias de fuentes musicales y motores de reconocimiento?
+¿Qué funciones del Editor deben integrarse con los otros modos de Cadenza?
+19. Decision / Next Step
+La primera tarea del agente no es programar el Editor. Es analizar el proyecto Cadenza existente y convertir este contexto en una especificación técnica aterrizada al stack real. Debe identificar qué componentes ya existen y cuáles deben diseñarse desde cero. La arquitectura del modelo musical debe aprobarse antes de construir reconocimiento manuscrito, PDF o audio.
+
+FIN — Contexto base para Cadenza Editor

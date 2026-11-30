@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cadenza — Laboratorio Experimental de Notación (VexFlow Sandbox)</title>
+  
+  <!-- Fuente tipográfica editorial idéntica a Cadenza -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Crimson+Pro:ital,wght@0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" />
+
+  <!-- Motor Oficial de Grabado Musical Web (VexFlow 4.2.4) -->
+  <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.4/build/cjs/vexflow.js"></script>
+
+  <style>
+    :root {
+      --bg-linen: #f7efe7;
+      --paper-card: #fcf8f4;
+      --ink: #1a1512;
+      --ink-muted: #594d46;
+      --burgundy: #6b172b;
+      --burgundy-hover: #831d35;
+      --border-soft: rgba(74, 52, 46, 0.18);
+      --shadow-soft: 0 10px 30px rgba(44, 28, 22, 0.08);
+      --font-display: "Cinzel", Georgia, serif;
+      --font-serif: "Crimson Pro", Georgia, serif;
+      --font-sans: "Inter", -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-linen);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 60px 16px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+      max-width: 800px;
+    }
+
+    .badge-sandbox {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(107, 23, 43, 0.1);
+      color: var(--burgundy);
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: 1.85rem;
+      color: var(--burgundy);
+      letter-spacing: 0.03em;
+      margin-bottom: 6px;
+    }
+
+    p.subtitle {
+      font-family: var(--font-serif);
+      font-size: 1.15rem;
+      color: var(--ink-muted);
+    }
+
+    /* Contenedor de Hoja de Música (Estilo Facsímil / Editorial) */
+    .sheet-card {
+      background: var(--paper-card);
+      border: 1px solid var(--border-soft);
+      box-shadow: var(--shadow-soft);
+      border-radius: 12px;
+      padding: 36px 32px;
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+
+    .sheet-meta {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid var(--border-soft);
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+    }
+
+    .piece-title {
+      font-family: var(--font-display);
+      font-size: 1.35rem;
+      color: var(--ink);
+    }
+
+    .composer-name {
+      font-family: var(--font-serif);
+      font-size: 1.15rem;
+      font-style: italic;
+      color: var(--ink-muted);
+    }
+
+    #scoreContainer {
+      width: 100%;
+      overflow-x: auto;
+      display: flex;
+      justify-content: center;
+      background: transparent;
+    }
+
+    /* Tabla de Procedencia (Demuestra el Modelo Unificado de Datos) */
+    .provenance-card {
+      width: 100%;
+      max-width: 900px;
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .provenance-card h3 {
+      font-family: var(--font-display);
+      font-size: 1.05rem;
+      color: var(--burgundy);
+      margin-bottom: 12px;
+    }
+
+    .tag-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+
+    .tag-item {
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--bg-linen);
+      border: 1px solid var(--border-soft);
+      font-size: 0.88rem;
+    }
+
+    .tag-item strong {
+      display: block;
+      color: var(--ink);
+      margin-bottom: 3px;
+    }
+
+    .tag-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .badge-stylus { background: #e0f2fe; color: #0369a1; }
+    .badge-mic { background: #fef3c7; color: #b45309; }
+    .badge-keyboard { background: #f3e8ff; color: #7e22ce; }
+    .badge-pdf { background: #dcfce7; color: #15803d; }
+
+    /* Barra Flotante de Acciones Rápidas para el Músico */
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+      max-width: 900px;
+      width: 100%;
+    }
+
+    button.btn-action {
+      background: var(--burgundy);
+      color: #fff;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-family: var(--font-sans);
+      font-size: 0.92rem;
+      font-weight: 500;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(107, 23, 43, 0.2);
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button.btn-action:hover {
+      background: var(--burgundy-hover);
+      transform: translateY(-1px);
+    }
+
+    button.btn-secondary {
+      background: var(--paper-card);
+      color: var(--ink);
+      border: 1px solid var(--border-soft);
+      box-shadow: none;
+    }
+
+    button.btn-secondary:hover {
+      background: #eee5dc;
+    }
+
+    pre.json-view {
+      background: #1e1e24;
+      color: #f1f1f1;
+      padding: 16px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      overflow-x: auto;
+      max-height: 250px;
+      margin-top: 12px;
+      font-family: "Courier New", Courier, monospace;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="badge-sandbox">🧪 Laboratorio Aislado de Grabado Musical</div>
+    <h1>Cadenza Music Engine</h1>
+    <p class="subtitle">Prueba de concepto de VexFlow + Modelo Semántico (CadenzaMusicModel)</p>
+  </header>
+
+  <!-- Hoja de Notación Musical -->
+  <main class="sheet-card">
+    <div class="sheet-meta">
+      <div>
+        <span class="piece-title" id="lblTitle">Preludio en Re menor</span>
+        <span style="font-size: 0.9rem; color: var(--ink-muted); margin-left: 8px;">(BWV 999)</span>
+      </div>
+      <span class="composer-name" id="lblComposer">J. S. Bach</span>
+    </div>
+
+    <!-- Contenedor donde VexFlow dibujará los pentagramas -->
+    <div id="scoreContainer"></div>
+  </main>
+
+  <!-- Panel Explicativo: El "ADN" y la Procedencia de las Notas -->
+  <section class="provenance-card">
+    <h3>🔍 Demostración del "ADN" Musical (Procedencia y Certeza)</h3>
+    <p style="font-size: 0.92rem; color: var(--ink-muted); margin-bottom: 14px;">
+      Cada nota renderizada arriba no es un simple dibujo: pertenece a un objeto con su origen identificado y nivel de confianza.
+    </p>
+
+    <div class="tag-grid" id="provenanceList">
+      <!-- Se llena dinámicamente desde JavaScript -->
+    </div>
+
+    <details style="margin-top: 16px; cursor: pointer;">
+      <summary style="font-size: 0.88rem; font-weight: 600; color: var(--burgundy);">Ver Modelo de Datos JSON en tiempo real</summary>
+      <pre class="json-view" id="jsonDisplay"></pre>
+    </details>
+  </section>
+
+  <!-- Barra de Acciones del Laboratorio -->
+  <footer class="controls-bar">
+    <button class="btn-action" onclick="addNoteFromStylus()">
+      ✍️ Simular trazo de Stylus (Lápiz)
+    </button>
+    <button class="btn-action" onclick="addNoteFromMic()" style="background: #92400e;">
+      🎤 Simular nota cantada/tocada (Micrófono)
+    </button>
+    <button class="btn-action btn-secondary" onclick="resetScore()">
+      ↺ Restaurar Partitura Original
+    </button>
+  </footer>
+
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. EL "CADENZA MUSIC MODEL": EL OBJETO SEMÁNTICO CENTRAL
+    // -------------------------------------------------------------------------
+    const initialPieceData = {
+      cadenzaVersion: "1.0",
+      metadata: {
+        title: "Preludio en Re menor",
+        opus: "BWV 999",
+        composer: "J. S. Bach",
+        key: "Dm",
+        timeSignature: "3/4",
+        tempoBpm: 68
+      },
+      staves: [
+        {
+          staffId: "staff-treble",
+          clef: "treble",
+          measures: [
+            {
+              measureNumber: 1,
+              notes: [
+                { keys: ["d/4"], duration: "q", provenance: { source: "stylus", confidence: 0.99 } },
+                { keys: ["f/4"], duration: "q", provenance: { source: "keyboard", confidence: 1.0 } },
+                { keys: ["a/4"], duration: "q", provenance: { source: "audio-mic", confidence: 0.88 } }
+              ]
+            },
+            {
+              measureNumber: 2,
+              notes: [
+                { keys: ["d/5"], duration: "h", provenance: { source: "pdf-import", confidence: 0.94 } },
+                { keys: ["c#/5"], duration: "q", provenance: { source: "stylus", confidence: 0.97 } }
+              ]
+            }
+          ]
+        }
+      ]
+    };
+
+    // Copia viva del documento que el usuario puede alterar
+    let currentScore = JSON.parse(JSON.stringify(initialPieceData));
+
+    // -------------------------------------------------------------------------
+    // 2. MOTOR DE RENDERIZADO CON VEXFLOW
+    // -------------------------------------------------------------------------
+    function renderScore() {
+      const container = document.getElementById("scoreContainer");
+      container.innerHTML = ""; // Limpiar lienzo previo
+
+      const VF = Vex.Flow;
+      const width = 760;
+      const height = 180;
+
+      // Crear renderizador VexFlow en formato SVG (nítido y vectorial)
+      const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
+      renderer.resize(width, height);
+      const context = renderer.getContext();
+      context.setFont("Cinzel", 14);
+
+      const measures = currentScore.staves[0].measures;
+      const measureWidth = (width - 40) / measures.length;
+      let startX = 20;
+
+      measures.forEach((m, idx) => {
+        // Crear el compás con pentagrama
+        const stave = new VF.Stave(startX, 20, measureWidth);
+
+        // Clave, armadura y compás solo en el primer compás
+        if (idx === 0) {
+          stave.addClef(currentScore.staves[0].clef);
+          stave.addTimeSignature(currentScore.metadata.timeSignature);
+          stave.addKeySignature(currentScore.metadata.key);
+        }
+
+        // Si es el último compás, barra final doble
+        if (idx === measures.length - 1) {
+          stave.setEndBarType(VF.Barline.type.END);
+        }
+
+        stave.setContext(context).draw();
+
+        // Convertir las notas de nuestro modelo al formato gráfico de VexFlow
+        const vfNotes = m.notes.map(n => {
+          const noteObj = new VF.StaveNote({
+            keys: n.keys,
+            duration: n.duration,
+            auto_stem: true
+          });
+
+          // Agregar sostenido si la nota lo requiere (ejemplo: c#)
+          if (n.keys[0].includes("#")) {
+            noteObj.addModifier(new VF.Accidental("#"), 0);
+          }
+
+          // Colorear ligeramente según la procedencia para demostración visual
+          if (n.provenance.source === "stylus") noteObj.setStyle({ fillStyle: "#0369a1", strokeStyle: "#0369a1" });
+          if (n.provenance.source === "audio-mic") noteObj.setStyle({ fillStyle: "#b45309", strokeStyle: "#b45309" });
+          if (n.provenance.source === "pdf-import") noteObj.setStyle({ fillStyle: "#15803d", strokeStyle: "#15803d" });
+
+          return noteObj;
+        });
+
+        // Formatear y justificar matemáticamente las notas dentro del compás
+        if (vfNotes.length > 0) {
+          const voice = new VF.Voice({ num_beats: 3, beat_value: 4 });
+          voice.addTickables(vfNotes);
+          new VF.Formatter().joinVoices([voice]).format([voice], measureWidth - 50);
+          voice.draw(context, stave);
+        }
+
+        startX += measureWidth;
+      });
+
+      updateProvenanceList();
+      updateJsonDisplay();
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. ACTUALIZAR LISTA DE PROCEDENCIA Y JSON
+    // -------------------------------------------------------------------------
+    function updateProvenanceList() {
+      const list = document.getElementById("provenanceList");
+      list.innerHTML = "";
+
+      currentScore.staves[0].measures.forEach(m => {
+        m.notes.forEach(n => {
+          const div = document.createElement("div");
+          div.className = "tag-item";
+          
+          let badgeClass = "badge-keyboard";
+          let sourceLabel = "Teclado";
+          if (n.provenance.source === "stylus") { badgeClass = "badge-stylus"; sourceLabel = "Stylus (Lápiz)"; }
+          if (n.provenance.source === "audio-mic") { badgeClass = "badge-mic"; sourceLabel = "Micrófono (Voz/Inst.)"; }
+          if (n.provenance.source === "pdf-import") { badgeClass = "badge-pdf"; sourceLabel = "Importado de PDF"; }
+
+          div.innerHTML = `
+            <strong>Compás ${m.measureNumber} — Nota: ${n.keys.join(", ").toUpperCase()}</strong>
+            <span class="tag-badge ${badgeClass}">${sourceLabel}</span>
+            <span style="font-size: 0.78rem; color: #666; margin-left: 6px;">Certeza: ${Math.round(n.provenance.confidence * 100)}%</span>
+          `;
+          list.appendChild(div);
+        });
+      });
+    }
+
+    function updateJsonDisplay() {
+      document.getElementById("jsonDisplay").textContent = JSON.stringify(currentScore, null, 2);
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. ACCIONES INTERACTIVAS DEL LABORATORIO
+    // -------------------------------------------------------------------------
+    function addNoteFromStylus() {
+      // Agrega una nueva nota al compás 2 simulando un trazo con lápiz
+      const m2 = currentScore.staves[0].measures[1];
+      m2.notes = [
+        { keys: ["f/4"], duration: "q", provenance: { source: "stylus", confidence: 0.99 } },
+        { keys: ["g/4"], duration: "q", provenance: { source: "stylus", confidence: 0.96 } },
+        { keys: ["a/4"], duration: "q", provenance: { source: "stylus", confidence: 0.98 } }
+      ];
+      renderScore();
+    }
+
+    function addNoteFromMic() {
+      // Simula que el usuario cantó o tocó un Re agudo frente al micrófono
+      const m2 = currentScore.staves[0].measures[1];
+      m2.notes = [
+        { keys: ["d/5"], duration: "h", provenance: { source: "audio-mic", confidence: 0.89 } },
+        { keys: ["e/5"], duration: "q", provenance: { source: "audio-mic", confidence: 0.84 } }
+      ];
+      renderScore();
+    }
+
+    function resetScore() {
+      currentScore = JSON.parse(JSON.stringify(initialPieceData));
+      renderScore();
+    }
+
+    // Renderizar al cargar la página
+    window.addEventListener("DOMContentLoaded", renderScore);
+  </script>
+</body>
+</html>
