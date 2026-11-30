@@ -747,9 +747,19 @@ async function renderActiveScorePage() {
   if (sheetEl) sheetEl.classList.toggle("folio-real-pdf-clean", isRealPdf);
   if (rightSheet) rightSheet.classList.toggle("folio-real-pdf-clean", isRealPdf);
 
-  // Sincronizar etiquetas de página una vez aplicada la preferencia de portada
-  if (metaRight) metaRight.textContent = `Pág. ${pageNum} / ${total}`;
-  if (footerRight) footerRight.textContent = `Folio ${pageNum} / ${total}`;
+  // Sincronizar etiquetas de página una vez aplicada la preferencia de portada (si es "Sin portada", página 2 pasa a ser la 1, etc.)
+  const offset = !coverShown && total > 1 ? 1 : 0;
+  const dispTotal = Math.max(1, total - offset);
+  const dispPage = Math.max(1, pageNum - offset);
+  if (metaRight) metaRight.textContent = `Pág. ${dispPage} / ${dispTotal}`;
+  if (footerRight) footerRight.textContent = `Folio ${dispPage} / ${dispTotal}`;
+  if (hasSecondPage) {
+    const rNum = document.getElementById("performerPageNumRight");
+    const rFoot = document.getElementById("performerPageFooterRight");
+    const dispRight = Math.min(dispTotal, dispPage + 1);
+    if (rNum) rNum.textContent = `Pág. ${dispRight} / ${dispTotal}`;
+    if (rFoot) rFoot.textContent = `Folio ${dispRight} / ${dispTotal}`;
+  }
 
   if (isRealPdf) {
     if (svgEl) svgEl.classList.add("hidden");
@@ -4363,12 +4373,26 @@ function switchStampTab(key, btn) {
 
 function toggleStampPopover(forceState) {
   document.getElementById("brushPopover")?.classList.add("hidden");
+  document.getElementById("smartFontPopover")?.classList.add("hidden");
   const pop = document.getElementById("stampPopover");
   if (!pop) return;
   const show = typeof forceState === "boolean" ? forceState : pop.classList.contains("hidden");
   pop.classList.toggle("hidden", !show);
   document.getElementById("btnStamps")?.classList.toggle("active", show);
-  if (!show && studyTool === "stamp") {
+  if (show) {
+    studyTool = "stamp";
+    if (!selectedStamp) {
+      const catSel = document.getElementById("stampCategorySelect");
+      const curCat = (catSel && catSel.value) || "dynamics";
+      const list = stampProfiles[curCat] || stampProfiles.dynamics || [];
+      selectedStamp = list[0] || "mf";
+    }
+    switchStampTab((document.getElementById("stampCategorySelect")?.value) || "dynamics");
+    const fl = document.getElementById("performerFooterLeft");
+    if (fl && performanceMode === "study") {
+      fl.textContent = `Modo Estudio • Sello activo: ${selectedStamp}`;
+    }
+  } else if (studyTool === "stamp") {
     setStudyTool("pen");
   }
 }
@@ -4378,6 +4402,11 @@ function chooseStamp(st, btn) {
   studyTool = "stamp";
   document.querySelectorAll("#stampGrid .stamp-btn").forEach((b) => b.classList.remove("active"));
   if (btn) btn.classList.add("active");
+  document.getElementById("btnStamps")?.classList.add("active");
+  const fl = document.getElementById("performerFooterLeft");
+  if (fl && performanceMode === "study") {
+    fl.textContent = `Modo Estudio • Sello activo: ${selectedStamp}`;
+  }
   // Multi-Stamp: mantener la paleta abierta para estampar continuamente
   resetToolRailInactivityTimer();
 }
@@ -4390,52 +4419,192 @@ function setStampInk(color, btn) {
   resetToolRailInactivityTimer();
 }
 
-function initStampPaletteDrag() {
-  const pop = document.getElementById("stampPopover");
-  const header = document.getElementById("stampPaletteHeader");
+// ==========================================================================
+// 6 TIPOGRAFÍAS EDITORIALES MUSICALES PARA EL BOTÓN T (TRAZO LIBRE A TEXTO)
+// ==========================================================================
+const SMART_TEXT_FONT_STORAGE_KEY = "cadenza_smart_text_font_v1";
+const SMART_TEXT_FONTS = [
+  {
+    id: "garamond",
+    name: "Urtext Clásica",
+    fontFamily: "'EB Garamond', Georgia, serif",
+    fontStyle: "normal",
+    fontWeight: "600",
+    letterSpacing: "0.01em"
+  },
+  {
+    id: "cormorant-italic",
+    name: "Agógica Italiana",
+    fontFamily: "'Cormorant Garamond', Georgia, serif",
+    fontStyle: "italic",
+    fontWeight: "700",
+    letterSpacing: "0.015em"
+  },
+  {
+    id: "playfair",
+    name: "Edición Romántica",
+    fontFamily: "'Playfair Display', Georgia, serif",
+    fontStyle: "normal",
+    fontWeight: "600",
+    letterSpacing: "0.01em"
+  },
+  {
+    id: "crimson",
+    name: "Conservatorio",
+    fontFamily: "'Crimson Pro', Georgia, serif",
+    fontStyle: "normal",
+    fontWeight: "600",
+    letterSpacing: "0.01em"
+  },
+  {
+    id: "cinzel",
+    name: "Versalitas",
+    fontFamily: "'Cinzel', Georgia, serif",
+    fontStyle: "normal",
+    fontWeight: "600",
+    letterSpacing: "0.05em"
+  },
+  {
+    id: "inter",
+    name: "Estudio Contemporáneo",
+    fontFamily: "'Inter', system-ui, sans-serif",
+    fontStyle: "normal",
+    fontWeight: "600",
+    letterSpacing: "-0.01em"
+  }
+];
+
+let selectedSmartTextFontId = "garamond";
+
+function loadSmartTextFontPref() {
+  try {
+    const saved = localStorage.getItem(SMART_TEXT_FONT_STORAGE_KEY);
+    if (saved && SMART_TEXT_FONTS.some((f) => f.id === saved)) {
+      selectedSmartTextFontId = saved;
+    }
+  } catch (_) {}
+}
+
+function getSelectedSmartTextFont() {
+  return SMART_TEXT_FONTS.find((f) => f.id === selectedSmartTextFontId) || SMART_TEXT_FONTS[0];
+}
+
+function selectSmartTextFont(fontId) {
+  if (!SMART_TEXT_FONTS.some((f) => f.id === fontId)) return;
+  selectedSmartTextFontId = fontId;
+  try {
+    localStorage.setItem(SMART_TEXT_FONT_STORAGE_KEY, fontId);
+  } catch (_) {}
+  renderSmartFontPopover();
+  resetToolRailInactivityTimer();
+}
+
+function renderSmartFontPopover() {
+  const pop = document.getElementById("smartFontPopover");
+  if (!pop) return;
+  pop.innerHTML = `
+    <div class="smart-font-list">
+      ${SMART_TEXT_FONTS.map((f) => {
+        const isActive = f.id === selectedSmartTextFontId;
+        return `
+          <button type="button" class="smart-font-opt ${isActive ? "active" : ""}" onclick="selectSmartTextFont('${f.id}')" title="${f.name}">
+            <span class="sf-word" style="font-family:${f.fontFamily};font-style:${f.fontStyle};font-weight:${f.fontWeight};letter-spacing:${f.letterSpacing};">Cadenza</span>
+          </button>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
+function toggleSmartFontPopover(forceState) {
+  const pop = document.getElementById("smartFontPopover");
+  if (!pop) return;
+  const show = typeof forceState === "boolean" ? forceState : pop.classList.contains("hidden");
+  if (show) {
+    document.getElementById("brushPopover")?.classList.add("hidden");
+    document.getElementById("stampPopover")?.classList.add("hidden");
+    renderSmartFontPopover();
+    pop.classList.remove("hidden");
+  } else {
+    pop.classList.add("hidden");
+  }
+}
+
+function bindFloatingPopoverDrag(popoverId, headerId) {
+  const pop = document.getElementById(popoverId);
+  const header = document.getElementById(headerId);
   if (!pop || !header) return;
 
   let isDragging = false;
-  let startX = 0, startY = 0;
-  let initialLeft = 0, initialTop = 0;
+  let activePointerId = null;
+  let startX = 0;
+  let startY = 0;
+  let origLeft = 0;
+  let origTop = 0;
 
-  header.onpointerdown = (e) => {
-    if (e.target.closest("button")) return;
+  header.style.touchAction = "none";
+  header.style.cursor = "grab";
+
+  header.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button, input, select, a, .metro-beat-node")) return;
     isDragging = true;
-    try { header.setPointerCapture(e.pointerId); } catch (_) {}
+    activePointerId = e.pointerId;
+    header.style.cursor = "grabbing";
+    try {
+      header.setPointerCapture(e.pointerId);
+    } catch (_) {}
 
     const rect = pop.getBoundingClientRect();
-    initialLeft = rect.left;
-    initialTop = rect.top;
+    origLeft = rect.left;
+    origTop = rect.top;
     startX = e.clientX;
     startY = e.clientY;
-    e.preventDefault();
-  };
 
-  header.onpointermove = (e) => {
-    if (!isDragging) return;
+    pop.classList.add("is-user-dragged");
+    pop.style.setProperty("left", `${origLeft}px`, "important");
+    pop.style.setProperty("top", `${origTop}px`, "important");
+    pop.style.setProperty("right", "auto", "important");
+    pop.style.setProperty("bottom", "auto", "important");
+    pop.style.setProperty("transform", "none", "important");
+    pop.style.setProperty("width", `${rect.width}px`, "important");
+    e.preventDefault();
+    e.stopPropagation();
+  });
+
+  header.addEventListener("pointermove", (e) => {
+    if (!isDragging || (activePointerId !== null && e.pointerId !== activePointerId)) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
+    const w = pop.offsetWidth || 240;
+    const h = pop.offsetHeight || 180;
+    const newX = Math.max(6, Math.min(window.innerWidth - w - 6, origLeft + dx));
+    const newY = Math.max(6, Math.min(window.innerHeight - Math.min(h, 96) - 6, origTop + dy));
 
-    const newX = Math.max(10, Math.min(window.innerWidth - pop.offsetWidth - 10, initialLeft + dx));
-    const newY = Math.max(10, Math.min(window.innerHeight - pop.offsetHeight - 10, initialTop + dy));
+    pop.style.setProperty("left", `${Math.round(newX)}px`, "important");
+    pop.style.setProperty("top", `${Math.round(newY)}px`, "important");
+    pop.style.setProperty("right", "auto", "important");
+    pop.style.setProperty("bottom", "auto", "important");
+    pop.style.setProperty("transform", "none", "important");
+    e.preventDefault();
+  });
 
-    pop.style.left = `${newX}px`;
-    pop.style.top = `${newY}px`;
-    pop.style.right = "auto";
-    pop.style.bottom = "auto";
-    pop.style.transform = "none";
+  const endDrag = (e) => {
+    if (!isDragging || (activePointerId !== null && e.pointerId !== activePointerId)) return;
+    isDragging = false;
+    activePointerId = null;
+    header.style.cursor = "grab";
+    try {
+      header.releasePointerCapture(e.pointerId);
+    } catch (_) {}
   };
 
-  const stopDrag = (e) => {
-    if (isDragging) {
-      isDragging = false;
-      try { header.releasePointerCapture(e.pointerId); } catch (_) {}
-    }
-  };
+  header.addEventListener("pointerup", endDrag);
+  header.addEventListener("pointercancel", endDrag);
+}
 
-  header.onpointerup = stopDrag;
-  header.onpointercancel = stopDrag;
+function initStampPaletteDrag() {
+  bindFloatingPopoverDrag("stampPopover", "stampPaletteHeader");
+  bindFloatingPopoverDrag("performerListenPopover", "studyAudioHeader");
 }
 
 let brushWidth = 2.4;
@@ -4884,6 +5053,7 @@ function selectMoldItem(moldId) {
 function createEditorialMoldElement(item, pageOffset = 0) {
   const el = document.createElement("div");
   el.className = "mold-item editorial-note";
+  if (item.isStamp) el.classList.add("is-stamp-badge");
   if (selectedMoldId === item.id) el.classList.add("selected-mold");
   el.dataset.moldId = item.id;
   el.dataset.pageOffset = String(pageOffset);
@@ -4891,6 +5061,10 @@ function createEditorialMoldElement(item, pageOffset = 0) {
   el.style.top = `${item.y}px`;
   el.style.color = item.color || inkColor;
   el.style.fontSize = `${item.fontSize || 17.5}px`;
+  if (item.fontFamily) el.style.fontFamily = item.fontFamily;
+  if (item.fontStyle) el.style.fontStyle = item.fontStyle;
+  if (item.fontWeight) el.style.fontWeight = item.fontWeight;
+  if (item.letterSpacing) el.style.letterSpacing = item.letterSpacing;
 
   const textSpan = document.createElement("span");
   textSpan.className = "mold-text-span";
@@ -5164,7 +5338,12 @@ function renderBookmarksPopover() {
   const pop = document.getElementById("bookmarksPopover");
   if (!pop) return;
   const sId = activeScore ? activeScore.id : 1;
-  const bms = studyBookmarks[sId] ? [...studyBookmarks[sId]].sort((a, b) => a - b) : [];
+  const total = Math.max(1, activeScore?.pageCount || 10);
+  const coverShown = typeof isScoreCoverShown === "function" ? isScoreCoverShown() : true;
+  const offset = !coverShown && total > 1 ? 1 : 0;
+  const bms = studyBookmarks[sId]
+    ? [...studyBookmarks[sId]].filter((p) => p > offset).sort((a, b) => a - b)
+    : [];
 
   if (bms.length === 0) {
     pop.innerHTML = `<span class="bm-pop-empty">☆ —</span>`;
@@ -5174,7 +5353,7 @@ function renderBookmarksPopover() {
   pop.innerHTML = bms
     .map(
       (p) =>
-        `<button type="button" class="bm-pop-item ${p === pageNum ? "active" : ""}" onclick="jumpToBookmarkedPage(${p})" aria-label="Ir a página ${p}">★ ${p}</button>`
+        `<button type="button" class="bm-pop-item ${p === pageNum ? "active" : ""}" onclick="jumpToBookmarkedPage(${p})" aria-label="Ir a página ${p - offset}">★ ${p - offset}</button>`
     )
     .join("");
 }
@@ -5185,6 +5364,7 @@ function toggleBookmarksPopover(e) {
   if (!pop) return;
   const willShow = pop.classList.contains("hidden");
   if (willShow) {
+    document.getElementById("layoutOptionsPopover")?.classList.add("hidden");
     document.getElementById("metronomePopover")?.classList.add("hidden");
     document.getElementById("performerListenPopover")?.classList.add("hidden");
     closeTunerPopoverAndStop();
@@ -5201,7 +5381,12 @@ async function jumpToBookmarkedPage(targetPage) {
 }
 
 function renderStudyPageScrubber() {
-  const total = Math.max(1, activeScore?.pageCount || 10);
+  const rawTotal = Math.max(1, activeScore?.pageCount || 10);
+  const coverShown = typeof isScoreCoverShown === "function" ? isScoreCoverShown() : true;
+  const offset = !coverShown && rawTotal > 1 ? 1 : 0;
+  const dispTotal = Math.max(1, rawTotal - offset);
+  const dispPage = Math.max(1, Math.min(dispTotal, (pageNum || 1) - offset));
+
   const pill = document.getElementById("scrubberPagePill");
   const fill = document.getElementById("scrubberFill");
   const bmContainer = document.getElementById("scrubberBookmarks");
@@ -5211,18 +5396,20 @@ function renderStudyPageScrubber() {
   const cInput = document.getElementById("concertProgressInput");
   const cLabel = document.getElementById("concertProgressLabel");
 
-  const pct = total <= 1 ? 100 : ((pageNum - 1) / (total - 1)) * 100;
-  if (pill) pill.textContent = `Pág. ${pageNum} / ${total}`;
+  const pct = dispTotal <= 1 ? 100 : ((dispPage - 1) / (dispTotal - 1)) * 100;
+  if (pill) pill.textContent = `Pág. ${dispPage} / ${dispTotal}`;
   if (rng) {
-    rng.max = String(total);
-    rng.value = String(pageNum);
+    rng.min = "1";
+    rng.max = String(dispTotal);
+    rng.value = String(dispPage);
   }
   if (fill) fill.style.width = `${Math.max(2, pct)}%`;
 
-  if (cLabel) cLabel.textContent = `Pág. ${pageNum} / ${total}`;
+  if (cLabel) cLabel.textContent = `Pág. ${dispPage} / ${dispTotal}`;
   if (cInput) {
-    cInput.max = String(total);
-    cInput.value = String(pageNum);
+    cInput.min = "1";
+    cInput.max = String(dispTotal);
+    cInput.value = String(dispPage);
   }
   if (cFill) cFill.style.width = `${Math.max(2, pct)}%`;
   if (cThumb) cThumb.style.left = `${pct}%`;
@@ -5233,7 +5420,9 @@ function renderStudyPageScrubber() {
     const bms = studyBookmarks[sId] || new Set();
     let ticks = "";
     bms.forEach((p) => {
-      const pos = total <= 1 ? 50 : ((p - 1) / (total - 1)) * 100;
+      if (p <= offset) return;
+      const dp = p - offset;
+      const pos = dispTotal <= 1 ? 50 : ((dp - 1) / (dispTotal - 1)) * 100;
       ticks += `<span class="scrubber-bm-tick" style="left:${pos}%"></span>`;
     });
     if (bmContainer) bmContainer.innerHTML = ticks;
@@ -5242,19 +5431,22 @@ function renderStudyPageScrubber() {
 }
 
 function previewScrubberPage(val) {
-  const total = Math.max(1, activeScore?.pageCount || 10);
-  const target = Math.max(1, Math.min(total, parseInt(val, 10) || 1));
+  const rawTotal = Math.max(1, activeScore?.pageCount || 10);
+  const coverShown = typeof isScoreCoverShown === "function" ? isScoreCoverShown() : true;
+  const offset = !coverShown && rawTotal > 1 ? 1 : 0;
+  const dispTotal = Math.max(1, rawTotal - offset);
+  const target = Math.max(1, Math.min(dispTotal, parseInt(val, 10) || 1));
   const pill = document.getElementById("scrubberPagePill");
   const fill = document.getElementById("scrubberFill");
   const tip = document.getElementById("scrubberHoverTip");
   const cFill = document.getElementById("concertProgressFill");
   const cThumb = document.getElementById("concertProgressThumb");
   const cLabel = document.getElementById("concertProgressLabel");
-  const pct = total <= 1 ? 100 : ((target - 1) / (total - 1)) * 100;
+  const pct = dispTotal <= 1 ? 100 : ((target - 1) / (dispTotal - 1)) * 100;
 
-  if (pill) pill.textContent = `Pág. ${target} / ${total}`;
+  if (pill) pill.textContent = `Pág. ${target} / ${dispTotal}`;
   if (fill) fill.style.width = `${Math.max(2, pct)}%`;
-  if (cLabel) cLabel.textContent = `Pág. ${target} / ${total}`;
+  if (cLabel) cLabel.textContent = `Pág. ${target} / ${dispTotal}`;
   if (cFill) cFill.style.width = `${Math.max(2, pct)}%`;
   if (cThumb) cThumb.style.left = `${pct}%`;
   if (performanceMode === "concert") scheduleConcertAutoHide();
@@ -5274,8 +5466,11 @@ function previewScrubberPage(val) {
 function commitScrubberPage(val) {
   document.getElementById("scrubberHoverTip")?.classList.add("hidden");
   document.getElementById("concertHoverTip")?.classList.add("hidden");
-  const target = parseInt(val, 10) || 1;
-  jumpToPage(target);
+  const rawTotal = Math.max(1, activeScore?.pageCount || 10);
+  const coverShown = typeof isScoreCoverShown === "function" ? isScoreCoverShown() : true;
+  const offset = !coverShown && rawTotal > 1 ? 1 : 0;
+  const dispTarget = parseInt(val, 10) || 1;
+  jumpToPage(dispTarget + offset);
 }
 
 let toolRailAutoCollapseTimer = null;
@@ -5315,6 +5510,7 @@ function toggleToolRailCollapse(forceOpen) {
     }
     document.getElementById("brushPopover")?.classList.add("hidden");
     document.getElementById("stampPopover")?.classList.add("hidden");
+    document.getElementById("smartFontPopover")?.classList.add("hidden");
   }
 }
 
@@ -5340,6 +5536,7 @@ async function jumpToPage(targetPage) {
 }
 
 function setStudyTool(tool) {
+  const wasAlreadySmartText = studyTool === "smarttext" && tool === "smarttext";
   studyTool = tool;
   selectedStamp = null;
   if (tool !== "smarttext") dismissSmartInkBox();
@@ -5352,6 +5549,13 @@ function setStudyTool(tool) {
   document.getElementById("btnBrushStyle")?.classList.remove("active");
   document.getElementById("stampPopover")?.classList.add("hidden");
   document.getElementById("brushPopover")?.classList.add("hidden");
+  if (tool === "smarttext") {
+    const fontPop = document.getElementById("smartFontPopover");
+    const shouldShowFontMenu = wasAlreadySmartText ? Boolean(fontPop && fontPop.classList.contains("hidden")) : true;
+    toggleSmartFontPopover(shouldShowFontMenu);
+  } else {
+    document.getElementById("smartFontPopover")?.classList.add("hidden");
+  }
   const fl = document.getElementById("performerFooterLeft");
   if (fl && performanceMode === "study") {
     const names = {
@@ -5571,13 +5775,18 @@ async function convertSmartBatchDirectly() {
   redrawStudyCanvas();
 
   if (!studyPageMoldItems[key]) studyPageMoldItems[key] = [];
+  const chosenFont = getSelectedSmartTextFont();
   const newItem = {
     id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     x: cx,
     y: cy,
     text,
     color,
-    fontSize: estSize
+    fontSize: estSize,
+    fontFamily: chosenFont.fontFamily,
+    fontStyle: chosenFont.fontStyle,
+    fontWeight: chosenFont.fontWeight,
+    letterSpacing: chosenFont.letterSpacing
   };
   studyPageMoldItems[key].push(newItem);
   selectedMoldId = newItem.id;
@@ -6006,12 +6215,17 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     document.body.classList.add("writing-focus");
     document.getElementById("dockRevealHandle")?.classList.remove("hidden");
     document.getElementById("brushPopover")?.classList.add("hidden");
+    // Al comenzar el trazo libre en la partitura, cerrar automáticamente el menú de tipografías (Punto 4)
+    document.getElementById("smartFontPopover")?.classList.add("hidden");
+    document.getElementById("layoutOptionsPopover")?.classList.add("hidden");
 
     const pt = getPt(e);
     pushStudyUndoSnapshot(pageOffset);
 
-    if (studyTool === "stamp" && selectedStamp) {
-      addMoldBadge(pt.x, pt.y, selectedStamp, inkColor, pageOffset);
+    if (studyTool === "stamp" || selectedStamp) {
+      const stampText = selectedStamp || "mf";
+      studyTool = "stamp";
+      addMoldBadge(pt.x, pt.y, stampText, inkColor, pageOffset, { isStamp: true });
       saveStudyAnnotationsForCurrentPage();
       return;
     }
@@ -6142,9 +6356,33 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
 function initStudyInteraction() {
   const canvasLeft = document.getElementById("performerCanvas");
   const canvasRight = document.getElementById("performerCanvasRight");
+  const wrapLeft = document.getElementById("performerWrap");
+  const wrapRight = document.getElementById("performerWrapRight");
   const stage = document.getElementById("performerStage");
   bindFolioCanvasDrawing(canvasLeft, 0);
   bindFolioCanvasDrawing(canvasRight, 1);
+
+  // Respaldo táctil para Sellos Especializados sobre el contenedor del folio (garantiza estampado inmediato al primer toque)
+  [
+    { wrap: wrapLeft, offset: 0 },
+    { wrap: wrapRight, offset: 1 }
+  ].forEach(({ wrap, offset }) => {
+    if (!wrap) return;
+    wrap.addEventListener("pointerdown", (e) => {
+      if (!isWritingAllowed() || isMultiTouchPinching) return;
+      if (e.target.closest(".mold-item, button")) return;
+      if (e.target.id === "performerCanvas" || e.target.id === "performerCanvasRight") return;
+      if (studyTool === "stamp" || selectedStamp) {
+        e.preventDefault();
+        e.stopPropagation();
+        activeAnnotationOffset = offset;
+        const pt = getDocPtFromClient(e.clientX, e.clientY, offset);
+        pushStudyUndoSnapshot(offset);
+        addMoldBadge(pt.x, pt.y, selectedStamp || "mf", inkColor, offset, { isStamp: true });
+        saveStudyAnnotationsForCurrentPage();
+      }
+    });
+  });
 
   // Gestos táctiles en Modo Concierto: swipe lateral (página) y swipe desde la base (emerger HUD)
   if (stage) {
@@ -6172,17 +6410,23 @@ function initStudyInteraction() {
   }
 }
 
-function addMoldBadge(x, y, text, color, pageOffset = activeAnnotationOffset) {
+function addMoldBadge(x, y, text, color, pageOffset = activeAnnotationOffset, opts = {}) {
   const key = getStudyPageKey(pageOffset);
   if (!studyPageMoldItems[key]) studyPageMoldItems[key] = [];
-  studyPageMoldItems[key].push({
+  const item = {
     id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     x,
     y,
     text,
     color: color || inkColor,
-    fontSize: 17.5
-  });
+    fontSize: opts.isStamp ? 19.5 : 17.5,
+    isStamp: Boolean(opts.isStamp)
+  };
+  if (opts.fontFamily) item.fontFamily = opts.fontFamily;
+  if (opts.fontStyle) item.fontStyle = opts.fontStyle;
+  if (opts.fontWeight) item.fontWeight = opts.fontWeight;
+  if (opts.letterSpacing) item.letterSpacing = opts.letterSpacing;
+  studyPageMoldItems[key].push(item);
   renderMoldLayer();
 }
 
@@ -6254,22 +6498,22 @@ function isScoreCoverAlone() {
 async function setScoreCoverVisibility(showCover) {
   const pref = getActiveScoreCoverPref();
   pref.showCover = Boolean(showCover);
+  pref.coverAlone = false;
   savePdfCoverPrefsToStorage();
-  if (!pref.showCover && pageNum === 1 && (activeScore?.pageCount || 1) > 1) {
+  const total = activeScore?.pageCount || 1;
+  if (!pref.showCover && pageNum === 1 && total > 1) {
     pageNum = 2;
-  } else if (pref.showCover && pageNum === 2 && layouts[layoutIdx] === "2 Págs" && !pref.coverAlone) {
+  } else if (pref.showCover && pageNum === 2) {
     pageNum = 1;
   }
   renderLayoutOptionsPopover();
+  document.getElementById("layoutOptionsPopover")?.classList.add("hidden");
   await renderActiveScorePage();
 }
 
 async function setScoreCoverPairing(coverAlone) {
   const pref = getActiveScoreCoverPref();
   pref.coverAlone = Boolean(coverAlone);
-  if (pref.coverAlone && !pref.showCover) {
-    pref.showCover = true;
-  }
   savePdfCoverPrefsToStorage();
   renderLayoutOptionsPopover();
   await renderActiveScorePage();
@@ -6308,55 +6552,15 @@ function toggleLayoutOptionsPopover(e) {
 function renderLayoutOptionsPopover() {
   const pop = document.getElementById("layoutOptionsPopover");
   if (!pop) return;
-  const isTwo = layouts[layoutIdx] === "2 Págs";
   const showCover = isScoreCoverShown();
-  const coverAlone = isScoreCoverAlone();
 
   pop.innerHTML = `
-    <div class="bm-pop-head">
-      <span class="bm-pop-title">Vista de Página y Portada</span>
-    </div>
-    <div class="layout-opt-body">
-      <div class="layout-opt-section">
-        <span class="layout-opt-label">Disposición en pantalla</span>
-        <div class="layout-opt-segmented">
-          <button type="button" class="layout-seg-btn ${!isTwo ? "active" : ""}" onclick="setPageLayoutMode(0)">
-            1 Página
-          </button>
-          <button type="button" class="layout-seg-btn ${isTwo ? "active" : ""}" onclick="setPageLayoutMode(1)">
-            2 Páginas
-          </button>
-        </div>
-      </div>
-      <div class="layout-opt-section">
-        <span class="layout-opt-label">Portada del PDF (Pág. 1)</span>
-        <div class="layout-opt-segmented">
-          <button type="button" class="layout-seg-btn ${showCover ? "active" : ""}" onclick="setScoreCoverVisibility(true)">
-            Mostrar portada
-          </button>
-          <button type="button" class="layout-seg-btn ${!showCover ? "active" : ""}" onclick="setScoreCoverVisibility(false)">
-            Ocultar portada
-          </button>
-        </div>
-      </div>
-      <div class="layout-opt-section">
-        <span class="layout-opt-label">Páginas adjuntas en vista doble</span>
-        <div class="layout-opt-list">
-          <button type="button" class="layout-pair-btn ${showCover && !coverAlone ? "active" : ""}" onclick="setScoreCoverVisibility(true); setScoreCoverPairing(false)">
-            <span class="lp-title">Páginas 1–2, 3–4, 5–6</span>
-            <span class="lp-sub">Inicia con portada e interior juntos</span>
-          </button>
-          <button type="button" class="layout-pair-btn ${showCover && coverAlone ? "active" : ""}" onclick="setScoreCoverVisibility(true); setScoreCoverPairing(true)">
-            <span class="lp-title">Portada sola · luego 2–3, 4–5</span>
-            <span class="lp-sub">Desplaza el emparejamiento tras la portada</span>
-          </button>
-          <button type="button" class="layout-pair-btn ${!showCover ? "active" : ""}" onclick="setScoreCoverVisibility(false)">
-            <span class="lp-title">Sin portada · 2–3, 4–5, 6–7</span>
-            <span class="lp-sub">Omite la página 1 del PDF</span>
-          </button>
-        </div>
-      </div>
-    </div>
+    <button type="button" class="bm-pop-item layout-cover-opt ${showCover ? "active" : ""}" onclick="setScoreCoverVisibility(true)">
+      <span>Con portada</span>
+    </button>
+    <button type="button" class="bm-pop-item layout-cover-opt ${!showCover ? "active" : ""}" onclick="setScoreCoverVisibility(false)">
+      <span>Sin portada</span>
+    </button>
   `;
 }
 
@@ -8983,49 +9187,7 @@ function initMetronomePopover() {
   renderMetronomeBeatsStrip();
   setMetronomeBpm(metroBpm, { fromTrainer: true });
   syncRehearsalContextBanner();
-
-  const pop = document.getElementById("metronomePopover");
-  const header = document.getElementById("metroPopoverHeader");
-  if (!pop || !header) return;
-
-  let isDragging = false;
-  let startX = 0;
-  let startY = 0;
-  let initialLeft = 0;
-  let initialTop = 0;
-
-  header.onpointerdown = (e) => {
-    if (e.target.closest("button")) return;
-    isDragging = true;
-    try { header.setPointerCapture(e.pointerId); } catch (_) {}
-    const rect = pop.getBoundingClientRect();
-    initialLeft = rect.left;
-    initialTop = rect.top;
-    startX = e.clientX;
-    startY = e.clientY;
-    e.preventDefault();
-  };
-
-  header.onpointermove = (e) => {
-    if (!isDragging) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    const newX = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, initialLeft + dx));
-    const newY = Math.max(8, Math.min(window.innerHeight - pop.offsetHeight - 8, initialTop + dy));
-    pop.style.left = `${newX}px`;
-    pop.style.top = `${newY}px`;
-    pop.style.right = "auto";
-    pop.style.bottom = "auto";
-  };
-
-  const stopDrag = (e) => {
-    if (!isDragging) return;
-    isDragging = false;
-    try { header.releasePointerCapture(e.pointerId); } catch (_) {}
-  };
-
-  header.onpointerup = stopDrag;
-  header.onpointercancel = stopDrag;
+  bindFloatingPopoverDrag("metronomePopover", "metroPopoverHeader");
 }
 
 // ==========================================================================
@@ -9851,7 +10013,8 @@ document.addEventListener("pointerdown", (e) => {
     { id: "tunerPopover", trigger: "#tunerLiveChip", close: () => closeTunerPopoverAndStop() },
     { id: "performerListenPopover", trigger: "#listenLiveChip", close: () => closePerformerListenPopover() },
     { id: "bookmarksPopover", trigger: "#bookmarkStarWrap", close: () => document.getElementById("bookmarksPopover")?.classList.add("hidden") },
-    { id: "layoutOptionsPopover", trigger: "#layoutOptionsWrap", close: () => document.getElementById("layoutOptionsPopover")?.classList.add("hidden") }
+    { id: "layoutOptionsPopover", trigger: "#layoutOptionsWrap", close: () => document.getElementById("layoutOptionsPopover")?.classList.add("hidden") },
+    { id: "smartFontPopover", trigger: "#btnSmartText", close: () => document.getElementById("smartFontPopover")?.classList.add("hidden") }
   ];
 
   let closedAny = false;
@@ -9903,6 +10066,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   loadFavoritesState();
   loadStudyBookmarksFromStorage();
   loadPdfCoverPrefsFromStorage();
+  loadSmartTextFontPref();
   loadProgramsState();
   await loadStudyAnnotationsFromStorage();
   initBachGptWidget();
@@ -9933,7 +10097,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   updateLayoutButtonIcon();
   renderLayoutOptionsPopover();
 
-  ["performerToolRail", "brushPopover", "stampPopover"].forEach((id) => {
+  ["performerToolRail", "brushPopover", "stampPopover", "smartFontPopover"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) {
       el.addEventListener("pointerdown", resetToolRailInactivityTimer);
@@ -10026,7 +10190,7 @@ async function exportCadenzaFullBackup() {
   try {
     const backupPayload = {
       app: "Cadenza",
-      version: "V119",
+      version: "V120",
       exportedAt: new Date().toISOString(),
       annotations: {
         strokes: studyPageStrokes,
@@ -10168,7 +10332,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   navigator.serviceWorker
-    .register("./sw.js?v=119", { updateViaCache: "none" })
+    .register("./sw.js?v=120", { updateViaCache: "none" })
     .then((reg) => {
       reg.update().catch(() => {});
     })

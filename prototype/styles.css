@@ -16406,3 +16406,174 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   stroke-width: 1.5 !important;
 }
 
+/* ==========================================================================
+   V120 — MENÚ DISCRETO DE PORTADA (CON PORTADA / SIN PORTADA),
+          SELLOS ESPECIALIZADOS ACTIVOS EN PARTITURA,
+          ARRASTRE TÁCTIL FLUIDO (SELLOS, METRÓNOMO Y AUDIO DE ESTUDIO)
+          Y MENÚ MINIMALISTA DE 6 TIPOGRAFÍAS EDITORIALES EN BOTÓN T
+   ========================================================================== */
+
+/* 1. Punto 1: Habilitar pointer-events en el contenedor del botón de vista de páginas
+      y desplegar un menú pequeño y discreto ("Con portada" / "Sin portada") */
+#mode-performer #layoutOptionsWrap,
+#mode-performer .perf-layout-wrap,
+#mode-performer #layoutStarChip,
+#mode-performer #btnPerformerLayout,
+#mode-performer #btnLayoutDropdown,
+#mode-performer #layoutOptionsPopover {
+  pointer-events: auto !important;
+}
+
+#mode-performer #layoutOptionsWrap {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  z-index: 86 !important;
+}
+
+#mode-performer #layoutOptionsPopover.perf-layout-popover {
+  position: absolute !important;
+  top: 0 !important;
+  left: calc(100% + 7px) !important;
+  min-width: 112px !important;
+  width: auto !important;
+  padding: 4px !important;
+  border-radius: 11px !important;
+  background: color-mix(in srgb, var(--card-bg) 94%, transparent) !important;
+  backdrop-filter: blur(16px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
+  border: 0.75px solid var(--glass-border) !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  z-index: 260 !important;
+}
+
+#mode-performer #layoutOptionsPopover.perf-layout-popover.hidden {
+  display: none !important;
+}
+
+#mode-performer #layoutOptionsPopover .layout-cover-opt {
+  height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  justify-content: flex-start !important;
+  white-space: nowrap !important;
+}
+
+#mode-performer #layoutOptionsPopover .layout-cover-opt.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent) !important;
+  color: var(--accent) !important;
+  font-weight: 600 !important;
+}
+
+/* 2. Punto 2: En Modo Estudio, evitar que las zonas laterales invisibles de paso de página
+      intercepten toques destinados a colocar sellos o escribir sobre la partitura */
+#mode-performer.is-study-mode .invisible-page-zone {
+  pointer-events: none !important;
+}
+
+/* 3. Punto 3: Cabeceras de arrastre táctil fluido (dedo o stylus) para Sellos, Metrónomo y Audio de estudio */
+#stampPaletteHeader,
+#metroPopoverHeader,
+#studyAudioHeader {
+  cursor: grab !important;
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+#stampPaletteHeader:active,
+#metroPopoverHeader:active,
+#studyAudioHeader:active {
+  cursor: grabbing !important;
+}
+
+.study-audio-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.study-audio-drag-grip,
+.metro-drag-grip,
+.stamp-drag-grip {
+  font-size: 13px;
+  letter-spacing: -1px;
+  color: var(--text-secondary);
+  opacity: 0.72;
+  cursor: grab;
+}
+
+/* 4. Punto 4: Menú sencillo, minimalista y poco invasivo con 6 tipografías editoriales ("Cadenza")
+      al tocar el botón T (texto libre a letra de molde) */
+#mode-performer #smartFontPopover.smart-font-popover {
+  position: fixed !important;
+  left: 56px !important;
+  top: calc(max(10px, env(safe-area-inset-top)) + 150px) !important;
+  width: 144px !important;
+  max-width: calc(100vw - 68px) !important;
+  padding: 5px !important;
+  border-radius: 13px !important;
+  background: color-mix(in srgb, var(--card-bg) 92%, transparent) !important;
+  backdrop-filter: blur(16px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
+  border: 0.75px solid var(--glass-border) !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18) !important;
+  z-index: 250 !important;
+}
+
+#mode-performer #smartFontPopover.smart-font-popover.hidden {
+  display: none !important;
+}
+
+.smart-font-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.smart-font-opt {
+  width: 100%;
+  height: 31px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 0.5px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.smart-font-opt .sf-word {
+  font-size: 15.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.smart-font-opt:hover {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.smart-font-opt.active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-border));
+  color: var(--accent);
+}
+
+@media (max-width: 640px) {
+  #mode-performer #smartFontPopover.smart-font-popover {
+    left: 48px !important;
+    top: calc(max(8px, env(safe-area-inset-top)) + 136px) !important;
+    width: 136px !important;
+  }
+}
+
+
