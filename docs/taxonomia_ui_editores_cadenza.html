@@ -1,0 +1,2150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Taxonomía Comparativa de UI/UX en Editores Musicales — Cadenza Staff Editor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Crimson+Pro:ital,wght@0,500;0,600;1,400&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" />
+  <style>
+    :root {
+      --linen: #f7efe7;
+      --paper: #fcf8f4;
+      --ink: #1a1512;
+      --muted: #594d46;
+      --burgundy: #6b172b;
+      --burgundy-soft: rgba(107, 23, 43, 0.08);
+      --copper: rgba(74, 52, 46, 0.18);
+      --shadow: 0 10px 28px rgba(44, 28, 22, 0.07);
+
+      /* Paleta de frecuencia de uso (alto contraste sobre fondo editorial claro) */
+      --g-ink: #14532d; --g-bg: #dcfce7; --g-bd: #16a34a;
+      --y-ink: #78350f; --y-bg: #fef3c7; --y-bd: #d97706;
+      --o-ink: #9a3412; --o-bg: #ffedd5; --o-bd: #ea580c;
+      --r-ink: #7f1d1d; --r-bg: #fee2e2; --r-bd: #dc2626;
+
+      /* Etiquetas de interacción tablet + stylus */
+      --ix-fixed-bg: #e0f2fe; --ix-fixed-ink: #075985;
+      --ix-ctx-bg: #f3e8ff; --ix-ctx-ink: #6b21a8;
+      --ix-gest-bg: #ccfbf1; --ix-gest-ink: #115e59;
+      --ix-panel-bg: #f1f5f9; --ix-panel-ink: #334155;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--linen); color: var(--ink);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.5; min-height: 100vh;
+    }
+
+    /* ---------- Layout con índice lateral ---------- */
+    .layout { display: grid; grid-template-columns: 285px minmax(0, 1fr); max-width: 1480px; margin: 0 auto; gap: 24px; padding: 20px 20px 80px; }
+    aside.toc {
+      position: sticky; top: 18px; align-self: start; max-height: calc(100vh - 36px); overflow-y: auto;
+      background: var(--paper); border: 1px solid var(--copper); border-radius: 16px; padding: 18px 16px;
+      box-shadow: var(--shadow); scrollbar-width: thin;
+    }
+    .toc-brand { font-family: "Cinzel", Georgia, serif; font-size: 0.95rem; color: var(--burgundy); letter-spacing: 0.04em; margin-bottom: 4px; }
+    .toc-sub { font-family: "Crimson Pro", Georgia, serif; font-size: 0.92rem; color: var(--muted); font-style: italic; margin-bottom: 12px; }
+    .toc-cross {
+      display: block; padding: 8px 10px; margin-bottom: 12px; border-radius: 10px;
+      background: var(--burgundy-soft); border: 1px solid rgba(107, 23, 43, 0.22);
+      color: var(--burgundy); text-decoration: none; font-size: 0.78rem; font-weight: 600;
+      transition: background 0.14s ease;
+    }
+    .toc-cross:hover { background: rgba(107, 23, 43, 0.14); }
+    .toc-part { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--burgundy); margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid var(--copper); }
+    .toc-part:first-of-type { border-top: none; margin-top: 4px; padding-top: 0; }
+    .toc a.toc-link {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      padding: 5px 8px; border-radius: 8px; text-decoration: none; color: var(--ink);
+      font-size: 0.81rem; font-weight: 500; transition: background 0.14s ease, color 0.14s ease;
+    }
+    .toc a.toc-link:hover { background: var(--burgundy-soft); color: var(--burgundy); }
+    .toc a.toc-link .cnt { font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    /* ---------- Cabecera editorial ---------- */
+    main { min-width: 0; }
+    .hero {
+      background: var(--paper); border: 1px solid var(--copper); border-radius: 18px;
+      padding: 28px 30px 24px; box-shadow: var(--shadow); margin-bottom: 18px;
+    }
+    .eyebrow {
+      display: inline-block; font-size: 0.73rem; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--burgundy); background: var(--burgundy-soft);
+      padding: 4px 12px; border-radius: 999px; margin-bottom: 10px;
+    }
+    h1 { font-family: "Playfair Display", Georgia, serif; font-size: clamp(1.55rem, 2.5vw, 2.15rem); color: var(--ink); line-height: 1.2; margin-bottom: 8px; }
+    .hero p { font-family: "Crimson Pro", Georgia, serif; font-size: 1.12rem; color: var(--muted); max-width: 880px; }
+    .bench-strip {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-top: 16px;
+    }
+    .bench-card {
+      background: #fff; border: 1px solid var(--copper); border-radius: 11px; padding: 10px 12px; font-size: 0.79rem;
+    }
+    .bench-card strong { display: block; color: var(--burgundy); font-size: 0.84rem; margin-bottom: 2px; }
+    .bench-card span { color: var(--muted); line-height: 1.35; display: block; }
+
+    /* ---------- Barra de filtros fija (Frecuencia + Interacción + Búsqueda) ---------- */
+    .filter-bar {
+      position: sticky; top: 12px; z-index: 40;
+      background: rgba(252, 248, 244, 0.95); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--copper); border-radius: 16px; padding: 14px 16px;
+      box-shadow: 0 10px 28px rgba(44, 28, 22, 0.10); margin-bottom: 22px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .filter-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+    .filter-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-right: 4px; }
+    .search-box {
+      flex: 1; min-width: 220px; padding: 9px 14px; border-radius: 999px;
+      border: 1px solid var(--copper); background: #fff; color: var(--ink); font-size: 0.89rem; outline: none;
+    }
+    .search-box:focus { border-color: var(--burgundy); box-shadow: 0 0 0 2px rgba(107, 23, 43, 0.14); }
+    .fbtn {
+      padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--copper); background: #fff;
+      color: var(--ink); font-size: 0.8rem; font-weight: 600; cursor: pointer; display: inline-flex;
+      align-items: center; gap: 5px; transition: all 0.14s ease;
+    }
+    .fbtn:hover { transform: translateY(-1px); }
+    .fbtn.active { border-color: var(--burgundy); background: var(--burgundy); color: #fff; }
+    .fbtn.lvl-g.active { background: var(--g-ink); border-color: var(--g-ink); color: #fff; }
+    .fbtn.lvl-y.active { background: var(--y-ink); border-color: var(--y-ink); color: #fff; }
+    .fbtn.lvl-o.active { background: var(--o-ink); border-color: var(--o-ink); color: #fff; }
+    .fbtn.lvl-r.active { background: var(--r-ink); border-color: var(--r-ink); color: #fff; }
+    .fbtn.ix-btn.active { background: #1e293b; border-color: #1e293b; color: #fff; }
+
+    .legend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; font-size: 0.77rem; }
+    .leg-item { padding: 6px 10px; border-radius: 10px; border: 1px solid transparent; display: flex; align-items: center; gap: 7px; }
+    .leg-g { background: var(--g-bg); color: var(--g-ink); border-color: rgba(22, 163, 74, 0.3); }
+    .leg-y { background: var(--y-bg); color: var(--y-ink); border-color: rgba(217, 119, 6, 0.3); }
+    .leg-o { background: var(--o-bg); color: var(--o-ink); border-color: rgba(234, 88, 12, 0.3); }
+    .leg-r { background: var(--r-bg); color: var(--r-ink); border-color: rgba(220, 38, 38, 0.3); }
+
+    /* ---------- Secciones y tarjetas de control ---------- */
+    section.cat-card {
+      background: var(--paper); border: 1px solid var(--copper); border-radius: 16px;
+      padding: 20px 22px; margin-bottom: 20px; box-shadow: var(--shadow); scroll-margin-top: 155px;
+    }
+    .cat-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--copper); padding-bottom: 10px; margin-bottom: 14px; }
+    .cat-head h2 { font-family: "Playfair Display", Georgia, serif; font-size: 1.28rem; color: var(--ink); }
+    .cat-count { font-size: 0.78rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+    .cat-lead { font-family: "Crimson Pro", Georgia, serif; font-size: 1rem; color: var(--muted); margin-bottom: 14px; }
+
+    .ctrl-list { display: flex; flex-direction: column; gap: 11px; }
+    .ctrl {
+      background: #fff; border: 1px solid var(--copper); border-left-width: 4px;
+      border-radius: 12px; padding: 13px 15px; transition: transform 0.12s ease;
+    }
+    .ctrl:hover { transform: translateY(-1px); }
+    .ctrl.g { border-left-color: var(--g-bd); }
+    .ctrl.y { border-left-color: var(--y-bd); }
+    .ctrl.o { border-left-color: var(--o-bd); }
+    .ctrl.r { border-left-color: var(--r-bd); }
+
+    .ctrl-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .ctrl-title { font-size: 0.95rem; font-weight: 700; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .ctrl.g .ctrl-title { color: var(--g-ink); }
+    .ctrl.y .ctrl-title { color: var(--y-ink); }
+    .ctrl.o .ctrl-title { color: var(--o-ink); }
+    .ctrl.r .ctrl-title { color: var(--r-ink); }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .lvl-tag {
+      font-size: 0.69rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .ctrl.g .lvl-tag { background: var(--g-bg); color: var(--g-ink); }
+    .ctrl.y .lvl-tag { background: var(--y-bg); color: var(--y-ink); }
+    .ctrl.o .lvl-tag { background: var(--o-bg); color: var(--o-ink); }
+    .ctrl.r .lvl-tag { background: var(--r-bg); color: var(--r-ink); }
+
+    .ix-tag {
+      font-size: 0.7rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; letter-spacing: 0.02em;
+    }
+    .ix-fixed { background: var(--ix-fixed-bg); color: var(--ix-fixed-ink); }
+    .ix-contextual { background: var(--ix-ctx-bg); color: var(--ix-ctx-ink); }
+    .ix-gesture { background: var(--ix-gest-bg); color: var(--ix-gest-ink); }
+    .ix-panel { background: var(--ix-panel-bg); color: var(--ix-panel-ink); }
+
+    .ctrl-desc { font-size: 0.82rem; color: var(--muted); margin-bottom: 10px; line-height: 1.42; }
+    .ctrl-desc strong { color: var(--ink); }
+
+    .ref-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .ref-cell {
+      background: var(--paper); border: 1px solid rgba(74, 52, 46, 0.14); border-radius: 8px;
+      padding: 7px 9px; font-size: 0.76rem; line-height: 1.36; color: var(--ink);
+    }
+    .ref-cell .ref-hd {
+      display: flex; justify-content: space-between; align-items: center; gap: 4px;
+      font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--burgundy); margin-bottom: 3px;
+    }
+    .tag-best { background: #dcfce7; color: #14532d; padding: 1px 5px; border-radius: 4px; font-size: 0.63rem; font-weight: 700; text-transform: none; letter-spacing: 0; }
+    .tag-warn { background: #fee2e2; color: #7f1d1d; padding: 1px 5px; border-radius: 4px; font-size: 0.63rem; font-weight: 700; text-transform: none; letter-spacing: 0; }
+
+    /* ---------- Sección estratégica final ---------- */
+    .synth-card {
+      background: var(--paper); border: 2px solid var(--burgundy); border-radius: 18px;
+      padding: 26px 26px 28px; margin-top: 28px; box-shadow: var(--shadow); scroll-margin-top: 155px;
+    }
+    .synth-card h2 { font-family: "Playfair Display", Georgia, serif; font-size: 1.5rem; color: var(--burgundy); margin-bottom: 8px; }
+    .synth-card .cat-lead { margin-bottom: 18px; }
+    .synth-sub { font-family: "Cinzel", Georgia, serif; font-size: 1rem; color: var(--burgundy); margin: 22px 0 10px; padding-bottom: 5px; border-bottom: 1px solid var(--copper); }
+
+    .matrix-tbl { width: 100%; border-collapse: collapse; font-size: 0.82rem; background: #fff; border-radius: 12px; overflow: hidden; border: 1px solid var(--copper); }
+    .matrix-tbl th, .matrix-tbl td { padding: 10px 12px; border-bottom: 1px solid var(--copper); text-align: left; vertical-align: top; }
+    .matrix-tbl th { background: var(--burgundy-soft); color: var(--burgundy); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .matrix-tbl tr:last-child td { border-bottom: none; }
+
+    .pill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 10px; }
+    .arch-box { background: #fff; border: 1px solid var(--copper); border-radius: 12px; padding: 12px 14px; font-size: 0.81rem; }
+    .arch-box strong { display: block; color: var(--ink); font-size: 0.86rem; margin-bottom: 3px; }
+    .arch-box.green { border-left: 4px solid var(--g-bd); }
+    .arch-box.ctx { border-left: 4px solid #9333ea; }
+    .arch-box.ban { border-left: 4px solid var(--r-bd); background: #fffaf9; }
+    .arch-box.ban strong { color: var(--r-ink); }
+
+    .hidden { display: none !important; }
+    .empty-msg { text-align: center; padding: 40px 20px; color: var(--muted); font-family: "Crimson Pro", serif; font-size: 1.15rem; }
+
+    @media (max-width: 1120px) {
+      .ref-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; padding: 12px 12px 60px; }
+      aside.toc { position: static; max-height: 280px; }
+    }
+    @media (max-width: 600px) {
+      .ref-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="toc" aria-label="Índice de navegación">
+      <div class="toc-brand">CADENZA STAFF EDITOR</div>
+      <div class="toc-sub">Taxonomía Comparativa de UI/UX</div>
+      <a class="toc-cross" href="taxonomia_notacion_musical_cadenza.html">← Ver Parte 1: Taxonomía de Símbolos Musicales</a>
+
+      <div class="toc-part">9 Bloques Funcionales</div>
+      <a class="toc-link" href="#cat-1"><span>1. Modos y Vistas del Lienzo</span><span class="cnt" data-cnt="cat-1"></span></a>
+      <a class="toc-link" href="#cat-2"><span>2. Supervivencia Diaria</span><span class="cnt" data-cnt="cat-2"></span></a>
+      <a class="toc-link" href="#cat-3"><span>3. Entrada y Manipulación</span><span class="cnt" data-cnt="cat-3"></span></a>
+      <a class="toc-link" href="#cat-4"><span>4. Compases y Sistemas</span><span class="cnt" data-cnt="cat-4"></span></a>
+      <a class="toc-link" href="#cat-5"><span>5. Transformaciones Inteligentes</span><span class="cnt" data-cnt="cat-5"></span></a>
+      <a class="toc-link" href="#cat-6"><span>6. Grabado y Maquetación</span><span class="cnt" data-cnt="cat-6"></span></a>
+      <a class="toc-link" href="#cat-7"><span>7. Reproducción y Estudio</span><span class="cnt" data-cnt="cat-7"></span></a>
+      <a class="toc-link" href="#cat-8"><span>8. Archivo y Exportación</span><span class="cnt" data-cnt="cat-8"></span></a>
+      <a class="toc-link" href="#cat-9"><span>9. Experiencia Móvil y Stylus</span><span class="cnt" data-cnt="cat-9"></span></a>
+
+      <div class="toc-part">Estrategia Cadenza</div>
+      <a class="toc-link" href="#sintesis-cadenza"><span>Arquitectura UI Minimalista</span><span class="cnt">★</span></a>
+    </aside>
+
+    <main>
+      <header class="hero">
+        <span class="eyebrow">Estudio Comparativo UI/UX · Referencia de Diseño</span>
+        <h1>Taxonomía de Interfaz y Controles de Edición: Sibelius, Dorico, StaffPad y Finale</h1>
+        <p>
+          Inventario exhaustivo de los botones, modos, gestos y controles que usan los músicos en los cuatro referentes históricos de la notación digital, clasificados por frecuencia real de uso y traducidos al paradigma táctil + stylus de <strong>Cadenza Staff Editor</strong>.
+        </p>
+        <div class="bench-strip">
+          <div class="bench-card">
+            <strong>Sibelius</strong>
+            <span>Flujo ágil por Keypad numérico, atajos de una tecla (<code>R</code>, <code>X</code>, <code>Alt+1-4</code>) y Ribbon superior organizado por pestañas.</span>
+          </div>
+          <div class="bench-card">
+            <strong>Dorico</strong>
+            <span>Separación estricta de 5 modos (<em>Setup, Write, Engrave, Play, Print</em>), Popovers semánticos (<code>Shift+D/K/M</code>) y grabado automático líder.</span>
+          </div>
+          <div class="bench-card">
+            <strong>StaffPad</strong>
+            <span>Minimalismo táctil para tablet + lápiz: lienzo limpio, reconocimiento de escritura a mano, gestos directos y barra lateral ultracompacta.</span>
+          </div>
+          <div class="bench-card">
+            <strong>Finale</strong>
+            <span>Control granular absoluto sobre cada píxel mediante paletas modales de herramientas (<em>Simple, Speedy, Smart Shape, Articulation</em>), potente pero con alta fricción.</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="filter-bar" role="region" aria-label="Filtros interactivos">
+        <div class="filter-row">
+          <input id="searchInput" class="search-box" type="search" placeholder="Buscar acción, botón o referente (ej. enarmónico, flip, Dorico, lazo, stylus)..." />
+          <button class="fbtn active" data-lvl="all">Todos <span id="totAll"></span></button>
+          <button class="fbtn lvl-g" data-lvl="g">🟢 Nivel 1 <span id="totG"></span></button>
+          <button class="fbtn lvl-y" data-lvl="y">🟡 Nivel 2 <span id="totY"></span></button>
+          <button class="fbtn lvl-o" data-lvl="o">🟠 Nivel 3 <span id="totO"></span></button>
+          <button class="fbtn lvl-r" data-lvl="r">🔴 Nivel 4 <span id="totR"></span></button>
+        </div>
+        <div class="filter-row">
+          <span class="filter-label">Interacción Cadenza:</span>
+          <button class="fbtn ix-btn active" data-ix="all">Todas</button>
+          <button class="fbtn ix-btn" data-ix="fixed">Botón fijo</button>
+          <button class="fbtn ix-btn" data-ix="contextual">Menú contextual</button>
+          <button class="fbtn ix-btn" data-ix="gesture">Gesto natural</button>
+          <button class="fbtn ix-btn" data-ix="panel">Panel plegable / Menú secundario</button>
+        </div>
+        <div class="legend-grid">
+          <div class="leg-item leg-g"><strong>🟢 Verde:</strong> Crítico cada minuto — 1 toque o gesto instantáneo.</div>
+          <div class="leg-item leg-y"><strong>🟡 Ámbar:</strong> Varias veces por sesión — Barra contextual o submenú rápido.</div>
+          <div class="leg-item leg-o"><strong>🟠 Naranja:</strong> Ocasional / Por obra — Panel plegable o configuración.</div>
+          <div class="leg-item leg-r"><strong>🔴 Rojo:</strong> Edición experta — Grabado fino o buscador de comandos.</div>
+        </div>
+      </div>
+
+      <!-- ==================== CATEGORÍA 1 ==================== -->
+      <section class="cat-card" id="cat-1">
+        <div class="cat-head">
+          <h2>1. Modos de Trabajo y Vistas del Lienzo</h2>
+          <span class="cat-count" data-sec-cnt="cat-1"></span>
+        </div>
+        <p class="cat-lead">Cómo el músico navega la partitura, separa la escritura musical de la maquetación final y controla qué ayudas visuales muestra la pantalla.</p>
+        <div class="ctrl-list">
+
+          <article class="ctrl g" data-lvl="g" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Vista Página vs. Vista Continua / Galera</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Alterna entre el folio paginado (US Letter / A4 real) y un rollo horizontal infinito sin saltos de sistema para componer sin interrupciones. <strong>En Cadenza:</strong> folio US Letter por defecto con conmutador rápido a vista continua en la barra de vista.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Panorama</em> (<code>Shift+P</code>) en barra de estado inferior; muy ágil para componer largo.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Galley View</em> vs. <em>Page View</em> en el pie de ventana; etiquetas de instrumento fijas al borde izquierdo.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Usa exclusivamente scroll horizontal continuo en el lienzo de escritura; la paginación se delega a la exportación PDF.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Scroll View</em>, <em>Studio View</em> y <em>Page View</em> en menú <em>View</em>; útil, pero la interfaz cambia bruscamente entre vistas.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Modo Escritura vs. Modo Selección / Navegación</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Permite escribir notas sin mover accidentalmente la página y desplazarse o seleccionar sin insertar notas por error. <strong>En Cadenza:</strong> separación automática por hardware (el stylus escribe, el dedo navega) más botón de alternancia rápida para mouse.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Tecla <code>N</code> entra en modo escritura y <code>Esc</code> vuelve a selección; rápido en teclado, requiere dos pasos en pantalla táctil.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>Shift+N</code> activa el cursor rítmico (<em>caret</em>) dentro de <em>Write Mode</em>; muy predecible y sin colisiones.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Sin cambio de modo manual: el lápiz siempre escribe en el compás y el dedo siempre desplaza el papel.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale <span class="tag-warn">⚠ Complejo</span></div>Exige cambiar explícitamente entre <em>Selection Tool</em>, <em>Simple Entry</em> y <em>Speedy Entry</em> en la paleta principal.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Modo Grabado / Maquetación (Engrave Mode)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Congela el contenido musical (no se pueden borrar ni alterar alturas por error) y habilita el desplazamiento milimétrico de símbolos, ligaduras, sistemas y marcos. <strong>En Cadenza:</strong> botón dedicado en la barra secundaria de modos editoriales.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>No tiene modo grabado separado; se arrastra libremente en la misma vista, lo que provoca desplazamientos accidentales al editar.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Engrave Mode</em> (<code>Cmd/Ctrl+3</code>) separa radicalmente contenido musical de estética visual.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Inexistente; prioriza la escritura rápida y ofrece solo ajustes mínimos de maquetación al exportar.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale <span class="tag-warn">⚠ Complejo</span></div>Dispersa el grabado en múltiples herramientas (<em>Page Layout</em>, <em>Staff Tool</em>, <em>Special Tools</em>) sin un modo unificado.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Pantalla Completa / Modo Enfoque (Focus Mode)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Oculta los paneles laterales y el dock del sistema para maximizar el área visible de la partitura sobre la pantalla de la tablet. <strong>En Cadenza:</strong> se activa automáticamente al escribir (`writing-focus`) con pestaña discreta para revelar el dock.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Ctrl+U</code> oculta el Ribbon; el Keypad flotante puede quedarse visible sobre el papel.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Atajos rápidos (<code>Ctrl+7/8/9</code>) colapsan los paneles izquierdo, inferior y derecho de forma independiente.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Lienzo limpio por defecto; los menús permanecen colapsados hasta que se invocan desde el borde.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Sin modo enfoque verdadero; hay que cerrar manualmente cada paleta flotante desde el menú <em>Window</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Zoom y Ajuste a Pantalla (Fit Page / Fit Width)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Acerca un compás denso para editar voces con precisión o regresa a la vista de página entera en un gesto. <strong>En Cadenza:</strong> pellizco con dos dedos (<em>pinch-to-zoom</em>) y doble toque con el dedo para ajustar a página completa.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Deslizador en barra inferior + <code>Ctrl+±</code> y <code>Ctrl+0</code> para ajustar página.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Selector porcentual inferior + <code>Z</code> / <code>X</code> y ajuste a página/ancho instantáneo.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Pellizco nativo fluido a 60fps con doble toque para centrar el sistema actual.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Herramienta dedicada <em>Zoom Tool</em> (lupa) o atajos <code>Ctrl+1/2/3</code>; arcaico frente a gestos táctiles.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Partitura General vs. Particellas (Score / Parts)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Permite conmutar entre el guión completo del director y la parte individual maquetada de cada instrumento, sincronizadas en tiempo real. <strong>En Cadenza:</strong> selector desplegable discreto junto al título cuando la obra tiene más de un instrumento.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Pestañas de documentos en la parte superior y tecla <code>W</code> para saltar instantáneamente entre guión y parte.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Selector de <em>Layouts</em> en la barra superior; cada particella mantiene su propia maquetación y silencios multicompás independientes.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Vista única de partitura; permite filtrar/aislar pentagramas visibles, pero no maqueta particellas independientes.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Linked Parts</em> en el menú <em>Document → Edit Part</em>; funcional pero propenso a desajustes de colisiones entre guión y parte.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Colores de Voces y Guías de Edición</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Colorea las voces polifónicas (V2–V4) solo durante la edición para distinguirlas sin esfuerzo, manteniendo negro de imprenta al imprimir o leer. <strong>En Cadenza:</strong> conmutador de un toque en el panel de vista; V1 siempre en negro editorial.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div>Voz 1 azul al seleccionar, Voz 2 verde, Voz 3 naranja, Voz 4 magenta; estándar mental de millones de músicos.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><em>View → Note and Rest Colors → Voice Colors</em>; paleta personalizable y muy clara en obras polifónicas.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Colorea brevemente la capa de voz activa (capa 1 vs. capa 2) al editar con el lápiz.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Capas fijas por color (Capa 1 negro, 2 rojo, 3 verde, 4 azul) visibles permanentemente en pantalla.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Tono de Concierto vs. Partitura Transpuesta</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Muestra instrumentos transpositores (Clarinete en Si♭, Corno en Fa, Guitarra a la octava) en sonido real para analizar armonía o en tono escrito para leer. <strong>En Cadenza:</strong> interruptor rápido en configuración de obra.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div>Botón <em>Transposing Score</em> (<code>Ctrl+Shift+T</code>) en pestaña <em>Home</em>; instantáneo y sin pérdida de datos.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Conmutador <em>Concert Pitch / Transposed Pitch</em> en menú <em>Edit</em> y barra de estado.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Interruptor en los ajustes de la partitura (<em>Concert / Transposed</em>).</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Document → Display in Concert Pitch</em>; obliga a revisar alteraciones al cambiar de modo.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Navegador de Partitura / Saltar a Compás o Marca de Ensayo</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Permite ir directamente al compás 142 o a la letra de ensayo [D] sin hacer scroll manual en obras extensas. <strong>En Cadenza:</strong> accesible desde el buscador universal o tocando el indicador de página/compás.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Miniatura flotante <em>Navigator</em> + atajo <code>Ctrl+Alt+G</code> (<em>Go to Bar</em>).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Jump Bar</em> (<code>J</code>) permite escribir <code>g 142</code> o el nombre de la marca de ensayo al instante.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Barra inferior de desplazamiento rápido con miniaturas de compases.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Caja numérica de compás en la esquina inferior izquierda de la ventana.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Mostrar / Ocultar Invisibles y Señales de Formato (Signposts)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Revela saltos de sistema, cambios de clave ocultos, texto escondido y marcas de maquetación sin que aparezcan al imprimir. <strong>En Cadenza:</strong> interruptor en el panel de vista editorial.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>View → Invisibles → Hidden Objects / Layout Marks</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Sistema de <em>Signposts</em> (banderines de color no imprimibles) altamente legible y seleccionable.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No expone señales internas de maquetación en pantalla.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>View → Show → Hidden Notes and Rests</em>; muestra objetos atenuados en gris claro.</div>
+            </div>
+          </article>
+
+          <article class="ctrl r" data-lvl="r" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Reglas, Cuadrícula y Líneas de Anclaje</div>
+              <div class="badges"><span class="lvl-tag">🔴 Nivel 4</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Muestra reglas en milímetros/pulgadas y líneas punteadas que indican a qué pulso exacto está anclada una dinámica o texto. <strong>En Cadenza:</strong> visible solo dentro del modo grabado avanzado.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Attachment Lines</em> y <em>Object Rulers</em> en pestaña <em>View</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Guías de anclaje automáticas al seleccionar en <em>Engrave Mode</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No dispone de reglas métricas ni cuadrícula.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Reglas y guías magnéticas configurables desde <em>View → Grid/Guide</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl r" data-lvl="r" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Vista Dividida (Split View)</div>
+              <div class="badges"><span class="lvl-tag">🔴 Nivel 4</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Divide la pantalla en dos paneles independientes para comparar la exposición y la recapitulación o editar guión y particella a la vez. <strong>En Cadenza:</strong> reservado a menú avanzado de ventana en tablets grandes en horizontal.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Permite abrir nueva ventana del mismo archivo desde <em>View → New Window</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Botón de división horizontal/vertical nativo en la barra de pestañas.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No soporta vista dividida interna.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Window → New Window</em> + mosaico manual del sistema operativo.</div>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- ==================== CATEGORÍA 2 ==================== -->
+      <section class="cat-card" id="cat-2">
+        <div class="cat-head">
+          <h2>2. Controles Fundamentales de Edición y Flujo (Supervivencia Diaria)</h2>
+          <span class="cat-count" data-sec-cnt="cat-2"></span>
+        </div>
+        <p class="cat-lead">Las acciones más repetidas por minuto durante cualquier sesión de composición, arreglo o transcripción.</p>
+        <div class="ctrl-list">
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Deshacer (Undo)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Revierte la última operación de escritura, borrado o edición sin fricción. <strong>En Cadenza:</strong> botón siempre accesible en la barra flotante + gesto universal de toque con dos dedos.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Ctrl/Cmd+Z</code> y botón en la barra de acceso rápido superior.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>Ctrl/Cmd+Z</code> con pila de deshacer profunda y fiable en todos los modos.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Botón visible en el borde + toque con dos dedos; indispensable al trabajar con lápiz.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><code>Ctrl/Cmd+Z</code>; históricamente limitado con ciertas acciones globales de maquetación.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Rehacer (Redo)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Reaplica una acción deshecha inmediatamente antes. <strong>En Cadenza:</strong> junto a Deshacer en la barra flotante + gesto de toque con tres dedos.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Ctrl/Cmd+Y</code> y botón superior.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>Ctrl+Shift+Z</code> y menú <em>Edit</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Botón junto a Deshacer y gesto de tres dedos.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><code>Ctrl/Cmd+Y</code> en menú <em>Edit</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Borrar / Suprimir (Delete / Erase)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Convierte la nota seleccionada en silencio del mismo valor (conservando la métrica del compás) o elimina articulaciones y textos. <strong>En Cadenza:</strong> tachar con el stylus (<em>scratch-out</em>), goma del lápiz o icono papelera en el popover contextual.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Delete/Backspace</code> convierte notas en silencios; <code>Ctrl+Delete</code> elimina compases completos.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>Delete/Backspace</code> borra notas sin desfasar el compás (salvo en <em>Insert Mode</em>).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Tachado directo con el lápiz o botón lateral del stylus; cero clics en menús.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Varía según la herramienta activa; en <em>Selection Tool</em> borra el compás, en <em>Simple Entry</em> borra la nota.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Selección Simple (Objeto, Nota o Símbolo)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Tocar una cabeza de nota, dinámica, ligadura o texto lo resalta y abre el menú contextual relevante. <strong>En Cadenza:</strong> tocar cualquier nota la selecciona incluso estando en modo escritura, sin cambiar de herramienta.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Clic directo con el cursor de flecha; muy tolerante con hitboxes de cabezas de nota.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Clic directo en <em>Write Mode</em>; permite avanzar nota por nota con flechas izquierda/derecha.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Toque simple en modo selección o toque prolongado en el compás.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale <span class="tag-warn">⚠ Complejo</span></div>Frecuentemente impide seleccionar una dinámica o texto si no se cambió antes a su herramienta específica.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Selección por Arrastre (Lazo / Rectángulo Marquee)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Encierra un grupo de notas, un acorde o un fragmento de varios pentagramas para copiarlo, transponerlo o aplicarle una ligadura. <strong>En Cadenza:</strong> herramienta Lazo en modo Selección o mantener pulsado y arrastrar.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Shift+Arrastrar</code> dibuja el rectángulo de selección en cualquier momento.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Arrastre directo en <em>Write Mode</em> (cuando la mano está desactivada) con selección en bloque muy precisa.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Trazar un círculo o presionar el botón del lápiz activa selección de pasaje con tiradores táctiles en los extremos.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Arrastre en <em>Selection Tool</em>; solo selecciona compases completos o bloques rígidos si no se usa el filtro.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Selección de Compás y Pasaje de Compases</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Selecciona todo el contenido de un compás (notas, dinámicas, articulaciones) con un solo toque en el espacio vacío del compás. <strong>En Cadenza:</strong> toque en zona vacía del compás + tiradores laterales para extender el rango.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div>Clic en blanco selecciona 1 compás (recuadro azul); doble clic selecciona todo el pentagrama; triple clic toda la obra.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Clic en zona vacía selecciona el compás; <code>Shift+Clic</code> extiende el pasaje a otros compases e instrumentos.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Toque en la cabecera del compás selecciona el compás completo para copiar, duplicar o borrar.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Clic en el compás con <em>Selection Tool</em>; doble clic selecciona todo el pentagrama.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Copiar y Pegar (Copy &amp; Paste)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Copia notas, compases o expresiones al portapapeles y los pega en otro compás o instrumento respetando clave y tonalidad. <strong>En Cadenza:</strong> botones en la barra contextual de selección (invisibles cuando no hay nada seleccionado).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div><code>Ctrl+C / Ctrl+V</code> y además <code>Alt+Clic</code> (<em>Alt-click copy</em>) que estampa la selección donde hagas clic sin usar portapapeles.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>Ctrl+C / Ctrl+V</code> y <code>Alt+Clic</code>; pega inteligentemente en cualquier métrica destino.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Menú contextual táctil (Copiar / Pegar) al seleccionar un compás o región.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Arrastrar un compás sobre otro copia directamente; rápido pero propenso a sobrescrituras accidentales.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Cortar (Cut)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Extrae el pasaje seleccionado al portapapeles y deja silencios en su lugar. <strong>En Cadenza:</strong> acción secundaria dentro de la barra contextual de selección.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Ctrl/Cmd+X</code>; mantiene la estructura de compases intacta.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>Ctrl/Cmd+X</code>; en modo normal deja silencios, en <em>Insert Mode</em> cierra el hueco rítmico.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Acción <em>Cortar</em> en el menú contextual de compás.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><code>Ctrl/Cmd+X</code> solo disponible desde <em>Selection Tool</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Duplicar / Repetir al Instante (Repeat `R`)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Clona inmediatamente la nota, motivo o compás seleccionado justo a continuación en el siguiente pulso o compás. <strong>En Cadenza:</strong> botón «Duplicar» en la píldora contextual + atajo <code>R</code> con teclado físico.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div>La legendaria tecla <code>R</code> repite notas, acordes o compases enteros al instante; uno de los mayores aceleradores de escritura.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Adoptó la misma tecla <code>R</code> con igual eficacia para pasajes, acordes y dinámicas.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Botón <em>Duplicate</em> en la barra flotante al seleccionar uno o varios compases.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale <span class="tag-warn">⚠ Complejo</span></div>Carece de un atajo universal de un toque; obliga a copiar y pegar o abrir el diálogo <em>Edit → Paste Multiple</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Filtros de Selección (Solo Dinámicas, Solo Voz 1, Solo Texto)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Refina un pasaje seleccionado para actuar únicamente sobre una capa: por ejemplo, borrar solo las dinámicas o transponer solo la voz superior de acordes. <strong>En Cadenza:</strong> menú desplegable «Filtrar» dentro de la barra contextual cuando se selecciona más de un elemento.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div>Menú <em>Home → Filters</em> con decenas de filtros predefinidos (<em>Top Note</em>, <em>Voice 1</em>, <em>Dynamics</em>, <em>Lyrics</em>).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Edit → Filter</em> con opción de invertir filtro (<em>Select Only</em> vs. <em>Deselect Only</em>).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Sin filtros avanzados; se editan capas de símbolos por separado.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Edit → Edit Filter</em> abre una ventana modal con decenas de casillas de verificación poco ágiles.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Pegado Selectivo (Paste Special: Solo Ritmo / Solo Expresiones)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Pega únicamente las articulaciones, dinámicas o ligaduras de un pasaje sobre notas distintas de otro instrumento (muy útil en orquestación). <strong>En Cadenza:</strong> opción desplegable al mantener pulsado el botón Pegar.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Requiere combinar <em>Filter</em> + <em>Copy</em> o usar plugins comunitarios.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Paste Special</em> nativo (pegar en voz, intercambiar, pegar duplicando en otros pentagramas).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No dispone de pegado selectivo por atributos.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Se logra activando el <em>Edit Filter</em> antes de copiar y desactivándolo después.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Buscador Universal de Comandos y Símbolos (Jump Bar)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Caja de búsqueda instantánea que ejecuta cualquier comando o inserta cualquier símbolo de Nivel 3 y 4 sin recorrer menús anidados. <strong>En Cadenza:</strong> lupa discreta o <code>Ctrl+K</code>; es la llave que permite mantener la UI minimalista sin perder profundidad.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Command Search</em> (<code>,</code>) en la esquina superior derecha del Ribbon.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Jump Bar</em> (<code>J</code>) + <em>Popovers</em> semánticos (<code>Shift+D</code>, <code>Shift+P</code>, <code>Shift+K</code>) que eliminan la necesidad de buscar menús.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No incluye buscador textual de comandos.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale <span class="tag-warn">⚠ Complejo</span></div>No tiene buscador integrado nativo; exige memorizar menús jerárquicos profundos.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Intercambiar Contenido entre Voces o Pentagramas (Swap)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Permuta instantáneamente la Voz 1 con la Voz 2 (o la línea de Violín I con Violín II) en un compás o pasaje. <strong>En Cadenza:</strong> acción dentro del submenú de Voces en la barra contextual.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Note Input → Voices → Swap 1 and 2</em> (<code>Shift+V</code>).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Edit → Paste Special → Swap</em> funciona entre voces y entre pentagramas completos.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No ofrece intercambio automático de capas.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Edit → Move/Copy Layers</em> abre un cuadro modal para intercambiar Capa 1 y Capa 2.</div>
+            </div>
+          </article>
+
+          <article class="ctrl r" data-lvl="r" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Historial Visual de Deshacer (Undo History)</div>
+              <div class="badges"><span class="lvl-tag">🔴 Nivel 4</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Lista cronológica para retroceder 15 pasos de una sola vez hasta un punto anterior de la sesión. <strong>En Cadenza:</strong> mantener pulsado el botón Deshacer abre la lista compacta de últimos pasos.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Undo History</em> (<code>Ctrl+Shift+Z</code>) con lista desplegable en la barra superior.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Menú <em>Edit → Undo History</em> con marca de tiempo y acción exacta.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Solo paso a paso con botón o gesto.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Edit → Undo/Redo Lists</em> en ventana separada.</div>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- ==================== CATEGORÍA 3 ==================== -->
+      <section class="cat-card" id="cat-3">
+        <div class="cat-head">
+          <h2>3. Controles de Entrada y Manipulación de Notas (Input &amp; Pitch/Rhythm)</h2>
+          <span class="cat-count" data-sec-cnt="cat-3"></span>
+        </div>
+        <p class="cat-lead">El corazón operativo del editor: cómo se introducen duraciones, alturas, acordes, voces, alteraciones y agrupaciones rítmicas.</p>
+        <div class="ctrl-list">
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Selector de Duraciones (Redonda a Fusa + Puntillo)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Define el valor rítmico activo para escribir notas o cambiar la duración de la nota seleccionada. <strong>En Cadenza:</strong> fila única en la Barra de Entrada flotante con glifos SVG vectoriales (6 figuras + puntillo).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div>Keypad numérico (<code>6</code>=redonda a <code>1</code>=fusa, <code>.</code>=puntillo); el estándar más rápido del mercado.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Panel izquierdo vertical + números de teclado superior (<code>4</code>=fusa a <code>8</code>=redonda).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No necesita selector manual al escribir con lápiz: infiere la duración por la cabeza rellena/blanca, plica y corchetes dibujados.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Paleta <em>Simple Entry</em> (teclado numérico <code>7</code>=redonda a <code>2</code>=fusa); inconsistente frente a Sibelius.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Alternar Nota / Silencio (Rest Toggle)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Inserta un silencio de la duración activa o convierte la nota seleccionada en silencio sin cambiar de herramienta. <strong>En Cadenza:</strong> botón fijo en la Barra de Entrada (atajo <code>0</code> en preset Sibelius).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Tecla <code>0</code> en el Keypad convierte la entrada en silencio de forma instantánea.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Tecla <code>,</code> activa entrada de silencios o <code>Barra espaciadora</code> avanza generando silencios automáticos.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Se dibuja el silencio directamente a mano o se deja el pulso vacío (el motor rellena silencios).</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Tecla <code>0</code> en <em>Simple Entry</em> o barra espaciadora en <em>Speedy Entry</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Modo Acorde (Apilar Notas en el Mismo Pulso)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Permite añadir notas verticales sobre el mismo tiempo para construir tríadas y acordes complejos sin avanzar el cursor. <strong>En Cadenza:</strong> tocar verticalmente sobre una nota ya escrita apila automáticamente, o activar botón Acorde (<code>Q</code>).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Números <code>1–9</code> en fila superior añaden intervalos encima; <code>Shift+1–9</code> debajo.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Tecla <code>Q</code> bloquea el avance horizontal del cursor para apilar tantas notas como se desee.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Basta dibujar las cabezas de nota alineadas verticalmente sobre la misma plica.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><code>Shift+letra</code> en <em>Simple Entry</em> o tocar simultáneamente en teclado MIDI.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Modo Inserción (Insert Mode — Desplazamiento Rítmico)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Al añadir o borrar una nota en mitad de una frase, empuja o recoge automáticamente toda la música posterior a través de las barras de compás. <strong>En Cadenza:</strong> conmutador opcional en la Barra de Entrada (apagado por defecto para no desfasar compases sin querer).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-warn">⚠ Complejo</span></div>No existe de forma nativa; obliga a seleccionar, cortar y volver a pegar todo el resto de la pieza.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Tecla <code>I</code> (<em>Insert Mode</em>) con alcance configurable (solo voz, pentagrama o toda la obra); revolucionario para arreglar.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No cuenta con modo inserción entre compases.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Solo disponible de forma parcial mediante la opción <em>Rebar Music</em> tras desactivar el chequeo de compás.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Subir / Bajar Altura Diatónica (Arrastre Vertical)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Corrige la altura de una nota ya escrita desplazándola por líneas y espacios con escucha instantánea. <strong>En Cadenza:</strong> arrastrar verticalmente la nota seleccionada con el lápiz o dedo (y flechas <code>↑/↓</code> en teclado).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Flechas <code>↑/↓</code> o arrastre con ratón escuchando cada grado al pasar.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>Alt+↑/↓</code> diatónico, <code>Shift+Alt+↑/↓</code> cromático; evita arrastres accidentales en <em>Write Mode</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Arrastre táctil vertical directo sobre la nota con retroalimentación sonora y lupa de precisión.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Arrastre en <em>Simple/Speedy Entry</em>; requiere tener la herramienta correcta activa.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Alteraciones Cromáticas (♯, ♭, ♮, 𝄪, 𝄫)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Aplica sostenido, bemol o becuadro antes de escribir una nota o sobre una nota seleccionada (dobles alteraciones a 1 toque largo). <strong>En Cadenza:</strong> botones <code>♯ ♭ ♮</code> fijos en la Barra de Entrada y en el popover de nota.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Teclas <code>7</code> (♮), <code>8</code> (♯), <code>9</code> (♭) en la primera pestaña del Keypad.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Panel izquierdo + teclas <code>+</code>, <code>-</code>, <code>0</code>.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Se dibujan directamente delante de la cabeza de nota con el stylus.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Teclas <code>+</code> y <code>-</code> suben/bajan semitonos; <code>N</code> aplica becuadro.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Cambiar de Octava (±8va)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Transporta una nota o pasaje seleccionado exactamente una octava hacia arriba o abajo. <strong>En Cadenza:</strong> botones <code>+8</code> / <code>-8</code> en la barra contextual de selección (y <code>Ctrl+↑/↓</code> en teclado).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Ctrl/Cmd+↑</code> y <code>Ctrl/Cmd+↓</code>; instantáneo en notas y pasajes.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>Ctrl+Alt+↑/↓</code>; respeta perfectamente todas las articulaciones y ligaduras.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Acción <em>Octave Up / Down</em> dentro del menú contextual de selección.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>En <em>Selection Tool</em>: pulsar <code>8</code> o <code>9</code> (atajos de transposición rápida) o abrir el cuadro <em>Transpose</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Cambio Enarmónico (F♯ ↔ G♭)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Reescribe la altura con su equivalente enarmónico sin cambiar el sonido real para mejorar la lectura del intérprete. <strong>En Cadenza:</strong> botón «Enarm.» en el popover contextual de nota (atajo <code>Enter</code> / <code>Alt+±</code>).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div>Una sola tecla (<code>Enter</code> del teclado principal) alterna la enarmonía de la nota seleccionada.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>Alt+-</code> (hacia bemol) y <code>Alt+=</code> (hacia sostenido); permite elegir dirección explícita.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Opción <em>Respell</em> en el menú contextual al tocar una nota alterada.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Tecla <code>9</code> en <em>Speedy Entry</em>; en <em>Selection Tool</em> exige menú <em>Utilities → Enharmonic Flip</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Invertir Dirección de Plica / Ligadura (Flip)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Voltea la plica arriba/abajo, la curvatura de una ligadura o la posición de una articulación. <strong>En Cadenza:</strong> botón «Invertir» en el popover contextual de nota o ligadura (atajo <code>X</code> / <code>F</code>).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div>Tecla <code>X</code> invierte universalmente plicas, ligaduras, reguladores y articulaciones.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Tecla <code>F</code> cumple la misma función universal con gran consistencia.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Botón <em>Flip</em> en el menú contextual cuando se toca la nota o ligadura.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Tecla <code>L</code> solo en <em>Speedy Entry</em>; para ligaduras requiere <code>Ctrl+F</code> en <em>Smart Shape Tool</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Romper o Unir Barras de Corchea (Beam Split / Join)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Controla la agrupación visual de corcheas y semicorcheas para reflejar fraseo, sílabas vocales o métricas compuestas. <strong>En Cadenza:</strong> botón «Unir / Romper barra» en el popover contextual cuando se selecciona una corchea o inferior.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>3ª pestaña del Keypad (barra inicio, medio, fin, secundaria); muy completo pero requiere cambiar de pestaña.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Menú contextual <em>Beaming → Beam Together / Split Beam</em>; excelente agrupación automática por compás.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Dibuja la barra unida o separada con el lápiz y respeta la intención del trazo.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Tecla <code>/</code> en <em>Speedy/Simple Entry</em> rompe o une con la nota anterior.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Alternar Voces Independientes (Voz 1, 2, 3, 4)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Cambia la capa polifónica activa para escribir contrapunto, guitarra clásica o piano, o mueve una nota seleccionada a otra voz. <strong>En Cadenza:</strong> botón compacto único <code>V1 ▾</code> en la Barra de Entrada (ahorra espacio horizontal en tablets verticales) + <code>Alt+1..4</code>.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div>4 botones fijos al pie del Keypad + atajos <code>Alt+1/2/3/4</code>; claro e inmediato.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Tecla <code>V</code> cicla voces existentes y <code>Shift+V</code> crea una nueva voz (sin límite de 4); potentísimo pero menos visual al principio.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Conmutador de 2 capas rápidas (<em>Voice 1 / Voice 2</em>) en la barra lateral.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Botones <code>1 2 3 4</code> (Capas) en la esquina inferior izquierda; obliga a cambiar de capa constantemente.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Ligadura de Prolongación (Tie) y Ligadura de Expresión (Slur)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Une duraciones entre pulsos o compases (<em>tie</em>) o agrupa un fraseo legato entre notas distintas (<em>slur</em>). <strong>En Cadenza:</strong> botones en la Barra de Entrada y en el popover contextual; además, si una nota excede el compás, Cadenza la divide y liga automáticamente.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Enter</code> (Keypad) para <em>Tie</em>; tecla <code>S</code> para <em>Slur</em> y <code>Espacio</code> para extenderla nota a nota.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><code>T</code> para <em>Tie</em> (trata las notas ligadas como una sola duración lógica) y <code>S</code> para <em>Slur</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Dibujo directo de la curva con el stylus sobre o debajo de las notas.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><code>T</code> para <em>Tie</em>; para <em>Slur</em> exige cambiar a <em>Smart Shape Tool</em> y hacer doble clic y arrastrar.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Crear / Editar Grupo Irregular (Tuplet / Tresillo / Quintillo)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Crea tresillos en un toque o cualquier proporción irregular (5:4, 6:4, 7:4) con corchete y número automáticos. <strong>En Cadenza:</strong> botón rápido «3» en la Barra de Entrada (toque largo abre proporción personalizada).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Ctrl+3</code> (tresillo) hasta <code>Ctrl+9</code>; rapidísimo durante la entrada paso a paso.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Tecla <code>;</code> abre popover donde escribes <code>3:2</code> o <code>5:4</code>; admite grupos anidados sin esfuerzo.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Se escribe el número «3» encima del grupo de notas y el motor lo reconoce.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale <span class="tag-warn">⚠ Complejo</span></div>Herramienta <em>Tuplet Tool</em> separada con diálogo denso; notorios conflictos al final de compás.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Cruce de Pentagrama (Cross-Staff)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Envía notas de una mano al pentagrama superior o inferior manteniendo la barra de corcheas unida (esencial en piano y arpa). <strong>En Cadenza:</strong> acción en el menú contextual cuando la obra usa <em>Grand Staff</em>.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Ctrl+Shift+↑/↓</code> mueve las notas seleccionadas al pentagrama adyacente.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Teclas <code>N</code> (arriba) y <code>M</code> (abajo); calcula automáticamente la posición central de la barra.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Soporte limitado al dibujar la plica cruzando entre ambos pentagramas de piano.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Requiere plugin <em>TGTools → Cross Staff</em> o <em>Note Mover Tool</em>; procedimiento engorroso.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Notas de Adorno (Grace Notes: Acciaccatura / Appoggiatura)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Inserta notas pequeñas sin valor métrico con o sin barra oblicua delante de una nota principal. <strong>En Cadenza:</strong> submenú de adornos en el popover contextual o pestaña de Expresión.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>2ª pestaña del Keypad (botones dedicados para acciaccatura y appoggiatura).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Tecla <code>/</code> activa entrada de notas de adorno en el cursor sin cambiar de paleta.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Se dibujan en tamaño reducido antes de la nota objetivo.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Tecla <code>;</code> en <em>Speedy Entry</em> o <code>Alt+G</code> en <em>Simple Entry</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Entrada Paso a Paso vs. Tiempo Real (MIDI / Micrófono)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Permite elegir entre escribir nota a nota con precisión o grabar en vivo tocando un teclado MIDI o un instrumento acústico por micrófono. <strong>En Cadenza:</strong> botón de grabación/micrófono con cuantización inteligente y revisión de confianza.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Flexi-time</em> (<code>Ctrl+Shift+F</code>) para grabación MIDI en tiempo real; no soporta micrófono acústico nativo.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Botón <em>Record</em> rojo en la barra de transporte para MIDI en vivo con cuantización no destructiva.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Enfocado en escritura manual con lápiz; sin grabación por micrófono ni MIDI en tiempo real tradicional.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>HyperScribe Tool</em> para MIDI y <em>MicNotator</em> (herramienta antigua para instrumentos de viento).</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Tipo de Cabeza de Nota y Alteración de Cortesía</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Cambia la cabeza de nota a cruz (percusión/hablado), diamante (armónico) o sin cabeza, y añade paréntesis de precaución a alteraciones. <strong>En Cadenza:</strong> opciones dentro del menú contextual ampliado de nota.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Notations → Noteheads</em> (<code>Alt+Shift+número</code>) y botón paréntesis en Keypad 2.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Menú contextual <em>Notehead</em> y panel inferior de <em>Properties → Accidental: Cautionary</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Reconoce cabezas en «x» y diamante en pentagramas de percusión y cuerdas.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Special Tools → Note Shape Tool</em> (ventana separada) y tecla <code>P</code> para paréntesis.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Bloquear Duración / Re-escribir Alturas (Lock Duration)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Mantiene el ritmo ya escrito en un pasaje mientras el músico solo toca o introduce las nuevas notas (ideal para variaciones o armonizaciones). <strong>En Cadenza:</strong> interruptor en el submenú de entrada avanzada.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Re-input Pitches</em> (<code>Ctrl+Shift+I</code>); muy práctico para arreglistas.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Lock Duration</em> (<code>L</code>) permite repisar alturas manteniendo intacto todo el ritmo y ligaduras.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No dispone de bloqueo de duración.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Repitch Tool</em> en la paleta de <em>Simple Entry</em>.</div>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- ==================== CATEGORÍA 4 ==================== -->
+      <section class="cat-card" id="cat-4">
+        <div class="cat-head">
+          <h2>4. Gestión Estructural de Compases y Sistemas</h2>
+          <span class="cat-count" data-sec-cnt="cat-4"></span>
+        </div>
+        <p class="cat-lead">Cómo se construye y reorganiza el esqueleto de la obra: añadir/quitar compases, controlar saltos de línea o página y gestionar instrumentos.</p>
+        <div class="ctrl-list">
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Añadir Compás al Final (Append Bar)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Extiende la obra con nuevos compases vacíos al continuar escribiendo o con un toque en el botón <code>+Compás</code>. <strong>En Cadenza:</strong> se añade automáticamente al escribir pasando el último compás + botón rápido al final del último sistema.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Ctrl+B</code> añade un compás al final; al escribir al final también crea compases automáticamente.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Crea compases de forma orgánica conforme escribes; <code>Shift+B</code> + número añade la cantidad exacta.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Botón táctil <code>+</code> al final del lienzo horizontal para agregar compases.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Measure Tool → Add Measures</em> abre un diálogo modal pidiendo cantidad.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Insertar Compases Antes o Después de la Selección</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Abre espacio en medio de la obra para insertar una cadencia, puente o compás faltante desplazando toda la música posterior. <strong>En Cadenza:</strong> acción en el menú contextual de compás («+ Antes / + Después»).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Alt+B</code> inserta un compás antes del seleccionado; <em>Home → Bars → Add</em> para varios.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><code>Shift+B</code> y escribir <code>+4</code> inserta 4 compases exactos en la posición del cursor.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Menú contextual de compás → <em>Insert Bar</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Measure Tool → Insert Measure Stack</em>; exige cambiar a la herramienta de compás.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Eliminar Compases (Borrar Tiempo Estructural)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Suprime por completo uno o varios compases de todos los instrumentos (a diferencia de borrar notas, que solo deja silencios). <strong>En Cadenza:</strong> botón «Eliminar compás» en la barra contextual cuando se selecciona un compás completo.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Selección de sistema (<code>Ctrl+Clic</code> en compás, recuadro morado) + <code>Delete</code>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><code>Shift+B</code> y escribir <code>-2</code>, o selección de compás + <em>System Track</em> (icono papelera).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Tocar cabecera del compás → icono <em>Eliminar compás</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Seleccionar compás completo en <em>Selection Tool</em> + <code>Delete</code>; a veces deja restos si no está seleccionado el stack entero.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Dividir o Unir Compases (Split / Join Bar)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Divide un compás en dos (por ejemplo, para insertar un cambio de sección o doble barra en mitad de frase) o fusiona dos compases adyacentes. <strong>En Cadenza:</strong> acción en el menú contextual de compás.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Layout → Split Bar</em> (crea dos compases irregulares) o plugin <em>Join Bars</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Insertar una barra de compás con <code>Shift+B</code> en cualquier pulso divide el compás de forma limpia y no destructiva.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No soporta división ni fusión arbitraria de compases.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Plugin <em>Measures → Split Measure</em>; exige reajustar manualmente la numeración posterior.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Salto de Sistema (System Break)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Fuerza el inicio de un nuevo renglón (sistema) exactamente después de la barra de compás seleccionada para alinear frases de 4 u 8 compases. <strong>En Cadenza:</strong> botón en el menú contextual de barra de compás (atajo <code>Enter</code> sobre barra).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div>Clic en la barra de compás + tecla <code>Enter</code>; extremadamente intuitivo y rápido.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>Shift+S</code> en <em>Engrave Mode</em> (coloca un banderín azul claro modificable).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No aplica en el lienzo horizontal; el salto automático ocurre al exportar PDF.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Flechas <code>↑/↓</code> en <em>Selection Tool</em> empujan compases al sistema anterior o siguiente.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Salto de Página (Page Break)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Fuerza el paso a una nueva página tras un silencio o doble barra para garantizar vueltas de página cómodas al intérprete. <strong>En Cadenza:</strong> botón junto a Salto de Sistema en el menú contextual de barra de compás.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Clic en barra de compás + <code>Ctrl+Enter</code>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>Shift+F</code> (<em>Frame Break</em>) en <em>Engrave Mode</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No configurable manualmente.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Page Layout Tool → Insert Page Break</em> sobre el sistema objetivo.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Bloquear Formato de Sistema o Página (Lock Layout)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Fija el número exacto de compases por sistema para evitar que ediciones posteriores alteren las vueltas de página ya revisadas. <strong>En Cadenza:</strong> interruptor «Fijar compases en sistema» en el panel de Maquetación.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Layout → Lock Format</em> (<code>Ctrl+Shift+L</code>) y <em>Make Into System</em> (<code>Alt+Shift+M</code>).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Make Into System / Frame</em> y <em>Lock Layout</em> con recuadro visual claro en <em>Engrave Mode</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No dispone de bloqueo de sistemas.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Utilities → Lock Systems</em> (<code>Ctrl+L</code>) muestra un candado junto a cada sistema.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Compás de Anacrusa (Pick-up Bar / Upbeat)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Configura un compás inicial incompleto (ej. una negra antes de un 4/4) excluyéndolo automáticamente de la numeración del compás 1. <strong>En Cadenza:</strong> selector opcional en el modal «Nueva partitura» y al tocar el compás inicial.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Casilla <em>Start with bar of length</em> en el diálogo de <em>Time Signature</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><code>Shift+M</code> y escribir <code>4/4,1</code> crea instantáneamente un 4/4 con anacrusa de 1 negra.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Ajuste de anacrusa dentro de las propiedades del primer compás.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Document → Pickup Measure</em> (ventana separada) que a menudo desincroniza la reproducción MIDI.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Cambiar Tipo de Barra de Compás (Doble, Repetición, Final)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Cambia una barra simple por doble barra de sección, inicio/fin de repetición, barra punteada o barra final. <strong>En Cadenza:</strong> tocar directamente cualquier barra de compás abre el selector de 6 tipos de barra (o dibujar dos líneas verticales con stylus).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Notations → Barline</em> con paleta desplegable visual.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><code>Shift+B</code> y escribir <code>||</code>, <code>:|</code>, <code>|:</code> o <code>final</code>; rapidísimo sin apartar la vista del compás.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Dibujar las barras o puntos de repetición directamente sobre la divisoria con el lápiz.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Doble clic en <em>Measure Tool</em> para abrir el cuadro <em>Measure Attributes</em> (lento para algo tan común).</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Añadir, Reordenar o Eliminar Instrumentos (Setup)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Gestiona la plantilla instrumental de la obra, asignando automáticamente clave, transposición, rango y llaves de familia. <strong>En Cadenza:</strong> pestaña «Instrumentos» dentro del modal de configuración de obra (`+`).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Tecla <code>I</code> abre el catálogo de instrumentos con orden orquestal estándar.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Setup Mode</em> (<code>Cmd/Ctrl+1</code>) distingue inteligentemente entre <em>Músico (Player)</em> e <em>Instrumento</em>, permitiendo doblajes reales.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Panel lateral de instrumentos con botón <code>+</code> para sumar secciones orquestales.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>ScoreManager</em> (<code>Ctrl+K</code>) en tabla de filas; potente pero con apariencia de hoja de cálculo técnica.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Ocultar Pentagramas Vacíos (Hide Empty Staves)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Elimina automáticamente los pentagramas que solo contienen silencios en un sistema para compactar partituras orquestales o de cámara (<em>estilo francés</em>). <strong>En Cadenza:</strong> interruptor en el panel de Maquetación.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Layout → Hide Empty Staves</em> (<code>Ctrl+Shift+Alt+H</code>).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Automático y dinámico desde <em>Layout Options → Vertical Spacing → Hide Empty Staves</em> (respetando el primer sistema).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Opción automática al exportar la partitura a PDF.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Staff Tool → Hide Empty Staves</em>; requiere re-aplicar si se añaden notas después.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Crear Pentagrama Ossia o Divisi Temporal</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Añade un pentagrama pequeño temporal sobre un pasaje para mostrar una variante alternativa, cadencia o división de cuerdas. <strong>En Cadenza:</strong> opción en el menú contextual al seleccionar un rango de compases.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Home → Instruments → Add → Ossia Above/Below</em> sobre el pasaje seleccionado.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Menú contextual <em>Staff → Add Ossia</em> y sistema nativo de <em>Divisi</em> con etiquetas automáticas (<em>div. / unis.</em>).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No soporta pentagramas ossia ni divisi dinámico.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Ossia Tool</em> independiente; requiere crear compases en otra región y vincularlos manualmente.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Consolidar Silencios Multicompás (Multibar Rests)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Agrupa automáticamente varios compases consecutivos en silencio en un único bloque numerado en particellas, rompiéndolo en marcas de ensayo y cambios de compás. <strong>En Cadenza:</strong> activado automáticamente en vista Particella.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Tecla <code>Ctrl+Shift+M</code> activa/desactiva al instante en cualquier vista.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Activado por defecto en todas las particellas y desactivado en el guión general.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Se genera automáticamente al exportar partes individuales en PDF.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Measure Tool → Multimeasure Rests → Create</em>; se rompe con frecuencia al editar notas y hay que regenerarlo.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Cambio de Instrumento en un Mismo Músico (Doubling)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Inserta el aviso «Cambiar a Piccolo» (o Clarinete en La), ajusta automáticamente la nueva clave, armadura y sonido en reproducción. <strong>En Cadenza:</strong> acción dentro del panel de Instrumentos.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Home → Change Instrument</em> (<code>Ctrl+Shift+Alt+I</code>) en el punto exacto.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Completamente automático: al escribir en el segundo instrumento del mismo <em>Player</em>, Dorico inserta avisos y cambios de clave solo.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Requiere añadir un pentagrama separado para cada instrumento.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Utilities → Change Instrument</em>; añade texto y transposición pero a veces falla en la armadura de cortesía.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Dividir Obra en Movimientos o Flujos (Flows)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Permite gestionar una sonata de 3 movimientos o un cuaderno de estudios dentro de un solo archivo con títulos y numeración independientes. <strong>En Cadenza:</strong> sección «Movimientos» en el panel de obra.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Se simula mediante saltos de página + reinicio manual de numeración de compases + nueva cabecera.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Arquitectura nativa de <em>Flows</em> en <em>Setup Mode</em>; el estándar moderno para obras multi-movimiento.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Un archivo equivale a un movimiento único.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Requiere archivos separados o ajustes manuales extensos en <em>Measure Number Regions</em>.</div>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- ==================== CATEGORÍA 5 ==================== -->
+      <section class="cat-card" id="cat-5">
+        <div class="cat-head">
+          <h2>5. Transformaciones Musicales y Edición Inteligente</h2>
+          <span class="cat-count" data-sec-cnt="cat-5"></span>
+        </div>
+        <p class="cat-lead">Herramientas de composición, arreglo y limpieza automática que ahorran horas de reescritura manual.</p>
+        <div class="ctrl-list">
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Transponer Selección u Obra (Por Intervalo o Tonalidad)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Transporta un pasaje o la partitura completa por intervalo exacto (ej. 3ª menor arriba) o de una tonalidad a otra actualizando armadura y alteraciones. <strong>En Cadenza:</strong> botón «Transponer» en la barra contextual de pasaje y en configuración de obra.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Shift+T</code> abre un diálogo limpio por tonalidad o intervalo (con opción de usar dobles alteraciones o simplificar).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Write → Transpose</em> con vista previa de intervalo, cualidad y reescritura inteligente de enarmonías.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Menú contextual de selección → <em>Transpose</em> (por semitonos u octavas).</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Utilities → Transpose</em> con opciones diatónicas y cromáticas completas.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Añadir Intervalo / Armonizar en Paralelo (3ª, 6ª, 8ª)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Duplica una melodía seleccionada añadiendo una tercera, sexta u octava arriba o abajo según la tonalidad activa. <strong>En Cadenza:</strong> submenú «Armonizar» dentro de la barra contextual de pasaje.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div>Teclas <code>1–9</code> añaden el intervalo diatónico arriba (<code>Shift+1–9</code> abajo) incluso sobre un pasaje largo entero.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>Shift+I</code> (popover de intervalos) acepta <code>3</code>, <code>-6</code>, <code>3,5</code> sobre todo el pasaje seleccionado.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No ofrece armonización paralela automática.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Requiere plugin <em>JW Change</em> o <em>Utilities → Add Intervals</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Re-escribir Ritmo y Barrado Automático (Re-notate / Reset Beaming)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Limpia síncopas ilegibles y agrupa automáticamente silencios y corcheas según la subdivisión natural del compás (ej. 6/8 vs. 3/4). <strong>En Cadenza:</strong> automático al escribir + botón «Limpiar ritmo» tras importar MIDI o grabar audio.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Note Input → Re-notate Performance</em> y <em>Reset Beam Groups</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Motor rítmico líder: calcula siempre la escritura más legible en tiempo real sin intervención manual.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Reagrupa automáticamente los pulsos al convertir el trazo de tinta en notación.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Utilities → Rebeam → Rebeam Music</em>; suele requerir limpieza manual de silencios ligados.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Cuantizar Entrada MIDI o Micrófono (Quantize)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Ajusta la rejilla mínima (corcheas, semicorcheas, tresillos) para traducir una interpretación humana en partitura limpia sin fusas parásitas. <strong>En Cadenza:</strong> selector de rejilla visible en el panel de grabación MIDI/Micrófono.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Flexi-time Options</em> permite fijar unidad mínima y sensibilidad a rubato.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Requantize</em> no destructivo: puedes cambiar la cuantización después de grabar sin perder el rendimiento original.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No aplica (la entrada principal es escritura manual por compás).</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>MIDI/Audio → Quantization Settings</em> con ventana modal compleja de múltiples pestañas.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Aumentación y Disminución Rítmica (Doblar / Dividir Valores)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Convierte negras en blancas (×2) o en corcheas (÷2) en todo un pasaje para transformar motivos o reescribir en doble/mitad de tempo. <strong>En Cadenza:</strong> submenú «Transformar» en el menú contextual de pasaje.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Note Input → Transformations → Double / Halve Note Values</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Write → Edit Duration → Double / Halve Note Duration</em>; funciona en conjunto con <em>Insert Mode</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No dispone de transformación rítmica automática.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Utilities → Change → Note Durations</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Explotar y Reducir Voces entre Pentagramas (Explode / Reduce)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Reparte un acorde de piano en 4 pentagramas de cuarteto de cuerdas (<em>Explode</em>) o condensa una sección orquestal en un pentagrama de reducción (<em>Reduce</em>). <strong>En Cadenza:</strong> herramienta en el menú secundario de Arreglo.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div><em>Note Input → Arrange → Explode / Reduce</em>; histórico aliado de arreglistas y orquestadores.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><em>Edit → Paste Special → Explode / Reduce</em>; limpio y respeta voces polifónicas.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No soporta explosión ni reducción entre pentagramas.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Utilities → Explode Music / Implode Music</em> con diálogos separados.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Comprobador de Rango Instrumental (Out-of-Range Warning)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Resalta en rojo o ámbar las notas que exceden la tesitura real o cómoda del instrumento asignado (ej. un Mi2 en violín o un registro extremo en flauta). <strong>En Cadenza:</strong> interruptor opcional en el panel de vista editorial.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>View → Note Colors → Notes Out of Range</em> (rojo intenso = imposible, rojo oscuro = avanzado).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>View → Note and Rest Colors → Notes Out of Range</em> con diferenciación entre rango profesional y aficionado.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Resalta notas fuera de rango con un tinte rojizo sutil al escribir.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Plug-ins → Scoring and Arranging → Check Range</em> (ejecución manual, no en vivo).</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Rellenado y Validación Automática de Compás (Pad Rests)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Completa automáticamente los pulsos restantes con silencios válidos y divide con ligadura cualquier nota que cruce la barra de compás. <strong>En Cadenza:</strong> 100% automático en tiempo real (cero compases rotos ni mensajes de error bloqueantes).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Rellena silencios automáticamente y divide notas que cruzan barra al escribir.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Motor basado en flujo temporal continuo: es imposible crear compases corruptos por accidente.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Muestra un aviso discreto si el compás dibujado tiene pulsos de más o de menos.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale <span class="tag-warn">⚠ Complejo</span></div>Famoso diálogo intrusivo «There are too many beats in this measure» que interrumpe la escritura.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Re-deletreo Inteligente de Enarmonías (Respell Accidentals)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Corrige en bloque alteraciones incómodas (ej. Mi♯ o Do♭ tras una transposición o grabación MIDI) adaptándolas a la escala y dirección melódica. <strong>En Cadenza:</strong> acción «Simplificar alteraciones» en el menú contextual de pasaje.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Note Input → Respell</em> sobre la selección completa.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Write → Respell → Respell Using Note Name Above/Below</em> y re-deletreo inteligente tras MIDI.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Solo nota por nota mediante el menú contextual.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Utilities → Respell Notes</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl r" data-lvl="r" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Inversión Melódica y Retrógrado (Inversion / Retrograde)</div>
+              <div class="badges"><span class="lvl-tag">🔴 Nivel 4</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Invierte los intervalos de un tema en espejo alrededor de un eje o invierte su orden temporal (retrogradación) para técnicas contrapuntísticas y seriales. <strong>En Cadenza:</strong> accesible únicamente desde el buscador de comandos o menú avanzado de transformación.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Note Input → Transformations → Invert / Retrograde</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><em>Write → Transform → Pitch Inversion / Reverse Pitches / Reverse Rhythms</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No incluye transformaciones contrapuntísticas.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Plug-ins → Scoring and Arranging → Retrograde / Invert</em>.</div>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- ==================== CATEGORÍA 6 ==================== -->
+      <section class="cat-card" id="cat-6">
+        <div class="cat-head">
+          <h2>6. Controles de Grabado Fino y Maquetación (Engraving / Layout)</h2>
+          <span class="cat-count" data-sec-cnt="cat-6"></span>
+        </div>
+        <p class="cat-lead">El acabado editorial profesional: espaciado, márgenes, títulos, evitar colisiones y ajustes visuales sin tocar el contenido musical.</p>
+        <div class="ctrl-list">
+
+          <article class="ctrl y" data-lvl="y" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Edición Directa de Cabecera (Título, Compositor, Tempo, Tonalidad)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Permite editar el título, subtítulo, compositor, indicación de tempo, compás y armadura tocándolos directamente sobre el papel. <strong>En Cadenza:</strong> toque directo sobre cualquier campo del folio abre un mini-popover limpio sin salir de la partitura.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Doble clic directo sobre el texto del título o compositor en la página.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Gestionado mediante <em>Project Info</em> (<code>Ctrl+I</code>) y tokens automáticos <code>{@projectTitle@}</code> que se propagan a todas las particellas.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Panel de información de obra en el menú principal.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Exige cambiar a <em>Text Tool</em> y hacer doble clic en el tirador del cuadro de texto.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Ajuste Manual de Posición X/Y (Graphical Offset / Nudge)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Mueve libremente una dinámica, digitación, texto o símbolo para resolver un choque visual puntual sin cambiar a qué pulso pertenece. <strong>En Cadenza:</strong> arrastrar libremente objetos en Modo Grabado (y flechas finas en teclado).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Arrastre directo o flechas sobre cualquier símbolo en cualquier momento.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Solo habilitado en <em>Engrave Mode</em> (con valores exactos X/Y en el panel inferior) para evitar accidentes al escribir.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Arrastre táctil limitado para dinámicas y texto expresivo.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Arrastre de tiradores diminutos (<em>handles</em>) cambiando entre <em>Expression</em>, <em>Articulation</em> y <em>Smart Shape Tool</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Evitación Automática de Colisiones (Magnetic Layout)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Separa dinámicas, articulaciones, ligaduras, letras y plicas automáticamente para que nunca se encimen sobre el papel. <strong>En Cadenza:</strong> motor siempre activo por defecto, con opción de anulación puntual en Modo Grabado.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Magnetic Layout</em> activado por defecto; excelente, aunque a veces hace saltar símbolos inesperadamente.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Motor óptico de colisiones de referencia mundial; requiere mínima intervención manual.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Resuelve colisiones básicas de forma automática.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale <span class="tag-warn">⚠ Complejo</span></div>Históricamente deficiente; exige mover manualmente decenas de expresiones y ligaduras antes de imprimir.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Ocultar / Mostrar Objeto Individual (Hide / Show)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Oculta en la impresión una indicación de tempo, un silencio de voz secundaria o una dinámica duplicada manteniendo su efecto en la reproducción. <strong>En Cadenza:</strong> icono de ojo en el menú contextual ampliado.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div><code>Ctrl+Shift+H</code> oculta cualquier elemento seleccionado dejándolo translúcido en pantalla.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Propiedad <em>Hide</em> en el panel inferior (en algunos elementos como silencios usa <em>Remove Rests</em>).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No permite ocultar objetos arbitrarios.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Tecla <code>H</code> en <em>Simple/Speedy Entry</em> para notas/silencios; opciones distintas para texto o compases.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Restablecer Posición y Diseño (Reset Position / Appearance)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Devuelve un objeto desplazado o un sistema desordenado a su posición editorial automática óptima. <strong>En Cadenza:</strong> botón «Restablecer» en el menú contextual de Modo Grabado.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div><code>Ctrl+Shift+P</code> (<em>Reset Position</em>) y <code>Ctrl+Shift+D</code> (<em>Reset Design</em>); salvavidas tras ediciones intensas.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><em>Edit → Reset Position / Reset Appearance</em> en cualquier momento.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No necesita restablecimiento al tener posicionamiento muy restringido.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Clear Selected Items</em> mediante ventana modal de filtros.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Tamaño de Pentagrama / Rastrum (Staff Size)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Escala globalmente el tamaño de los pentagramas (en mm o puntos de rastrum estándar editorial) para adaptar densidad de página y legibilidad en atril. <strong>En Cadenza:</strong> deslizador limpio en el panel de Maquetación.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Layout → Document Setup → Staff Size</em> (valor en mm).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Layout Options → Page Setup → Space Size</em> con los 8 tamaños históricos de <em>Rastral Size</em> (0 a 8).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Selector simple (Pequeño / Medio / Grande) en el cuadro de exportación PDF.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Resize Tool</em> (<code>%</code>) sobre página, sistema o pentagrama; sistema de porcentajes acumulativos muy confuso.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Espaciado Horizontal de Notas y Vertical de Sistemas</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Ajusta cuánto aire horizontal respiran las figuras y cuánta distancia vertical separa los pentagramas y sistemas en la página. <strong>En Cadenza:</strong> deslizadores «Aire horizontal» y «Separación de sistemas» en Modo Grabado.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><code>Alt+Shift+←/→</code> comprime o expande notas seleccionadas; arrastre de pentagramas para espacio vertical.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Sub-herramientas <em>Note Spacing</em> y <em>Staff Spacing</em> dentro de <em>Engrave Mode</em> con tiradores visuales exactos.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Totalmente automático y no editable.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Music Spacing</em> (<code>4</code>) + <em>Staff Tool</em> + <em>Beat Chart</em>; poderoso pero fragmentado.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Márgenes, Formato de Papel y Numeración de Compases/Páginas</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Define tamaño de hoja (US Letter, A4, Concert 9×12"), márgenes, posición de números de página y frecuencia de números de compás (cada sistema, cada 5 compases o cada compás). <strong>En Cadenza:</strong> sección «Página» en el panel de Maquetación.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Layout → Document Setup</em> y <em>Appearance → Bar Numbers</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><em>Layout Options → Page Setup</em> y <em>Bar Numbers</em> centralizados en un solo diálogo limpio.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Formato de papel elegible en exportación PDF; numeración fija al inicio de sistema.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Repartido entre <em>Page Format for Score</em>, <em>Page Layout Tool</em> y <em>Measure Number Regions</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Tamaño de Nota Guía (Cue-Size / Pequeño)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Reduce notas al 75% de tamaño estándar para escribir guías de entrada de otro instrumento (<em>cues</em>) o cadencias pequeñas. <strong>En Cadenza:</strong> conmutador «Tamaño guía» en el menú contextual ampliado.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Botón <em>Cue-size</em> en la 2ª pestaña del Keypad o <em>Paste as Cue</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><code>Shift+U</code> inserta <em>Cues</em> dinámicos vinculados en vivo al otro instrumento (si cambia el solo, cambia la guía).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No dispone de tamaño cue-size.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Plug-ins → Scoring → Add Cue Notes</em> o <em>Resize Note</em> manual.</div>
+            </div>
+          </article>
+
+          <article class="ctrl r" data-lvl="r" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Moldeado de Curvatura Bézier de Ligaduras (Slur Shaping)</div>
+              <div class="badges"><span class="lvl-tag">🔴 Nivel 4</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Permite arrastrar los puntos de control de inicio, arco y final de una ligadura para lograr curvas de grabado de alta editorial. <strong>En Cadenza:</strong> tiradores visibles únicamente al seleccionar una ligadura dentro del Modo Grabado.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>6 puntos de control arrastrables directamente al seleccionar la ligadura.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>5 puntos Bézier con control de grosor y simetría exclusiva en <em>Engrave Mode</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No permite moldear curvas manualmente.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Tiradores en <em>Smart Shape Tool</em>; exige precisión alta con el puntero.</div>
+            </div>
+          </article>
+
+          <article class="ctrl r" data-lvl="r" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Reglas Tipográficas de la Casa (House Style / Engraving Options)</div>
+              <div class="badges"><span class="lvl-tag">🔴 Nivel 4</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Configuración maestra de fuentes musicales SMuFL (Bravura, Petaluma, Leland), grosor de líneas de pentagrama, inclinación de barras y estilo de plicas. <strong>En Cadenza:</strong> menú avanzado «Estilo Editorial» con presets curados (Henle, Bärenreiter, Manuscrito Jazz).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Appearance → House Style → Engraving Rules</em> (<code>Ctrl+Shift+E</code>).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Engraving Options</em> (<code>Ctrl+Shift+E</code>) con diagramas visuales claros para cada regla tipográfica.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Estética fija única de fábrica (no personalizable).</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Document Options</em> con cientos de campos numéricos en EVPU poco amigables.</div>
+            </div>
+          </article>
+
+          <article class="ctrl r" data-lvl="r" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Editor de Llaves, Corchetes y Marcos de Página (Frames &amp; Brackets)</div>
+              <div class="badges"><span class="lvl-tag">🔴 Nivel 4</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Personaliza agrupaciones atípicas de instrumentos, inserta gráficos vectoriales, diagramas de digitación o cuadros de texto libres en portada. <strong>En Cadenza:</strong> reservado al catálogo avanzado de Modo Grabado.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Notations → Bracket or Brace</em> + <em>Graphic Import</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Editor de <em>Page Templates</em> con marcos de música, texto y gráficos estilo maquetación editorial (InDesign).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No soportado.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Staff Tool → Groups and Brackets</em> + <em>Graphics Tool</em>.</div>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- ==================== CATEGORÍA 7 ==================== -->
+      <section class="cat-card" id="cat-7">
+        <div class="cat-head">
+          <h2>7. Reproducción, Escucha y Estudio dentro del Editor (Playback)</h2>
+          <span class="cat-count" data-sec-cnt="cat-7"></span>
+        </div>
+        <p class="cat-lead">Controles de audición inmediata para verificar armonías, revisar voces polifónicas y estudiar pasajes sin abandonar el atril.</p>
+        <div class="ctrl-list">
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Reproducir / Pausar / Detener (Play / Pause / Stop)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Inicia o detiene la reproducción de la partitura en un solo toque con cursor visual sincronizado. <strong>En Cadenza:</strong> botón circular minimalista en la barra superior (y tecla <code>Espacio</code> con teclado físico).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Tecla <code>P</code> reproduce desde la selección y <code>Espacio</code> pausa/detiene; transporte flotante opcional.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><code>P</code> desde selección, <code>Espacio</code> para iniciar/parar; transporte compacto siempre visible arriba.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Botón único grande <em>Play/Stop</em> en el borde lateral, ideal para pulsar con el pulgar o stylus.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Barra <em>Playback Controls</em> flotante + <code>Espacio+Clic</code> en el compás deseado.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Reproducir desde la Selección (Play from Selection)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Arranca la reproducción exactamente desde la nota o compás seleccionado en lugar de empezar siempre desde el compás 1. <strong>En Cadenza:</strong> el botón Play arranca automáticamente desde el compás seleccionado si existe selección activa.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div>Seleccionar cualquier nota y pulsar <code>P</code> arranca exactamente en ese pulso.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Mismo comportamiento con <code>P</code>; además <code>Shift+Alt+Espacio</code> reproduce solo el instrumento seleccionado.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Tocar la regla superior de compases mueve el cabezal de reproducción al instante.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Exige configurar <em>Leftmost Measure</em> en el desplegable de <em>Playback Controls</em> o usar <code>Espacio+Clic</code>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Escucha Instantánea al Tocar o Arrastrar (Audition / Scrubbing)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Hace sonar la nota o el acorde completo en el instante en que se escribe, se selecciona o se arrastra verticalmente. <strong>En Cadenza:</strong> activado por defecto mediante motor Web Audio local de latencia cero.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Suena al escribir y seleccionar; <code>Ctrl+Arrastrar</code> permite <em>scrubbing</em> vertical para audicionar armonías verticales.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Audición inmediata al escribir y al navegar con flechas; opción de silenciar en preferencias.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Reproduce un toque suave de cada nota al reconocerla o corregir su altura.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Play Notes on Entry</em> en <em>Simple/Speedy Entry</em>; sin scrubbing fluido en el lienzo.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Seguir Cabezal y Paso de Página Automático (Follow Playhead)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Desplaza suavemente la página o sistema mientras suena la música para no perder el punto de lectura. <strong>En Cadenza:</strong> activo por defecto durante Play; se pausa automáticamente si el usuario desliza con el dedo para inspeccionar otro compás.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Línea vertical verde que recorre el sistema y cambia de página automáticamente.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Botón <em>Follow Playhead</em> en el transporte superior.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Desplazamiento horizontal ultra-fluido centrado en el cabezal durante toda la escucha.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Scrolling Playback</em> activable en opciones de reproducción.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Reproducción en Bucle de Pasaje (Loop Playback)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Repite indefinidamente un rango de compases seleccionado para revisar un contrapunto o practicar un pasaje difícil. <strong>En Cadenza:</strong> botón «Bucle» en la barra contextual de rango de compases.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Botón <em>Loop</em> en la pestaña <em>Play</em> sobre el pasaje seleccionado.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Botón <em>Loop</em> en el transporte + marcadores de inicio/fin en la regla de <em>Play Mode</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Arrastrar el bucle directamente en la barra de compases superior con dos dedos o lápiz.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>No posee bucle nativo ágil; requiere simular repeticiones o ajustar inicio/fin manualmente.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Control de Tempo de Estudio (% / BPM Temporal)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Ralentiza o acelera la reproducción (ej. 70% para estudiar o 110% para probar agilidad) sin modificar la indicación de tempo escrita en la partitura. <strong>En Cadenza:</strong> deslizador dentro del mini-panel de Play (toque largo en Play).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Deslizador <em>Tempo</em> en la barra de transporte flotante.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Botón <em>Fixed Tempo Mode</em> en la barra superior para anular temporalmente el tempo de la obra.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Deslizador de tempo rápido accesible desde el panel de reproducción.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Caja numérica de BPM en <em>Playback Controls</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Metrónomo y Cuenta Regresiva (Click / Count-in)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Activa un pulso audible con acento en el primer tiempo y un compás previo de cuenta regresiva al grabar MIDI o micrófono. <strong>En Cadenza:</strong> interruptor dentro del mini-panel de Play y obligatorio al iniciar grabación en vivo.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Icono de metrónomo en el transporte y en la pestaña <em>Play</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Botones dedicados <em>Click</em> y <em>Count-in</em> en la barra de transporte superior.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Metrónomo ligero integrado en las opciones de escucha.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Configurado dentro de <em>HyperScribe → Click and Countoff</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Mezclador (Mixer: Volumen, Paneo, Solo / Mute por Instrumento)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Permite silenciar tu propio instrumento para practicar con el acompañamiento (<em>Minus One</em>) o aislar una sola voz para revisar errores. <strong>En Cadenza:</strong> panel plegable limpio accesible desde el toque largo en Play cuando hay 2 o más instrumentos/voces.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Tecla <code>M</code> abre el <em>Mixer</em> flotante con faders verticales, Solo y Mute.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Mixer</em> integrado (<code>F3</code>) estilo DAW profesional en la zona inferior.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Botones rápidos <em>S / M</em> y deslizador de volumen en la cabecera izquierda de cada pentagrama.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Window → Mixer</em> (<code>Ctrl+Shift+M</code>) en ventana flotante separada.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Selección de Librerías, Timbres y Expresión (Sound Sets / Humanize)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Asigna timbres realistas, ajusta el grado de humanización expresiva (<em>rubato</em>, <em>swing</em>, articulación) o conecta bancos externos. <strong>En Cadenza:</strong> selector de timbre ligero en el panel de Instrumentos (síntesis local $0 con timbres limpios).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Play → Configuration</em> (NotePerformer / Sibelius Sounds) + <em>Espressivo</em> y <em>Rubato</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Playback Templates</em> de un clic (HALion, NotePerformer, VST3) con <em>Expression Maps</em> automáticos.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Motor orquestal integrado de altísimo realismo sin configuración técnica (tienda de librerías opcionales).</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Human Playback</em> + <em>Audio Units / VST Banks</em>; configuración manual propensa a fallos de canales MIDI.</div>
+            </div>
+          </article>
+
+          <article class="ctrl r" data-lvl="r" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Editor de Curvas de Dinámica, Velocidad y Tempo (Key Editor)</div>
+              <div class="badges"><span class="lvl-tag">🔴 Nivel 4</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Permite dibujar automatizaciones MIDI estilo DAW (CC1 modulación, CC11 expresión, curvas de <em>ritardando</em>) sin alterar la apariencia gráfica de la partitura. <strong>En Cadenza:</strong> reservado a menú avanzado de audio.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Carece de editor gráfico moderno; usa códigos textuales MIDI (<code>~C1,80</code>) ocultos en la partitura.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Key Editor</em> integrado en <em>Play Mode</em> con piano roll y pistas de automatización sincronizadas al pentagrama.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Capa de automatización táctil dibujable con el lápiz sobre el compás (<em>Expression Layer</em>).</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>MIDI Tool</em> en ventana independiente de estilo años noventa.</div>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- ==================== CATEGORÍA 8 ==================== -->
+      <section class="cat-card" id="cat-8">
+        <div class="cat-head">
+          <h2>8. Gestión de Archivo, Importación, Exportación y Respaldo</h2>
+          <span class="cat-count" data-sec-cnt="cat-8"></span>
+        </div>
+        <p class="cat-lead">Ciclo de vida del documento: creación desde plantillas, persistencia offline sin sustos, intercambio con otros programas y publicación directa al atril.</p>
+        <div class="ctrl-list">
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Nueva Partitura desde Plantillas (New from Template)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Crea una obra en segundos eligiendo plantillas curadas (Guitarra clásica, Piano, Voz y Piano, Cuarteto de Cuerdas, Hoja en blanco). <strong>En Cadenza:</strong> botón <code>+</code> en la barra superior minimalista (abre modal centrado en modo «Nueva partitura»).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Quick Start</em> con decenas de plantillas por género y ensamble.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><em>Hub</em> inicial con plantillas por categoría (Solo, Cámara, Coro, Jazz, Orquesta).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Botón <code>+</code> limpio en la galería que pide solo título, compás, tonalidad e instrumentos.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Setup Wizard</em> paso a paso de 4 pantallas sucesivas (funcional pero extenso).</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Guardado Automático Continuo (Auto-save Offline)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Guarda cada edición de forma silenciosa y local sin exigir pulsar <code>Ctrl+S</code> ni mostrar diálogos de confirmación al cerrar. <strong>En Cadenza:</strong> auto-guardado continuo en <code>IndexedDB</code> local con indicador discreto de estado.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Guardado manual (<code>Ctrl+S</code>) con respaldo periódico en carpeta <em>Backup Scores</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Guardado manual + auto-guardado configurable en carpeta de recuperación.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Auto-guardado continuo 100% transparente estilo aplicación moderna de tablet.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Guardado manual obligatorio; histórico riesgo de pérdida de trabajo si se olvida guardar.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Biblioteca Interna de Obras del Editor (Score Library)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Abre, busca, duplica, respalda o elimina todas las partituras creadas dentro del editor sin lidiar con carpetas del sistema operativo. <strong>En Cadenza:</strong> botón de Biblioteca en la barra superior (icono vertical de libros) con modal amplio.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Depende del explorador de archivos del sistema operativo y lista de recientes en <em>Quick Start</em>.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Lista de proyectos recientes en el <em>Hub</em> (en iPad usa el selector nativo de Archivos).</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Galería visual de partituras en estantería táctil con búsqueda y ordenación instantánea.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Solo diálogos clásicos <em>File → Open</em> del sistema operativo.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Exportar PDF Vectorial Listo para Imprenta</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Genera un PDF en negro puro (<code>#000000</code>), multipágina US Letter / A4 y resolución vectorial infinita listo para compartir o imprimir. <strong>En Cadenza:</strong> opción principal en el menú «Exportar ▾» de la Biblioteca del editor.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>File → Export → PDF</em> (guión completo, particellas juntas o separadas).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Print Mode → Graphics → PDF</em> con exportación por lotes de todos los <em>Layouts</em> con nombres automáticos.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Exportación a PDF vectorial en 2 toques desde el menú de compartir.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>File → Export → PDF</em> o impresión a PDF del sistema.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Enviar Directo al Modo Estudio o Concierto de Cadenza</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Publica la partitura recién editada en la biblioteca principal de Cadenza para anotarla con lápiz, ensayar con metrónomo o tocar en concierto sin exportar ni re-importar archivos. <strong>En Cadenza:</strong> ventaja competitiva exclusiva del ecosistema unificado.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>No integrado con un atril de concierto propio (requiere exportar PDF a forScore o MobileSheets).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>En iPad incluye modo <em>Read</em> básico, pero carece de herramientas profundas de atril de estudio.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Incluye app complementaria <em>StaffPad Reader</em> para atriles en red local.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Sin integración de atril móvil; flujo 100% de escritorio.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Importar y Exportar MusicXML 4.0 / MIDI</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Garantiza interoperabilidad total con Sibelius, Dorico, MuseScore, Finale y DAWs mediante el estándar abierto MusicXML y MIDI. <strong>En Cadenza:</strong> disponible en el menú «Exportar ▾» y botón «Importar» dentro de la Biblioteca.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Importación y exportación sólida de MusicXML comprimido (<code>.mxl</code>) y sin comprimir (<code>.musicxml</code>).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div>Mejor fidelidad de importación/exportación MusicXML 4.0 del mercado actual.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Exporta e importa MusicXML y MIDI desde la pantalla de gestión de obra.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Creador histórico de MusicXML (MakeMusic); soporte completo en <em>File → Export/Import</em>.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Importar PDF / Imagen a Partitura Editable (OMR)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Convierte una partitura escaneada o en PDF en notas editables dentro del editor, marcando visualmente las zonas de baja confianza para revisión rápida. <strong>En Cadenza:</strong> flujo guiado con revisión asistida por nivel de confianza.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Requiere software externo de pago (<em>PhotoScore</em>) para reconocer PDFs.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>No incluye OMR integrado; depende de herramientas externas que generen MusicXML.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No incluye reconocimiento de PDFs escaneados.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Integraba una versión recortada de <em>SmartScore Lite</em> (retirada en versiones recientes).</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Exportar Audio (WAV / MP3) y Pistas Separadas (Stems)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Renderiza la reproducción a un archivo de audio para enviar maquetas a directores, cantantes o clientes. <strong>En Cadenza:</strong> opción en el menú «Exportar ▾».</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>File → Export → Audio</em> (WAV/MP3, con opción de exportar cada instrumento por separado).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div><em>File → Export → Audio</em> (WAV, MP3, FLAC) con exportación por pistas/voces.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Exportación rápida de mezcla maestra y <em>stems</em> orquestales en WAV/M4A.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>File → Export → Audio File</em> (WAV/AIFF/MP3).</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Historial de Versiones y Respaldo `.cadenza.json`</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Permite guardar instantáneas nombradas (ej. «Versión antes de re-orquestar») y exportar/importar un archivo de respaldo completo con trazos de tinta incluidos. <strong>En Cadenza:</strong> en el menú de cada obra dentro de la Biblioteca.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius <span class="tag-best">★ Referente</span></div><em>Review → Versions</em> guarda múltiples versiones históricas dentro del mismo archivo <code>.sib</code> y permite compararlas.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Depende de guardar copias nombradas manualmente o respaldo del sistema operativo.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Copia en la nube / duplicado manual en la estantería.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Sin control de versiones integrado.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Impresión Directa y Folletos (Print &amp; Booklet)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Configura impresión a doble cara en formato cuadernillo (<em>booklet</em> 2 páginas por hoja A3/Tabloid) para atriles físicos. <strong>En Cadenza:</strong> acción «Imprimir» desde la exportación PDF vectorial.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>File → Print</em> con opción de <em>Booklet</em> y marcas de corte.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Print Mode</em> completo con imposición de cuadernillos, doble cara y vista previa multipágina.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Delega la impresión al diálogo nativo del sistema desde el PDF exportado.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>File → Print</em> con opciones básicas; el formato folleto suele delegarse a Acrobat.</div>
+            </div>
+          </article>
+
+          <article class="ctrl r" data-lvl="r" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Exportar Fragmento como Imagen SVG/PNG (Graphic Slice)</div>
+              <div class="badges"><span class="lvl-tag">🔴 Nivel 4</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Recorta 2 o 4 compases exactos en imagen transparente SVG o PNG de alta resolución para insertarlos en exámenes, tesis o diapositivas musicales. <strong>En Cadenza:</strong> opción avanzada al seleccionar un rango de compases.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div><em>Home → Select Graphic</em> (<code>Alt+G</code>) recorta cualquier rectángulo directamente al portapapeles o SVG.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico <span class="tag-best">★ Referente</span></div><em>Graphic Slices</em> en <em>Engrave Mode</em>: guarda recortes reutilizables que se actualizan si editas las notas.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No dispone de recorte gráfico por fragmentos.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>Graphics Tool → Export Selection</em> (EPS, TIFF, PNG, SVG).</div>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- ==================== CATEGORÍA 9 ==================== -->
+      <section class="cat-card" id="cat-9">
+        <div class="cat-head">
+          <h2>9. Controles Exclusivos de Experiencia Móvil y Stylus (Inspiración StaffPad + Tablet)</h2>
+          <span class="cat-count" data-sec-cnt="cat-9"></span>
+        </div>
+        <p class="cat-lead">El terreno donde los editores clásicos de escritorio fallan en tablets y donde Cadenza construye una ventaja decisiva para pantallas como TCL NXTPAPER 14 e iPad.</p>
+        <div class="ctrl-list">
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Regla «El Lápiz Escribe; los Dedos Navegan» (Rechazo de Palma)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Distingue a nivel de hardware (<code>PointerEvent.pointerType</code>) entre stylus y dedo: apoyar la palma y desplazar o hacer zoom con dedos jamás inserta notas ni mancha el pentagrama. <strong>En Cadenza:</strong> ley fundamental activa por defecto en todo el lienzo.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Aplicación de escritorio adaptada a iPad; requiere alternar manualmente entre modo lectura y edición.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>En iPad ofrece buen soporte táctil, pero el Apple Pencil no dibuja notación manuscrita nativa.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Pionero absoluto del rechazo de palma: la mano descansa naturalmente sobre el cristal mientras el lápiz escribe.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Sin versión táctil ni soporte de stylus (software exclusivo de escritorio con ratón y teclado).</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="fixed">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Alternancia Rápida Tinta Manuscrita ↔ Barra de Entrada (Keypad)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-fixed">Botón fijo</span></div>
+            </div>
+            <p class="ctrl-desc">Permite combinar en la misma sesión la libertad orgánica de dibujar notas a mano con la velocidad determinista de tocar figuras en la Barra de Entrada. <strong>En Cadenza:</strong> botón visible en el riel izquierdo (`Escrit.` vs. `Notas`).</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Solo Keypad táctil en iPad; no cuenta con reconocimiento de tinta manuscrita.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Solo entrada por panel/teclado en iPad; sin reconocimiento de escritura a mano.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Prácticamente 100% tinta manuscrita; carece de un Keypad rápido tipo Sibelius para pasajes mecánicos repetitivos.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>No aplica.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Gesto de Tachado con Stylus para Borrar (Scratch-out)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Tachar en zigzag sobre una nota, silencio o símbolo con la punta del lápiz lo elimina al instante sin buscar el botón de goma. <strong>En Cadenza:</strong> implementado localmente en <code>cz-ink.js</code> con detección inmediata de zigzag.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>No disponible.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>No disponible.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Gesto natural estrella: tachar borra al instante con sensación de papel y lápiz real.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>No disponible.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Píldora «Revertir Trazo» (Undo Ink Recognition)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Cuando el motor convierte un dibujo a mano en una nota o símbolo equivocado, una píldora discreta permite revertir el reconocimiento en 1 toque sin perder el flujo. <strong>En Cadenza:</strong> píldora flotante temporal <code>↶ Revertir trazo</code> tras cada conversión.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>No aplica.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>No aplica.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Exige pulsar Deshacer general o tachar la nota mal reconocida y redibujarla.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>No aplica.</div>
+            </div>
+          </article>
+
+          <article class="ctrl g" data-lvl="g" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Auto-ocultación de Barras al Dibujar (Modo Mano Limpia)</div>
+              <div class="badges"><span class="lvl-tag">🟢 Nivel 1</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Atenúa o repliega el dock inferior del sistema mientras el músico escribe activamente, evitando toques accidentales con el borde de la mano. <strong>En Cadenza:</strong> activo mediante <code>writing-focus</code> con tirador táctil discreto para restaurar el dock.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>El Ribbon superior y el Keypad permanecen fijos ocupando una gran porción de la pantalla en iPad.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Permite colapsar manualmente las zonas, pero no se repliegan automáticamente al escribir.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Interfaz ultradiscreta que desaparece visualmente durante el trazo.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>No aplica.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Reconocimiento Instantáneo vs. Manual por Lote</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Permite elegir si cada trazo se convierte en notación grabada al levantar el lápiz o si el músico boceta varios compases en tinta libre y pulsa «Convertir» al terminar. <strong>En Cadenza:</strong> instantáneo por defecto, con modo boceto opcional.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>No aplica.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>No aplica.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Convierte el compás completo automáticamente al tocar fuera del compás o tras una breve pausa.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>No aplica.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="contextual">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Revisión Asistida de Confianza (Trazos, Audio y PDF Dudosos)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-contextual">Menú contextual</span></div>
+            </div>
+            <p class="ctrl-desc">Subraya en ámbar suave las notas reconocidas con confianza media o baja (provenientes de stylus, micrófono o PDF) y ofrece 2–3 alternativas al tocarlas. <strong>En Cadenza:</strong> propiedad <code>provenance.confidence</code> integrada desde el modelo de datos.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Solo disponible externamente dentro de <em>PhotoScore</em> (errores rítmicos marcados en rojo).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>No aplica para reconocimiento manuscrito ni de micrófono.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Muestra trazos no reconocidos en gris tenue sin proponer alternativas rápidas.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>No aplica.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="gesture">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Barra Flotante Arrastrable y Redimensionable (Diestros / Zurdos)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-gesture">Gesto natural</span></div>
+            </div>
+            <p class="ctrl-desc">Permite mover la Barra de Entrada a cualquier borde y escalarla arrastrando desde sus 4 esquinas para adaptarla a la mano dominante y al tamaño de la tablet. <strong>En Cadenza:</strong> cristal templado redimensionable ya implementado con escalado proporcional.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>El Keypad es arrastrable en escritorio, pero fijo y de tamaño rígido en iPad.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>Paneles anclados a los 4 bordes; no flotantes ni redimensionables libremente.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Permite invertir la barra lateral a derecha o izquierda para zurdos en ajustes.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>Paletas arrastrables pero diminutas e inutilizables con dedo o lápiz.</div>
+            </div>
+          </article>
+
+          <article class="ctrl y" data-lvl="y" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Entrada por Micrófono (Tocar Instrumento Real o Cantar)</div>
+              <div class="badges"><span class="lvl-tag">🟡 Nivel 2</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Escucha una melodía tocada en guitarra, violín, flauta o cantada, detecta afinación y ataques localmente y la cuantiza en el pentagrama. <strong>En Cadenza:</strong> botón de micrófono $0 local con detección YIN y revisión de confianza.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>Requiere <em>AudioScore</em> (software externo adicional de pago).</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>No incluye transcripción directa desde micrófono acústico.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>No incluye transcripción desde micrófono (permite grabar pistas de audio plano, no convertirlas a notas).</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div><em>MicNotator</em> (herramienta antigua limitada a vientos monofónicos y sin mantenimiento).</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Escritura Opcional con el Dedo (Finger-Write Fallback)</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Permite escribir notas con el dedo en emergencias cuando el músico no lleva el stylus a mano (desactivado por defecto para proteger la navegación táctil). <strong>En Cadenza:</strong> interruptor explícito en ajustes rápidos.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>En iPad el dedo siempre selecciona o inserta según el modo activo.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>En iPad el dedo puede escribir notas tocando el pentagrama o el teclado en pantalla.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad</div>Bloquea la escritura con dedo en el lienzo; exige lápiz activo compatible.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>No aplica.</div>
+            </div>
+          </article>
+
+          <article class="ctrl o" data-lvl="o" data-ix="panel">
+            <div class="ctrl-top">
+              <div class="ctrl-title">Calibración de Presión, Latencia y Grosor de Tinta del Lápiz</div>
+              <div class="badges"><span class="lvl-tag">🟠 Nivel 3</span><span class="ix-tag ix-panel">Panel plegable / Menú secundario</span></div>
+            </div>
+            <p class="ctrl-desc">Ajusta la curva de sensibilidad del stylus (Apple Pencil, TCL T-Pen, S-Pen) y el tiempo de espera antes de convertir un trazo manuscrito. <strong>En Cadenza:</strong> sección «Lápiz y Tinta» dentro de Ajustes del editor.</p>
+            <div class="ref-grid">
+              <div class="ref-cell"><div class="ref-hd">Sibelius</div>No dispone de ajustes de lápiz.</div>
+              <div class="ref-cell"><div class="ref-hd">Dorico</div>No dispone de ajustes de tinta manuscrita.</div>
+              <div class="ref-cell"><div class="ref-hd">StaffPad <span class="tag-best">★ Referente</span></div>Ajustes finos de velocidad de reconocimiento, mano dominante y respuesta de lápiz.</div>
+              <div class="ref-cell"><div class="ref-hd">Finale</div>No aplica.</div>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- ==================== SECCIÓN FINAL ESTRATÉGICA ==================== -->
+      <section class="synth-card" id="sintesis-cadenza">
+        <span class="eyebrow">Síntesis de Arquitectura · Cruce de Ambas Taxonomías</span>
+        <h2>Propuesta de Arquitectura UI Minimalista para Cadenza Staff Editor</h2>
+        <p class="cat-lead">
+          Al cruzar los <strong>401 símbolos musicales e instrumentales</strong> de
+          <a href="taxonomia_notacion_musical_cadenza.html" style="color: var(--burgundy); font-weight: 600;">Parte 1 (Taxonomía de Notación)</a>
+          con los <strong>controles de edición de los 4 referentes</strong> de este documento, emerge una arquitectura de <strong>4 capas progresivas</strong>: el 85% de la pantalla permanece como papel editorial limpio y un músico puede empezar a escribir en menos de 60 segundos sin leer un manual.
+        </p>
+
+        <h3 class="synth-sub">1. Matriz de Cruce: Símbolos Musicales × Acciones de Edición</h3>
+        <table class="matrix-tbl">
+          <thead>
+            <tr>
+              <th>Capa UI en Cadenza</th>
+              <th>Frecuencia</th>
+              <th>Símbolos Musicales (Taxonomía 1)</th>
+              <th>Controles de Edición (Taxonomía 2)</th>
+              <th>Visibilidad en Pantalla</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Capa 1 · Atril Inmediato</strong></td>
+              <td><span class="lvl-tag" style="background:var(--g-bg);color:var(--g-ink);">🟢 Nivel 1</span></td>
+              <td>Figuras (redonda a fusa), puntillo, silencio, <code>♯ ♭ ♮</code>, ligaduras (<em>tie/slur</em>), voces V1–V4, articulaciones esenciales (<code>. - &gt; ^</code>), dinámicas base (<code>pp–ff</code>).</td>
+              <td>Play/Stop, `+` Nueva/Obra, Biblioteca, Deshacer/Rehacer, selector de modo (Tinta / Notas / Selección), Barra de Entrada, y gestos naturales (lápiz escribe, dedo navega/zoom, tachar borra, arrastrar altura).</td>
+              <td><strong>Siempre visible (máx. 10 controles fijos)</strong> sobre cristal templado compacto.</td>
+            </tr>
+            <tr>
+              <td><strong>Capa 2 · Píldora Contextual</strong></td>
+              <td><span class="lvl-tag" style="background:var(--y-bg);color:var(--y-ink);">🟡 Nivel 2</span></td>
+              <td>Tresillos/tuplets, <em>8va/8vb</em>, ornamentos (<em>tr</em>, mordente, grupeto, adorno), arpegio, casillas 1ª/2ª, barras dobles/repetición, <em>sfz/fp</em>, reguladores, técnicas frecuentes del instrumento activo (ej. Guitarra <code>1-4, p i m a, ①-⑥</code>; Piano <code>Ped./*</code>; Cuerdas <code>Π/V, pizz.</code>).</td>
+              <td>Copiar, Pegar, Duplicar (<code>R</code>), Invertir plica (<code>X</code>), Enarmónico, ±8va, Unir/Romper barra, Transponer, Bucle, Salto de sistema/página, Insertar/Eliminar compás, Filtros, Revertir trazo.</td>
+              <td><strong>100% oculta al leer o escribir;</strong> emerge a 1 toque solo al seleccionar una nota, barra o compás.</td>
+            </tr>
+            <tr>
+              <td><strong>Capa 3 · Paneles Plegables</strong></td>
+              <td><span class="lvl-tag" style="background:var(--o-bg);color:var(--o-ink);">🟠 Nivel 3</span></td>
+              <td>Microtonos, cabezas especiales, técnicas extendidas por instrumento (<em>col legno, Bartók pizz., frullato, Harmon, scordatura</em>), bajo cifrado, cifrado americano avanzado.</td>
+              <td>Modo Grabado, Rastrum/Márgenes, Ocultar pentagramas vacíos, Mezclador, Metrónomo/Tempo %, Cuantización MIDI/Micrófono, Ossia, Explotar/Reducir, Exportar PDF/MusicXML/Audio.</td>
+              <td><strong>Plegada por defecto</strong> dentro de `+`, Biblioteca o panel contextual del instrumento.</td>
+            </tr>
+            <tr>
+              <td><strong>Capa 4 · Buscador Universal</strong></td>
+              <td><span class="lvl-tag" style="background:var(--r-bg);color:var(--r-ink);">🔴 Nivel 4</span></td>
+              <td>Claves antiguas, notación contemporánea gráfica/aleatoria, ornamentos barrocos raros, técnicas extremas (<em>jet whistle, slap tongue, prepared piano</em>).</td>
+              <td>Curvas Bézier de ligaduras, House Style SMuFL, Inversión/Retrógrado, Reglas y marcos de página, Graphic Slices, Historial visual profundo.</td>
+              <td><strong>Cero botones permanentes:</strong> accesible en 1 segundo vía <strong>Buscador Universal (<code>🔍 / Ctrl+K</code>)</strong>.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 class="synth-sub">2. Los 10 Controles 🟢 Permanentes (Máximo 8–12 en Pantalla)</h3>
+        <p class="ctrl-desc" style="margin-bottom:10px;">Para mantener el lienzo US Letter completamente despejado, solo estos <strong>10 elementos</strong> permanecen fijos en pantalla (3 en la barra superior, 3 en el riel lateral ultracompacto y 4 bloques en la Barra de Entrada flotante redimensionable):</p>
+        <div class="pill-grid">
+          <div class="arch-box green"><strong>1. Botón `+` (Nueva obra / Ajustes)</strong>Barra superior izquierda. Crea obra desde plantillas o abre configuración e instrumentos.</div>
+          <div class="arch-box green"><strong>2. Botón Biblioteca del Editor</strong>Barra superior. Abre, duplica, importa o exporta (PDF vectorial / MusicXML / Modo Estudio).</div>
+          <div class="arch-box green"><strong>3. Botón Play / Stop</strong>Barra superior derecha. Toque corto reproduce desde selección; toque largo despliega Tempo %, Metrónomo y Mezclador.</div>
+          <div class="arch-box green"><strong>4. Conmutador de Modo (Tinta · Notas · Selección)</strong>Riel lateral compacto. Permite alternar escritura manuscrita con lápiz, entrada por toque y selección por lazo.</div>
+          <div class="arch-box green"><strong>5. Botón Expresión / Técnica Instrumental</strong>Riel lateral. Abre en 1 toque el pincel de articulaciones, dinámicas y técnicas filtradas automáticamente al instrumento actual.</div>
+          <div class="arch-box green"><strong>6. Lupa · Buscador Universal (`Ctrl+K`)</strong>Riel lateral. Da acceso instantáneo a los 401 símbolos y comandos de Nivel 3 y 4 sin sobrecargar la pantalla.</div>
+          <div class="arch-box green"><strong>7. Bloque de Duraciones (6 figuras + Puntillo)</strong>Barra de Entrada flotante (1 sola fila, glifos SVG vectoriales limpios, sin cajas Unicode).</div>
+          <div class="arch-box green"><strong>8. Bloque Silencio + Alteraciones (`♯ ♭ ♮`)</strong>Barra de Entrada flotante. Cambio inmediato entre nota/silencio y alteración cromática.</div>
+          <div class="arch-box green"><strong>9. Selector Compacto de Voz (`V1 ▾`) + Ligadura</strong>Barra de Entrada flotante. Ahorra 120px horizontales en tablets verticales frente a 4 botones separados.</div>
+          <div class="arch-box green"><strong>10. Deshacer / Rehacer (`↶ ↷`)</strong>Barra de Entrada flotante (complementado por toque con 2 y 3 dedos en el lienzo).</div>
+        </div>
+
+        <h3 class="synth-sub">3. Capa 100% Contextual (Solo Aparece al Tocar una Nota, Pasaje o Compás)</h3>
+        <div class="pill-grid">
+          <div class="arch-box ctx"><strong>Al tocar 1 Nota o Acorde</strong>Píldora horizontal flotante justo encima del pentagrama: <code>♯ ♭ ♮</code> · Enarmónico · Invertir plica · Ligadura · Voz (`V1–V4`) · Acorde · Borrar (y arrastre vertical directo para cambiar altura).</div>
+          <div class="arch-box ctx"><strong>Al seleccionar un Pasaje o Compás</strong>Barra contextual de rango: Copiar · Pegar · Duplicar (`R`) · Transponer · ±8va · Bucle Play · Filtrar · Insertar/Eliminar compás · Unir/Romper barras.</div>
+          <div class="arch-box ctx"><strong>Al tocar una Barra de Compás</strong>Mini-selector inmediato: Barra simple · Doble · Inicio/Fin Repetición · Final · Salto de sistema · Salto de página.</div>
+          <div class="arch-box ctx"><strong>Al tocar Cabecera (Título, Compás, Armadura, Tempo)</strong>Mini-popover directo sobre el papel sin abrir ventanas modales pesadas (ej. selector completo de tonalidades Mayores y Menores, BPM en vivo).</div>
+          <div class="arch-box ctx"><strong>Al terminar un Trazo de Stylus</strong>Píldora discreta temporal <code>↶ Revertir trazo</code> y resaltado suave si la confianza es media/baja para elegir alternativa en 1 toque.</div>
+        </div>
+
+        <h3 class="synth-sub">4. Errores Clásicos de Finale y Sibelius Estrictamente Prohibidos en Cadenza</h3>
+        <div class="pill-grid">
+          <div class="arch-box ban"><strong>✕ Prohibido #1: Cambio obligatorio de herramienta por objeto (Síndrome Finale)</strong>Jamás obligar al músico a activar una «Herramienta de Dinámica», «Herramienta de Articulación» o «Herramienta de Compás» solo para seleccionar o mover un símbolo visible en la partitura.</div>
+          <div class="arch-box ban"><strong>✕ Prohibido #2: Ribbons de 10 pestañas con 150 iconos fijos (Síndrome Sibelius)</strong>Ninguna cinta superior de escritorio invadiendo el 25% superior de la tablet. Todo lo ocasional vive en paneles plegables o en el Buscador Universal.</div>
+          <div class="arch-box ban"><strong>✕ Prohibido #3: Diálogos modales de error por exceso de pulsos</strong>Jamás interrumpir el flujo creativo con ventanas emergentes tipo «Hay demasiados tiempos en este compás». Cadenza divide y liga automáticamente a través de la barra de compás.</div>
+          <div class="arch-box ban"><strong>✕ Prohibido #4: Romper el rechazo de palma en tablet</strong>Nunca permitir que apoyar la mano o hacer scroll con el dedo escriba notas basura en el pentagrama. La separación hardware stylus/dedo es inviolable.</div>
+          <div class="arch-box ban"><strong>✕ Prohibido #5: Mezclar escritura musical con desplazamiento accidental de grabado</strong>Arrastrar una nota en modo normal solo cambia su altura musical; los ajustes visuales X/Y libres viven únicamente en Modo Grabado (lección directa de Dorico).</div>
+          <div class="arch-box ban"><strong>✕ Prohibido #6: Paletas genéricas con 100 técnicas de instrumentos ajenos</strong>Un guitarrista no debe ver «campana arriba» ni «pedal de timbal» al abrir su paleta de técnicas. El panel técnico se auto-filtra según el instrumento activo de la obra.</div>
+          <div class="arch-box ban"><strong>✕ Prohibido #7: Guardado manual obligatorio</strong>Ningún músico debe perder 40 minutos de trabajo por cerrar una pestaña o quedarse sin batería. Persistencia local automática en cada edición.</div>
+          <div class="arch-box ban"><strong>✕ Prohibido #8: Tiradores microscópicos imposibles para dedo o lápiz</strong>Todo control interactivo y zona de toque debe respetar un área mínima ergonómica pensada para pantallas táctiles y stylus de alta resolución.</div>
+        </div>
+      </section>
+
+      <div id="emptyMsg" class="empty-msg hidden">No se encontraron controles que coincidan con los filtros activos.</div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const cards = Array.from(document.querySelectorAll('.ctrl'));
+      const sections = Array.from(document.querySelectorAll('section.cat-card'));
+      const lvlBtns = Array.from(document.querySelectorAll('.fbtn[data-lvl]'));
+      const ixBtns = Array.from(document.querySelectorAll('.fbtn[data-ix]'));
+      const searchInput = document.getElementById('searchInput');
+      const emptyMsg = document.getElementById('emptyMsg');
+
+      let activeLvl = 'all';
+      let activeIx = 'all';
+
+      // Totales iniciales por frecuencia
+      const counts = { all: cards.length, g: 0, y: 0, o: 0, r: 0 };
+      cards.forEach((c) => { counts[c.dataset.lvl] = (counts[c.dataset.lvl] || 0) + 1; });
+      document.getElementById('totAll').textContent = `(${counts.all})`;
+      document.getElementById('totG').textContent = `(${counts.g})`;
+      document.getElementById('totY').textContent = `(${counts.y})`;
+      document.getElementById('totO').textContent = `(${counts.o})`;
+      document.getElementById('totR').textContent = `(${counts.r})`;
+
+      function applyFilters() {
+        const q = (searchInput.value || '').trim().toLowerCase();
+        let visibleTotal = 0;
+
+        sections.forEach((sec) => {
+          const secCards = Array.from(sec.querySelectorAll('.ctrl'));
+          let secVis = 0;
+          secCards.forEach((c) => {
+            const matchLvl = activeLvl === 'all' || c.dataset.lvl === activeLvl;
+            const matchIx = activeIx === 'all' || c.dataset.ix === activeIx;
+            const matchQ = !q || c.textContent.toLowerCase().includes(q);
+            const show = matchLvl && matchIx && matchQ;
+            c.classList.toggle('hidden', !show);
+            if (show) secVis++;
+          });
+          sec.classList.toggle('hidden', secVis === 0);
+          visibleTotal += secVis;
+
+          const secCnt = document.querySelector(`[data-sec-cnt="${sec.id}"]`);
+          if (secCnt) secCnt.textContent = `${secVis} de ${secCards.length} controles`;
+          const tocCnt = document.querySelector(`[data-cnt="${sec.id}"]`);
+          if (tocCnt) tocCnt.textContent = secVis;
+        });
+
+        emptyMsg.classList.toggle('hidden', visibleTotal > 0);
+      }
+
+      lvlBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeLvl = btn.dataset.lvl;
+          lvlBtns.forEach((b) => b.classList.toggle('active', b === btn));
+          applyFilters();
+        });
+      });
+
+      ixBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeIx = btn.dataset.ix;
+          ixBtns.forEach((b) => b.classList.toggle('active', b === btn));
+          applyFilters();
+        });
+      });
+
+      searchInput.addEventListener('input', applyFilters);
+      applyFilters();
+    })();
+  </script>
+</body>
+</html>
