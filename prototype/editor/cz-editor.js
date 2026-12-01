@@ -1,32 +1,52 @@
 /* ==========================================================================
    Cadenza Staff Editor — MÓDULO DEL EDITOR
    Uso:  CzEditor.mount(document.getElementById("mode-editor"));
-   Fase C: Polifonía de hasta 4 voces por pentagrama (V1–V4, Alt+1..4),
-   reproducción polifónica y selección por cabeza de nota.
-   Depende de: CzModel, CzEngrave, VexFlow y de los tokens/clases de Cadenza.
+   - Barra superior minimalista de 3 iconos: +, Biblioteca del Editor, Play.
+   - Modales grandes centrados con fondo desenfocado (Configuración / Biblioteca).
+   - Hoja proporción tamaño Carta (8.5 × 11) estilo PDF en Modo Estudio.
+   - Keypad flotante de cristal templado (25% transparencia), redimensionable
+     desde las 4 esquinas con reescalado proporcional y Deshacer/Rehacer integrados.
+   - Polifonía de hasta 4 voces (V1–V4, Alt+1..4) y reproducción polifónica.
    ========================================================================== */
 const CzEditor = (() => {
   const M = CzModel;
   const { STEPS, DUR_NAME, ACC_SYM, REST_KEY, CLEF_REF, INSTRUMENTS, KEY_FIFTHS, VOICE_META } = M;
 
   const ICO = {
+    plus: '<svg viewBox="0 0 24 24" class="v-ico"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+    // Icono de biblioteca del editor (estantería vertical con volumen inclinado, distinto al dock principal)
+    library: '<svg viewBox="0 0 24 24" class="v-ico"><path d="M4 19.5V5a1.5 1.5 0 0 1 1.5-1.5H8A1.5 1.5 0 0 1 9.5 5v14.5"/><path d="M9.5 19.5V6.5A1.5 1.5 0 0 1 11 5h2a1.5 1.5 0 0 1 1.5 1.5v13"/><path d="M14.8 19.5 13.6 7.4a1.4 1.4 0 0 1 1.25-1.54l1.9-.2a1.4 1.4 0 0 1 1.54 1.25l1.2 12.6"/><line x1="3" y1="19.5" x2="21" y2="19.5"/></svg>',
+    play: '<svg viewBox="0 0 24 24" class="v-ico"><polygon points="7 4 20 12 7 20 7 4" fill="currentColor" stroke="none"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" class="v-ico"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/></svg>',
     undo: '<svg viewBox="0 0 24 24" class="v-ico"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>',
     redo: '<svg viewBox="0 0 24 24" class="v-ico"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>',
-    play: '<svg viewBox="0 0 24 24" class="v-ico"><polygon points="5 3 19 12 5 21 5 3" fill="currentColor"/></svg>',
-    stop: '<svg viewBox="0 0 24 24" class="v-ico"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>',
-    more: '<svg viewBox="0 0 24 24" class="v-ico"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></svg>',
-    wedge: '<svg viewBox="0 0 24 24" class="v-ico wedge"><polyline points="6 9 12 15 18 9"/></svg>'
+    wedge: '<svg viewBox="0 0 24 24" class="v-ico"><polyline points="6 9 12 15 18 9"/></svg>',
+    search: '<svg viewBox="0 0 24 24" class="v-ico"><circle cx="11" cy="11" r="7.5"/><path d="m20 20-3.8-3.8"/></svg>'
   };
 
   let root = null;
   let score = null;
+  let currentDocId = "doc-current";
   const ui = {
     dur: "q", dot: false, accArm: null,
     voice: 0, caret: { m: 0, i: 0 }, sel: null,
-    colorVoices: true, playing: false, popover: null
+    colorVoices: true, playing: false, modal: null,
+    libFilter: "all", libQuery: "", libSort: "modified"
   };
   const undoStack = [], redoStack = [];
   const cleanups = [];
+
+  // Catálogo local de borradores del editor (estructura base lista para IndexedDB)
+  const editorLibrary = [
+    { id: "doc-bach", category: "modified", updatedAt: "Hoy · 19:45", make: () => M.exampleScore() },
+    { id: "doc-study", category: "draft", updatedAt: "Ayer · 18:10", make: () => {
+      const s = M.createEmptyScore();
+      s.metadata.title = "Estudio en Do mayor";
+      s.metadata.composer = "Borrador personal";
+      s.metadata.timeSignature = "4/4";
+      return s;
+    }}
+  ];
 
   const $ = sel => root.querySelector(sel);
   const $$ = sel => Array.from(root.querySelectorAll(sel));
@@ -123,7 +143,6 @@ const CzEditor = (() => {
     for (let k = Math.min(before, flat.length) - 1; k >= 0; k--) {
       if (!flat[k].note.rest) return M.diatonic(flat[k].note.keys[0]);
     }
-    // Si es una voz grave (V2/V4) vacía, partir un poco más abajo que la referencia de la clave
     const base = M.diatonic(CLEF_REF[staff().clef]);
     return VOICE_META[vi].stem < 0 ? base - 4 : base;
   }
@@ -185,7 +204,6 @@ const CzEditor = (() => {
     const loc = selectedLoc();
     if (loc) {
       if (loc.vi === vi) { ui.voice = vi; return render(); }
-      // Convención Sibelius: con una nota seleccionada, Alt+1..4 mueve la nota a esa voz
       const cap = capNow();
       const targetUsed = M.measureTicks(measures()[loc.m], vi);
       if (targetUsed + M.noteTicks(loc.note) > cap + 1e-9) {
@@ -337,6 +355,45 @@ const CzEditor = (() => {
     render();
   }
 
+  function createNewFromModal() {
+    pushHistory();
+    const next = M.createEmptyScore();
+    next.metadata.title = $("#cz-s-title").value.trim() || "Sin título";
+    next.metadata.composer = $("#cz-s-composer").value.trim();
+    next.metadata.instrument = $("#cz-s-instrument").value;
+    next.metadata.key = $("#cz-s-key").value;
+    next.metadata.timeSignature = $("#cz-s-timeSignature").value;
+    next.metadata.tempoBpm = Math.min(240, Math.max(30, +$("#cz-s-tempoBpm").value || 90));
+    next.settings.measuresPerSystem = +$("#cz-s-mps").value || 3;
+    next.settings.systems = +$("#cz-s-systems").value || 2;
+    next.settings.playbackSpeed = Math.min(200, Math.max(25, +$("#cz-s-speed").value || 100));
+    next.settings.titleFont = $("#cz-s-titleFont").value;
+    next.settings.textFont = $("#cz-s-textFont").value;
+    next.settings.previewSound = $("[data-set='previewSound']").checked;
+    next.staves[0].clef = $("#cz-s-clef").value;
+    ui.colorVoices = $("[data-set='colorVoices']").checked;
+    score = next;
+    currentDocId = "doc-" + Date.now().toString(36);
+    ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 };
+    closeModal();
+    toast("Nueva partitura creada");
+    render();
+  }
+
+  function openLibraryDoc(id) {
+    if (id === currentDocId) { closeModal(); return; }
+    const item = editorLibrary.find(d => d.id === id);
+    if (!item) return;
+    pushHistory();
+    score = item.make();
+    currentDocId = item.id;
+    ui.sel = null; ui.voice = 0;
+    ui.caret = { m: id === "doc-bach" ? 3 : 0, i: 0 };
+    closeModal();
+    toast(`Abierta: ${score.metadata.title}`);
+    render();
+  }
+
   function dispatch(act) {
     const [name, arg] = act.split(":");
     switch (name) {
@@ -357,9 +414,10 @@ const CzEditor = (() => {
       case "undo": return undo();
       case "redo": return redo();
       case "play": return togglePlay();
-      case "pop": return togglePopover(arg);
-      case "newScore": pushHistory(); score = M.createEmptyScore(); ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 }; closePopover(); return render();
-      case "example": pushHistory(); score = M.exampleScore(); ui.sel = null; ui.voice = 0; ui.caret = { m: 3, i: 0 }; closePopover(); return render();
+      case "modal": return toggleModal(arg);
+      case "createNew": return createNewFromModal();
+      case "openDoc": return openLibraryDoc(arg);
+      case "example": return openLibraryDoc("doc-bach");
     }
   }
 
@@ -430,7 +488,9 @@ const CzEditor = (() => {
     const b = $("[data-act='play']");
     if (!b) return;
     b.classList.toggle("listening", ui.playing);
-    b.innerHTML = (ui.playing ? ICO.stop : ICO.play) + `<span>${ui.playing ? "Detener" : "Escuchar"}</span>`;
+    b.innerHTML = ui.playing ? ICO.stop : ICO.play;
+    b.title = ui.playing ? "Detener reproducción" : "Escuchar partitura";
+    b.setAttribute("aria-label", b.title);
   }
 
   // ======================================================================
@@ -444,17 +504,7 @@ const CzEditor = (() => {
     return `<div class="cz-ed-field"><label for="cz-s-${key}">${label}</label><input id="cz-s-${key}" data-set="${key}" type="${type}" ${extra} /></div>`;
   }
 
-  function buildVoiceButtons(inKeypad) {
-    return VOICE_META.map((vm, vi) => {
-      const dotColor = vm.color || "var(--text-primary)";
-      if (inKeypad) {
-        return `<button class="cz-ed-kp-btn" data-act="voice:${vi}" title="${vm.label} (Alt+${vi + 1})" aria-label="${vm.label}"><span class="vdot" style="background:${dotColor}"></span><span class="l">${vm.short}</span></button>`;
-      }
-      return `<button class="cz-ed-vbtn" data-act="voice:${vi}" title="${vm.label} (Alt+${vi + 1})" aria-label="${vm.label}"><span class="cz-ed-vdot" style="background:${dotColor}"></span>${vm.short}</button>`;
-    }).join("");
-  }
-
-  function buildScorePopover() {
+  function buildNewScoreModal() {
     const instOpts = Object.keys(INSTRUMENTS).map(k => opt(k, INSTRUMENTS[k].name)).join("");
     const clefOpts = M.CLEFS.map(([v, l]) => opt(v, l)).join("");
     const tsOpts = M.TIME_SIGNATURES.map(v => opt(v, v)).join("");
@@ -464,51 +514,111 @@ const CzEditor = (() => {
     const tfOpts = M.TITLE_FONTS.map(v => opt(v, v)).join("");
     const xfOpts = M.TEXT_FONTS.map(v => opt(v, v)).join("");
     return `
-      <div class="cz-ed-pop-head">
-        <span class="cz-ed-pop-title">Partitura</span>
-        <button class="btn-bare-x" data-act="pop:" aria-label="Cerrar">✕</button>
-      </div>
-      <div class="glass-pill mode-segmented cz-ed-tabs" role="tablist">
-        <button class="seg-btn active" data-tab="pieza" role="tab">Pieza</button>
-        <button class="seg-btn" data-tab="pagina" role="tab">Página</button>
-        <button class="seg-btn" data-tab="sonido" role="tab">Sonido</button>
-        <button class="seg-btn" data-tab="texto" role="tab">Texto</button>
-      </div>
-      <div class="cz-ed-pane active" data-pane="pieza">
-        ${fieldText("title", "Título")}
-        ${fieldText("composer", "Compositor")}
-        ${fieldSelect("instrument", "Instrumento", instOpts)}
-        <div class="cz-ed-row2">${fieldSelect("clef", "Clave", clefOpts)}${fieldSelect("timeSignature", "Compás", tsOpts)}</div>
-        <div class="cz-ed-row2">${fieldSelect("key", "Armadura", keyOpts)}${fieldText("tempoBpm", "Tempo (♩ =)", "number", 'min="30" max="240" inputmode="numeric"')}</div>
-      </div>
-      <div class="cz-ed-pane" data-pane="pagina">
-        <div class="cz-ed-row2">${fieldSelect("mps", "Compases por sistema", mpsOpts)}${fieldSelect("systems", "Sistemas (mínimo)", sysOpts)}</div>
-        <span class="cz-ed-label">Vista de edición</span>
-        <label class="cz-ed-switch"><input type="checkbox" data-set="colorVoices" /> Diferenciar voces por color (solo al editar)</label>
-        <p class="cz-ed-hint">La Voz 1 siempre va en negro de imprenta. Las voces 2–4 se distinguen al editar y salen en tinta negra al imprimir o exportar.</p>
-      </div>
-      <div class="cz-ed-pane" data-pane="sonido">
-        ${fieldText("speed", "Velocidad de reproducción (%)", "number", 'min="25" max="200" step="5" inputmode="numeric"')}
-        <label class="cz-ed-switch"><input type="checkbox" data-set="previewSound" /> Sonar cada nota al escribirla</label>
-      </div>
-      <div class="cz-ed-pane" data-pane="texto">
-        ${fieldSelect("titleFont", "Fuente de títulos", tfOpts)}
-        ${fieldSelect("textFont", "Fuente de textos", xfOpts)}
-        <p class="cz-ed-hint">Afecta al título del folio y a la numeración de compases.</p>
+      <div class="cz-ed-modal" role="dialog" aria-modal="true" aria-label="Configuración y nueva partitura">
+        <div class="cz-ed-modal-head">
+          <div>
+            <div class="cz-ed-modal-title">Nueva partitura y configuración</div>
+            <div class="cz-ed-modal-sub">Ajusta la obra actual o crea una hoja limpia con estos parámetros</div>
+          </div>
+          <button class="btn-bare-x" data-act="modal:" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="cz-ed-modal-body">
+          <div class="glass-pill mode-segmented cz-ed-tabs" role="tablist">
+            <button class="seg-btn active" data-tab="pieza" role="tab">Pieza</button>
+            <button class="seg-btn" data-tab="pagina" role="tab">Página</button>
+            <button class="seg-btn" data-tab="sonido" role="tab">Sonido</button>
+            <button class="seg-btn" data-tab="texto" role="tab">Tipografía</button>
+          </div>
+          <div class="cz-ed-pane active" data-pane="pieza">
+            <div class="cz-ed-row2">${fieldText("title", "Título")}${fieldText("composer", "Compositor")}</div>
+            <div class="cz-ed-row2">${fieldSelect("instrument", "Instrumento", instOpts)}${fieldSelect("clef", "Clave", clefOpts)}</div>
+            <div class="cz-ed-row3">${fieldSelect("timeSignature", "Compás", tsOpts)}${fieldSelect("key", "Armadura", keyOpts)}${fieldText("tempoBpm", "Tempo (♩ =)", "number", 'min="30" max="240" inputmode="numeric"')}</div>
+          </div>
+          <div class="cz-ed-pane" data-pane="pagina">
+            <div class="cz-ed-row2">${fieldSelect("mps", "Compases por sistema", mpsOpts)}${fieldSelect("systems", "Sistemas (mínimo)", sysOpts)}</div>
+            <label class="cz-ed-switch"><input type="checkbox" data-set="colorVoices" /> Diferenciar voces por color (solo al editar)</label>
+            <p class="cz-ed-hint">La Voz 1 siempre usa negro de imprenta. Las voces 2–4 se diferencian al editar y salen en tinta negra al imprimir o exportar.</p>
+          </div>
+          <div class="cz-ed-pane" data-pane="sonido">
+            ${fieldText("speed", "Velocidad de reproducción (%)", "number", 'min="25" max="200" step="5" inputmode="numeric"')}
+            <label class="cz-ed-switch"><input type="checkbox" data-set="previewSound" /> Sonar cada nota al escribirla</label>
+          </div>
+          <div class="cz-ed-pane" data-pane="texto">
+            <div class="cz-ed-row2">${fieldSelect("titleFont", "Fuente de títulos", tfOpts)}${fieldSelect("textFont", "Fuente de textos", xfOpts)}</div>
+            <p class="cz-ed-hint">Se aplica al encabezado de la hoja tamaño carta y a la numeración de compases.</p>
+          </div>
+        </div>
+        <div class="cz-ed-modal-foot">
+          <div class="cz-ed-foot-group">
+            <button class="cz-ed-btn ghost" data-act="modal:json">Modelo JSON</button>
+          </div>
+          <div class="cz-ed-foot-group">
+            <button class="cz-ed-btn" data-act="modal:">Aplicar a la actual</button>
+            <button class="cz-ed-btn primary" data-act="createNew">Crear nueva partitura</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function buildLibraryModal() {
+    return `
+      <div class="cz-ed-modal" role="dialog" aria-modal="true" aria-label="Biblioteca del editor">
+        <div class="cz-ed-modal-head">
+          <div>
+            <div class="cz-ed-modal-title">Biblioteca del Editor</div>
+            <div class="cz-ed-modal-sub">Partituras creadas, editadas y borradores (estructura ampliable)</div>
+          </div>
+          <button class="btn-bare-x" data-act="modal:" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="cz-ed-modal-body">
+          <div class="cz-lib-bar">
+            <div class="cz-lib-search">${ICO.search}<input type="text" id="czLibSearch" placeholder="Buscar partitura o compositor…" /></div>
+            <select class="cz-lib-sort" id="czLibSort" aria-label="Ordenar por">
+              <option value="modified">Recientes</option>
+              <option value="title">Título (A–Z)</option>
+              <option value="composer">Compositor</option>
+            </select>
+          </div>
+          <div class="glass-pill mode-segmented cz-ed-tabs" role="tablist" aria-label="Clasificación de archivos">
+            <button class="seg-btn active" data-libf="all" role="tab">Todas</button>
+            <button class="seg-btn" data-libf="current" role="tab">En edición</button>
+            <button class="seg-btn" data-libf="created" role="tab">Creadas</button>
+            <button class="seg-btn" data-libf="modified" role="tab">Modificadas</button>
+            <button class="seg-btn" data-libf="draft" role="tab">Borradores</button>
+          </div>
+          <div class="cz-lib-grid" id="czLibGrid"></div>
+        </div>
+        <div class="cz-ed-modal-foot">
+          <span class="cz-ed-hint">Persistencia offline en IndexedDB y etiquetas personalizadas se conectarán al definir la estructura final.</span>
+          <button class="cz-ed-btn primary" data-act="modal:new">＋ Nueva partitura</button>
+        </div>
       </div>`;
   }
 
   function buildKeypad() {
     const b = (act, g, l, title, cls = "g") => `<button class="cz-ed-kp-btn" data-act="${act}" title="${title}" aria-label="${title}"><span class="${cls}">${g}</span><span class="l">${l}</span></button>`;
+    const voiceBtns = VOICE_META.map((vm, vi) => {
+      const dotColor = vm.color || "var(--text-primary)";
+      return `<button class="cz-ed-kp-btn voice-pill" data-act="voice:${vi}" title="${vm.label} (Alt+${vi + 1})" aria-label="${vm.label}"><span class="vdot" style="background:${dotColor}"></span><span class="l">${vm.short}</span></button>`;
+    }).join("");
     return `
+      <span class="cz-kp-rz nw" data-rz="nw" aria-hidden="true"></span>
+      <span class="cz-kp-rz ne" data-rz="ne" aria-hidden="true"></span>
+      <span class="cz-kp-rz sw" data-rz="sw" aria-hidden="true"></span>
+      <span class="cz-kp-rz se" data-rz="se" aria-hidden="true"></span>
       <div class="cz-ed-kp-head" id="czKpHead">
-        <span class="cz-ed-kp-title">Keypad</span>
-        <span class="cz-ed-kp-status" id="czKpStatus"></span>
-        <button class="bar-icon-btn" id="czKpCollapse" title="Plegar / desplegar" aria-label="Plegar keypad">${ICO.wedge}</button>
+        <div class="cz-ed-kp-meta">
+          <span class="cz-ed-kp-title">Keypad</span>
+          <span class="cz-ed-kp-status" id="czKpStatus"></span>
+        </div>
+        <div class="cz-ed-kp-actions">
+          <button class="cz-kp-hbtn" data-act="undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">${ICO.undo}</button>
+          <button class="cz-kp-hbtn" data-act="redo" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">${ICO.redo}</button>
+          <button class="cz-kp-hbtn collapse" id="czKpCollapse" title="Plegar / desplegar" aria-label="Plegar keypad">${ICO.wedge}</button>
+        </div>
       </div>
       <div class="cz-ed-kp-body">
-        <div class="cz-ed-kp-label">Voces (Alt+1..4)</div>
-        <div class="cz-ed-kp-row c4">${buildVoiceButtons(true)}</div>
+        <div class="cz-ed-kp-row c4">${voiceBtns}</div>
         <div class="cz-ed-kp-label">Figuras</div>
         <div class="cz-ed-kp-row c5">
           ${b("dur:w", "𝅝", "Redonda", "Redonda (1)")}${b("dur:h", "𝅗𝅥", "Blanca", "Blanca (2)")}${b("dur:q", "♩", "Negra", "Negra (3)")}
@@ -523,16 +633,17 @@ const CzEditor = (() => {
         <div class="cz-ed-kp-row c7">
           ${["c", "d", "e", "f", "g", "a", "b"].map(s => `<button class="cz-ed-kp-btn" data-act="pitch:${s}" aria-label="Nota ${s.toUpperCase()}"><span class="p">${s.toUpperCase()}</span></button>`).join("")}
         </div>
+        <div class="cz-ed-kp-label">Edición y navegación</div>
         <div class="cz-ed-kp-row c4">
           ${b("step:1", "↑", "Grado", "Subir un grado (↑)")}${b("step:-1", "↓", "Grado", "Bajar un grado (↓)")}
           ${b("semi:1", "½↑", "Semitono", "Subir un semitono")}${b("semi:-1", "½↓", "Semitono", "Bajar un semitono")}
         </div>
         <div class="cz-ed-kp-row c4">
           ${b("oct:1", "8↑", "Octava", "Subir octava (Mayús+↑)")}${b("oct:-1", "8↓", "Octava", "Bajar octava (Mayús+↓)")}
-          ${b("measure:-1", "‹", "Compás", "Compás anterior")}${b("measure:1", "›", "Compás", "Compás siguiente")}
+          ${b("left", "◀", "Nota", "Nota anterior (←)")}${b("right", "▶", "Nota", "Nota siguiente (→)")}
         </div>
         <div class="cz-ed-kp-row c4">
-          ${b("left", "◀", "Nota", "Nota anterior (←)")}${b("right", "▶", "Nota", "Nota siguiente (→)")}
+          ${b("measure:-1", "‹", "Compás", "Compás anterior")}${b("measure:1", "›", "Compás", "Compás siguiente")}
           <button class="cz-ed-kp-btn danger" data-act="delete" title="Borrar (Supr)" aria-label="Borrar"><span class="g">⌫</span><span class="l">Borrar</span></button>
           ${b("deselect", "✕", "Esc", "Deseleccionar (Esc)")}
         </div>
@@ -541,68 +652,108 @@ const CzEditor = (() => {
 
   function buildDOM() {
     root.innerHTML = `
-      <div class="glass-pill floating-bottom-bar staffpad-dock cz-ed-dock" role="toolbar" aria-label="Herramientas del editor">
-        <button class="bar-icon-btn" data-act="undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">${ICO.undo}</button>
-        <button class="bar-icon-btn" data-act="redo" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">${ICO.redo}</button>
+      <!-- Barra superior minimalista: solo 3 iconos (+, Biblioteca, Escuchar) -->
+      <div class="glass-pill floating-bottom-bar staffpad-dock cz-ed-dock" role="toolbar" aria-label="Acciones del editor">
+        <button class="cz-top-btn" data-act="modal:new" data-modal-btn="new" title="Nueva partitura y configuración" aria-label="Nueva partitura y configuración">${ICO.plus}</button>
+        <button class="cz-top-btn" data-act="modal:library" data-modal-btn="library" title="Biblioteca del editor" aria-label="Biblioteca del editor">${ICO.library}</button>
         <div class="rail-divider-v"></div>
-        <div class="cz-ed-voices" role="group" aria-label="Voz activa">${buildVoiceButtons(false)}</div>
-        <div class="rail-divider-v"></div>
-        <button class="bar-token-btn" data-act="pop:score" data-pop-btn="score" aria-haspopup="dialog" aria-label="Ajustes de la partitura"><span>Partitura</span>${ICO.wedge}</button>
-        <button class="bar-icon-btn" data-act="pop:menu" data-pop-btn="menu" aria-haspopup="menu" title="Más opciones" aria-label="Más opciones">${ICO.more}</button>
-        <button class="bar-pill-cta play" data-act="play">${ICO.play}<span>Escuchar</span></button>
+        <button class="cz-top-btn play" data-act="play" title="Escuchar partitura" aria-label="Escuchar partitura">${ICO.play}</button>
       </div>
 
+      <!-- Hoja de partitura tamaño Carta (8.5 × 11) -->
       <div class="full-bleed-canvas">
-        <div class="score-folio staffpad-folio">
+        <div class="score-folio staffpad-folio cz-ed-letter">
           <div class="folio-header">
             <span class="folio-meta" id="czMeta"></span>
             <div class="folio-title">
               <h2 id="czTitle" contenteditable="true" spellcheck="false" aria-label="Título de la obra"></h2>
               <span id="czSub"></span>
             </div>
-            <span class="folio-meta badge-engraving" id="czStatus">✦ Editor · Polifonía</span>
+            <span class="folio-meta badge-engraving" id="czStatus">✦ Editor</span>
           </div>
           <div class="folio-staff-area staffpad-grid-bg cz-ed-staff" id="czStaff"><div class="cz-ed-svgwrap" id="czSvgWrap"></div></div>
           <div class="folio-footer"><span id="czFootL"></span><span id="czFootR"></span></div>
         </div>
       </div>
 
-      <div class="cz-ed-popover hidden" id="czPopScore" role="dialog" aria-label="Ajustes de la partitura">${buildScorePopover()}</div>
-      <div class="cz-ed-popover hidden" id="czPopMenu" role="menu" aria-label="Más opciones" style="width:min(280px,calc(100vw - 24px))">
-        <div class="cz-ed-menu">
-          <button role="menuitem" data-act="example">Cargar ejemplo polifónico (Bach)</button>
-          <button role="menuitem" data-act="newScore">Partitura nueva</button>
-          <button role="menuitem" data-act="pop:json">Ver modelo de datos (JSON)</button>
+      <!-- Modales grandes centrados con fondo desenfocado -->
+      <div class="cz-ed-backdrop hidden" id="czModNew">${buildNewScoreModal()}</div>
+      <div class="cz-ed-backdrop hidden" id="czModLibrary">${buildLibraryModal()}</div>
+      <div class="cz-ed-backdrop hidden" id="czModJson">
+        <div class="cz-ed-modal" role="dialog" aria-modal="true" aria-label="Modelo de datos">
+          <div class="cz-ed-modal-head">
+            <div><div class="cz-ed-modal-title">Cadenza Music Model</div><div class="cz-ed-modal-sub" id="czSources"></div></div>
+            <button class="btn-bare-x" data-act="modal:" aria-label="Cerrar">✕</button>
+          </div>
+          <div class="cz-ed-modal-body"><div class="cz-ed-json" id="czJson"></div></div>
         </div>
       </div>
-      <div class="cz-ed-popover wide hidden" id="czPopJson" role="dialog" aria-label="Modelo de datos">
-        <div class="cz-ed-pop-head"><span class="cz-ed-pop-title">Cadenza Music Model</span><button class="btn-bare-x" data-act="pop:" aria-label="Cerrar">✕</button></div>
-        <div class="cz-ed-hint" id="czSources"></div>
-        <div class="cz-ed-json" id="czJson"></div>
-      </div>
 
+      <!-- Keypad flotante de cristal templado redimensionable -->
       <aside class="cz-ed-keypad" id="czKeypad" aria-label="Keypad de notas">${buildKeypad()}</aside>
       <div class="cz-ed-toast" role="status" aria-live="polite"></div>`;
   }
 
   // ======================================================================
-  // Popovers
+  // Modales centrados
   // ======================================================================
-  const POP_IDS = { score: "czPopScore", menu: "czPopMenu", json: "czPopJson" };
-  function closePopover() {
-    ui.popover = null;
-    $$(".cz-ed-popover").forEach(p => p.classList.add("hidden"));
-    $$("[data-pop-btn]").forEach(b => b.classList.remove("open"));
+  const MOD_IDS = { new: "czModNew", library: "czModLibrary", json: "czModJson" };
+  function closeModal() {
+    ui.modal = null;
+    $$(".cz-ed-backdrop").forEach(m => m.classList.add("hidden"));
+    $$("[data-modal-btn]").forEach(b => b.classList.remove("open"));
   }
-  function togglePopover(name) {
-    if (!name || ui.popover === name) return closePopover();
-    closePopover();
-    ui.popover = name;
-    document.getElementById(POP_IDS[name]).classList.remove("hidden");
-    const btn = $(`[data-pop-btn="${name}"]`);
+  function toggleModal(name) {
+    if (!name || ui.modal === name) return closeModal();
+    closeModal();
+    ui.modal = name;
+    document.getElementById(MOD_IDS[name]).classList.remove("hidden");
+    const btn = $(`[data-modal-btn="${name}"]`);
     if (btn) btn.classList.add("open");
+    if (name === "new") syncSettings();
+    if (name === "library") renderLibraryGrid();
     if (name === "json") updateJson();
-    syncSettings();
+  }
+
+  function renderLibraryGrid() {
+    const grid = $("#czLibGrid");
+    if (!grid) return;
+    const catLabels = { current: "En edición", created: "Creada", modified: "Modificada", draft: "Borrador" };
+    const items = [
+      {
+        id: currentDocId, current: true, category: "current",
+        title: score.metadata.title || "Sin título",
+        composer: score.metadata.composer || "Sin compositor",
+        meta: `${INSTRUMENTS[score.metadata.instrument].name} · ${score.metadata.timeSignature} · ${M.keyLabel(score.metadata.key)}`,
+        updatedAt: "Abierta ahora"
+      },
+      ...editorLibrary.filter(d => d.id !== currentDocId).map(d => {
+        const s = d.make();
+        return {
+          id: d.id, current: false, category: d.category,
+          title: s.metadata.title, composer: s.metadata.composer || "Sin compositor",
+          meta: `${INSTRUMENTS[s.metadata.instrument].name} · ${s.metadata.timeSignature} · ${M.keyLabel(s.metadata.key)}`,
+          updatedAt: d.updatedAt
+        };
+      })
+    ];
+
+    const q = ui.libQuery.trim().toLowerCase();
+    let list = items.filter(it => {
+      if (ui.libFilter !== "all" && it.category !== ui.libFilter) return false;
+      if (q && !(it.title + " " + it.composer + " " + it.meta).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (ui.libSort === "title") list.sort((a, b) => a.title.localeCompare(b.title));
+    else if (ui.libSort === "composer") list.sort((a, b) => a.composer.localeCompare(b.composer));
+
+    grid.innerHTML = list.length ? list.map(it => `
+      <button class="cz-lib-card${it.current ? " current" : ""}" data-act="openDoc:${it.id}">
+        <span class="cz-lib-badge">${catLabels[it.category] || it.category}</span>
+        <span class="cz-lib-card-title">${it.title}</span>
+        <span class="cz-lib-card-meta">${it.composer}</span>
+        <span class="cz-lib-card-meta">${it.meta} · ${it.updatedAt}</span>
+      </button>`).join("") : `<p class="cz-ed-hint">No hay partituras en esta clasificación todavía.</p>`;
   }
 
   function applySetting(key, v) {
@@ -654,7 +805,7 @@ const CzEditor = (() => {
 
     const curM = measures()[ui.caret.m];
     const activeV = curM ? curM.voices.filter(v => v.notes.length > 0).length : 0;
-    $("#czFootR").textContent = VOICE_META[ui.voice].label + (activeV > 1 ? ` · Polifonía (${activeV} voces en c.${ui.caret.m + 1})` : "");
+    $("#czFootR").textContent = VOICE_META[ui.voice].label + (activeV > 1 ? ` · Polifonía (${activeV} voces)` : "");
   }
 
   function updateKeypad() {
@@ -667,14 +818,14 @@ const CzEditor = (() => {
     const m = loc ? loc.m : ui.caret.m;
     const vi = loc ? loc.vi : ui.voice;
     const used = measures()[m] ? M.measureTicks(measures()[m], vi) : 0;
-    const fig = DUR_NAME[ui.dur] + (ui.dot ? " con puntillo" : "") + (ui.accArm ? " · " + ACC_SYM[ui.accArm] : "");
-    $("#czKpStatus").innerHTML = `${VOICE_META[vi].short} · ${fig}<br>${loc ? "Nota seleccionada" : "Entrada"} · c.${m + 1}: ${used / 16}/${capNow() / 16}`;
+    const fig = DUR_NAME[ui.dur] + (ui.dot ? "·" : "") + (ui.accArm ? " " + ACC_SYM[ui.accArm] : "");
+    $("#czKpStatus").textContent = `${VOICE_META[vi].short} · ${fig} · c.${m + 1} (${used / 16}/${capNow() / 16})`;
     $("[data-act='undo']").disabled = !undoStack.length;
     $("[data-act='redo']").disabled = !redoStack.length;
   }
 
   function updateJson() {
-    if (ui.popover !== "json") return;
+    if (ui.modal !== "json") return;
     $("#czJson").textContent = JSON.stringify(score, null, 2);
     const counts = {};
     flatAllNotes().forEach(f => counts[f.note.provenance.source] = (counts[f.note.provenance.source] || 0) + 1);
@@ -702,7 +853,6 @@ const CzEditor = (() => {
       count, sel: ui.sel, ink, accent, colorVoices: ui.colorVoices
     });
 
-    // Zonas de compás y avisos de exceso
     layout.forEach((info, mi) => {
       const st = info.stave;
       const top = st.getYForLine(0) - 24, h = st.getYForLine(4) - st.getYForLine(0) + 48;
@@ -714,7 +864,6 @@ const CzEditor = (() => {
       }
     });
 
-    // Cajas de selección por cabeza de nota (permite elegir notas superpuestas de distintas voces)
     layout.forEach(info => {
       info.notes.forEach(n => {
         const isSel = ui.sel === n.id;
@@ -724,7 +873,6 @@ const CzEditor = (() => {
       });
     });
 
-    // Cursor de entrada de la voz activa
     if (!ui.sel && layout[ui.caret.m]) {
       const info = layout[ui.caret.m], st = info.stave;
       const xs = info.voiceXs[ui.voice] || [];
@@ -765,14 +913,128 @@ const CzEditor = (() => {
   }
 
   // ======================================================================
-  // Eventos
+  // Keypad: arrastre + redimensionado fluido desde las 4 esquinas
+  // ======================================================================
+  function bindKeypadGestures() {
+    const kp = $("#czKeypad"), head = $("#czKpHead");
+    const BASE_W = 336, MIN_W = 264;
+
+    function clampKeypad() {
+      const r = kp.getBoundingClientRect();
+      const maxW = Math.min(540, window.innerWidth - 16);
+      if (r.width > maxW) {
+        kp.style.width = maxW + "px";
+        kp.style.setProperty("--kp-s", (maxW / BASE_W).toFixed(3));
+      }
+      if (kp.style.top && kp.style.top !== "auto") {
+        const rr = kp.getBoundingClientRect();
+        const x = Math.min(Math.max(8, rr.left), Math.max(8, window.innerWidth - rr.width - 8));
+        const y = Math.min(Math.max(58, rr.top), Math.max(58, window.innerHeight - Math.min(rr.height, 80) - 8));
+        kp.style.left = x + "px";
+        kp.style.top = y + "px";
+      }
+    }
+
+    // Arrastre desde la cabecera (respetando botones y esquinas)
+    let drag = null;
+    on(head, "pointerdown", e => {
+      if (e.target.closest("button") || e.target.closest(".cz-kp-rz")) return;
+      const r = kp.getBoundingClientRect();
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height };
+      kp.style.left = r.left + "px"; kp.style.top = r.top + "px"; kp.style.bottom = "auto";
+      head.setPointerCapture(e.pointerId);
+    });
+    on(head, "pointermove", e => {
+      if (!drag) return;
+      const x = Math.min(Math.max(8, e.clientX - drag.dx), Math.max(8, window.innerWidth - drag.w - 8));
+      const y = Math.min(Math.max(58, e.clientY - drag.dy), Math.max(58, window.innerHeight - Math.min(drag.h, 80) - 8));
+      kp.style.left = x + "px";
+      kp.style.top = y + "px";
+    });
+    const endDrag = () => { drag = null; };
+    on(head, "pointerup", endDrag); on(head, "pointercancel", endDrag);
+
+    // Redimensionado desde cualquiera de las 4 esquinas (nw, ne, sw, se)
+    let rz = null;
+    $$(".cz-kp-rz").forEach(handle => {
+      on(handle, "pointerdown", e => {
+        e.stopPropagation();
+        const r = kp.getBoundingClientRect();
+        rz = {
+          dir: handle.dataset.rz,
+          startX: e.clientX, startY: e.clientY,
+          startW: r.width, startH: r.height,
+          left: r.left, right: r.right, top: r.top, bottom: r.bottom
+        };
+        kp.style.left = r.left + "px";
+        kp.style.top = r.top + "px";
+        kp.style.bottom = "auto";
+        kp.classList.add("resizing");
+        handle.setPointerCapture(e.pointerId);
+      });
+      on(handle, "pointermove", e => {
+        if (!rz) return;
+        const dx = e.clientX - rz.startX;
+        const dy = e.clientY - rz.startY;
+        const fromLeft = rz.dir.includes("w");
+        const fromTop = rz.dir.includes("n");
+
+        // Combina movimiento horizontal y vertical para que el gesto diagonal sea natural
+        const deltaX = fromLeft ? -dx : dx;
+        const deltaY = fromTop ? -dy : dy;
+        const delta = Math.abs(deltaX) >= Math.abs(deltaY) ? deltaX : deltaY * 0.72;
+
+        const maxW = Math.min(540, window.innerWidth - 16);
+        const newW = Math.min(maxW, Math.max(MIN_W, rz.startW + delta));
+        const scale = newW / BASE_W;
+
+        kp.style.width = Math.round(newW) + "px";
+        kp.style.setProperty("--kp-s", scale.toFixed(3));
+
+        if (fromLeft) {
+          const newLeft = Math.max(8, rz.right - newW);
+          kp.style.left = Math.round(newLeft) + "px";
+        }
+        if (fromTop) {
+          const newH = kp.getBoundingClientRect().height;
+          const newTop = Math.max(58, rz.bottom - newH);
+          kp.style.top = Math.round(newTop) + "px";
+        }
+      });
+      const endRz = () => {
+        if (!rz) return;
+        rz = null;
+        kp.classList.remove("resizing");
+        clampKeypad();
+      };
+      on(handle, "pointerup", endRz);
+      on(handle, "pointercancel", endRz);
+    });
+
+    on($("#czKpCollapse"), "click", () => { kp.classList.toggle("collapsed"); clampKeypad(); });
+    on(window, "resize", clampKeypad);
+  }
+
+  // ======================================================================
+  // Eventos generales
   // ======================================================================
   function bindEvents() {
     on(root, "click", e => {
+      // Cerrar modal al tocar el fondo desenfocado
+      if (e.target.classList.contains("cz-ed-backdrop")) return closeModal();
+
       const tab = e.target.closest("[data-tab]");
       if (tab) {
-        $$("[data-tab]").forEach(t => t.classList.toggle("active", t === tab));
-        $$("[data-pane]").forEach(p => p.classList.toggle("active", p.dataset.pane === tab.dataset.tab));
+        const modal = tab.closest(".cz-ed-modal");
+        modal.querySelectorAll("[data-tab]").forEach(t => t.classList.toggle("active", t === tab));
+        modal.querySelectorAll("[data-pane]").forEach(p => p.classList.toggle("active", p.dataset.pane === tab.dataset.tab));
+        return;
+      }
+      const libf = e.target.closest("[data-libf]");
+      if (libf) {
+        ui.libFilter = libf.dataset.libf;
+        $$("[data-libf]").forEach(t => t.classList.toggle("active", t === libf));
+        renderLibraryGrid();
         return;
       }
       const b = e.target.closest("[data-act]");
@@ -780,11 +1042,16 @@ const CzEditor = (() => {
     });
 
     on(root, "change", e => {
+      if (e.target.id === "czLibSort") { ui.libSort = e.target.value; renderLibraryGrid(); return; }
       const el = e.target.closest("[data-set]");
       if (!el) return;
       pushHistory();
       applySetting(el.dataset.set, el.type === "checkbox" ? el.checked : el.value);
       render();
+    });
+
+    on(root, "input", e => {
+      if (e.target.id === "czLibSearch") { ui.libQuery = e.target.value; renderLibraryGrid(); }
     });
 
     const title = $("#czTitle");
@@ -795,26 +1062,21 @@ const CzEditor = (() => {
       render();
     });
 
-    on(document, "pointerdown", e => {
-      if (!ui.popover) return;
-      if (e.target.closest(".cz-ed-popover") || e.target.closest("[data-pop-btn]")) return;
-      closePopover();
-    });
-
     on(document, "keydown", e => {
       if (!visible()) return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable) return;
       const k = e.key;
+      if (k === "Escape" && ui.modal) return closeModal();
+      if (ui.modal) return;
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "z") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "y") { e.preventDefault(); return redo(); }
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && k.toLowerCase() === "j") { e.preventDefault(); return togglePopover("json"); }
-      // Atajo Sibelius para voces: Alt+1..4
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && k.toLowerCase() === "j") { e.preventDefault(); return toggleModal("json"); }
       if (e.altKey && !e.ctrlKey && !e.metaKey && ["1", "2", "3", "4"].includes(k)) {
         e.preventDefault();
         return dispatch("voice:" + (+k - 1));
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (k === "Escape") { if (ui.popover) return closePopover(); return dispatch("deselect"); }
+      if (k === "Escape") return dispatch("deselect");
       const durKeys = { "1": "w", "2": "h", "3": "q", "4": "8", "5": "16" };
       if (durKeys[k]) return dispatch("dur:" + durKeys[k]);
       if (k.length === 1 && "abcdefg".includes(k.toLowerCase())) return dispatch("pitch:" + k.toLowerCase());
@@ -832,23 +1094,7 @@ const CzEditor = (() => {
       }
     });
 
-    const kp = $("#czKeypad"), head = $("#czKpHead");
-    let drag = null;
-    on(head, "pointerdown", e => {
-      if (e.target.closest("#czKpCollapse")) return;
-      const r = kp.getBoundingClientRect();
-      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
-      kp.style.left = r.left + "px"; kp.style.top = r.top + "px"; kp.style.bottom = "auto";
-      head.setPointerCapture(e.pointerId);
-    });
-    on(head, "pointermove", e => {
-      if (!drag) return;
-      kp.style.left = Math.min(Math.max(0, e.clientX - drag.dx), window.innerWidth - 60) + "px";
-      kp.style.top = Math.min(Math.max(0, e.clientY - drag.dy), window.innerHeight - 50) + "px";
-    });
-    const endDrag = () => { drag = null; };
-    on(head, "pointerup", endDrag); on(head, "pointercancel", endDrag);
-    on($("#czKpCollapse"), "click", () => kp.classList.toggle("collapsed"));
+    bindKeypadGestures();
 
     let rt;
     on(window, "resize", () => { clearTimeout(rt); rt = setTimeout(() => visible() && render(), 150); });
@@ -867,7 +1113,8 @@ const CzEditor = (() => {
     if (root) unmount();
     root = rootEl;
     score = M.createEmptyScore();
-    ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 }; ui.popover = null; ui.playing = false;
+    currentDocId = "doc-current";
+    ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 }; ui.modal = null; ui.playing = false;
     undoStack.length = 0; redoStack.length = 0;
     buildDOM();
     bindEvents();
