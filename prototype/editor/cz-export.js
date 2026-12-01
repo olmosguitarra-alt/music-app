@@ -77,6 +77,9 @@ const CzExport = (() => {
       '  <part id="P1">'
     ].filter(Boolean);
 
+    const keyMap = M.keySigAccidentals(meta.key || "C");
+    const ACC_XML_NAME = { 2: "double-sharp", 1: "sharp", 0: "natural", "-1": "flat", "-2": "flat-flat" };
+
     // Rastreo de ligaduras entrantes desde el compás anterior por voz
     const pendingTieIn = {};
 
@@ -104,26 +107,27 @@ const CzExport = (() => {
         lines.push(`      <note><rest measure="yes"/><duration>${cap}</duration><voice>1</voice></note>`);
       } else {
         const isPoly = active.length > 1;
+        let prevVoiceTotal = 0;
         active.forEach(({ vi, notes }, aIdx) => {
-          if (aIdx > 0) {
-            const prevDur = active[aIdx - 1].notes.reduce((s, n) => s + M.noteTicks(n), 0);
-            if (prevDur > 0) lines.push(`      <backup><duration>${prevDur}</duration></backup>`);
+          if (aIdx > 0 && prevVoiceTotal > 0) {
+            lines.push(`      <backup><duration>${prevVoiceTotal}</duration></backup>`);
           }
 
+          const barAccState = Object.assign({}, keyMap);
+          let voiceDurSum = 0;
           let tupletPos = 0;
           notes.forEach((n, ni) => {
             const durTicks = M.noteTicks(n);
+            voiceDurSum += durTicks;
             const xmlType = XML_TYPE[n.duration] || "quarter";
             const dots = n.dots || 0;
             const voiceNum = vi + 1;
             const stemDir = isPoly ? (M.VOICE_META[vi].stem > 0 ? "up" : "down") : null;
 
-            // Dinámica antes de la nota
             if (n.dynamic) {
               lines.push(`      <direction placement="below"><direction-type><dynamics><${esc(n.dynamic)}/></dynamics></direction-type></direction>`);
             }
 
-            // Tresillo (inicio / fin)
             let tupletStart = false, tupletStop = false;
             if (n.tuplet === 3) {
               if (tupletPos === 0) tupletStart = true;
@@ -142,11 +146,16 @@ const CzExport = (() => {
             keys.forEach((k, ki) => {
               lines.push('      <note>');
               if (ki > 0) lines.push('        <chord/>');
+              let explicitAcc = null;
               if (n.rest) {
                 lines.push('        <rest/>');
               } else {
                 const p = M.parseKey(k);
                 lines.push(`        <pitch><step>${p.step.toUpperCase()}</step>${p.acc ? `<alter>${p.acc}</alter>` : ""}<octave>${p.oct}</octave></pitch>`);
+                if (barAccState[p.step] !== p.acc) {
+                  explicitAcc = ACC_XML_NAME[p.acc];
+                  barAccState[p.step] = p.acc;
+                }
               }
               lines.push(`        <duration>${durTicks}</duration>`);
               if (tieIn) lines.push('        <tie type="stop"/>');
@@ -154,12 +163,12 @@ const CzExport = (() => {
               lines.push(`        <voice>${voiceNum}</voice>`);
               lines.push(`        <type>${xmlType}</type>`);
               for (let d = 0; d < dots; d++) lines.push('        <dot/>');
+              if (explicitAcc) lines.push(`        <accidental>${explicitAcc}</accidental>`);
               if (n.tuplet === 3) {
                 lines.push('        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>');
               }
               if (stemDir && !n.rest) lines.push(`        <stem>${stemDir}</stem>`);
 
-              // Notations (ligaduras, tresillos, articulaciones, slurs) en la primera cabeza
               if (ki === 0) {
                 const nots = [];
                 if (tieIn) nots.push('<tied type="stop"/>');
@@ -174,6 +183,17 @@ const CzExport = (() => {
               lines.push('      </note>');
             });
           });
+
+          // Rellenar silencios si el compás quedó incompleto (evita avisos en Sibelius/MuseScore)
+          if (voiceDurSum < cap) {
+            const pads = M.splitTicksToDurations(cap - voiceDurSum);
+            pads.forEach(p => {
+              const pt = M.noteTicks({ duration: p.duration, dots: p.dots });
+              voiceDurSum += pt;
+              lines.push(`      <note><rest/><duration>${pt}</duration><voice>${vi + 1}</voice><type>${XML_TYPE[p.duration] || "quarter"}</type>${"<dot/>".repeat(p.dots)}</note>`);
+            });
+          }
+          prevVoiceTotal = voiceDurSum;
         });
       }
 
@@ -198,10 +218,9 @@ const CzExport = (() => {
   }
 
   // ========================================================================
-  // 2. EXPORTACIÓN A PDF VECTORIAL IMPRIMIBLE (Hoja Carta, negro de imprenta)
+  // 2. EXPORTACIÓN A PDF VECTORIAL IMPRIMIBLE (Multipágina Carta, negro puro)
   // ========================================================================
   function exportVectorPDF(score) {
-    // Renderizar SVG limpio en contenedor fuera de pantalla (tinta negra pura, sin colores de voz ni cursor)
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;left:-9999px;top:0;width:760px;visibility:hidden;";
     document.body.appendChild(host);
@@ -209,14 +228,25 @@ const CzExport = (() => {
     const mps = score.settings.measuresPerSystem || 3;
     let lastActive = 0;
     score.staves[0].measures.forEach((m, i) => { if (M.measureHasAnyNotes(m)) lastActive = i; });
-    const count = Math.max(score.settings.systems * mps, Math.ceil((lastActive + 1) / mps) * mps);
-    const cleanScore = JSON.parse(JSON.stringify(score));
-    while (cleanScore.staves[0].measures.length < count) cleanScore.staves[0].measures.push(M.emptyMeasure(cleanScore.staves[0].measures.length + 1));
+    const totalMeasures = Math.max(score.settings.systems * mps, Math.ceil((lastActive + 1) / mps) * mps);
+    const fullCopy = JSON.parse(JSON.stringify(score));
+    while (fullCopy.staves[0].measures.length < totalMeasures) {
+      fullCopy.staves[0].measures.push(M.emptyMeasure(fullCopy.staves[0].measures.length + 1));
+    }
 
-    const { svg } = CzEngrave.render(host, cleanScore, {
-      count, sel: null, ink: "#000000", accent: "#000000", colorVoices: false
-    });
-    const svgMarkup = svg ? svg.outerHTML : "";
+    // Paginar en bloques de 5 sistemas por hoja Carta para nunca cortar un pentagrama
+    const systemsPerPage = 5;
+    const measuresPerPage = mps * systemsPerPage;
+    const pageSvgs = [];
+    for (let start = 0; start < totalMeasures; start += measuresPerPage) {
+      const slice = fullCopy.staves[0].measures.slice(start, start + measuresPerPage);
+      const pageScore = JSON.parse(JSON.stringify(fullCopy));
+      pageScore.staves[0].measures = slice;
+      const { svg } = CzEngrave.render(host, pageScore, {
+        count: slice.length, sel: null, ink: "#000000", accent: "#000000", colorVoices: false
+      });
+      if (svg) pageSvgs.push(svg.outerHTML);
+    }
     document.body.removeChild(host);
 
     const meta = score.metadata || {};
@@ -224,20 +254,26 @@ const CzExport = (() => {
     const titleFont = (score.settings && score.settings.titleFont) || "Georgia";
     const textFont = (score.settings && score.settings.textFont) || "Georgia";
 
+    const pagesHtml = pageSvgs.map((svgMarkup, idx) => `
+      <section class="page">
+        ${idx === 0 ? `<div class="head"><h1>${esc(meta.title || "Sin título")}</h1></div>
+        <div class="meta"><span>${esc(M.keyLabel(meta.key))} • ♩ = ${meta.tempoBpm || 90}</span><span>${esc(meta.composer || instName)}</span></div>` : `<div class="page-num">${idx + 1}</div>`}
+        <div class="svg-wrap">${svgMarkup}</div>
+      </section>`).join("");
+
     const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${esc(meta.title || "Partitura")}</title>
       <style>
         @page { size: letter portrait; margin: 14mm 12mm; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { background: #fff; color: #000; font-family: "${esc(textFont)}", Georgia, serif; }
-        .head { text-align: center; margin-bottom: 14px; }
+        .page { break-inside: avoid; page-break-after: always; }
+        .page:last-child { page-break-after: auto; }
+        .head { text-align: center; margin-bottom: 12px; }
         h1 { font-family: "${esc(titleFont)}", Georgia, serif; font-size: 22pt; font-weight: 700; margin-bottom: 4px; }
         .meta { display: flex; justify-content: space-between; font-size: 10.5pt; font-style: italic; margin: 8px 6px 12px; }
+        .page-num { text-align: right; font-size: 9.5pt; margin-bottom: 8px; }
         .svg-wrap svg { width: 100%; height: auto; display: block; }
-      </style></head><body>
-      <div class="head"><h1>${esc(meta.title || "Sin título")}</h1></div>
-      <div class="meta"><span>${esc(M.keyLabel(meta.key))} • ♩ = ${meta.tempoBpm || 90}</span><span>${esc(meta.composer || instName)}</span></div>
-      <div class="svg-wrap">${svgMarkup}</div>
-    </body></html>`;
+      </style></head><body>${pagesHtml}</body></html>`;
 
     const iframe = document.createElement("iframe");
     iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";

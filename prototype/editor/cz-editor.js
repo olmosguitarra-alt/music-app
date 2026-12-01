@@ -59,7 +59,8 @@ const CzEditor = (() => {
   let saveState = "Guardado";
   let lastLayout = [];
   let lastSvg = null;
-  let lastInkConversion = null; // { snapshotBefore, stroke, label } para revertir trazo en 1 toque
+  let lastInkConversion = null;
+  let inkPillActive = false;    // B4: mantiene visible la píldora de trazo libre tras render()
   let inkPillTimer = null;
 
   const ui = {
@@ -242,25 +243,47 @@ const CzEditor = (() => {
       return true;
     }
 
-    const rem = cap - used;
-    if (rem > 0 && i === readNotesOf(m, vi).length && !note.tuplet) {
-      const firstParts = M.splitTicksToDurations(rem);
-      const spillParts = M.splitTicksToDurations(total - rem);
-      if (firstParts.length && spillParts.length) {
+    // B6: División automática multi-compás (soporta 2, 3 o más compases en compases cortos como 2/4)
+    const remFirst = cap - used;
+    if (remFirst > 0 && i === readNotesOf(m, vi).length && !note.tuplet) {
+      let left = total;
+      const chunks = [];
+      let curM = m;
+      let space = remFirst;
+      while (left >= 12) {
+        const take = Math.min(left, space);
+        const parts = M.splitTicksToDurations(take);
+        if (!parts.length) break;
+        chunks.push({ m: curM, parts });
+        left -= take;
+        curM++;
+        space = cap;
+      }
+      if (chunks.length) {
         pushHistory();
-        const curList = notesOf(m, vi);
         const src = note.provenance ? note.provenance.source : "keyboard";
         const conf = note.provenance ? note.provenance.confidence : 1.0;
-        firstParts.forEach(p => curList.push(makeNoteObj({
-          key: note.keys[0], rest: note.rest, duration: p.duration, dots: p.dots, tieNext: !note.rest, source: src, confidence: conf
-        })));
-        ensureMeasures(m + 2);
-        const nextList = notesOf(m + 1, vi);
-        spillParts.forEach((p, idx) => nextList.push(makeNoteObj({
-          key: note.keys[0], rest: note.rest, duration: p.duration, dots: p.dots,
-          tieNext: !note.rest && idx < spillParts.length - 1, source: src, confidence: conf
-        })));
-        ui.caret = { m: m + 1, i: nextList.length };
+        const totalSegs = chunks.reduce((s, ch) => s + ch.parts.length, 0);
+        let segIdx = 0;
+        chunks.forEach(ch => {
+          ensureMeasures(ch.m + 1);
+          const list = notesOf(ch.m, vi);
+          ch.parts.forEach(p => {
+            segIdx++;
+            list.push(makeNoteObj({
+              key: note.keys[0], rest: note.rest, duration: p.duration, dots: p.dots,
+              tieNext: !note.rest && segIdx < totalSegs, source: src, confidence: conf
+            }));
+          });
+        });
+        const lastCh = chunks[chunks.length - 1];
+        const lastList = notesOf(lastCh.m, vi);
+        if (M.measureTicks(measures()[lastCh.m], vi) >= cap) {
+          ensureMeasures(lastCh.m + 2);
+          ui.caret = { m: lastCh.m + 1, i: 0 };
+        } else {
+          ui.caret = { m: lastCh.m, i: lastList.length };
+        }
         ui.accArm = null;
         if (!note.rest) toast("Nota dividida con ligadura sobre barra");
         return true;
@@ -655,15 +678,17 @@ const CzEditor = (() => {
   function showInkPill(label, canRevert) {
     const p = $("#czInkPill");
     if (!p) return;
+    inkPillActive = true;
     p.innerHTML = `<span>${label}</span>${canRevert ? '<button data-act="revertInk">↶ Revertir trazo</button>' : ''}`;
     p.classList.remove("hidden");
     clearTimeout(inkPillTimer);
-    inkPillTimer = setTimeout(() => p.classList.add("hidden"), 4500);
+    inkPillTimer = setTimeout(() => { inkPillActive = false; p.classList.add("hidden"); }, 4500);
   }
   function revertLastInk() {
     if (!lastInkConversion) return;
     const { snapshotBefore, stroke } = lastInkConversion;
     lastInkConversion = null;
+    inkPillActive = false;
     restore(snapshotBefore);
     score.inkStrokes = score.inkStrokes || [];
     score.inkStrokes.push({ ...stroke, converted: false });
@@ -720,7 +745,13 @@ const CzEditor = (() => {
       case "mini": return openMiniPop(arg, triggerEl);
       case "quickKey": pushHistory(); score.metadata.key = arg; closeMiniPop(); return render();
       case "quickTs": pushHistory(); score.metadata.timeSignature = arg; closeMiniPop(); return render();
-      case "quickTempo": pushHistory(); score.metadata.tempoBpm = Math.min(240, Math.max(30, score.metadata.tempoBpm + (+arg))); return render();
+      case "quickTempo":
+        pushHistory();
+        score.metadata.tempoBpm = Math.min(240, Math.max(30, score.metadata.tempoBpm + (+arg)));
+        render();
+        { const lbl = $("#czMiniPop .cz-ed-label"); if (lbl && ui.miniPop === "tempo") lbl.textContent = `Tempo (♩ = ${score.metadata.tempoBpm})`; }
+        return;
+      case "quickVoice": closeMiniPop(); return actVoice(+arg);
       case "expMenu": ui.expMenuOpen = !ui.expMenuOpen; return $("#czExpMenu")?.classList.toggle("hidden", !ui.expMenuOpen);
       case "createNew": return createNewFromModal();
       case "openDoc": return openLibraryDoc(arg);
@@ -944,15 +975,11 @@ const CzEditor = (() => {
       <button class="cz-rail-btn" data-act="drawer:struct" data-rail-dr="struct" title="Compases, silencios y barras" aria-label="Estructura">${ICO.struct}<span class="r-lbl">Estruct.</span></button>`;
   }
 
-  // Mejora #1, #2 y #5: 1 sola fila limpia con glifos SVG + botón ⋯ Más; tira C–B oculta por defecto
+  // Mejora #1, #2, #5 y UX #4: 1 fila ultracompacta con selector único de voz (V1 ▾) sin desbordamiento en tablet vertical
   function buildEntryBar() {
     const durBtns = DUR_ORDER.map(d =>
       `<button class="cz-eb-btn" data-act="dur:${d}" title="${DUR_NAME[d]}" aria-label="${DUR_NAME[d]}">${NOTE_SVG[d]}</button>`
     ).join("");
-    const voiceBtns = VOICE_META.map((vm, vi) => {
-      const dotColor = vm.color || "var(--text-primary)";
-      return `<button class="cz-eb-btn" data-act="voice:${vi}" title="${vm.label} (Alt+${vi + 1})" aria-label="${vm.label}"><span class="vdot" style="background:${dotColor}"></span><span class="t">${vm.short}</span></button>`;
-    }).join("");
     const pitchBtns = STEPS.map(s =>
       `<button class="cz-eb-btn" data-act="pitch:${s}" aria-label="Nota ${s.toUpperCase()}"><span class="p">${s.toUpperCase()}</span></button>`
     ).join("");
@@ -971,7 +998,7 @@ const CzEditor = (() => {
         <button class="cz-eb-btn" data-act="acc:b" title="Bemol"><span class="g">♭</span></button>
         <button class="cz-eb-btn" data-act="acc:n" title="Becuadro"><span class="g">♮</span></button>
         <div class="cz-eb-div"></div>
-        ${voiceBtns}
+        <button class="cz-eb-btn" data-act="mini:voices" id="czVoiceBtn" title="Cambiar voz (Alt+1..4)" aria-label="Voz activa"><span class="vdot" id="czVoiceDot"></span><span class="t" id="czVoiceLbl">V1 ▾</span></button>
         <div class="cz-eb-div"></div>
         <button class="cz-eb-btn" data-act="undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">${ICO.undo}</button>
         <button class="cz-eb-btn" data-act="redo" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">${ICO.redo}</button>
@@ -1019,8 +1046,10 @@ const CzEditor = (() => {
             <span class="folio-meta badge-engraving" id="czStatus"></span>
           </div>
           <div class="folio-staff-area staffpad-grid-bg cz-ed-staff" id="czStaff">
-            <div class="cz-ed-svgwrap" id="czSvgWrap"></div>
-            <canvas class="cz-ink-canvas" id="czInkCanvas"></canvas>
+            <div class="cz-ed-stage">
+              <div class="cz-ed-svgwrap" id="czSvgWrap"></div>
+              <canvas class="cz-ink-canvas" id="czInkCanvas"></canvas>
+            </div>
           </div>
           <div class="folio-footer"><span id="czFootL"></span><span id="czFootR"></span></div>
         </div>
@@ -1059,10 +1088,20 @@ const CzEditor = (() => {
     const pop = $("#czMiniPop");
     let html = "";
     if (kind === "key") {
-      html = `<span class="cz-ed-label">Armadura</span><div class="cz-mini-pop-row">` +
-        Object.keys(KEY_FIFTHS).slice(0, 12).map(k =>
-          `<button class="cz-mini-chip${score.metadata.key === k ? " active" : ""}" data-act="quickKey:${k}">${M.keyLabel(k)}</button>`
-        ).join("") + `</div>`;
+      // B3: incluir tonalidades mayores Y menores (ej. Re menor)
+      const majors = Object.keys(KEY_FIFTHS).filter(k => !k.endsWith("m"));
+      const minors = Object.keys(KEY_FIFTHS).filter(k => k.endsWith("m"));
+      html = `<span class="cz-ed-label">Mayores</span><div class="cz-mini-pop-row">` +
+        majors.map(k => `<button class="cz-mini-chip${score.metadata.key === k ? " active" : ""}" data-act="quickKey:${k}">${M.keyLabel(k).replace(" mayor", "")}</button>`).join("") +
+        `</div><span class="cz-ed-label">Menores</span><div class="cz-mini-pop-row">` +
+        minors.map(k => `<button class="cz-mini-chip${score.metadata.key === k ? " active" : ""}" data-act="quickKey:${k}">${M.keyLabel(k).replace(" menor", "m")}</button>`).join("") +
+        `</div>`;
+    } else if (kind === "voices") {
+      html = `<span class="cz-ed-label">Voz activa (Alt+1..4)</span><div class="cz-mini-pop-row">` +
+        VOICE_META.map((vm, vi) => {
+          const c = vm.color || "var(--text-primary)";
+          return `<button class="cz-mini-chip${ui.voice === vi ? " active" : ""}" data-act="quickVoice:${vi}"><span class="vdot" style="background:${c};width:8px;height:8px;border-radius:50%"></span>${vm.label}</button>`;
+        }).join("") + `</div>`;
     } else if (kind === "ts") {
       html = `<span class="cz-ed-label">Compás</span><div class="cz-mini-pop-row">` +
         M.TIME_SIGNATURES.map(ts =>
@@ -1091,7 +1130,7 @@ const CzEditor = (() => {
     const tr = triggerEl ? triggerEl.getBoundingClientRect() : { left: window.innerWidth / 2, top: 80, bottom: 100, width: 0 };
     const pr = pop.getBoundingClientRect();
     let left = tr.left + tr.width / 2 - pr.width / 2;
-    let top = kind === "ebMore" ? tr.top - pr.height - 10 : tr.bottom + 8;
+    let top = (kind === "ebMore" || kind === "voices") ? tr.top - pr.height - 10 : tr.bottom + 8;
     if (top < 60) top = tr.bottom + 8;
     left = Math.min(Math.max(12, left), window.innerWidth - pr.width - 12);
     top = Math.min(Math.max(60, top), window.innerHeight - pr.height - 12);
@@ -1158,10 +1197,13 @@ const CzEditor = (() => {
     const eb = $("#czEntryBar");
     eb.classList.toggle("hidden", ui.tool === "select");
     $$(".cz-eb-btn[data-act^='dur:']").forEach(b => b.classList.toggle("active", b.dataset.act === "dur:" + ui.dur));
-    $$(".cz-eb-btn[data-act^='voice:']").forEach(b => b.classList.toggle("active", b.dataset.act === "voice:" + ui.voice));
     $$(".cz-eb-btn[data-act^='acc:']").forEach(b => b.classList.toggle("active", !!ui.accArm && b.dataset.act === "acc:" + ui.accArm));
     $(".cz-eb-btn[data-act='dot']").classList.toggle("active", ui.dots > 0);
     $("#czDotLbl").textContent = ui.dots === 2 ? "••" : "•";
+    const vm = VOICE_META[ui.voice];
+    const vDot = $("#czVoiceDot"), vLbl = $("#czVoiceLbl");
+    if (vDot) vDot.style.background = vm.color || "var(--text-primary)";
+    if (vLbl) vLbl.textContent = `${vm.short} ▾`;
     const loc = selectedLoc();
     $(".cz-eb-btn[data-act='rest']").classList.toggle("active", !!(loc && loc.note.rest));
     $("#czPitchStrip").classList.toggle("hidden", !ui.pitchStrip);
@@ -1173,12 +1215,11 @@ const CzEditor = (() => {
     $("[data-act='undo']").disabled = !undoStack.length;
     $("[data-act='redo']").disabled = !redoStack.length;
 
-    // Píldora de brocha armada (Mejora #6)
     const pill = $("#czInkPill");
     if (ui.brush && pill) {
       pill.innerHTML = `<span>Brocha: ${ui.brush.label} · Toca una nota</span><button data-act="clearBrush">Listo</button>`;
       pill.classList.remove("hidden");
-    } else if (!lastInkConversion && pill) {
+    } else if (!inkPillActive && pill) {
       pill.classList.add("hidden");
     }
   }
@@ -1256,7 +1297,8 @@ const CzEditor = (() => {
     document.getElementById(MOD_IDS[name]).classList.remove("hidden");
     const btn = $(`[data-modal-btn="${name}"]`);
     if (btn) btn.classList.add("open");
-    if (name === "new") { ui.modalMode = "edit"; syncModalMode(); syncSettings(); }
+    // B2 + UX #2: '+' y '＋ Nueva' abren directo en 'Nueva partitura' (con 'Esta obra' a 1 toque)
+    if (name === "new") { ui.modalMode = "new"; syncSettings(); syncModalMode(); }
     if (name === "library") renderLibraryGrid();
     if (name === "json") updateJson();
   }
@@ -1554,6 +1596,20 @@ const CzEditor = (() => {
       if (!activePts) return;
       const pts = activePts;
       activePts = null;
+
+      // UX #3: un toque limpio directo sobre una cabeza de nota en modo Escritura la selecciona
+      let len = 0;
+      for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      if (len < 6 && pts.length <= 8) {
+        const p0 = pts[0];
+        let hitNote = null, bestD = 18;
+        lastLayout.forEach(info => info.notes.forEach(n => {
+          const d = Math.hypot(n.x - p0.x, n.y - p0.y);
+          if (d < bestD) { bestD = d; hitNote = n; }
+        }));
+        if (hitNote) { syncInkCanvas(); return select(hitNote.id); }
+      }
+
       const before = snapshot();
       const strokeObj = { id: M.genId(), pts, converted: false };
       const res = CzInk.analyzeStroke(pts, lastLayout, hitTestStaff);
