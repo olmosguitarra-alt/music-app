@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Propuesta de Arquitectura UI Minimalista — Cadenza Staff Editor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Crimson+Pro:ital,wght@0,500;0,600;1,400&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" />
+  <style>
+    :root {
+      --linen: #f7efe7;
+      --paper: #fcf8f4;
+      --ink: #1a1512;
+      --muted: #594d46;
+      --burgundy: #6b172b;
+      --burgundy-soft: rgba(107, 23, 43, 0.08);
+      --copper: rgba(74, 52, 46, 0.18);
+      --shadow: 0 12px 32px rgba(44, 28, 22, 0.08);
+
+      --g-ink: #14532d; --g-bg: #dcfce7; --g-bd: #16a34a;
+      --y-ink: #78350f; --y-bg: #fef3c7; --y-bd: #d97706;
+      --o-ink: #9a3412; --o-bg: #ffedd5; --o-bd: #ea580c;
+      --r-ink: #7f1d1d; --r-bg: #fee2e2; --r-bd: #dc2626;
+      --ctx-bd: #9333ea; --ctx-bg: #f3e8ff; --ctx-ink: #6b21a8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--linen);
+      color: var(--ink);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.55;
+      min-height: 100vh;
+      padding: 28px 20px 72px;
+    }
+
+    .wrap { max-width: 1060px; margin: 0 auto; }
+
+    /* ---------- Barra superior discreta ---------- */
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      margin-bottom: 18px; flex-wrap: wrap;
+    }
+    .brand {
+      font-family: "Cinzel", Georgia, serif; font-size: 0.92rem; font-weight: 700;
+      letter-spacing: 0.08em; color: var(--burgundy);
+    }
+    .top-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .btn-ghost {
+      padding: 7px 14px; border-radius: 999px; border: 1px solid var(--copper);
+      background: var(--paper); color: var(--ink); font-size: 0.8rem; font-weight: 600;
+      text-decoration: none; cursor: pointer; transition: all 0.15s ease;
+    }
+    .btn-ghost:hover { border-color: var(--burgundy); color: var(--burgundy); background: #fff; }
+
+    /* ---------- Hero ejecutivo ---------- */
+    .hero {
+      background: var(--paper); border: 1px solid var(--copper); border-top: 4px solid var(--burgundy);
+      border-radius: 18px; padding: 32px 34px 28px; box-shadow: var(--shadow); margin-bottom: 22px;
+    }
+    .eyebrow {
+      display: inline-block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.09em;
+      text-transform: uppercase; color: var(--burgundy); background: var(--burgundy-soft);
+      padding: 4px 12px; border-radius: 999px; margin-bottom: 12px;
+    }
+    h1 {
+      font-family: "Playfair Display", Georgia, serif;
+      font-size: clamp(1.7rem, 3vw, 2.35rem); color: var(--ink); line-height: 1.18; margin-bottom: 10px;
+    }
+    .motto {
+      font-family: "Playfair Display", Georgia, serif; font-style: italic;
+      font-size: 1.08rem; color: var(--burgundy); margin-bottom: 12px;
+    }
+    .lead {
+      font-family: "Crimson Pro", Georgia, serif; font-size: 1.16rem; color: var(--muted);
+      max-width: 860px; line-height: 1.5;
+    }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 12px; margin-top: 22px;
+    }
+    .kpi {
+      background: #fff; border: 1px solid var(--copper); border-radius: 12px; padding: 13px 15px;
+    }
+    .kpi-val {
+      font-family: "Playfair Display", Georgia, serif; font-size: 1.55rem; font-weight: 700;
+      color: var(--burgundy); line-height: 1.1; margin-bottom: 4px;
+    }
+    .kpi-lbl { font-size: 0.77rem; color: var(--muted); line-height: 1.35; }
+
+    /* ---------- Secciones ---------- */
+    section.block {
+      background: var(--paper); border: 1px solid var(--copper); border-radius: 18px;
+      padding: 26px 28px; margin-bottom: 20px; box-shadow: var(--shadow);
+    }
+    .sec-head {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+      border-bottom: 1px solid var(--copper); padding-bottom: 10px; margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .sec-num {
+      font-family: "Cinzel", Georgia, serif; font-size: 0.78rem; font-weight: 700;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--burgundy);
+    }
+    h2 {
+      font-family: "Playfair Display", Georgia, serif; font-size: 1.35rem; color: var(--ink);
+    }
+    .sec-desc {
+      font-family: "Crimson Pro", Georgia, serif; font-size: 1.05rem; color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    /* ---------- Tabla Matriz ---------- */
+    .tbl-wrap { overflow-x: auto; border-radius: 12px; border: 1px solid var(--copper); background: #fff; }
+    table.matrix { width: 100%; border-collapse: collapse; font-size: 0.83rem; min-width: 680px; }
+    table.matrix th, table.matrix td {
+      padding: 12px 14px; border-bottom: 1px solid var(--copper); text-align: left; vertical-align: top;
+    }
+    table.matrix th {
+      background: var(--burgundy-soft); color: var(--burgundy);
+      font-size: 0.73rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700;
+    }
+    table.matrix tr:last-child td { border-bottom: none; }
+    .lvl-tag {
+      display: inline-block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+    }
+    .lvl-g { background: var(--g-bg); color: var(--g-ink); }
+    .lvl-y { background: var(--y-bg); color: var(--y-ink); }
+    .lvl-o { background: var(--o-bg); color: var(--o-ink); }
+    .lvl-r { background: var(--r-bg); color: var(--r-ink); }
+
+    /* ---------- Grupos de tarjetas ---------- */
+    .zone-label {
+      font-size: 0.73rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--burgundy); margin: 16px 0 8px;
+    }
+    .zone-label:first-of-type { margin-top: 4px; }
+
+    .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(275px, 1fr)); gap: 11px; }
+    .card {
+      background: #fff; border: 1px solid var(--copper); border-radius: 12px;
+      padding: 13px 15px; font-size: 0.82rem; color: var(--muted); line-height: 1.44;
+    }
+    .card strong { display: block; color: var(--ink); font-size: 0.88rem; margin-bottom: 4px; }
+    .card code {
+      background: var(--linen); color: var(--burgundy); padding: 1px 5px; border-radius: 4px;
+      font-size: 0.78rem; font-weight: 600;
+    }
+    .card.green { border-left: 4px solid var(--g-bd); }
+    .card.green strong { color: var(--g-ink); }
+    .card.ctx { border-left: 4px solid var(--ctx-bd); }
+    .card.ctx strong { color: var(--ctx-ink); }
+    .card.ban { border-left: 4px solid var(--r-bd); background: #fffaf9; }
+    .card.ban strong { color: var(--r-ink); }
+    .card.ref { border-top: 3px solid var(--burgundy); }
+    .card.ref strong { color: var(--burgundy); font-family: "Cinzel", Georgia, serif; font-size: 0.86rem; }
+
+    /* ---------- Pie documental ---------- */
+    footer.doc-foot {
+      margin-top: 26px; padding: 20px 24px; background: var(--paper);
+      border: 1px solid var(--copper); border-radius: 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
+      font-size: 0.82rem; color: var(--muted);
+    }
+    footer.doc-foot a { color: var(--burgundy); font-weight: 600; text-decoration: none; }
+    footer.doc-foot a:hover { text-decoration: underline; }
+
+    @media (max-width: 640px) {
+      body { padding: 14px 12px 48px; }
+      .hero, section.block { padding: 20px 18px; }
+    }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .topbar, .no-print { display: none !important; }
+      .hero, section.block, footer.doc-foot { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="topbar no-print" aria-label="Acciones del documento">
+      <div class="brand">CADENZA STAFF EDITOR · ARQUITECTURA UI/UX</div>
+      <div class="top-actions">
+        <a class="btn-ghost" href="taxonomia_notacion_musical_cadenza.html">Anexo 1: Notación (401)</a>
+        <a class="btn-ghost" href="taxonomia_ui_editores_cadenza.html">Anexo 2: Editores (113)</a>
+        <button class="btn-ghost" onclick="window.print()">Imprimir / Guardar PDF</button>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <span class="eyebrow">Documento Ejecutivo para Equipo · Diseño de Interfaz</span>
+      <h1>Propuesta de Arquitectura UI Minimalista para Cadenza Staff Editor</h1>
+      <div class="motto">«Escribe como músico. Edita como profesional.»</div>
+      <p class="lead">
+        Síntesis estratégica resultante de cruzar la <strong>Taxonomía Universal de Notación Musical e Instrumentación</strong> (401 símbolos) con el <strong>Análisis Comparativo de Sibelius, Dorico, StaffPad y Finale</strong> (113 controles de edición). Diseñada para <strong>tablet + stylus</strong> con una curva de aprendizaje menor a 60 segundos y cero pérdida de profundidad profesional.
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-val">&gt;85%</div>
+          <div class="kpi-lbl">De la pantalla libre como papel editorial limpio (US Letter / A4)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val">10</div>
+          <div class="kpi-lbl">Controles 🟢 fijos en pantalla (máximo estricto de 8 a 12 elementos)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val">4 capas</div>
+          <div class="kpi-lbl">Jerarquía progresiva: Atril · Contextual · Plegable · Buscador Universal</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val">514</div>
+          <div class="kpi-lbl">Elementos reales analizados (401 símbolos + 113 controles)</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== 1. MATRIZ DE CRUCE ==================== -->
+    <section class="block">
+      <div class="sec-head">
+        <h2>1. Matriz de Cruce: Símbolos Musicales × Acciones de Edición</h2>
+        <span class="sec-num">4 Capas Progresivas</span>
+      </div>
+      <p class="sec-desc">
+        En lugar de exponer cientos de botones simultáneamente, cada símbolo musical y cada comando de edición se asigna a una única capa según su frecuencia real de uso.
+      </p>
+      <div class="tbl-wrap">
+        <table class="matrix">
+          <thead>
+            <tr>
+              <th>Capa UI en Cadenza</th>
+              <th>Frecuencia</th>
+              <th>Símbolos Musicales (Anexo 1)</th>
+              <th>Controles de Edición (Anexo 2)</th>
+              <th>Visibilidad en Pantalla</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Capa 1 · Atril Inmediato</strong></td>
+              <td><span class="lvl-tag lvl-g">🟢 Nivel 1</span></td>
+              <td>Figuras (redonda a fusa), puntillo, silencio, <code>♯ ♭ ♮</code>, ligaduras (<em>tie/slur</em>), voces V1–V4, articulaciones esenciales (<code>. - &gt; ^</code>), dinámicas base (<code>pp–ff</code>).</td>
+              <td>Play/Stop, <code>+</code> Nueva/Obra, Biblioteca, Deshacer/Rehacer, conmutador de modo (Tinta / Notas / Selección), Barra de Entrada y gestos naturales (lápiz escribe, dedo navega/zoom, tachar borra, arrastrar altura).</td>
+              <td><strong>Siempre visible (10 controles fijos)</strong> en cristal templado compacto.</td>
+            </tr>
+            <tr>
+              <td><strong>Capa 2 · Píldora Contextual</strong></td>
+              <td><span class="lvl-tag lvl-y">🟡 Nivel 2</span></td>
+              <td>Tresillos/tuplets, <em>8va/8vb</em>, ornamentos (<em>tr</em>, mordente, grupeto, adorno), arpegio, casillas 1ª/2ª, barras dobles/repetición, <em>sfz/fp</em>, reguladores y técnicas frecuentes del instrumento activo (Guitarra <code>1-4, p i m a, ①-⑥</code>; Piano <code>Ped./*</code>; Cuerdas <code>Π/V, pizz.</code>).</td>
+              <td>Copiar, Pegar, Duplicar (<code>R</code>), Invertir plica (<code>X</code>), Enarmónico, ±8va, Unir/Romper barra, Transponer, Bucle, Salto de sistema/página, Insertar/Eliminar compás, Filtros, Revertir trazo.</td>
+              <td><strong>100% oculta al leer o escribir;</strong> aparece a 1 toque solo al seleccionar una nota, barra o compás.</td>
+            </tr>
+            <tr>
+              <td><strong>Capa 3 · Paneles Plegables</strong></td>
+              <td><span class="lvl-tag lvl-o">🟠 Nivel 3</span></td>
+              <td>Microtonos, cabezas especiales, técnicas extendidas por instrumento (<em>col legno, Bartók pizz., frullato, Harmon, scordatura</em>), bajo cifrado, cifrado americano avanzado.</td>
+              <td>Modo Grabado, Rastrum/Márgenes, Ocultar pentagramas vacíos, Mezclador, Metrónomo/Tempo %, Cuantización MIDI/Micrófono, Ossia, Explotar/Reducir, Exportar PDF/MusicXML/Audio.</td>
+              <td><strong>Plegada por defecto</strong> dentro de <code>+</code>, Biblioteca o panel técnico del instrumento.</td>
+            </tr>
+            <tr>
+              <td><strong>Capa 4 · Buscador Universal</strong></td>
+              <td><span class="lvl-tag lvl-r">🔴 Nivel 4</span></td>
+              <td>Claves antiguas, notación contemporánea gráfica/aleatoria, ornamentos barrocos raros, técnicas extremas (<em>jet whistle, slap tongue, piano preparado</em>).</td>
+              <td>Curvas Bézier de ligaduras, House Style SMuFL, Inversión/Retrógrado, Reglas y marcos de página, Graphic Slices, Historial visual profundo.</td>
+              <td><strong>Cero botones permanentes:</strong> acceso en 1 segundo vía <strong>Lupa / Buscador (<code>Ctrl+K</code>)</strong>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== 2. LOS 10 CONTROLES FIJOS ==================== -->
+    <section class="block">
+      <div class="sec-head">
+        <h2>2. Los 10 Controles 🟢 Permanentes en Pantalla</h2>
+        <span class="sec-num">Presupuesto Visual Máximo</span>
+      </div>
+      <p class="sec-desc">
+        Regla de diseño: ningún nuevo botón entra a la pantalla principal si no reemplaza a otro o vive en las capas contextual/plegable. Estos 10 elementos cubren el 90% del trabajo minuto a minuto.
+      </p>
+
+      <div class="zone-label">Barra Superior Minimalista (3 botones sin texto)</div>
+      <div class="grid-cards">
+        <div class="card green">
+          <strong>1. Botón <code>+</code> (Nueva obra / Ajustes)</strong>
+          Abre el modal centrado para crear una obra desde plantillas o ajustar metadatos, compás, tonalidad e instrumentos.
+        </div>
+        <div class="card green">
+          <strong>2. Botón Biblioteca del Editor</strong>
+          Gestiona todas las partituras locales offline: abrir, duplicar, importar y exportar (PDF vectorial, MusicXML o enviar a Modo Estudio).
+        </div>
+        <div class="card green">
+          <strong>3. Botón Play / Stop</strong>
+          Toque corto reproduce desde la selección actual; toque largo despliega Tempo %, Metrónomo y Mezclador de voces/instrumentos.
+        </div>
+      </div>
+
+      <div class="zone-label">Riel Lateral Ultracompacto (3 controles)</div>
+      <div class="grid-cards">
+        <div class="card green">
+          <strong>4. Conmutador de Modo (Tinta · Notas · Selección)</strong>
+          Alterna entre escritura manuscrita con lápiz, entrada determinista por toque/teclado y selección por lazo.
+        </div>
+        <div class="card green">
+          <strong>5. Expresión y Técnica Instrumental</strong>
+          Abre el pincel de articulaciones, dinámicas y digitaciones auto-filtradas exclusivamente al instrumento activo.
+        </div>
+        <div class="card green">
+          <strong>6. Lupa · Buscador Universal (<code>Ctrl+K</code>)</strong>
+          Acceso instantáneo a todos los símbolos y comandos de Nivel 3 y 4 sin llenar la pantalla de menús anidados.
+        </div>
+      </div>
+
+      <div class="zone-label">Barra de Entrada Flotante Redimensionable (4 bloques en 1 sola fila)</div>
+      <div class="grid-cards">
+        <div class="card green">
+          <strong>7. Duraciones (6 figuras + Puntillo)</strong>
+          Redonda a fusa con glifos SVG vectoriales nítidos (sin cajas Unicode) y puntillo de 1 toque.
+        </div>
+        <div class="card green">
+          <strong>8. Silencio + Alteraciones (<code>♯ ♭ ♮</code>)</strong>
+          Alternancia inmediata nota/silencio y alteración cromática; toque largo revela dobles alteraciones.
+        </div>
+        <div class="card green">
+          <strong>9. Selector Compacto de Voz (<code>V1 ▾</code>) + Ligadura</strong>
+          Un solo botón desplegable para V1–V4 (ahorra 120px en tablets verticales) junto a ligadura de prolongación/expresión.
+        </div>
+        <div class="card green">
+          <strong>10. Deshacer / Rehacer (<code>↶ ↷</code>)</strong>
+          Siempre a la vista en la Barra de Entrada, reforzado por gestos naturales de toque con 2 y 3 dedos.
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. CAPA CONTEXTUAL ==================== -->
+    <section class="block">
+      <div class="sec-head">
+        <h2>3. Capa 100% Contextual (Solo Aparece al Tocar)</h2>
+        <span class="sec-num">Cero Ruido al Leer o Escribir</span>
+      </div>
+      <p class="sec-desc">
+        Todo comando que actúa sobre un objeto específico permanece invisible hasta que el músico selecciona dicho objeto en la partitura.
+      </p>
+      <div class="grid-cards">
+        <div class="card ctx">
+          <strong>Al tocar 1 Nota o Acorde</strong>
+          Píldora flotante encima del pentagrama: <code>♯ ♭ ♮</code> · Enarmónico · Invertir plica (<code>X</code>) · Ligadura · Voz (<code>V1–V4</code>) · Acorde · Borrar, más arrastre vertical directo para cambiar altura escuchando cada grado.
+        </div>
+        <div class="card ctx">
+          <strong>Al seleccionar un Pasaje o Compás</strong>
+          Barra contextual de rango: Copiar · Pegar · Duplicar (<code>R</code>) · Transponer · ±8va · Bucle Play · Filtrar · Insertar/Eliminar compás · Unir/Romper barras de corchea.
+        </div>
+        <div class="card ctx">
+          <strong>Al tocar una Barra de Compás</strong>
+          Mini-selector inmediato: Barra simple · Doble · Inicio/Fin de Repetición · Barra Final · Salto de sistema · Salto de página.
+        </div>
+        <div class="card ctx">
+          <strong>Al tocar Cabecera (Título, Compás, Armadura, Tempo)</strong>
+          Mini-popover directo sobre el folio sin salir de la página (incluye selector completo de tonalidades Mayores y Menores y ajuste de BPM en vivo).
+        </div>
+        <div class="card ctx">
+          <strong>Al terminar un Trazo de Stylus</strong>
+          Píldora temporal discreta <code>↶ Revertir trazo</code> y subrayado ámbar suave si la confianza del reconocimiento es media/baja para corregir en 1 toque.
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. LO MEJOR DE CADA REFERENTE ==================== -->
+    <section class="block">
+      <div class="sec-head">
+        <h2>4. Síntesis de Referentes: Qué Adopta Cadenza</h2>
+        <span class="sec-num">ADN Combinado</span>
+      </div>
+      <div class="grid-cards">
+        <div class="card ref">
+          <strong>De StaffPad (Ergonomía Tablet)</strong>
+          Rechazo de palma inviolable («el lápiz escribe; los dedos navegan»), tachado directo para borrar, auto-ocultación de barras al escribir y guardado automático continuo.
+        </div>
+        <div class="card ref">
+          <strong>De Sibelius (Velocidad de Entrada)</strong>
+          Flujo veloz por Keypad en 1 fila, atajo <code>R</code> de duplicación instantánea, <code>X</code> para invertir plica/ligadura, <code>Alt+1..4</code> para voces y colores de voces solo durante edición.
+        </div>
+        <div class="card ref">
+          <strong>De Dorico (Rigor Editorial)</strong>
+          Separación estricta entre escritura musical y Modo Grabado, división y ligadura automática al cruzar barra de compás, y Buscador Universal (<em>Jump Bar</em>) para profundidad sin clutter.
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. ERRORES PROHIBIDOS ==================== -->
+    <section class="block">
+      <div class="sec-head">
+        <h2>5. Errores Clásicos de Finale y Sibelius Prohibidos en Cadenza</h2>
+        <span class="sec-num">Reglas Inviolables</span>
+      </div>
+      <p class="sec-desc">
+        Principios negativos que el equipo de producto y desarrollo debe respetar en cada nueva funcionalidad para proteger la simplicidad de Cadenza.
+      </p>
+      <div class="grid-cards">
+        <div class="card ban">
+          <strong>✕ #1. Cambio obligatorio de herramienta por objeto (Síndrome Finale)</strong>
+          Jamás obligar a activar una «Herramienta de Dinámica», «de Articulación» o «de Compás» solo para tocar o editar un elemento ya visible en el pentagrama.
+        </div>
+        <div class="card ban">
+          <strong>✕ #2. Ribbons de 10 pestañas con 150 iconos fijos (Síndrome Sibelius)</strong>
+          Ninguna cinta superior de escritorio invadiendo el 25% superior de la tablet. Lo ocasional vive en paneles plegables o en el Buscador Universal.
+        </div>
+        <div class="card ban">
+          <strong>✕ #3. Ventanas bloqueantes por exceso de pulsos</strong>
+          Nunca interrumpir la escritura con alertas tipo «Hay demasiados tiempos en este compás». El motor divide y liga automáticamente a través de la barra.
+        </div>
+        <div class="card ban">
+          <strong>✕ #4. Romper el rechazo de palma en tablet</strong>
+          Apoyar la mano o hacer scroll con el dedo jamás debe insertar notas basura en el pentagrama. La separación hardware stylus/dedo es inviolable.
+        </div>
+        <div class="card ban">
+          <strong>✕ #5. Mezclar escritura musical con desplazamiento accidental de grabado</strong>
+          Arrastrar una nota en modo escritura solo cambia su altura musical; los ajustes gráficos X/Y libres viven únicamente en Modo Grabado.
+        </div>
+        <div class="card ban">
+          <strong>✕ #6. Paletas genéricas con técnicas de instrumentos ajenos</strong>
+          Un guitarrista no debe ver «campana arriba» ni «pedal de timbal». El panel técnico se auto-filtra según el instrumento activo de la obra.
+        </div>
+        <div class="card ban">
+          <strong>✕ #7. Guardado manual obligatorio</strong>
+          Ningún músico debe perder su trabajo por cerrar una pestaña o quedarse sin batería. Persistencia local automática en cada edición.
+        </div>
+        <div class="card ban">
+          <strong>✕ #8. Tiradores microscópicos imposibles para dedo o lápiz</strong>
+          Todo control interactivo debe respetar un área mínima ergonómica pensada para pantallas táctiles y stylus de alta resolución.
+        </div>
+      </div>
+    </section>
+
+    <footer class="doc-foot">
+      <div><strong>Cadenza Staff Editor</strong> · Propuesta de Arquitectura UI Minimalista</div>
+      <div>
+        Anexos técnicos:
+        <a href="taxonomia_notacion_musical_cadenza.html">Taxonomía de Notación (401)</a> ·
+        <a href="taxonomia_ui_editores_cadenza.html">Comparativa de Editores (113)</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
