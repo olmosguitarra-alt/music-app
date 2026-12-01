@@ -79,10 +79,28 @@ const CzModel = (() => {
     return p.acc > 0 ? "#" : p.acc < 0 ? "b" : null;
   }
 
-  // ---- Ritmo ----
+  // ---- Ritmo y voces ----
+  const MAX_VOICES = 4;
+  // Voz 1 usa siempre tinta de imprenta (--paper-ink); V2–V4 se diferencian solo en edición
+  const VOICE_META = [
+    { id: "voice-1", label: "Voz 1", short: "V1", stem: 1,  color: null },
+    { id: "voice-2", label: "Voz 2", short: "V2", stem: -1, color: "#1d5b8c" },
+    { id: "voice-3", label: "Voz 3", short: "V3", stem: 1,  color: "#2c6e49" },
+    { id: "voice-4", label: "Voz 4", short: "V4", stem: -1, color: "#a0522d" }
+  ];
+
   function noteTicks(n) { const t = DUR_TICKS[n.duration]; return n.dots ? t * 1.5 : t; }
   function capacity(ts) { const [n, d] = ts.split("/").map(Number); return n * 64 / d; }
-  function measureTicks(m) { return m.voices[0].notes.reduce((s, n) => s + noteTicks(n), 0); }
+  function ensureVoice(m, vi) {
+    while (m.voices.length <= vi) {
+      const k = m.voices.length;
+      m.voices.push({ voiceId: `voice-${k + 1}`, notes: [] });
+    }
+    return m.voices[vi];
+  }
+  function voiceNotes(m, vi = 0) { return m && m.voices[vi] ? m.voices[vi].notes : []; }
+  function measureTicks(m, vi = 0) { return voiceNotes(m, vi).reduce((s, n) => s + noteTicks(n), 0); }
+  function measureHasAnyNotes(m) { return m.voices.some(v => v.notes.length > 0); }
 
   // ---- Fábricas ----
   let idCounter = 0;
@@ -128,18 +146,31 @@ const CzModel = (() => {
       staves: [{
         staffId: "staff-1", clef: "treble",
         measures: [
-          { measureNumber: 1, notes: [
-            { keys: ["d/4"], duration: "q", provenance: { source: "stylus", confidence: 0.99 } },
-            { keys: ["f/4"], duration: "q", provenance: kb },
-            { keys: ["a/4"], duration: "q", provenance: { source: "audio-mic", confidence: 0.88 } } ] },
-          { measureNumber: 2, notes: [
-            { keys: ["d/5"], duration: "h", provenance: { source: "pdf-import", confidence: 0.94 } },
-            { keys: ["c#/5"], duration: "q", provenance: { source: "stylus", confidence: 0.97 } } ] },
-          { measureNumber: 3, notes: [
-            { keys: ["d/5"], duration: "8", provenance: kb },
-            { keys: ["e/5"], duration: "8", provenance: kb },
-            { keys: ["f/5"], duration: "q", dots: 1, provenance: kb },
-            { keys: ["b/4"], duration: "8", rest: true, provenance: kb } ] },
+          { measureNumber: 1, voices: [
+            { voiceId: "voice-1", notes: [
+              { keys: ["a/4"], duration: "q", provenance: { source: "stylus", confidence: 0.99 } },
+              { keys: ["d/5"], duration: "q", provenance: kb },
+              { keys: ["f/5"], duration: "q", provenance: { source: "audio-mic", confidence: 0.88 } } ] },
+            { voiceId: "voice-2", notes: [
+              { keys: ["d/4"], duration: "h", dots: 1, provenance: kb } ] }
+          ] },
+          { measureNumber: 2, voices: [
+            { voiceId: "voice-1", notes: [
+              { keys: ["e/5"], duration: "h", provenance: { source: "pdf-import", confidence: 0.94 } },
+              { keys: ["c#/5"], duration: "q", provenance: { source: "stylus", confidence: 0.97 } } ] },
+            { voiceId: "voice-2", notes: [
+              { keys: ["d/4"], duration: "q", provenance: kb },
+              { keys: ["g/4"], duration: "h", provenance: kb } ] }
+          ] },
+          { measureNumber: 3, voices: [
+            { voiceId: "voice-1", notes: [
+              { keys: ["d/5"], duration: "8", provenance: kb },
+              { keys: ["e/5"], duration: "8", provenance: kb },
+              { keys: ["f/5"], duration: "q", dots: 1, provenance: kb },
+              { keys: ["b/4"], duration: "8", rest: true, provenance: kb } ] },
+            { voiceId: "voice-2", notes: [
+              { keys: ["d/4"], duration: "h", dots: 1, provenance: kb } ] }
+          ] },
           { measureNumber: 4, notes: [] }, { measureNumber: 5, notes: [] }, { measureNumber: 6, notes: [] }
         ]
       }]
@@ -148,9 +179,9 @@ const CzModel = (() => {
 
   return {
     STEPS, STEP_SEMI, DUR_TICKS, DUR_NAME, ACC_SYM, REST_KEY, CLEF_REF, INSTRUMENTS, CLEFS, TIME_SIGNATURES,
-    TITLE_FONTS, TEXT_FONTS, KEY_FIFTHS, keyLabel, keySigAccidentals,
+    TITLE_FONTS, TEXT_FONTS, KEY_FIFTHS, MAX_VOICES, VOICE_META, keyLabel, keySigAccidentals,
     parseKey, makeKey, keyToMidi, diatonic, midiToKey, accidentalOf,
-    noteTicks, capacity, measureTicks,
+    noteTicks, capacity, ensureVoice, voiceNotes, measureTicks, measureHasAnyNotes,
     genId, emptyMeasure, createEmptyScore, migrateLegacy, exampleScore
   };
 })();
