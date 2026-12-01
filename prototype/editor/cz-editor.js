@@ -705,24 +705,26 @@ const CzEditor = (() => {
     } catch (e) { toast("No se pudo importar el archivo JSON."); }
   }
 
-  function showInkPill(label, canRevert) {
+  function showInkPill(label, canRevert, lowConf = false) {
     const p = $("#czInkPill");
     if (!p) return;
     inkPillActive = true;
-    p.innerHTML = `<span>${label}</span>${canRevert ? '<button data-act="revertInk">↶ Revertir trazo</button>' : ''}`;
+    p.classList.toggle("low-conf", !!lowConf);
+    p.innerHTML = `<span>${label}</span>${canRevert ? `<button data-act="revertInk">${ICO.undo}<span>Revertir trazo</span></button>` : ""}`;
     p.classList.remove("hidden");
     clearTimeout(inkPillTimer);
-    inkPillTimer = setTimeout(() => { inkPillActive = false; p.classList.add("hidden"); }, 4500);
+    inkPillTimer = setTimeout(() => { inkPillActive = false; p.classList.add("hidden"); p.classList.remove("low-conf"); }, 4800);
   }
   function revertLastInk() {
     if (!lastInkConversion) return;
-    const { snapshotBefore, stroke } = lastInkConversion;
+    const { snapshotBefore, strokes } = lastInkConversion;
     lastInkConversion = null;
     inkPillActive = false;
     restore(snapshotBefore);
     score.inkStrokes = score.inkStrokes || [];
-    score.inkStrokes.push({ ...stroke, converted: false });
-    $("#czInkPill").classList.add("hidden");
+    (strokes || []).forEach(st => score.inkStrokes.push({ ...st, converted: false }));
+    const p = $("#czInkPill");
+    if (p) { p.classList.add("hidden"); p.classList.remove("low-conf"); }
     toast("Conversión revertida · Trazo manuscrito conservado");
     render();
   }
@@ -1749,8 +1751,9 @@ const CzEditor = (() => {
     ui.sel = null;
     ui.caret = { m: hit.mi, i: list.length };
     const note = makeNoteObj({
-      key: hit.key, duration: opts.duration || ui.dur, tuplet: ui.tuplet,
-      source, confidence: opts.confidence || 1.0
+      key: hit.key, duration: opts.duration || ui.dur,
+      dots: opts.dots !== undefined ? opts.dots : ui.dots,
+      tuplet: ui.tuplet, source, confidence: opts.confidence || 1.0
     });
     if (!insertAtCaret(note)) return false;
     previewTone(M.keyToMidi(hit.key));
@@ -1784,21 +1787,32 @@ const CzEditor = (() => {
     }
   }
 
+  let startPenInk = null;
+
   function bindInkCanvas() {
     const canvas = $("#czInkCanvas");
     if (!canvas || typeof CzInk === "undefined") return;
     let activePts = null;
+    let pendingStrokes = [];
+    let inkCommitTimer = null;
+    const DEBOUNCE_MS = 520;
 
-    on(canvas, "pointerdown", e => {
-      if (ui.tool !== "ink") return;
-      // Regla: el lápiz (y ratón en escritorio) escribe; los dedos navegan
+    function beginStroke(e) {
       if (e.pointerType === "touch") return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (e.pointerType === "pen") { ui.penDetected = true; syncFolioHeader(); }
+      clearTimeout(inkCommitTimer);
       e.preventDefault();
-      canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      document.body.classList.add("cz-inking");
       const r = canvas.getBoundingClientRect();
       activePts = [{ x: e.clientX - r.left, y: e.clientY - r.top, p: e.pressure || 0.5 }];
+    }
+    startPenInk = beginStroke;
+
+    on(canvas, "pointerdown", e => {
+      if (ui.tool !== "ink") return;
+      beginStroke(e);
     });
 
     on(canvas, "pointermove", e => {
@@ -1809,30 +1823,17 @@ const CzEditor = (() => {
       const ctx = canvas.getContext("2d");
       const dpr = window.devicePixelRatio || 1;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      CzInk.drawSmoothStroke(ctx, activePts.slice(-4), css("--accent") || "#7a1c32", 0.85);
+      CzInk.drawSmoothStroke(ctx, activePts.slice(-4), css("--accent") || "#7a1c32", 0.88);
     });
 
-    function finishStroke() {
-      if (!activePts) return;
-      const pts = activePts;
-      activePts = null;
-
-      // UX #3: un toque limpio directo sobre una cabeza de nota en modo Escritura la selecciona
-      let len = 0;
-      for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-      if (len < 6 && pts.length <= 8) {
-        const p0 = pts[0];
-        let hitNote = null, bestD = 18;
-        lastLayout.forEach(info => info.notes.forEach(n => {
-          const d = Math.hypot(n.x - p0.x, n.y - p0.y);
-          if (d < bestD) { bestD = d; hitNote = n; }
-        }));
-        if (hitNote) { syncInkCanvas(); return select(hitNote.id); }
-      }
+    function commitPendingGroup() {
+      if (!pendingStrokes.length) return;
+      const groupPts = pendingStrokes.slice();
+      pendingStrokes = [];
 
       const before = snapshot();
-      const strokeObj = { id: M.genId(), pts, converted: false };
-      const res = CzInk.analyzeStroke(pts, lastLayout, hitTestStaff);
+      const strokeObjs = groupPts.map(pts => ({ id: M.genId(), pts, converted: false }));
+      const res = CzInk.analyzeStrokeGroup(groupPts, lastLayout, hitTestStaff);
 
       score.inkStrokes = score.inkStrokes || [];
       let converted = false;
@@ -1858,24 +1859,64 @@ const CzEditor = (() => {
         measures()[res.mi].barline = measures()[res.mi].barline === "double" ? null : "double";
         converted = true;
       } else if (res.kind === "note") {
-        converted = stampAtStaff(res.hit, "stylus", { duration: res.suggestedDur || ui.dur, confidence: res.confidence });
+        converted = stampAtStaff(res.hit, "stylus", {
+          duration: res.suggestedDur || ui.dur,
+          dots: res.dots || 0,
+          confidence: res.confidence
+        });
       }
 
-      strokeObj.converted = converted;
-      score.inkStrokes.push(strokeObj);
+      strokeObjs.forEach(s => { s.converted = converted; score.inkStrokes.push(s); });
 
       if (converted) {
-        lastInkConversion = { snapshotBefore: before, stroke: strokeObj, label: res.label };
-        showInkPill(`✓ ${res.label} (${Math.round(res.confidence * 100)}%)`, true);
+        const lowConf = res.confidence < 0.85;
+        lastInkConversion = { snapshotBefore: before, strokes: strokeObjs, label: res.label };
+        const pct = Math.round(res.confidence * 100);
+        showInkPill(lowConf ? `${res.label} · Revisar (${pct}%)` : `${res.label} (${pct}%)`, true, lowConf);
       } else {
         lastInkConversion = null;
-        showInkPill(res.label, false);
+        showInkPill(res.label, false, false);
       }
       render();
     }
 
+    function finishStroke() {
+      document.body.classList.remove("cz-inking");
+      if (!activePts) return;
+      const pts = activePts;
+      activePts = null;
+
+      // Toque limpio muy corto sin grupo pendiente → selecciona nota o estampa en modo Notas
+      let len = 0;
+      for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      if (!pendingStrokes.length && len < 6 && pts.length <= 8) {
+        const p0 = pts[0];
+        let hitNote = null, bestD = 18;
+        lastLayout.forEach(info => info.notes.forEach(n => {
+          const d = Math.hypot(n.x - p0.x, n.y - p0.y);
+          if (d < bestD) { bestD = d; hitNote = n; }
+        }));
+        if (hitNote) { syncInkCanvas(); return select(hitNote.id); }
+        if (ui.tool === "notes") {
+          const hit = hitTestStaff(p0.x, p0.y);
+          syncInkCanvas();
+          if (hit) return stampAtStaff(hit, "stylus");
+          return;
+        }
+      }
+
+      // Acumular en la ventana de pausa inteligente (~520 ms) para gestos compuestos
+      pendingStrokes.push(pts);
+      clearTimeout(inkCommitTimer);
+      inkCommitTimer = setTimeout(commitPendingGroup, DEBOUNCE_MS);
+    }
+
     on(canvas, "pointerup", finishStroke);
-    on(canvas, "pointercancel", () => { activePts = null; syncInkCanvas(); });
+    on(canvas, "pointercancel", () => {
+      document.body.classList.remove("cz-inking");
+      activePts = null;
+      syncInkCanvas();
+    });
   }
 
   function renderScore() {
@@ -1905,9 +1946,15 @@ const CzEditor = (() => {
     layout.forEach(info => {
       info.notes.forEach(n => {
         const isSel = ui.sel === n.id;
+        const lowConf = !isSel && typeof n.confidence === "number" && n.confidence < 0.85;
         svg.appendChild(svgEl("rect", {
           x: n.x - 12, y: n.y - 12, width: 26, height: 24, rx: 6, "data-id": n.id
-        }, { fill: isSel ? "color-mix(in srgb, var(--accent) 18%, transparent)" : "transparent", cursor: isSel ? "ns-resize" : "pointer" }));
+        }, {
+          fill: isSel ? "color-mix(in srgb, var(--accent) 18%, transparent)" : (lowConf ? "rgba(217, 119, 6, 0.16)" : "transparent"),
+          stroke: lowConf ? "rgba(217, 119, 6, 0.55)" : "none",
+          "stroke-dasharray": lowConf ? "2.5 2" : "none",
+          cursor: isSel ? "ns-resize" : "pointer"
+        }));
       });
     });
 
@@ -1987,9 +2034,10 @@ const CzEditor = (() => {
         if (!ui.penDetected) { ui.penDetected = true; syncFolioHeader(); }
         e.preventDefault();
         if (targetId && !ui.chordMode) return select(targetId);
-        if (ui.tool === "notes") {
-          const hit = hitTestStaff(...Object.values(svgPoint(svg, e)));
-          if (hit) return stampAtStaff(hit, "stylus");
+        // Stylus Prioridad #1: dibuja tinta fluida directamente sin obligar a cambiar de modo
+        if (ui.tool !== "select" && startPenInk) {
+          ghostLayer.innerHTML = "";
+          return startPenInk(e);
         }
         if (targetM !== undefined) {
           const m = +targetM; ensureMeasures(m + 1);

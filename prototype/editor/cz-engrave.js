@@ -231,7 +231,8 @@ const CzEngrave = (() => {
               const ys = vn.getYs ? vn.getYs() : null;
               const ny = ys && ys.length ? ys[0] : stave.getYForLine(2);
               xs.push(nx);
-              info.notes.push({ id: notes[k].id, vi, x: nx, y: ny });
+              const conf = notes[k].provenance && typeof notes[k].provenance.confidence === "number" ? notes[k].provenance.confidence : 1.0;
+              info.notes.push({ id: notes[k].id, vi, x: nx, y: ny, confidence: conf });
             });
             info.voiceXs[vi] = xs;
           });
