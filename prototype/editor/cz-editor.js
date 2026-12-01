@@ -12,7 +12,7 @@
    ========================================================================== */
 const CzEditor = (() => {
   const M = CzModel;
-  const { STEPS, DUR_ORDER, DUR_NAME, ACC_SYM, REST_KEY, CLEF_REF, INSTRUMENTS, KEY_FIFTHS, VOICE_META, ARTICULATIONS, DYNAMICS, SHORTCUT_PRESETS } = M;
+  const { STEPS, DUR_ORDER, DUR_NAME, ACC_SYM, REST_KEY, CLEF_REF, CLEF_TOP_DIA, INSTRUMENTS, KEY_FIFTHS, VOICE_META, ARTICULATIONS, DYNAMICS, SHORTCUT_PRESETS } = M;
 
   const DUR_GLYPH = { "w": "𝅝", "h": "𝅗𝅥", "q": "♩", "8": "♪", "16": "𝅘𝅥𝅯", "32": "𝅘𝅥𝅰" };
 
@@ -29,6 +29,7 @@ const CzEditor = (() => {
     lines: '<svg viewBox="0 0 24 24" class="v-ico"><path d="M4 15c4-7 12-7 16 0"/><line x1="5" y1="19" x2="19" y2="19"/></svg>',
     struct: '<svg viewBox="0 0 24 24" class="v-ico"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="10" x2="20" y2="10"/><line x1="4" y1="14" x2="20" y2="14"/><line x1="4" y1="18" x2="20" y2="18"/><line x1="16" y1="5" x2="16" y2="19" stroke-width="2"/></svg>',
     keys: '<svg viewBox="0 0 24 24" class="v-ico"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/><rect x="7.5" y="5" width="3" height="8" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="3" height="8" fill="currentColor" stroke="none"/></svg>',
+    touch: '<svg viewBox="0 0 24 24" class="v-ico"><path d="M12 11V4.5a1.5 1.5 0 0 1 3 0V11"/><path d="M15 10.5a1.5 1.5 0 0 1 3 0V13"/><path d="M18 11.5a1.5 1.5 0 0 1 3 0v3.5a6 6 0 0 1-6 6h-2.5a5.5 5.5 0 0 1-4.8-2.8L5.2 14a1.5 1.5 0 0 1 2.4-1.8L9 14V6.5a1.5 1.5 0 0 1 3 0"/></svg>',
     grip: '<svg viewBox="0 0 12 24" width="10" height="18" fill="currentColor"><circle cx="3.5" cy="6" r="1.3"/><circle cx="8.5" cy="6" r="1.3"/><circle cx="3.5" cy="12" r="1.3"/><circle cx="8.5" cy="12" r="1.3"/><circle cx="3.5" cy="18" r="1.3"/><circle cx="8.5" cy="18" r="1.3"/></svg>'
   };
 
@@ -43,6 +44,8 @@ const CzEditor = (() => {
     drawer: null,         // rests | acc | artic | lines | dyn | struct | null
     dur: "q", dots: 0, accArm: null, tuplet: null, chordMode: false,
     pitchStrip: true,
+    touchWrite: false,    // Por defecto false: "el lápiz escribe, los dedos navegan"
+    penDetected: false,
     voice: 0, caret: { m: 0, i: 0 }, sel: null,
     colorVoices: true, playing: false, modal: null,
     libFilter: "all", libQuery: "", libSort: "modified"
@@ -170,7 +173,7 @@ const CzEditor = (() => {
       dots: opts.dots !== undefined ? opts.dots : ui.dots,
       rest: !!opts.rest,
       accidental: opts.rest ? null : M.accidentalOf(opts.key),
-      provenance: { source: "keyboard", confidence: 1.0 }
+      provenance: { source: opts.source || "keyboard", confidence: 1.0 }
     };
     if (opts.tuplet) n.tuplet = opts.tuplet;
     if (opts.tieNext) n.tieNext = true;
@@ -204,14 +207,15 @@ const CzEditor = (() => {
       if (firstParts.length && spillParts.length) {
         pushHistory();
         const curList = notesOf(m, vi);
+        const src = note.provenance ? note.provenance.source : "keyboard";
         firstParts.forEach(p => curList.push(makeNoteObj({
-          key: note.keys[0], rest: note.rest, duration: p.duration, dots: p.dots, tieNext: !note.rest
+          key: note.keys[0], rest: note.rest, duration: p.duration, dots: p.dots, tieNext: !note.rest, source: src
         })));
         ensureMeasures(m + 2);
         const nextList = notesOf(m + 1, vi);
         spillParts.forEach((p, idx) => nextList.push(makeNoteObj({
           key: note.keys[0], rest: note.rest, duration: p.duration, dots: p.dots,
-          tieNext: !note.rest && idx < spillParts.length - 1
+          tieNext: !note.rest && idx < spillParts.length - 1, source: src
         })));
         ui.caret = { m: m + 1, i: nextList.length };
         ui.accArm = null;
@@ -549,6 +553,7 @@ const CzEditor = (() => {
       case "tuplet": return actTuplet();
       case "chord": ui.chordMode = !ui.chordMode; toast(ui.chordMode ? "Modo acorde: añade notas apiladas" : "Modo acorde desactivado"); return render();
       case "pitchStrip": ui.pitchStrip = !ui.pitchStrip; return renderEntryBar();
+      case "touchWrite": ui.touchWrite = !ui.touchWrite; toast(ui.touchWrite ? "Tocar con dedo escribe notas" : "El lápiz escribe · Los dedos navegan"); return render();
       case "bar": return actBarline(arg);
       case "addMeasure": return actAddMeasure();
       case "pitch": return stampPitch(arg);
@@ -804,6 +809,7 @@ const CzEditor = (() => {
         <div class="cz-eb-div"></div>
         <button class="cz-eb-btn" data-act="undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">${ICO.undo}</button>
         <button class="cz-eb-btn" data-act="redo" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">${ICO.redo}</button>
+        <button class="cz-eb-btn" data-act="touchWrite" title="Permitir estampar con dedo (por defecto solo lápiz)" aria-label="Estampar con dedo">${ICO.touch}</button>
         <button class="cz-eb-btn" data-act="pitchStrip" title="Mostrar / ocultar teclado de notas" aria-label="Teclado de notas">${ICO.keys}</button>
       </div>
       <div class="cz-eb-row cz-ed-pitchstrip" id="czPitchStrip">
@@ -957,6 +963,7 @@ const CzEditor = (() => {
     $(".cz-eb-btn[data-act='tie']").classList.toggle("active", !!(loc && loc.note.tieNext));
     $(".cz-eb-btn[data-act='tuplet']").classList.toggle("active", ui.tuplet === 3 || !!(loc && loc.note.tuplet === 3));
     $(".cz-eb-btn[data-act='chord']").classList.toggle("active", ui.chordMode);
+    $(".cz-eb-btn[data-act='touchWrite']").classList.toggle("active", ui.touchWrite);
     $(".cz-eb-btn[data-act='pitchStrip']").classList.toggle("active", ui.pitchStrip);
     $("#czPitchStrip").classList.toggle("hidden", !ui.pitchStrip);
 
@@ -1133,6 +1140,13 @@ const CzEditor = (() => {
     const curM = measures()[ui.caret.m];
     const activeV = curM ? curM.voices.filter(v => v.notes.length > 0).length : 0;
     $("#czFootR").textContent = VOICE_META[ui.voice].label + (activeV > 1 ? ` · Polifonía (${activeV} voces)` : "");
+    const status = $("#czStatus");
+    if (status) {
+      if (ui.tool === "select") status.textContent = "✦ Selección";
+      else if (ui.penDetected) status.textContent = "✦ Stylus · Dedos navegan";
+      else if (ui.touchWrite) status.textContent = "✦ Lápiz y Toque";
+      else status.textContent = "✦ Lápiz escribe · Dedos navegan";
+    }
   }
 
   function updateJson() {
@@ -1155,6 +1169,120 @@ const CzEditor = (() => {
     return el;
   }
 
+  function svgPoint(svg, e) {
+    const r = svg.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  function hitTestStaff(svgX, svgY) {
+    const clef = staff().clef;
+    const topDia = CLEF_TOP_DIA[clef] ?? 38;
+    for (let mi = 0; mi < lastLayout.length; mi++) {
+      const info = lastLayout[mi], st = info.stave;
+      const sx = st.getX(), sw = st.getWidth();
+      if (svgX < sx || svgX > sx + sw) continue;
+      const y0 = st.getYForLine(0), y4 = st.getYForLine(4);
+      if (svgY < y0 - 46 || svgY > y4 + 46) continue;
+
+      const sp = st.getSpacingBetweenLines();
+      const half = Math.max(-8, Math.min(16, Math.round((svgY - y0) / (sp / 2))));
+      const dia = topDia - half;
+      const step = STEPS[((dia % 7) + 7) % 7];
+      const oct = Math.floor(dia / 7);
+      const snapY = y0 + half * (sp / 2);
+
+      let acc = defaultAccFor(step);
+      if (ui.accArm === "#") acc = 1; else if (ui.accArm === "b") acc = -1;
+      else if (ui.accArm === "##") acc = 2; else if (ui.accArm === "bb") acc = -2;
+      else if (ui.accArm === "n") acc = 0;
+      const key = M.makeKey(step, acc, oct);
+
+      const xs = info.voiceXs[ui.voice] || [];
+      let snapX;
+      if (ui.chordMode && xs.length) snapX = xs[xs.length - 1] + 5;
+      else if (!xs.length) snapX = st.getNoteStartX() + 18;
+      else snapX = Math.min(xs[xs.length - 1] + 30, sx + sw - 16);
+
+      const accTxt = acc === 1 ? "♯" : acc === 2 ? "𝄪" : acc === -1 ? "♭" : acc === -2 ? "𝄫" : "";
+      return { mi, st, sp, y0, half, step, oct, key, label: step.toUpperCase() + accTxt + oct, snapX, snapY };
+    }
+    return null;
+  }
+
+  function renderGhost(ghostLayer, hit) {
+    ghostLayer.innerHTML = "";
+    if (!hit) return;
+    const accent = (ui.colorVoices && VOICE_META[ui.voice].color) || css("--accent") || "#7a1c32";
+    const { snapX: x, snapY: y, sp, y0, half, label } = hit;
+
+    // Líneas adicionales si la nota fantasma queda fuera del pentagrama
+    if (half < 0) {
+      for (let h = -2; h >= half; h -= 2) {
+        const ly = y0 + h * (sp / 2);
+        ghostLayer.appendChild(svgEl("line", { x1: x - 11, x2: x + 11, y1: ly, y2: ly, "stroke-width": 1.3 }, { stroke: accent, opacity: 0.55 }));
+      }
+    } else if (half > 8) {
+      for (let h = 10; h <= half; h += 2) {
+        const ly = y0 + h * (sp / 2);
+        ghostLayer.appendChild(svgEl("line", { x1: x - 11, x2: x + 11, y1: ly, y2: ly, "stroke-width": 1.3 }, { stroke: accent, opacity: 0.55 }));
+      }
+    }
+
+    // Cabeza de nota (blanca/redonda hueca, resto rellena)
+    const hollow = ui.dur === "w" || ui.dur === "h";
+    ghostLayer.appendChild(svgEl("ellipse", {
+      cx: x, cy: y, rx: 6.2, ry: 4.4, transform: `rotate(-18 ${x} ${y})`,
+      fill: hollow ? "var(--paper-bg)" : accent, "stroke-width": hollow ? 1.8 : 0
+    }, { stroke: accent, opacity: 0.58 }));
+
+    // Plica orientativa (salvo redonda)
+    if (ui.dur !== "w") {
+      const up = VOICE_META[ui.voice].stem > 0 ? half >= 4 : false;
+      const sx = up ? x + 5.5 : x - 5.5;
+      const sy2 = up ? y - 28 : y + 28;
+      ghostLayer.appendChild(svgEl("line", { x1: sx, x2: sx, y1: y, y2: sy2, "stroke-width": 1.5 }, { stroke: accent, opacity: 0.52 }));
+    }
+
+    // Alteración armada
+    if (ui.accArm) {
+      const at = svgEl("text", { x: x - 16, y: y + 4, "font-size": 14, "font-weight": 700 }, { fill: accent, opacity: 0.72 });
+      at.textContent = ACC_SYM[ui.accArm] || "";
+      ghostLayer.appendChild(at);
+    }
+
+    // Etiqueta discreta de altura (ej. F♯5)
+    const txt = svgEl("text", { class: "cz-ghost-pill", x: x + 11, y: y - 7 }, { fill: accent, opacity: 0.85 });
+    txt.textContent = label;
+    ghostLayer.appendChild(txt);
+  }
+
+  function stampAtStaff(hit, source) {
+    if (!hit) return;
+    ensureMeasures(hit.mi + 1);
+    const vi = ui.voice;
+    const list = readNotesOf(hit.mi, vi);
+
+    // En modo acorde, apila sobre la última nota del compás si existe
+    if (ui.chordMode && list.length && !list[list.length - 1].rest) {
+      const target = list[list.length - 1];
+      if (!target.keys.includes(hit.key)) {
+        pushHistory();
+        target.keys = M.sortKeys([...target.keys, hit.key]);
+        ui.accArm = null;
+        target.keys.forEach(k => previewTone(M.keyToMidi(k)));
+        return render();
+      }
+      return;
+    }
+
+    ui.sel = null;
+    ui.caret = { m: hit.mi, i: list.length };
+    const note = makeNoteObj({ key: hit.key, tuplet: ui.tuplet, source });
+    if (!insertAtCaret(note)) return;
+    previewTone(M.keyToMidi(hit.key));
+    render();
+  }
+
   function renderScore() {
     const count = displayCount();
     ensureMeasures(count);
@@ -1167,8 +1295,8 @@ const CzEditor = (() => {
 
     layout.forEach((info, mi) => {
       const st = info.stave;
-      const top = st.getYForLine(0) - 24, h = st.getYForLine(4) - st.getYForLine(0) + 48;
-      svg.appendChild(svgEl("rect", { x: st.getX(), y: top, width: st.getWidth(), height: h, fill: "transparent", "data-m": mi }, { cursor: "text" }));
+      const top = st.getYForLine(0) - 36, h = st.getYForLine(4) - st.getYForLine(0) + 72;
+      svg.appendChild(svgEl("rect", { x: st.getX(), y: top, width: st.getWidth(), height: h, fill: "transparent", "data-m": mi }, { cursor: ui.tool === "notes" ? "crosshair" : "default" }));
       if (info.over > 0) {
         const t = svgEl("text", { x: st.getX() + 6, y: st.getYForLine(4) + 32, "font-size": 11, "font-weight": 600 }, { fill: "var(--accent)" });
         t.textContent = "⚠ excede el compás";
@@ -1184,6 +1312,10 @@ const CzEditor = (() => {
         }, { fill: isSel ? "color-mix(in srgb, var(--accent) 18%, transparent)" : "transparent", cursor: "pointer" }));
       });
     });
+
+    // Capa de nota fantasma (encima de los pentagramas, pointer-events: none)
+    const ghostLayer = svgEl("g", { class: "cz-ghost-layer" });
+    svg.appendChild(ghostLayer);
 
     if (!ui.sel && ui.tool === "notes" && layout[ui.caret.m]) {
       const info = layout[ui.caret.m], st = info.stave;
@@ -1204,11 +1336,87 @@ const CzEditor = (() => {
       }
     }
 
-    svg.addEventListener("click", e => {
-      const t = e.target;
-      if (t.dataset && t.dataset.id) return select(t.dataset.id);
-      if (t.dataset && t.dataset.m !== undefined) {
-        const m = +t.dataset.m;
+    // ---- Pointer Events API: "El lápiz escribe; los dedos navegan" ----
+    let touchDown = null;
+
+    svg.addEventListener("pointermove", e => {
+      if (ui.tool !== "notes") return;
+      if (e.pointerType !== "mouse" && e.pointerType !== "pen") return;
+      if (e.target && e.target.dataset && e.target.dataset.id && !ui.chordMode) {
+        ghostLayer.innerHTML = "";
+        return;
+      }
+      const pt = svgPoint(svg, e);
+      renderGhost(ghostLayer, hitTestStaff(pt.x, pt.y));
+    });
+
+    svg.addEventListener("pointerleave", () => { ghostLayer.innerHTML = ""; });
+    svg.addEventListener("pointercancel", () => { ghostLayer.innerHTML = ""; touchDown = null; });
+
+    svg.addEventListener("pointerdown", e => {
+      const targetId = e.target && e.target.dataset ? e.target.dataset.id : null;
+      const targetM = e.target && e.target.dataset ? e.target.dataset.m : undefined;
+
+      // 1. STYLUS (pen): escribe directamente con rechazo de palma nativo
+      if (e.pointerType === "pen") {
+        if (!ui.penDetected) { ui.penDetected = true; syncFolioHeader(); }
+        e.preventDefault();
+        if (targetId && !ui.chordMode) return select(targetId);
+        if (ui.tool === "notes") {
+          const pt = svgPoint(svg, e);
+          const hit = hitTestStaff(pt.x, pt.y);
+          if (hit) return stampAtStaff(hit, "stylus");
+        }
+        if (targetM !== undefined) {
+          const m = +targetM;
+          ensureMeasures(m + 1);
+          ui.sel = null; ui.caret = { m, i: readNotesOf(m, ui.voice).length };
+          return render();
+        }
+        return;
+      }
+
+      // 2. RATÓN (escritorio): se comporta como lápiz en modo Notas para editar/probar
+      if (e.pointerType === "mouse") {
+        if (e.button !== 0) return;
+        if (targetId && !ui.chordMode) return select(targetId);
+        if (ui.tool === "notes") {
+          const pt = svgPoint(svg, e);
+          const hit = hitTestStaff(pt.x, pt.y);
+          if (hit) return stampAtStaff(hit, "keyboard");
+        }
+        if (targetM !== undefined) {
+          const m = +targetM;
+          ensureMeasures(m + 1);
+          ui.sel = null; ui.caret = { m, i: readNotesOf(m, ui.voice).length };
+          return render();
+        }
+        return;
+      }
+
+      // 3. DEDO (touch): NUNCA bloquea scroll/zoom nativo; solo registra un tap limpio
+      if (e.pointerType === "touch") {
+        touchDown = { x: e.clientX, y: e.clientY, t: Date.now(), targetId, targetM };
+      }
+    });
+
+    svg.addEventListener("pointerup", e => {
+      if (e.pointerType !== "touch" || !touchDown) return;
+      const dist = Math.hypot(e.clientX - touchDown.x, e.clientY - touchDown.y);
+      const dt = Date.now() - touchDown.t;
+      const info = touchDown;
+      touchDown = null;
+      // Si hubo arrastre (> 8px) o pulsación larga, fue navegación (scroll/zoom): no hacer nada
+      if (dist > 8 || dt > 340) return;
+
+      if (info.targetId && !ui.chordMode) return select(info.targetId);
+      if (ui.touchWrite && ui.tool === "notes") {
+        const pt = svgPoint(svg, e);
+        const hit = hitTestStaff(pt.x, pt.y);
+        if (hit) return stampAtStaff(hit, "keyboard");
+      }
+      if (info.targetM !== undefined) {
+        const m = +info.targetM;
         ensureMeasures(m + 1);
         ui.sel = null; ui.caret = { m, i: readNotesOf(m, ui.voice).length };
         render();

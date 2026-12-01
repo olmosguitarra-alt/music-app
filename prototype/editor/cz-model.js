@@ -16,6 +16,8 @@ const CzModel = (() => {
   const ACC_SYM = { "#": "♯", "b": "♭", "n": "♮", "##": "𝄪", "bb": "𝄫" };
   const REST_KEY = { treble: "b/4", bass: "d/3", alto: "c/4", tenor: "a/3" };
   const CLEF_REF = { treble: "b/4", bass: "d/3", alto: "c/4", tenor: "a/3" };
+  // Índice diatónico (oct*7 + step) de la línea superior (line 0) del pentagrama por clave
+  const CLEF_TOP_DIA = { treble: 38, bass: 26, alto: 32, tenor: 30 };
 
   const ARTICULATIONS = [
     { code: "a.",  label: "Staccato", sym: "·" },
@@ -244,7 +246,7 @@ const CzModel = (() => {
   }
 
   return {
-    STEPS, STEP_SEMI, QUARTER_TICKS, DUR_TICKS, DUR_ORDER, DUR_NAME, ACC_SYM, REST_KEY, CLEF_REF,
+    STEPS, STEP_SEMI, QUARTER_TICKS, DUR_TICKS, DUR_ORDER, DUR_NAME, ACC_SYM, REST_KEY, CLEF_REF, CLEF_TOP_DIA,
     ARTICULATIONS, DYNAMICS, SHORTCUT_PRESETS,
     INSTRUMENTS, CLEFS, TIME_SIGNATURES, TITLE_FONTS, TEXT_FONTS, KEY_FIFTHS, MAX_VOICES, VOICE_META,
     keyLabel, keySigAccidentals, parseKey, makeKey, keyToMidi, diatonic, midiToKey, accidentalOf, sortKeys,

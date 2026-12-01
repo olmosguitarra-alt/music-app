@@ -46,6 +46,8 @@
 #mode-editor .folio-title h2:focus { box-shadow: 0 0 0 1.5px var(--accent); }
 .cz-ed-caret { animation: czBlink 1s steps(2, start) infinite; }
 @keyframes czBlink { to { visibility: hidden; } }
+.cz-ghost-layer { pointer-events: none; transition: opacity 0.1s ease; }
+.cz-ghost-pill { font-family: var(--font-sans); font-size: 10px; font-weight: 700; }
 
 /* ---------- Textura compartida: Cristal templado (25% transparencia) ---------- */
 .cz-glass {
