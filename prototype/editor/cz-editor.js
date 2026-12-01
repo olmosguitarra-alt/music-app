@@ -53,15 +53,29 @@ const CzEditor = (() => {
   const undoStack = [], redoStack = [];
   const cleanups = [];
 
-  const editorLibrary = [
-    { id: "doc-bach", category: "modified", updatedAt: "Hoy · 19:45", make: () => M.exampleScore() },
-    { id: "doc-study", category: "draft", updatedAt: "Ayer · 18:10", make: () => {
-      const s = M.createEmptyScore();
-      s.metadata.title = "Estudio en Do mayor";
-      s.metadata.composer = "Borrador personal";
-      return s;
-    }}
-  ];
+  let savedRecords = [];
+  let currentDocMeta = { category: "created", createdAt: Date.now() };
+  let saveTimer = null;
+  let saveState = "Guardado";
+
+  function persistNow(categoryOverride) {
+    if (typeof CzStorage === "undefined" || !score) return Promise.resolve();
+    if (categoryOverride) currentDocMeta.category = categoryOverride;
+    const rec = CzStorage.makeRecord(currentDocId, score, currentDocMeta);
+    saveState = "Guardado offline";
+    return CzStorage.save(rec).then(() => CzStorage.setLastId(currentDocId)).then(async () => {
+      savedRecords = await CzStorage.list();
+      const footL = $("#czFootL");
+      if (footL) footL.textContent = `Compás ${score.metadata.timeSignature} · ${INSTRUMENTS[score.metadata.instrument].name} · ${saveState}`;
+    }).catch(() => {});
+  }
+  function scheduleAutoSave() {
+    if (typeof CzStorage === "undefined" || !score) return;
+    if (currentDocMeta.category === "created" && flatAllNotes().length > 0) currentDocMeta.category = "modified";
+    saveState = "Guardando…";
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => persistNow(), 320);
+  }
 
   const $ = sel => root.querySelector(sel);
   const $$ = sel => Array.from(root.querySelectorAll(sel));
@@ -491,7 +505,7 @@ const CzEditor = (() => {
     render();
   }
 
-  function createNewFromModal() {
+  async function createNewFromModal() {
     pushHistory();
     const next = M.createEmptyScore();
     next.metadata.title = $("#cz-s-title").value.trim() || "Sin título";
@@ -511,24 +525,73 @@ const CzEditor = (() => {
     ui.colorVoices = $("[data-set='colorVoices']").checked;
     score = next;
     currentDocId = "doc-" + Date.now().toString(36);
+    currentDocMeta = { category: "created", createdAt: Date.now() };
     ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 };
+    await persistNow("created");
     closeModal();
-    toast("Nueva partitura creada");
+    toast("Nueva partitura creada y guardada");
     render();
   }
 
-  function openLibraryDoc(id) {
+  async function openLibraryDoc(id) {
     if (id === currentDocId) { closeModal(); return; }
-    const item = editorLibrary.find(d => d.id === id);
-    if (!item) return;
+    await persistNow();
+    const rec = await CzStorage.get(id);
+    if (!rec || !rec.score) return;
     pushHistory();
-    score = item.make();
-    currentDocId = item.id;
+    score = M.migrateLegacy(JSON.parse(JSON.stringify(rec.score)));
+    currentDocId = rec.id;
+    currentDocMeta = { category: rec.category || "modified", createdAt: rec.createdAt || Date.now() };
+    await CzStorage.setLastId(currentDocId);
     ui.sel = null; ui.voice = 0;
-    ui.caret = { m: id === "doc-bach" ? 3 : 0, i: 0 };
+    let firstEmpty = 0;
+    score.staves[0].measures.forEach((m, idx) => { if (M.measureHasAnyNotes(m)) firstEmpty = idx + 1; });
+    ui.caret = { m: Math.min(firstEmpty, score.staves[0].measures.length - 1), i: 0 };
     closeModal();
     toast(`Abierta: ${score.metadata.title}`);
     render();
+  }
+
+  async function duplicateLibraryDoc(id) {
+    const rec = await CzStorage.duplicate(id);
+    if (!rec) return;
+    savedRecords = await CzStorage.list();
+    renderLibraryGrid();
+    toast(`Duplicada: ${rec.title}`);
+  }
+
+  async function deleteLibraryDoc(id) {
+    if (savedRecords.length <= 1) { toast("Debe quedar al menos una partitura en la biblioteca."); return; }
+    await CzStorage.remove(id);
+    savedRecords = await CzStorage.list();
+    if (id === currentDocId && savedRecords.length) {
+      await openLibraryDoc(savedRecords[0].id);
+    }
+    renderLibraryGrid();
+    toast("Partitura eliminada");
+  }
+
+  function triggerImportJson() {
+    const inp = $("#czImportFile");
+    if (inp) { inp.value = ""; inp.click(); }
+  }
+
+  async function handleImportJsonFile(file) {
+    if (!file) return;
+    try {
+      const txt = await file.text();
+      const parsed = JSON.parse(txt);
+      if (!parsed || !parsed.staves || !parsed.staves.length) throw new Error("Formato inválido");
+      const migrated = M.migrateLegacy(parsed);
+      const id = "doc-" + Date.now().toString(36);
+      const rec = CzStorage.makeRecord(id, migrated, { category: "modified" });
+      await CzStorage.save(rec);
+      savedRecords = await CzStorage.list();
+      await openLibraryDoc(id);
+      toast(`Importada: ${rec.title}`);
+    } catch (e) {
+      toast("No se pudo importar el archivo JSON.");
+    }
   }
 
   function toggleDrawer(name) {
@@ -572,6 +635,12 @@ const CzEditor = (() => {
       case "modal": return toggleModal(arg);
       case "createNew": return createNewFromModal();
       case "openDoc": return openLibraryDoc(arg);
+      case "dupDoc": return duplicateLibraryDoc(arg);
+      case "delDoc": return deleteLibraryDoc(arg);
+      case "exportXml": CzExport.downloadMusicXML(score); return toast("MusicXML 4.0 exportado");
+      case "exportPdf": CzExport.exportVectorPDF(score); return toast("Preparando PDF vectorial tamaño Carta…");
+      case "exportJson": CzExport.downloadJSON(score); return toast("Respaldo JSON descargado");
+      case "importJson": return triggerImportJson();
     }
   }
 
@@ -718,7 +787,11 @@ const CzEditor = (() => {
           </div>
         </div>
         <div class="cz-ed-modal-foot">
-          <div class="cz-ed-foot-group"><button class="cz-ed-btn ghost" data-act="modal:json">Modelo JSON</button></div>
+          <div class="cz-ed-foot-group">
+            <button class="cz-ed-btn ghost" data-act="exportXml" title="Exportar para Sibelius, Dorico o MuseScore">⬇ MusicXML</button>
+            <button class="cz-ed-btn ghost" data-act="exportPdf" title="Imprimir o guardar PDF vectorial">⬇ PDF</button>
+            <button class="cz-ed-btn ghost" data-act="modal:json">JSON</button>
+          </div>
           <div class="cz-ed-foot-group">
             <button class="cz-ed-btn" data-act="modal:">Aplicar a la actual</button>
             <button class="cz-ed-btn primary" data-act="createNew">Crear nueva partitura</button>
@@ -756,7 +829,13 @@ const CzEditor = (() => {
           <div class="cz-lib-grid" id="czLibGrid"></div>
         </div>
         <div class="cz-ed-modal-foot">
-          <span class="cz-ed-hint">Persistencia offline en IndexedDB y carpetas personalizadas se conectarán al definir la estructura final.</span>
+          <div class="cz-ed-foot-group">
+            <button class="cz-ed-btn" data-act="exportXml" title="Exportar obra actual a MusicXML 4.0">⬇ MusicXML 4.0</button>
+            <button class="cz-ed-btn" data-act="exportPdf" title="Exportar PDF vectorial tamaño Carta">⬇ PDF Vectorial</button>
+            <button class="cz-ed-btn ghost" data-act="exportJson" title="Descargar respaldo JSON">⬇ JSON</button>
+            <button class="cz-ed-btn ghost" data-act="importJson" title="Importar respaldo JSON">⬆ Importar</button>
+            <input type="file" id="czImportFile" accept="application/json,.json" style="display:none" />
+          </div>
           <button class="cz-ed-btn primary" data-act="modal:new">＋ Nueva partitura</button>
         </div>
       </div>`;
@@ -1045,32 +1124,29 @@ const CzEditor = (() => {
     if (name === "json") updateJson();
   }
 
-  function renderLibraryGrid() {
+  async function renderLibraryGrid() {
     const grid = $("#czLibGrid");
     if (!grid) return;
+    if (typeof CzStorage !== "undefined") savedRecords = await CzStorage.list();
     const catLabels = { current: "En edición", created: "Creada", modified: "Modificada", draft: "Borrador" };
-    const items = [
-      {
-        id: currentDocId, current: true, category: "current",
-        title: score.metadata.title || "Sin título",
-        composer: score.metadata.composer || "Sin compositor",
-        meta: `${INSTRUMENTS[score.metadata.instrument].name} · ${score.metadata.timeSignature} · ${M.keyLabel(score.metadata.key)}`,
-        updatedAt: "Abierta ahora"
-      },
-      ...editorLibrary.filter(d => d.id !== currentDocId).map(d => {
-        const s = d.make();
-        return {
-          id: d.id, current: false, category: d.category,
-          title: s.metadata.title, composer: s.metadata.composer || "Sin compositor",
-          meta: `${INSTRUMENTS[s.metadata.instrument].name} · ${s.metadata.timeSignature} · ${M.keyLabel(s.metadata.key)}`,
-          updatedAt: d.updatedAt
-        };
-      })
-    ];
+
+    const items = savedRecords.map(r => {
+      const isCur = r.id === currentDocId;
+      const instName = (INSTRUMENTS[r.instrument] && INSTRUMENTS[r.instrument].name) || "Piano";
+      return {
+        id: r.id, current: isCur, category: isCur ? "current" : (r.category || "modified"),
+        rawCategory: r.category || "modified",
+        title: (isCur ? score.metadata.title : r.title) || "Sin título",
+        composer: (isCur ? score.metadata.composer : r.composer) || "Sin compositor",
+        meta: `${instName} · ${r.timeSignature || "4/4"} · ${M.keyLabel(r.key || "C")}`,
+        updatedAt: isCur ? "Abierta ahora" : CzStorage.formatRelativeDate(r.updatedAt)
+      };
+    });
 
     const q = ui.libQuery.trim().toLowerCase();
     let list = items.filter(it => {
-      if (ui.libFilter !== "all" && it.category !== ui.libFilter) return false;
+      if (ui.libFilter === "current" && !it.current) return false;
+      else if (ui.libFilter !== "all" && ui.libFilter !== "current" && it.rawCategory !== ui.libFilter) return false;
       if (q && !(it.title + " " + it.composer + " " + it.meta).toLowerCase().includes(q)) return false;
       return true;
     });
@@ -1078,12 +1154,18 @@ const CzEditor = (() => {
     else if (ui.libSort === "composer") list.sort((a, b) => a.composer.localeCompare(b.composer));
 
     grid.innerHTML = list.length ? list.map(it => `
-      <button class="cz-lib-card${it.current ? " current" : ""}" data-act="openDoc:${it.id}">
-        <span class="cz-lib-badge">${catLabels[it.category] || it.category}</span>
-        <span class="cz-lib-card-title">${it.title}</span>
-        <span class="cz-lib-card-meta">${it.composer}</span>
-        <span class="cz-lib-card-meta">${it.meta} · ${it.updatedAt}</span>
-      </button>`).join("") : `<p class="cz-ed-hint">No hay partituras en esta clasificación todavía.</p>`;
+      <div class="cz-lib-card${it.current ? " current" : ""}">
+        <button class="cz-lib-card-main" data-act="openDoc:${it.id}">
+          <span class="cz-lib-badge">${catLabels[it.category] || it.category}</span>
+          <span class="cz-lib-card-title">${it.title}</span>
+          <span class="cz-lib-card-meta">${it.composer}</span>
+          <span class="cz-lib-card-meta">${it.meta} · ${it.updatedAt}</span>
+        </button>
+        <div class="cz-lib-card-actions">
+          <button class="cz-lib-mini" data-act="dupDoc:${it.id}" title="Duplicar">Duplicar</button>
+          <button class="cz-lib-mini danger" data-act="delDoc:${it.id}" title="Eliminar">Eliminar</button>
+        </div>
+      </div>`).join("") : `<p class="cz-ed-hint">No hay partituras en esta clasificación todavía.</p>`;
   }
 
   function applySetting(key, v) {
@@ -1135,7 +1217,7 @@ const CzEditor = (() => {
     $("#czSub").style.fontFamily = `"${score.settings.textFont}", Georgia, serif`;
     $("#czMeta").textContent = `${M.keyLabel(score.metadata.key)} • ♩ = ${score.metadata.tempoBpm}`;
     $("#czMeta").style.fontFamily = `"${score.settings.textFont}", Georgia, serif`;
-    $("#czFootL").textContent = `Compás ${score.metadata.timeSignature} · ${INSTRUMENTS[score.metadata.instrument].name}`;
+    $("#czFootL").textContent = `Compás ${score.metadata.timeSignature} · ${INSTRUMENTS[score.metadata.instrument].name} · ${saveState}`;
 
     const curM = measures()[ui.caret.m];
     const activeV = curM ? curM.voices.filter(v => v.notes.length > 0).length : 0;
@@ -1432,6 +1514,7 @@ const CzEditor = (() => {
     renderEntryBar();
     renderContextPopover();
     updateJson();
+    scheduleAutoSave();
   }
 
   // ======================================================================
@@ -1535,6 +1618,7 @@ const CzEditor = (() => {
     });
 
     on(root, "change", e => {
+      if (e.target.id === "czImportFile") { handleImportJsonFile(e.target.files[0]); return; }
       if (e.target.id === "czLibSort") { ui.libSort = e.target.value; renderLibraryGrid(); return; }
       const el = e.target.closest("[data-set]");
       if (!el) return;
@@ -1618,12 +1702,28 @@ const CzEditor = (() => {
     root = rootEl;
     score = M.createEmptyScore();
     currentDocId = "doc-current";
+    currentDocMeta = { category: "created", createdAt: Date.now() };
     ui.tool = "notes"; ui.drawer = null; ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 };
     ui.modal = null; ui.playing = false; ui.dots = 0; ui.tuplet = null; ui.chordMode = false;
     undoStack.length = 0; redoStack.length = 0;
     buildDOM();
     bindEvents();
     render();
+    if (typeof CzStorage !== "undefined") {
+      CzStorage.init().then(({ records, active }) => {
+        savedRecords = records;
+        if (active && active.score) {
+          score = M.migrateLegacy(JSON.parse(JSON.stringify(active.score)));
+          currentDocId = active.id;
+          currentDocMeta = { category: active.category || "modified", createdAt: active.createdAt || Date.now() };
+          let firstEmpty = 0;
+          score.staves[0].measures.forEach((m, idx) => { if (M.measureHasAnyNotes(m)) firstEmpty = idx + 1; });
+          ui.caret = { m: Math.min(firstEmpty, score.staves[0].measures.length - 1), i: 0 };
+          saveState = "Guardado offline";
+          render();
+        }
+      }).catch(() => {});
+    }
   }
   function unmount() {
     stopPlay();
