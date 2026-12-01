@@ -4,1038 +4,143 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Cadenza — Staff Editor (Sandbox)</title>
-
+  <meta name="theme-color" content="#6b172b" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Playfair+Display:wght@500;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Crimson+Pro:ital,wght@0,500;0,600;1,400&family=EB+Garamond:ital,wght@0,500;1,500&family=Inter:wght@400;500;600&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
 
-  <!-- VexFlow 4.2.4 (MIT): copia local para uso offline; CDN solo como respaldo -->
+  <!-- Hoja de estilos REAL de Cadenza (solo lectura): garantiza identidad idéntica -->
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Estilos exclusivos del editor (solo tokens de Cadenza) -->
+  <link rel="stylesheet" href="editor/cz-editor.css" />
+
+  <!-- VexFlow 4.2.4 (MIT): copia local para uso sin conexión; CDN solo como respaldo -->
   <script src="vendor/vexflow-4.2.4.js"></script>
   <script>if (!window.Vex) document.write('<script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.4/build/cjs/vexflow.js"><\/script>');</script>
-
-  <style>
-    :root {
-      --bg-linen: #f7efe7;
-      --paper-card: #fcf8f4;
-      --ink: #1a1512;
-      --ink-muted: #594d46;
-      --burgundy: #6b172b;
-      --burgundy-hover: #831d35;
-      --border-soft: rgba(74, 52, 46, 0.18);
-      --shadow-soft: 0 10px 30px rgba(44, 28, 22, 0.08);
-      --font-display: "Cinzel", Georgia, serif;
-      --font-serif: "Crimson Pro", Georgia, serif;
-      --font-sans: "Inter", -apple-system, sans-serif;
-      --title-font: "Cinzel", Georgia, serif;
-      --text-font: "Crimson Pro", Georgia, serif;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background: var(--bg-linen); color: var(--ink); font-family: var(--font-sans);
-      min-height: 100vh; display: flex; flex-direction: column; align-items: center;
-      padding: 20px 16px 140px 16px;
-    }
-    header { text-align: center; margin-bottom: 16px; max-width: 800px; }
-    .badge-sandbox {
-      display: inline-flex; padding: 4px 12px; border-radius: 999px;
-      background: rgba(107, 23, 43, 0.1); color: var(--burgundy);
-      font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 8px;
-    }
-    h1 { font-family: var(--font-display); font-size: 1.6rem; color: var(--burgundy); letter-spacing: 0.03em; }
-    p.subtitle { font-family: var(--font-serif); font-size: 1.1rem; color: var(--ink-muted); font-style: italic; }
-
-    /* ---------- Barra superior ---------- */
-    .toolbar { width: 100%; max-width: 1000px; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
-    .tbtn {
-      min-height: 40px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border-soft);
-      background: var(--paper-card); color: var(--ink); font: 500 0.85rem var(--font-sans); cursor: pointer;
-    }
-    .tbtn:hover { background: #eee5dc; }
-    .tbtn.primary { background: var(--burgundy); color: #fff; border-color: var(--burgundy); }
-    .tbtn.primary:hover { background: var(--burgundy-hover); }
-    .tbtn.on { background: rgba(107, 23, 43, 0.12); border-color: var(--burgundy); color: var(--burgundy); }
-    .spacer { flex: 1; }
-
-    /* ---------- Ajustes de partitura ---------- */
-    details.settings {
-      width: 100%; max-width: 1000px; background: var(--paper-card); border: 1px solid var(--border-soft);
-      border-radius: 12px; box-shadow: var(--shadow-soft); margin-bottom: 14px; padding: 10px 16px;
-    }
-    details.settings > summary {
-      cursor: pointer; font-family: var(--font-display); color: var(--burgundy); font-size: 0.95rem; letter-spacing: 0.03em; padding: 4px 0;
-    }
-    .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; padding: 12px 0 6px; }
-    .field label { display: block; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-muted); margin-bottom: 4px; }
-    .field input, .field select {
-      width: 100%; min-height: 40px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-soft);
-      background: #fff; color: var(--ink); font: 0.9rem var(--font-sans);
-    }
-    .field input[type="checkbox"] { width: 22px; min-height: 22px; }
-    .field.check { display: flex; align-items: center; gap: 10px; padding-top: 18px; }
-    .field.check label { margin: 0; }
-
-    /* ---------- Hoja ---------- */
-    .sheet-card {
-      background: var(--paper-card); border: 1px solid var(--border-soft); box-shadow: var(--shadow-soft);
-      border-radius: 12px; padding: 28px 24px; width: 100%; max-width: 1000px; margin-bottom: 18px;
-    }
-    .sheet-head { text-align: center; margin-bottom: 14px; }
-    .piece-title { font-family: var(--title-font); font-size: 1.7rem; color: var(--ink); }
-    .piece-sub { font-family: var(--text-font); font-size: 1.1rem; color: var(--ink-muted); font-style: italic; margin-top: 2px; }
-    .sheet-info { font-family: var(--text-font); font-size: 1rem; color: var(--ink-muted); display: flex; justify-content: space-between; margin: 6px 4px 8px; }
-    #scoreContainer { width: 100%; overflow-x: auto; }
-    #scoreContainer svg { display: block; margin: 0 auto; touch-action: pan-x pan-y pinch-zoom; }
-    .caret-line { animation: blink 1s steps(2, start) infinite; }
-    @keyframes blink { to { visibility: hidden; } }
-
-    .json-card { width: 100%; max-width: 1000px; background: var(--paper-card); border: 1px solid var(--border-soft); border-radius: 12px; padding: 12px 18px; }
-    .json-card summary { cursor: pointer; font-size: 0.88rem; font-weight: 600; color: var(--burgundy); }
-    pre.json-view {
-      background: #f1e8de; color: var(--ink); border: 1px solid var(--border-soft); padding: 14px; border-radius: 8px;
-      font-size: 0.78rem; overflow: auto; max-height: 260px; margin-top: 10px; font-family: "Courier New", monospace;
-    }
-    #sourceSummary { font-size: 0.82rem; color: var(--ink-muted); margin-top: 8px; }
-
-    /* ---------- Keypad flotante ---------- */
-    .keypad {
-      position: fixed; right: 18px; bottom: 18px; z-index: 50; width: 330px; max-width: calc(100vw - 16px);
-      background: var(--paper-card); border: 1px solid rgba(74, 52, 46, 0.35); border-radius: 14px;
-      box-shadow: 0 14px 40px rgba(44, 28, 22, 0.22); user-select: none; -webkit-user-select: none;
-    }
-    .kp-head {
-      display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: grab; touch-action: none;
-      border-bottom: 1px solid var(--border-soft); border-radius: 14px 14px 0 0; background: rgba(107, 23, 43, 0.06);
-    }
-    .kp-head:active { cursor: grabbing; }
-    .kp-title { font-family: var(--font-display); font-size: 0.85rem; color: var(--burgundy); letter-spacing: 0.04em; }
-    .kp-status { flex: 1; text-align: right; font-size: 0.7rem; color: var(--ink-muted); line-height: 1.25; }
-    .kp-collapse { min-width: 36px; min-height: 36px; border: 1px solid var(--border-soft); border-radius: 8px; background: var(--paper-card); cursor: pointer; font-size: 1rem; color: var(--ink); }
-    .keypad.collapsed .kp-body { display: none; }
-    .kp-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-    .kp-row { display: grid; gap: 6px; }
-    .kp-row.c5 { grid-template-columns: repeat(5, 1fr); }
-    .kp-row.c7 { grid-template-columns: repeat(7, 1fr); }
-    .kp-row.c4 { grid-template-columns: repeat(4, 1fr); }
-    .kp-label { font-size: 0.64rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); margin-bottom: -2px; }
-    .kp-btn {
-      min-height: 48px; border-radius: 9px; border: 1px solid var(--border-soft); background: #fff; color: var(--ink);
-      cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-      font-family: var(--font-sans); touch-action: manipulation; transition: background 0.1s;
-    }
-    .kp-btn:hover { background: #f1e8de; }
-    .kp-btn:active { background: #e6d9cc; }
-    .kp-btn .g { font-family: "Bravura Text", "Noto Music", "Segoe UI Symbol", "Apple Symbols", serif; font-size: 1.35rem; line-height: 1.1; }
-    .kp-btn .l { font-size: 0.58rem; color: var(--ink-muted); }
-    .kp-btn .p { font-family: var(--font-serif); font-size: 1.25rem; font-weight: 600; }
-    .kp-btn.active { background: var(--burgundy); border-color: var(--burgundy); color: #fff; }
-    .kp-btn.active .l { color: #f3d9de; }
-    .kp-btn.danger { color: var(--burgundy); }
-
-    #toast {
-      position: fixed; left: 50%; top: 18px; transform: translateX(-50%); background: var(--ink); color: #fff;
-      padding: 10px 18px; border-radius: 10px; font-size: 0.88rem; z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.2s;
-    }
-    #toast.show { opacity: 0.95; }
-  </style>
 </head>
-<body>
 
-  <header>
-    <div class="badge-sandbox">Laboratorio aislado · Hito 1</div>
-    <h1>Cadenza Staff Editor</h1>
-    <p class="subtitle">Escribe como músico. Edita como profesional.</p>
-  </header>
+<!-- Misma paleta con la que arranca la app (index.html: palette-linen) -->
+<body class="palette-linen">
 
-  <div class="toolbar">
-    <button class="tbtn primary" id="btnPlay">▶ Reproducir</button>
-    <button class="tbtn" data-act="undo">↶ Deshacer</button>
-    <button class="tbtn" data-act="redo">↷ Rehacer</button>
-    <span class="spacer"></span>
-    <button class="tbtn" id="btnExample">Cargar ejemplo</button>
-    <button class="tbtn" id="btnNew">Partitura nueva</button>
+  <!-- ==================================================================== -->
+  <!-- CASCARÓN SIMULADO DE CADENZA (solo sandbox): copia del HUD, fondo,    -->
+  <!-- dock de modos y selector de paletas. En la app real ya existen.       -->
+  <!-- ==================================================================== -->
+  <div class="top-glass-cintillo" aria-hidden="true"></div>
+  <div class="bottom-glass-cintillo" aria-hidden="true"></div>
+
+  <div class="bg-wind-staff" aria-hidden="true">
+    <svg viewBox="0 0 1440 900" preserveAspectRatio="none" width="100%" height="100%">
+      <defs>
+        <linearGradient id="helixFade" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="currentColor" stop-opacity="0.06" />
+          <stop offset="22%" stop-color="currentColor" stop-opacity="0.34" />
+          <stop offset="50%" stop-color="currentColor" stop-opacity="0.58" />
+          <stop offset="78%" stop-color="currentColor" stop-opacity="0.34" />
+          <stop offset="100%" stop-color="currentColor" stop-opacity="0.06" />
+        </linearGradient>
+      </defs>
+      <path d="M-40 880 C 260 640, 480 465, 720 450 C 960 435, 1180 260, 1480 20" stroke="url(#helixFade)" />
+      <path d="M-40 820 C 275 610, 490 460, 720 450 C 950 440, 1165 290, 1480 80" stroke="url(#helixFade)" />
+      <path d="M-40 760 C 290 580, 500 455, 720 450 C 940 445, 1150 320, 1480 140" stroke="url(#helixFade)" />
+      <path d="M-40 700 C 305 550, 510 452, 720 450 C 930 448, 1135 350, 1480 200" stroke="url(#helixFade)" />
+      <path d="M-40 640 C 320 520, 520 448, 720 450 C 920 452, 1120 380, 1480 260" stroke="url(#helixFade)" />
+    </svg>
   </div>
 
-  <!-- Menú de configuración de la partitura -->
-  <details class="settings">
-    <summary>⚙ Ajustes de la partitura</summary>
-    <div class="settings-grid">
-      <div class="field"><label for="s-title">Título</label><input id="s-title" data-set="title" type="text" /></div>
-      <div class="field"><label for="s-composer">Compositor</label><input id="s-composer" data-set="composer" type="text" /></div>
-      <div class="field"><label for="s-instrument">Instrumento</label><select id="s-instrument" data-set="instrument"></select></div>
-      <div class="field"><label for="s-clef">Clave</label>
-        <select id="s-clef" data-set="clef">
-          <option value="treble">Sol (agudos)</option><option value="bass">Fa (graves)</option>
-          <option value="alto">Do en 3.ª (alto)</option><option value="tenor">Do en 4.ª (tenor)</option>
-        </select></div>
-      <div class="field"><label for="s-ts">Compás</label>
-        <select id="s-ts" data-set="timeSignature">
-          <option>2/4</option><option>3/4</option><option>4/4</option><option>5/4</option>
-          <option>2/2</option><option>3/8</option><option>6/8</option><option>9/8</option><option>12/8</option>
-        </select></div>
-      <div class="field"><label for="s-key">Armadura</label><select id="s-key" data-set="key"></select></div>
-      <div class="field"><label for="s-mps">Compases por sistema</label>
-        <select id="s-mps" data-set="mps"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></div>
-      <div class="field"><label for="s-systems">Sistemas (mínimo)</label>
-        <select id="s-systems" data-set="systems"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select></div>
-      <div class="field"><label for="s-tempo">Tempo (BPM)</label><input id="s-tempo" data-set="tempoBpm" type="number" min="30" max="240" /></div>
-      <div class="field"><label for="s-speed">Velocidad de reproducción (%)</label><input id="s-speed" data-set="speed" type="number" min="25" max="200" step="5" /></div>
-      <div class="field"><label for="s-tfont">Fuente de títulos</label>
-        <select id="s-tfont" data-set="titleFont">
-          <option>Cinzel</option><option>Playfair Display</option><option>Cormorant Garamond</option><option>EB Garamond</option><option>Crimson Pro</option>
-        </select></div>
-      <div class="field"><label for="s-xfont">Fuente de textos</label>
-        <select id="s-xfont" data-set="textFont">
-          <option>Crimson Pro</option><option>Cormorant Garamond</option><option>EB Garamond</option><option>Playfair Display</option><option>Inter</option>
-        </select></div>
-      <div class="field check"><input id="s-colors" data-set="colorVoices" type="checkbox" /><label for="s-colors">Colorear voces (solo edición)</label></div>
+  <header class="floating-hud-top" id="floatingHudTop">
+    <div class="cadenza-brand-head">
+      <div class="cadenza-logo-badge" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="38" height="38">
+          <rect width="64" height="64" rx="16" fill="var(--accent)"/>
+          <path d="M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4" stroke="var(--accent-ink)" stroke-opacity=".44" stroke-width="1.6" fill="none"/>
+          <text x="18" y="45" font-family="Georgia,serif" font-size="38" fill="var(--accent-ink)">C</text>
+        </svg>
+      </div>
+      <div class="cadenza-brand-text">
+        <span class="cadenza-wordmark">Cadenza</span>
+        <span class="hud-piece-name" id="hudPieceTitle">Sandbox del Editor</span>
+      </div>
     </div>
-  </details>
-
-  <main class="sheet-card">
-    <div class="sheet-head">
-      <div class="piece-title" id="lblTitle"></div>
-      <div class="piece-sub" id="lblComposer"></div>
+    <div class="hud-center-tools" id="hudCenterTools"></div>
+    <div class="hud-right-cluster">
+      <button class="btn-gear-minimal" id="btnSettingsDrawer" title="Configuración y paletas" aria-label="Configuración">
+        <svg viewBox="0 0 24 24" class="v-ico"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
     </div>
-    <div class="sheet-info"><span id="lblTempo"></span><span id="lblInstrument"></span></div>
-    <div id="scoreContainer"></div>
-  </main>
+  </header>
 
-  <section class="json-card">
-    <details>
-      <summary>Modelo de datos (Cadenza Music Model) en tiempo real</summary>
-      <div id="sourceSummary"></div>
-      <pre class="json-view" id="jsonDisplay"></pre>
-    </details>
-  </section>
+  <!-- ==================================================================== -->
+  <!-- MODO EDITOR: el módulo CzEditor construye aquí todo su contenido.     -->
+  <!-- Equivale al <main id="mode-editor"> de index.html (líneas 1082-1130). -->
+  <!-- ==================================================================== -->
+  <main id="mode-editor" class="canvas-view active"></main>
 
-  <!-- Keypad flotante estilo Sibelius -->
-  <aside class="keypad" id="keypad" aria-label="Keypad de notas">
-    <div class="kp-head" id="kpHead">
-      <span class="kp-title">KEYPAD</span>
-      <span class="kp-status" id="kpStatus"></span>
-      <button class="kp-collapse" id="kpCollapse" title="Plegar / desplegar">▾</button>
+  <!-- Dock inferior de modos (igual que la app; Biblioteca y Partitura son del cascarón) -->
+  <div class="bottom-nav-dock" id="bottomNavDock">
+    <nav class="glass-pill mode-segmented bottom-mode-capsule" aria-label="Modos de la aplicación">
+      <button class="seg-btn" data-mode="library" title="Biblioteca (no disponible en el sandbox)" aria-label="Biblioteca">
+        <svg viewBox="0 0 24 24" class="v-ico"><rect x="4" y="4" width="14" height="4" rx="1"/><rect x="6" y="10" width="14" height="4" rx="1"/><rect x="4" y="16" width="14" height="4" rx="1"/></svg>
+      </button>
+      <button class="seg-btn" data-mode="performer" title="Visor (no disponible en el sandbox)" aria-label="Visor de Partitura">
+        <svg viewBox="0 0 24 24" class="v-ico"><ellipse cx="8.5" cy="17.5" rx="3.2" ry="2.4" transform="rotate(-18 8.5 17.5)"/><path d="M11.5 16.8V4.5c2.2 1.2 4.6 2.3 5.1 5 .3 1.6-.4 3-1.4 3.9"/></svg>
+      </button>
+      <button class="seg-btn active" data-mode="editor" title="Editor" aria-label="Editor">
+        <svg viewBox="0 0 24 24" class="v-ico"><path d="M3 8h9M3 12h6M3 16h13M3 20h18"/><path d="M13.5 14.5L19.5 4.5l2.5 1.5-6 10-3 1.5z"/></svg>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Cajón de configuración con las 5 paletas (copia del de la app) -->
+  <aside class="settings-drawer hidden" id="settingsDrawer">
+    <div class="settings-head">
+      <span class="settings-title">Configuración</span>
+      <button class="btn-bare-x" id="btnCloseDrawer" aria-label="Cerrar configuración">✕</button>
     </div>
-    <div class="kp-body">
-      <div class="kp-label">Figuras</div>
-      <div class="kp-row c5">
-        <button class="kp-btn" data-act="dur:w" title="Redonda (1)"><span class="g">𝅝</span><span class="l">1 · Redonda</span></button>
-        <button class="kp-btn" data-act="dur:h" title="Blanca (2)"><span class="g">𝅗𝅥</span><span class="l">2 · Blanca</span></button>
-        <button class="kp-btn" data-act="dur:q" title="Negra (3)"><span class="g">♩</span><span class="l">3 · Negra</span></button>
-        <button class="kp-btn" data-act="dur:8" title="Corchea (4)"><span class="g">♪</span><span class="l">4 · Corchea</span></button>
-        <button class="kp-btn" data-act="dur:16" title="Semicorchea (5)"><span class="g">𝅘𝅥𝅯</span><span class="l">5 · Semic.</span></button>
-      </div>
-      <div class="kp-label">Alteraciones y valor</div>
-      <div class="kp-row c5">
-        <button class="kp-btn" data-act="acc:#" title="Sostenido (+)"><span class="g">♯</span><span class="l">+</span></button>
-        <button class="kp-btn" data-act="acc:b" title="Bemol (-)"><span class="g">♭</span><span class="l">−</span></button>
-        <button class="kp-btn" data-act="acc:n" title="Becuadro (0)"><span class="g">♮</span><span class="l">0</span></button>
-        <button class="kp-btn" data-act="dot" title="Puntillo (.)"><span class="g">•</span><span class="l">Puntillo</span></button>
-        <button class="kp-btn" data-act="rest" title="Silencio (R)"><span class="g">𝄽</span><span class="l">R · Silencio</span></button>
-      </div>
-      <div class="kp-label">Altura</div>
-      <div class="kp-row c7">
-        <button class="kp-btn" data-act="pitch:c"><span class="p">C</span></button>
-        <button class="kp-btn" data-act="pitch:d"><span class="p">D</span></button>
-        <button class="kp-btn" data-act="pitch:e"><span class="p">E</span></button>
-        <button class="kp-btn" data-act="pitch:f"><span class="p">F</span></button>
-        <button class="kp-btn" data-act="pitch:g"><span class="p">G</span></button>
-        <button class="kp-btn" data-act="pitch:a"><span class="p">A</span></button>
-        <button class="kp-btn" data-act="pitch:b"><span class="p">B</span></button>
-      </div>
-      <div class="kp-row c4">
-        <button class="kp-btn" data-act="step:1" title="Subir un grado (↑)"><span class="g">↑</span><span class="l">Grado</span></button>
-        <button class="kp-btn" data-act="step:-1" title="Bajar un grado (↓)"><span class="g">↓</span><span class="l">Grado</span></button>
-        <button class="kp-btn" data-act="semi:1" title="Subir un semitono"><span class="g">⇡</span><span class="l">Semitono</span></button>
-        <button class="kp-btn" data-act="semi:-1" title="Bajar un semitono"><span class="g">⇣</span><span class="l">Semitono</span></button>
-      </div>
-      <div class="kp-row c4">
-        <button class="kp-btn" data-act="oct:1" title="Subir octava (Shift+↑)"><span class="g">⤒</span><span class="l">Octava</span></button>
-        <button class="kp-btn" data-act="oct:-1" title="Bajar octava (Shift+↓)"><span class="g">⤓</span><span class="l">Octava</span></button>
-        <button class="kp-btn" data-act="measure:-1" title="Compás anterior"><span class="g">⏮</span><span class="l">Compás</span></button>
-        <button class="kp-btn" data-act="measure:1" title="Compás siguiente"><span class="g">⏭</span><span class="l">Compás</span></button>
-      </div>
-      <div class="kp-row c4">
-        <button class="kp-btn" data-act="left" title="←"><span class="g">◀</span><span class="l">Nota</span></button>
-        <button class="kp-btn" data-act="right" title="→"><span class="g">▶</span><span class="l">Nota</span></button>
-        <button class="kp-btn danger" data-act="delete" title="Borrar (Supr)"><span class="g">⌫</span><span class="l">Borrar</span></button>
-        <button class="kp-btn" data-act="deselect" title="Deseleccionar (Esc)"><span class="g">✕</span><span class="l">Esc</span></button>
+    <div class="settings-section">
+      <span class="settings-label">Paleta de colores</span>
+      <div class="settings-palette-list" id="paletteMenu">
+        <button class="palette-opt" data-palette="palette-luthier"><span class="pal-circle pc-luthier"></span><span>Lutier &amp; Ébano</span></button>
+        <button class="palette-opt" data-palette="palette-henle"><span class="pal-circle pc-henle"></span><span>Henle Urtext</span></button>
+        <button class="palette-opt active" data-palette="palette-linen"><span class="pal-circle pc-linen"></span><span>Papel Lino</span></button>
+        <button class="palette-opt" data-palette="palette-velvet"><span class="pal-circle pc-velvet"></span><span>Grafito Studio</span></button>
+        <button class="palette-opt" data-palette="palette-cadenza"><span class="pal-circle pc-cadenza"></span><span>Burdeos &amp; Marfil</span></button>
       </div>
     </div>
   </aside>
 
-  <div id="toast"></div>
+  <div class="glass-pill hud-status hidden" id="shellNote" style="position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:150;">
+    Este modo pertenece a la app principal (el sandbox solo contiene el Editor).
+  </div>
 
+  <script src="editor/cz-model.js"></script>
+  <script src="editor/cz-engrave.js"></script>
+  <script src="editor/cz-editor.js"></script>
   <script>
-    // =========================================================================
-    // 1. CONSTANTES MUSICALES
-    // =========================================================================
-    const STEPS = ["c", "d", "e", "f", "g", "a", "b"];
-    const STEP_SEMI = [0, 2, 4, 5, 7, 9, 11];
-    const DUR_TICKS = { "w": 64, "h": 32, "q": 16, "8": 8, "16": 4 };      // 64 ticks = redonda
-    const DUR_NAME = { "w": "Redonda", "h": "Blanca", "q": "Negra", "8": "Corchea", "16": "Semicorchea" };
-    const ACC_SYM = { "#": "♯", "b": "♭", "n": "♮" };
-    const REST_KEY = { treble: "b/4", bass: "d/3", alto: "c/4", tenor: "a/3" };
-    const CLEF_REF = { treble: "b/4", bass: "d/3", alto: "c/4", tenor: "a/3" };   // altura de referencia inicial
-    const VOICE_COLORS = ["#1a1512", "#1d4e89", "#2f7d4f", "#a65d12"];            // solo en edición
-    const INK_SELECT = "#831d35";
+    // ---- Lógica mínima del cascarón (en la app real la aporta app.js) ----
+    (function shell() {
+      const PALETTES = ["palette-luthier", "palette-henle", "palette-linen", "palette-velvet", "palette-cadenza"];
+      const drawer = document.getElementById("settingsDrawer");
+      document.getElementById("btnSettingsDrawer").addEventListener("click", e => { e.stopPropagation(); drawer.classList.toggle("hidden"); });
+      document.getElementById("btnCloseDrawer").addEventListener("click", () => drawer.classList.add("hidden"));
+      drawer.addEventListener("click", e => e.stopPropagation());
+      document.addEventListener("click", () => drawer.classList.add("hidden"));
 
-    const INSTRUMENTS = {
-      piano:   { name: "Piano", clef: "treble" },
-      guitar:  { name: "Guitarra", clef: "treble" },
-      violin:  { name: "Violín", clef: "treble" },
-      viola:   { name: "Viola", clef: "alto" },
-      cello:   { name: "Violonchelo", clef: "bass" },
-      bass:    { name: "Contrabajo", clef: "bass" },
-      flute:   { name: "Flauta", clef: "treble" },
-      clarinet:{ name: "Clarinete", clef: "treble" },
-      trumpet: { name: "Trompeta", clef: "treble" },
-      trombone:{ name: "Trombón", clef: "bass" },
-      voice:   { name: "Voz", clef: "treble" },
-      tenor:   { name: "Voz de tenor", clef: "tenor" }
-    };
-
-    const KEY_FIFTHS = {
-      "C": 0, "G": 1, "D": 2, "A": 3, "E": 4, "B": 5, "F#": 6, "F": -1, "Bb": -2, "Eb": -3, "Ab": -4, "Db": -5, "Gb": -6,
-      "Am": 0, "Em": 1, "Bm": 2, "F#m": 3, "C#m": 4, "Dm": -1, "Gm": -2, "Cm": -3, "Fm": -4, "Bbm": -5
-    };
-    const SHARP_ORDER = ["f", "c", "g", "d", "a", "e", "b"];
-    const FLAT_ORDER = ["b", "e", "a", "d", "g", "c", "f"];
-
-    function keySigAccidentals(key) {
-      const map = { c: 0, d: 0, e: 0, f: 0, g: 0, a: 0, b: 0 };
-      const f = KEY_FIFTHS[key] || 0;
-      if (f > 0) SHARP_ORDER.slice(0, f).forEach(s => map[s] = 1);
-      if (f < 0) FLAT_ORDER.slice(0, -f).forEach(s => map[s] = -1);
-      return map;
-    }
-
-    // ---- Utilidades de altura ----
-    function parseKey(k) {
-      const m = /^([a-g])(bb|b|##|#|n)?\/(-?\d+)$/.exec(k);
-      const accTxt = m[2] || "";
-      const acc = accTxt === "#" ? 1 : accTxt === "##" ? 2 : accTxt === "b" ? -1 : accTxt === "bb" ? -2 : 0;
-      return { step: m[1], acc, oct: parseInt(m[3], 10) };
-    }
-    function makeKey(step, acc, oct) {
-      const t = acc > 0 ? "#".repeat(acc) : acc < 0 ? "b".repeat(-acc) : "";
-      return `${step}${t}/${oct}`;
-    }
-    function keyToMidi(k) {
-      const p = parseKey(k);
-      return (p.oct + 1) * 12 + STEP_SEMI[STEPS.indexOf(p.step)] + p.acc;
-    }
-    function diatonic(k) { const p = parseKey(k); return p.oct * 7 + STEPS.indexOf(p.step); }
-    function midiToKey(midi, preferSharp) {
-      const sharps = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
-      const flats = ["c", "db", "d", "eb", "e", "f", "gb", "g", "ab", "a", "bb", "b"];
-      const oct = Math.floor(midi / 12) - 1;
-      return `${(preferSharp ? sharps : flats)[((midi % 12) + 12) % 12]}/${oct}`;
-    }
-    function accidentalOf(k) {
-      const p = parseKey(k);
-      return p.acc > 0 ? "#" : p.acc < 0 ? "b" : null;
-    }
-
-    // ---- Utilidades rítmicas ----
-    function noteTicks(n) { const t = DUR_TICKS[n.duration]; return n.dots ? t * 1.5 : t; }
-    function capacity(ts) { const [n, d] = ts.split("/").map(Number); return n * 64 / d; }
-    function measureTicks(m) { return m.voices[0].notes.reduce((s, n) => s + noteTicks(n), 0); }
-
-    // =========================================================================
-    // 2. MODELO CENTRAL (Cadenza Music Model v1.0)
-    // =========================================================================
-    let idCounter = 0;
-    function genId() { return "n" + Date.now().toString(36) + (idCounter++).toString(36); }
-
-    function emptyMeasure(num) {
-      return { measureNumber: num, voices: [{ voiceId: "voice-1", notes: [] }] };
-    }
-    function createEmptyScore() {
-      return {
-        cadenzaVersion: "1.0",
-        metadata: { title: "Sin título", composer: "", key: "C", timeSignature: "4/4", tempoBpm: 90, instrument: "piano" },
-        settings: { measuresPerSystem: 3, systems: 2, playbackSpeed: 100, titleFont: "Cinzel", textFont: "Crimson Pro" },
-        staves: [{ staffId: "staff-1", clef: "treble", measures: [1, 2, 3, 4, 5, 6].map(emptyMeasure) }]
-      };
-    }
-
-    // Migración del formato legado (measures[].notes) al formato con voces
-    function migrateLegacy(doc) {
-      doc.settings = Object.assign({ measuresPerSystem: 3, systems: 2, playbackSpeed: 100, titleFont: "Cinzel", textFont: "Crimson Pro" }, doc.settings || {});
-      doc.metadata.instrument = doc.metadata.instrument || "piano";
-      doc.staves.forEach(st => st.measures.forEach(m => {
-        if (!m.voices) { m.voices = [{ voiceId: "voice-1", notes: m.notes || [] }]; delete m.notes; }
-        m.voices.forEach(v => v.notes.forEach(n => {
-          n.id = n.id || genId();
-          n.dots = n.dots || 0;
-          n.rest = !!n.rest;
-          n.accidental = n.rest ? null : accidentalOf(n.keys[0]);
-          n.provenance = n.provenance || { source: "keyboard", confidence: 1.0 };
-        }));
+      document.querySelectorAll(".palette-opt").forEach(btn => btn.addEventListener("click", () => {
+        document.body.classList.remove(...PALETTES);
+        document.body.classList.add(btn.dataset.palette);
+        document.querySelectorAll(".palette-opt").forEach(b => b.classList.toggle("active", b === btn));
       }));
-      return doc;
-    }
 
-    function exampleScore() {
-      return migrateLegacy({
-        cadenzaVersion: "1.0",
-        metadata: { title: "Preludio en Re menor", composer: "J. S. Bach", key: "Dm", timeSignature: "3/4", tempoBpm: 68 },
-        staves: [{
-          staffId: "staff-1", clef: "treble",
-          measures: [
-            { measureNumber: 1, notes: [
-              { keys: ["d/4"], duration: "q", provenance: { source: "stylus", confidence: 0.99 } },
-              { keys: ["f/4"], duration: "q", provenance: { source: "keyboard", confidence: 1.0 } },
-              { keys: ["a/4"], duration: "q", provenance: { source: "audio-mic", confidence: 0.88 } } ] },
-            { measureNumber: 2, notes: [
-              { keys: ["d/5"], duration: "h", provenance: { source: "pdf-import", confidence: 0.94 } },
-              { keys: ["c#/5"], duration: "q", provenance: { source: "stylus", confidence: 0.97 } } ] },
-            { measureNumber: 3, notes: [
-              { keys: ["d/5"], duration: "8", provenance: { source: "keyboard", confidence: 1 } },
-              { keys: ["e/5"], duration: "8", provenance: { source: "keyboard", confidence: 1 } },
-              { keys: ["f/5"], duration: "q", dots: 1, provenance: { source: "keyboard", confidence: 1 } },
-              { keys: ["b/4"], duration: "8", rest: true, provenance: { source: "keyboard", confidence: 1 } } ] },
-            { measureNumber: 4, notes: [] }, { measureNumber: 5, notes: [] }, { measureNumber: 6, notes: [] }
-          ]
-        }]
-      });
-    }
+      let t;
+      document.querySelectorAll(".seg-btn[data-mode]").forEach(btn => btn.addEventListener("click", () => {
+        if (btn.dataset.mode === "editor") return;
+        const note = document.getElementById("shellNote");
+        note.classList.remove("hidden"); clearTimeout(t); t = setTimeout(() => note.classList.add("hidden"), 2200);
+      }));
 
-    // =========================================================================
-    // 3. ESTADO DEL EDITOR
-    // =========================================================================
-    let score = createEmptyScore();
-    const ui = {
-      dur: "q", dot: false, accArm: null,
-      caret: { m: 0, i: 0 }, sel: null,
-      colorVoices: false, playing: false
-    };
-    const undoStack = [], redoStack = [];
-
-    function staff() { return score.staves[0]; }
-    function measures() { return staff().measures; }
-    function notesOf(m) { return measures()[m].voices[0].notes; }
-
-    function ensureMeasures(count) {
-      const ms = measures();
-      while (ms.length < count) ms.push(emptyMeasure(ms.length + 1));
-    }
-    function displayCount() {
-      const mps = score.settings.measuresPerSystem;
-      let last = -1;
-      measures().forEach((m, i) => { if (m.voices[0].notes.length) last = i; });
-      last = Math.max(last, ui.caret.m);
-      const needed = Math.max(score.settings.systems * mps, Math.ceil((last + 1) / mps) * mps);
-      return needed;
-    }
-
-    function snapshot() { return JSON.stringify(score); }
-    function pushHistory() {
-      undoStack.push(snapshot());
-      if (undoStack.length > 120) undoStack.shift();
-      redoStack.length = 0;
-    }
-    function restore(json) {
-      score = JSON.parse(json);
-      ui.sel = null;
-      ensureMeasures(displayCount());
-      ui.caret.m = Math.min(ui.caret.m, measures().length - 1);
-      ui.caret.i = Math.min(ui.caret.i, notesOf(ui.caret.m).length);
-    }
-    function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); render(); }
-    function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); render(); }
-
-    // Localiza una nota por id → {m, i, note}
-    function findNote(id) {
-      const ms = measures();
-      for (let m = 0; m < ms.length; m++) {
-        const notes = ms[m].voices[0].notes;
-        for (let i = 0; i < notes.length; i++) if (notes[i].id === id) return { m, i, note: notes[i] };
-      }
-      return null;
-    }
-    function flatNotes() {
-      const out = [];
-      measures().forEach((ms, m) => ms.voices[0].notes.forEach((note, i) => out.push({ m, i, note })));
-      return out;
-    }
-
-    // =========================================================================
-    // 4. EDICIÓN
-    // =========================================================================
-    let toastTimer;
-    function toast(msg) {
-      const t = document.getElementById("toast");
-      t.textContent = msg; t.classList.add("show");
-      clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
-    }
-
-    function selectedLoc() { return ui.sel ? findNote(ui.sel) : null; }
-
-    // Altura de referencia: nota anterior al cursor o, en su defecto, la referencia de la clave
-    function referenceDiatonic() {
-      const loc = selectedLoc();
-      if (loc && !loc.note.rest) return diatonic(loc.note.keys[0]);
-      const flat = flatNotes();
-      let before = 0;
-      for (let m = 0; m < ui.caret.m; m++) before += notesOf(m).length;
-      before += ui.caret.i;
-      for (let k = before - 1; k >= 0; k--) if (!flat[k].note.rest) return diatonic(flat[k].note.keys[0]);
-      return diatonic(CLEF_REF[staff().clef]);
-    }
-    function nearestOctave(step, refDia) {
-      let best = 4, bestD = 1e9;
-      for (let oct = 0; oct <= 8; oct++) {
-        const d = Math.abs(oct * 7 + STEPS.indexOf(step) - refDia);
-        if (d < bestD) { bestD = d; best = oct; }
-      }
-      return best;
-    }
-
-    function newNote(opts) {
-      const n = {
-        id: genId(), keys: [REST_KEY[staff().clef]], duration: ui.dur, dots: ui.dot ? 1 : 0, rest: !!opts.rest,
-        accidental: null, provenance: { source: "keyboard", confidence: 1.0 }
-      };
-      if (!opts.rest) { n.keys = [opts.key]; n.accidental = accidentalOf(opts.key); }
-      return n;
-    }
-
-    // Inserta en el cursor (si cabe en el compás)
-    function insertAtCaret(note) {
-      const { m, i } = ui.caret;
-      ensureMeasures(m + 1);
-      const cap = capacity(score.metadata.timeSignature);
-      const used = measureTicks(measures()[m]);
-      if (used + noteTicks(note) > cap + 1e-9) {
-        toast(`No cabe en el compás ${m + 1} (quedan ${Math.max(0, cap - used) / 16} tiempos de negra). Usa una figura menor.`);
-        return false;
-      }
-      pushHistory();
-      notesOf(m).splice(i, 0, note);
-      ui.caret.i = i + 1;
-      if (used + noteTicks(note) >= cap - 1e-9) { ensureMeasures(m + 2); ui.caret = { m: m + 1, i: 0 }; }
-      ui.accArm = null;
-      return true;
-    }
-
-    function defaultAccFor(step) {
-      const ks = keySigAccidentals(score.metadata.key);
-      return ks[step] || 0;
-    }
-
-    function stampPitch(step) {
-      const loc = selectedLoc();
-      let acc = defaultAccFor(step);
-      if (ui.accArm === "#") acc = 1; else if (ui.accArm === "b") acc = -1; else if (ui.accArm === "n") acc = 0;
-      const oct = nearestOctave(step, referenceDiatonic());
-      const key = makeKey(step, acc, oct);
-      if (loc) {
-        pushHistory();
-        loc.note.rest = false; loc.note.keys = [key]; loc.note.accidental = accidentalOf(key);
-        loc.note.provenance = { source: "keyboard", confidence: 1.0 };
-        ui.accArm = null;
-      } else {
-        if (!insertAtCaret(newNote({ key }))) return;
-      }
-      previewTone(keyToMidi(key));
-      render();
-    }
-
-    function actDuration(d) {
-      const loc = selectedLoc();
-      ui.dur = d;
-      if (loc) {
-        const old = loc.note.duration;
-        loc.note.duration = d;
-        if (!fits(loc.m)) { loc.note.duration = old; ui.dur = old; toast("Esa figura no cabe en el compás."); }
-        else { loc.note.duration = old; pushHistory(); loc.note.duration = d; }
-      }
-      render();
-    }
-    function actDot() {
-      const loc = selectedLoc();
-      if (loc) {
-        const old = loc.note.dots;
-        loc.note.dots = old ? 0 : 1;
-        if (!fits(loc.m)) { loc.note.dots = old; toast("El puntillo no cabe en el compás."); }
-        else { const nv = loc.note.dots; loc.note.dots = old; pushHistory(); loc.note.dots = nv; ui.dot = !!nv; }
-      } else ui.dot = !ui.dot;
-      render();
-    }
-    function fits(m) { return measureTicks(measures()[m]) <= capacity(score.metadata.timeSignature) + 1e-9; }
-
-    function actAccidental(a) {
-      const loc = selectedLoc();
-      if (loc && !loc.note.rest) {
-        const p = parseKey(loc.note.keys[0]);
-        let acc = p.acc;
-        if (a === "#") acc = p.acc === 1 ? defaultAccFor(p.step) : 1;
-        else if (a === "b") acc = p.acc === -1 ? defaultAccFor(p.step) : -1;
-        else acc = 0;
-        pushHistory();
-        loc.note.keys = [makeKey(p.step, acc, p.oct)];
-        loc.note.accidental = accidentalOf(loc.note.keys[0]);
-        previewTone(keyToMidi(loc.note.keys[0]));
-      } else {
-        ui.accArm = ui.accArm === a ? null : a;
-      }
-      render();
-    }
-
-    function actRest() {
-      const loc = selectedLoc();
-      if (loc) {
-        pushHistory();
-        if (loc.note.rest) {
-          const ref = referenceDiatonic();
-          const step = STEPS[((ref % 7) + 7) % 7];
-          loc.note.rest = false; loc.note.keys = [makeKey(step, defaultAccFor(step), Math.floor(ref / 7))];
-          loc.note.accidental = accidentalOf(loc.note.keys[0]);
-        } else { loc.note.rest = true; loc.note.accidental = null; }
-      } else {
-        if (!insertAtCaret(newNote({ rest: true }))) return;
-      }
-      render();
-    }
-
-    function transposeSelected(fn, errMsg) {
-      const loc = selectedLoc();
-      if (!loc || loc.note.rest) { toast(errMsg || "Selecciona una nota."); return; }
-      pushHistory();
-      loc.note.keys = [fn(loc.note.keys[0])];
-      loc.note.accidental = accidentalOf(loc.note.keys[0]);
-      previewTone(keyToMidi(loc.note.keys[0]));
-      render();
-    }
-    function actStep(dir) {
-      transposeSelected(k => {
-        const dia = diatonic(k) + dir;
-        const step = STEPS[((dia % 7) + 7) % 7];
-        return makeKey(step, defaultAccFor(step), Math.floor(dia / 7));
-      });
-    }
-    function actSemi(dir) { transposeSelected(k => midiToKey(keyToMidi(k) + dir, dir > 0)); }
-    function actOct(dir) { transposeSelected(k => { const p = parseKey(k); return makeKey(p.step, p.acc, p.oct + dir); }); }
-
-    function actDelete() {
-      const loc = selectedLoc();
-      if (loc) {
-        pushHistory();
-        notesOf(loc.m).splice(loc.i, 1);
-        ui.caret = { m: loc.m, i: loc.i }; ui.sel = null;
-      } else {
-        const { m, i } = ui.caret;
-        if (i > 0) { pushHistory(); notesOf(m).splice(i - 1, 1); ui.caret.i = i - 1; }
-        else if (m > 0 && notesOf(m - 1).length) { pushHistory(); ui.caret = { m: m - 1, i: notesOf(m - 1).length - 1 }; notesOf(m - 1).pop(); }
-      }
-      render();
-    }
-
-    function select(id) {
-      ui.sel = id;
-      const loc = findNote(id);
-      if (loc) {
-        ui.caret = { m: loc.m, i: loc.i + 1 };
-        ui.dur = loc.note.duration; ui.dot = !!loc.note.dots;
-        if (!loc.note.rest) previewTone(keyToMidi(loc.note.keys[0]));
-      }
-      render();
-    }
-    function caretAfter(m, i) {
-      const cap = capacity(score.metadata.timeSignature);
-      if (i >= notesOf(m).length && measureTicks(measures()[m]) >= cap - 1e-9) { ensureMeasures(m + 2); ui.caret = { m: m + 1, i: 0 }; }
-      else ui.caret = { m, i };
-    }
-    function actLeft() {
-      const flat = flatNotes();
-      const loc = selectedLoc();
-      let idx;
-      if (loc) idx = flat.findIndex(f => f.note.id === loc.note.id) - 1;
-      else { let before = 0; for (let m = 0; m < ui.caret.m; m++) before += notesOf(m).length; idx = before + ui.caret.i - 1; }
-      if (idx >= 0) select(flat[idx].note.id);
-    }
-    function actRight() {
-      const flat = flatNotes();
-      const loc = selectedLoc();
-      if (!loc) return;
-      const idx = flat.findIndex(f => f.note.id === loc.note.id) + 1;
-      if (idx < flat.length) select(flat[idx].note.id);
-      else { ui.sel = null; caretAfter(loc.m, loc.i + 1); render(); }
-    }
-    function actMeasure(dir) {
-      const m = Math.max(0, ui.caret.m + dir);
-      ensureMeasures(m + 1);
-      ui.sel = null; ui.caret = { m, i: notesOf(m).length };
-      render();
-    }
-    function actDeselect() { ui.sel = null; render(); }
-
-    // =========================================================================
-    // 5. DESPACHO DE ACCIONES (keypad, barra y teclado)
-    // =========================================================================
-    function dispatch(act) {
-      const [name, arg] = act.split(":");
-      switch (name) {
-        case "dur": return actDuration(arg);
-        case "acc": return actAccidental(arg);
-        case "dot": return actDot();
-        case "rest": return actRest();
-        case "pitch": return stampPitch(arg);
-        case "step": return actStep(+arg);
-        case "semi": return actSemi(+arg);
-        case "oct": return actOct(+arg);
-        case "measure": return actMeasure(+arg);
-        case "left": return actLeft();
-        case "right": return actRight();
-        case "delete": return actDelete();
-        case "deselect": return actDeselect();
-        case "undo": return undo();
-        case "redo": return redo();
-      }
-    }
-    document.addEventListener("click", e => {
-      const b = e.target.closest("[data-act]");
-      if (b) dispatch(b.dataset.act);
-    });
-
-    document.addEventListener("keydown", e => {
-      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-      const k = e.key;
-      if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "z") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
-      if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "y") { e.preventDefault(); return redo(); }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const durKeys = { "1": "w", "2": "h", "3": "q", "4": "8", "5": "16" };
-      if (durKeys[k]) return dispatch("dur:" + durKeys[k]);
-      if ("abcdefg".includes(k.toLowerCase()) && k.length === 1) return dispatch("pitch:" + k.toLowerCase());
-      switch (k) {
-        case ".": return dispatch("dot");
-        case "r": case "R": return dispatch("rest");
-        case "+": case "=": return dispatch("acc:#");
-        case "-": return dispatch("acc:b");
-        case "0": return dispatch("acc:n");
-        case "ArrowUp": e.preventDefault(); return dispatch(e.shiftKey ? "oct:1" : "step:1");
-        case "ArrowDown": e.preventDefault(); return dispatch(e.shiftKey ? "oct:-1" : "step:-1");
-        case "ArrowLeft": e.preventDefault(); return dispatch("left");
-        case "ArrowRight": e.preventDefault(); return dispatch("right");
-        case "Delete": case "Backspace": e.preventDefault(); return dispatch("delete");
-        case "Escape": return dispatch("deselect");
-      }
-    });
-
-    // =========================================================================
-    // 6. RENDERIZADO CON VEXFLOW
-    // =========================================================================
-    function buildVexNote(n, clef, color) {
-      const VF = Vex.Flow;
-      const dur = n.duration + (n.dots ? "d" : "") + (n.rest ? "r" : "");
-      const sn = new VF.StaveNote({ clef, keys: n.rest ? [REST_KEY[clef]] : n.keys, duration: dur, auto_stem: true });
-      if (n.dots) VF.Dot.buildAndAttach([sn], { all: true });
-      if (color) {
-        sn.setStyle({ fillStyle: color, strokeStyle: color });
-        if (sn.setStemStyle) sn.setStemStyle({ fillStyle: color, strokeStyle: color });
-      }
-      return sn;
-    }
-
-    const SVGNS = "http://www.w3.org/2000/svg";
-    function svgEl(name, attrs) {
-      const el = document.createElementNS(SVGNS, name);
-      for (const k in attrs) el.setAttribute(k, attrs[k]);
-      return el;
-    }
-
-    function renderScore() {
-      const VF = Vex.Flow;
-      const container = document.getElementById("scoreContainer");
-      container.innerHTML = "";
-
-      const mps = score.settings.measuresPerSystem;
-      const count = displayCount();
-      ensureMeasures(count);
-      const systems = Math.ceil(count / mps);
-      const clef = staff().clef, key = score.metadata.key, ts = score.metadata.timeSignature;
-      const [tsN, tsD] = ts.split("/").map(Number);
-      const cap = capacity(ts);
-      const keyCount = Math.abs(KEY_FIFTHS[key] || 0);
-
-      const sysH = 130, topPad = 36;
-      const extraFirst = 48 + keyCount * 11;
-      const extraTime = 30;
-      let W = Math.max(container.clientWidth - 8, 320);
-      W = Math.max(W, mps * 120 + extraFirst + extraTime + 20);
-      const usable = W - 20;
-
-      const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
-      renderer.resize(W, systems * sysH + 24);
-      const ctx = renderer.getContext();
-      const textFont = score.settings.textFont;
-
-      const layout = [];   // por compás: {stave, noteXs[], noteIds[], overBy}
-      const colorOf = vi => (ui.colorVoices ? VOICE_COLORS[vi % VOICE_COLORS.length] : null);
-
-      for (let s = 0; s < systems; s++) {
-        const y = topPad + s * sysH;
-        const firstExtra = extraFirst + (s === 0 ? extraTime : 0);
-        const base = (usable - firstExtra) / mps;
-        let x = 10;
-        for (let c = 0; c < mps; c++) {
-          const mi = s * mps + c;
-          if (mi >= count) break;
-          const w = c === 0 ? base + firstExtra : base;
-          const stave = new VF.Stave(x, y, w);
-          if (c === 0) { stave.addClef(clef); stave.addKeySignature(key); }
-          if (mi === 0) stave.addTimeSignature(ts);
-          if (mi === count - 1) stave.setEndBarType(VF.Barline.type.END);
-          stave.setContext(ctx).draw();
-
-          if (c === 0 || mi === 0) {
-            ctx.save(); ctx.setFont(textFont, 12, "italic"); ctx.fillText(String(mi + 1), x + 2, y - 4); ctx.restore();
-          }
-
-          const info = { stave, xs: [], ids: [], over: 0, notes: [] };
-          const model = measures()[mi].voices[0].notes;
-          if (model.length) {
-            const vfNotes = model.map(n => {
-              const color = ui.sel === n.id ? INK_SELECT : colorOf(0);
-              return buildVexNote(n, clef, color);
-            });
-            const voice = new VF.Voice({ num_beats: tsN, beat_value: tsD }).setMode(VF.Voice.Mode.SOFT);
-            voice.addTickables(vfNotes);
-            VF.Accidental.applyAccidentals([voice], key);
-            const ticks = model.reduce((a, n) => a + noteTicks(n), 0);
-            const avail = stave.getNoteEndX() - stave.getNoteStartX() - 14;
-            const fw = Math.max(40, avail * Math.min(1, 0.3 + 0.7 * ticks / cap));
-            new VF.Formatter().joinVoices([voice]).format([voice], fw);
-
-            const beamOpts = (tsD === 8 && tsN % 3 === 0) ? { groups: [new VF.Fraction(3, 8)] } : {};
-            const beams = VF.Beam.generateBeams(vfNotes, beamOpts);
-            voice.draw(ctx, stave);
-            beams.forEach(b => b.setContext(ctx).draw());
-
-            vfNotes.forEach((vn, k) => { info.xs.push(vn.getAbsoluteX()); info.ids.push(model[k].id); });
-            info.over = ticks - cap;
-          }
-          layout.push(info);
-          x += w;
-        }
-      }
-
-      // ---- Capa de interacción (selección, cursor, avisos) ----
-      const svg = container.querySelector("svg");
-      layout.forEach((info, mi) => {
-        const st = info.stave;
-        const r = svgEl("rect", { x: st.getX(), y: st.getYForLine(0) - 22, width: st.getWidth(), height: st.getYForLine(4) - st.getYForLine(0) + 44, fill: "transparent", "data-m": mi });
-        r.style.cursor = "text";
-        svg.appendChild(r);
-        if (info.over > 0) {
-          const t = svgEl("text", { x: st.getX() + 6, y: st.getYForLine(4) + 30, fill: "#b3261e", "font-size": 11, "font-family": "Inter, sans-serif" });
-          t.textContent = "⚠ excede el compás";
-          svg.appendChild(t);
-        }
-      });
-      layout.forEach((info, mi) => {
-        const st = info.stave;
-        info.ids.forEach((id, k) => {
-          const isSel = ui.sel === id;
-          const r = svgEl("rect", {
-            x: info.xs[k] - 11, y: st.getYForLine(0) - 22, width: 26, height: st.getYForLine(4) - st.getYForLine(0) + 44,
-            fill: isSel ? "rgba(107,23,43,0.10)" : "transparent", rx: 4, "data-id": id
-          });
-          r.style.cursor = "pointer";
-          svg.appendChild(r);
-        });
-      });
-
-      // Cursor de entrada
-      if (!ui.sel && layout[ui.caret.m]) {
-        const info = layout[ui.caret.m], st = info.stave;
-        let cx;
-        if (!info.xs.length) cx = st.getNoteStartX() + 8;
-        else if (ui.caret.i < info.xs.length) cx = info.xs[ui.caret.i] - 12;
-        else cx = Math.min(info.xs[info.xs.length - 1] + 26, st.getX() + st.getWidth() - 6);
-        svg.appendChild(svgEl("line", {
-          class: "caret-line", x1: cx, x2: cx, y1: st.getYForLine(0) - 10, y2: st.getYForLine(4) + 10, stroke: INK_SELECT, "stroke-width": 2.5, "stroke-linecap": "round"
-        }));
-      }
-
-      svg.addEventListener("click", e => {
-        const t = e.target;
-        if (t.dataset && t.dataset.id) return select(t.dataset.id);
-        if (t.dataset && t.dataset.m !== undefined) {
-          const m = +t.dataset.m;
-          ensureMeasures(m + 1);
-          ui.sel = null; ui.caret = { m, i: notesOf(m).length };
-          render();
-        }
-      });
-    }
-
-    // =========================================================================
-    // 7. PANELES: ESTADO, AJUSTES, JSON
-    // =========================================================================
-    function updateKeypad() {
-      document.querySelectorAll(".kp-btn[data-act^='dur:']").forEach(b => b.classList.toggle("active", b.dataset.act === "dur:" + ui.dur));
-      document.querySelectorAll(".kp-btn[data-act^='acc:']").forEach(b => b.classList.toggle("active", !!ui.accArm && b.dataset.act === "acc:" + ui.accArm));
-      document.querySelector(".kp-btn[data-act='dot']").classList.toggle("active", ui.dot);
-      const loc = selectedLoc();
-      document.querySelector(".kp-btn[data-act='rest']").classList.toggle("active", !!(loc && loc.note.rest));
-      const cap = capacity(score.metadata.timeSignature);
-      const m = ui.sel && loc ? loc.m : ui.caret.m;
-      const used = measureTicks(measures()[m] || emptyMeasure(1));
-      const fig = DUR_NAME[ui.dur] + (ui.dot ? " con puntillo" : "") + (ui.accArm ? " · " + ACC_SYM[ui.accArm] : "");
-      document.getElementById("kpStatus").innerHTML =
-        `${fig}<br>${loc ? "Nota seleccionada" : "Entrada"} · Compás ${m + 1}: ${used / 16}/${cap / 16}`;
-    }
-
-    function syncSettingsUI() {
-      const set = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v; };
-      set("s-title", score.metadata.title); set("s-composer", score.metadata.composer || "");
-      set("s-instrument", score.metadata.instrument); set("s-clef", staff().clef);
-      set("s-ts", score.metadata.timeSignature); set("s-key", score.metadata.key);
-      set("s-mps", score.settings.measuresPerSystem); set("s-systems", score.settings.systems);
-      set("s-tempo", score.metadata.tempoBpm); set("s-speed", score.settings.playbackSpeed);
-      set("s-tfont", score.settings.titleFont); set("s-xfont", score.settings.textFont);
-      document.getElementById("s-colors").checked = ui.colorVoices;
-
-      const root = document.documentElement.style;
-      root.setProperty("--title-font", `"${score.settings.titleFont}", Georgia, serif`);
-      root.setProperty("--text-font", `"${score.settings.textFont}", Georgia, serif`);
-      document.getElementById("lblTitle").textContent = score.metadata.title || "Sin título";
-      document.getElementById("lblComposer").textContent = score.metadata.composer || "";
-      document.getElementById("lblTempo").textContent = `♩ = ${score.metadata.tempoBpm}`;
-      document.getElementById("lblInstrument").textContent = INSTRUMENTS[score.metadata.instrument].name;
-    }
-
-    function initSettingsUI() {
-      const inst = document.getElementById("s-instrument");
-      Object.keys(INSTRUMENTS).forEach(k => inst.add(new Option(INSTRUMENTS[k].name, k)));
-      const keySel = document.getElementById("s-key");
-      Object.keys(KEY_FIFTHS).forEach(k => keySel.add(new Option(k.endsWith("m") ? k.slice(0, -1) + " menor" : k + " mayor", k)));
-
-      document.querySelectorAll("[data-set]").forEach(el => {
-        el.addEventListener("change", () => {
-          pushHistory();
-          const v = el.type === "checkbox" ? el.checked : el.value;
-          switch (el.dataset.set) {
-            case "title": score.metadata.title = v; break;
-            case "composer": score.metadata.composer = v; break;
-            case "instrument": score.metadata.instrument = v; staff().clef = INSTRUMENTS[v].clef; break;
-            case "clef": staff().clef = v; break;
-            case "timeSignature": score.metadata.timeSignature = v; break;
-            case "key": score.metadata.key = v; break;
-            case "mps": score.settings.measuresPerSystem = +v; break;
-            case "systems": score.settings.systems = +v; break;
-            case "tempoBpm": score.metadata.tempoBpm = Math.min(240, Math.max(30, +v || 90)); break;
-            case "speed": score.settings.playbackSpeed = Math.min(200, Math.max(25, +v || 100)); break;
-            case "titleFont": score.settings.titleFont = v; break;
-            case "textFont": score.settings.textFont = v; break;
-            case "colorVoices": ui.colorVoices = v; break;
-          }
-          render();
-        });
-      });
-    }
-
-    function updateJson() {
-      document.getElementById("jsonDisplay").textContent = JSON.stringify(score, null, 2);
-      const counts = {};
-      flatNotes().forEach(f => counts[f.note.provenance.source] = (counts[f.note.provenance.source] || 0) + 1);
-      const names = { keyboard: "Teclado", stylus: "Stylus", "audio-mic": "Micrófono", midi: "MIDI", "pdf-import": "PDF" };
-      document.getElementById("sourceSummary").textContent =
-        "Origen de las notas: " + (Object.keys(counts).map(k => `${names[k] || k}: ${counts[k]}`).join(" · ") || "sin notas");
-    }
-
-    function render() {
-      syncSettingsUI();
-      renderScore();
-      updateKeypad();
-      updateJson();
-    }
-
-    // =========================================================================
-    // 8. AUDIO (vista previa y reproducción local, Web Audio API)
-    // =========================================================================
-    let audioCtx = null;
-    function getAudio() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      return audioCtx;
-    }
-    function tone(midi, start, dur) {
-      const ac = getAudio();
-      const o = ac.createOscillator(), g = ac.createGain();
-      o.type = "triangle"; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
-      g.gain.setValueAtTime(0.0001, start);
-      g.gain.exponentialRampToValueAtTime(0.28, start + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.08, dur));
-      o.connect(g).connect(ac.destination);
-      o.start(start); o.stop(start + Math.max(0.08, dur) + 0.02);
-    }
-    function previewTone(midi) { try { tone(midi, getAudio().currentTime, 0.35); } catch (e) { /* sin audio */ } }
-
-    let playTimer = null;
-    function togglePlay() {
-      const btn = document.getElementById("btnPlay");
-      if (ui.playing) { stopPlay(); return; }
-      const secPerTick = 60 / (score.metadata.tempoBpm * score.settings.playbackSpeed / 100) / 16;
-      const ac = getAudio();
-      let t = ac.currentTime + 0.1;
-      flatNotes().forEach(({ note }) => {
-        const d = noteTicks(note) * secPerTick;
-        if (!note.rest) tone(keyToMidi(note.keys[0]), t, d * 0.95);
-        t += d;
-      });
-      ui.playing = true; btn.textContent = "■ Detener"; btn.classList.add("on");
-      playTimer = setTimeout(stopPlay, (t - ac.currentTime) * 1000 + 300);
-    }
-    function stopPlay() {
-      clearTimeout(playTimer);
-      if (audioCtx) { audioCtx.close(); audioCtx = null; }
-      ui.playing = false;
-      const btn = document.getElementById("btnPlay");
-      btn.textContent = "▶ Reproducir"; btn.classList.remove("on");
-    }
-    document.getElementById("btnPlay").addEventListener("click", togglePlay);
-
-    // =========================================================================
-    // 9. KEYPAD: ARRASTRE Y PLEGADO
-    // =========================================================================
-    (function keypadChrome() {
-      const kp = document.getElementById("keypad"), head = document.getElementById("kpHead");
-      let drag = null;
-      head.addEventListener("pointerdown", e => {
-        if (e.target.closest("#kpCollapse")) return;
-        const r = kp.getBoundingClientRect();
-        drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
-        kp.style.left = r.left + "px"; kp.style.top = r.top + "px"; kp.style.right = "auto"; kp.style.bottom = "auto";
-        head.setPointerCapture(e.pointerId);
-      });
-      head.addEventListener("pointermove", e => {
-        if (!drag) return;
-        const x = Math.min(Math.max(0, e.clientX - drag.dx), window.innerWidth - 60);
-        const y = Math.min(Math.max(0, e.clientY - drag.dy), window.innerHeight - 50);
-        kp.style.left = x + "px"; kp.style.top = y + "px";
-      });
-      const end = () => { drag = null; };
-      head.addEventListener("pointerup", end); head.addEventListener("pointercancel", end);
-      document.getElementById("kpCollapse").addEventListener("click", () => {
-        kp.classList.toggle("collapsed");
-        document.getElementById("kpCollapse").textContent = kp.classList.contains("collapsed") ? "▴" : "▾";
-      });
+      CzEditor.mount(document.getElementById("mode-editor"));
     })();
-
-    // =========================================================================
-    // 10. ARRANQUE
-    // =========================================================================
-    document.getElementById("btnExample").addEventListener("click", () => { pushHistory(); score = exampleScore(); ui.sel = null; ui.caret = { m: 3, i: 0 }; render(); });
-    document.getElementById("btnNew").addEventListener("click", () => { pushHistory(); score = createEmptyScore(); ui.sel = null; ui.caret = { m: 0, i: 0 }; render(); });
-
-    let resizeTimer;
-    window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
-
-    window.addEventListener("DOMContentLoaded", () => { initSettingsUI(); render(); });
-    window.CadenzaEditor = { getScore: () => score, dispatch, ui };
   </script>
 </body>
 </html>

@@ -1,0 +1,150 @@
+/* ==========================================================================
+   Cadenza Staff Editor — ESTILOS
+   Regla: SOLO tokens de Cadenza (--glass-bg, --accent, --paper-*, etc.).
+   Ningún color propio. Los componentes existentes de la app (glass-pill,
+   seg-btn, bar-icon-btn, bar-token-btn, bar-pill-cta, staffpad-dock,
+   score-folio…) se reutilizan tal cual; aquí solo va lo exclusivo del editor.
+   ========================================================================== */
+
+/* ---------- Folio y lienzo ---------- */
+#mode-editor .cz-ed-staff {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--paper-line) transparent;
+}
+#mode-editor .cz-ed-svgwrap { width: 100%; }
+#mode-editor .cz-ed-svgwrap svg { display: block; margin: 0 auto; touch-action: pan-x pan-y pinch-zoom; }
+/* Tinta de imprenta: el negro por defecto de VexFlow adopta --paper-ink según la paleta */
+#mode-editor .cz-ed-svgwrap svg [fill="#000000"],
+#mode-editor .cz-ed-svgwrap svg [fill="#000"],
+#mode-editor .cz-ed-svgwrap svg [fill="black"] { fill: var(--paper-ink); }
+#mode-editor .cz-ed-svgwrap svg [stroke="#000000"],
+#mode-editor .cz-ed-svgwrap svg [stroke="#000"],
+#mode-editor .cz-ed-svgwrap svg [stroke="black"] { stroke: var(--paper-ink); }
+#mode-editor .folio-title h2 { outline: none; border-radius: 6px; padding: 0 6px; }
+#mode-editor .folio-title h2:focus { box-shadow: 0 0 0 1.5px var(--accent); }
+.cz-ed-caret { animation: czBlink 1s steps(2, start) infinite; }
+@keyframes czBlink { to { visibility: hidden; } }
+
+/* ---------- Barra superior (reutiliza .staffpad-dock) ---------- */
+#mode-editor .cz-ed-dock .bar-token-btn { display: inline-flex; align-items: center; gap: 6px; }
+#mode-editor .cz-ed-dock .bar-icon-btn:hover,
+#mode-editor .cz-ed-dock .bar-icon-btn.open { background: rgba(128, 128, 128, 0.16); }
+#mode-editor .cz-ed-dock .bar-icon-btn:disabled { opacity: 0.35; cursor: default; }
+#mode-editor .cz-ed-dock .bar-token-btn.open { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+#mode-editor .cz-ed-dock .wedge { width: 12px; height: 12px; transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+#mode-editor .cz-ed-dock .bar-token-btn.open .wedge { transform: rotate(180deg); }
+#mode-editor .cz-ed-dock { height: 46px; }
+
+/* ---------- Popovers (mismo aspecto que .settings-drawer) ---------- */
+.cz-ed-popover {
+  position: fixed;
+  top: max(70px, calc(env(safe-area-inset-top) + 62px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(390px, calc(100vw - 24px));
+  max-height: calc(100dvh - 160px);
+  overflow: auto;
+  background: var(--card-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
+  padding: 14px 16px 16px;
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  z-index: 120;
+  animation: czPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  scrollbar-width: thin;
+}
+@keyframes czPopIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(-8px) scale(0.97); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+.cz-ed-popover.wide { width: min(560px, calc(100vw - 24px)); }
+.cz-ed-pop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.cz-ed-pop-title { font-family: "Georgia", serif; font-size: 16px; font-weight: 700; color: var(--text-primary); }
+.cz-ed-tabs { margin: 0 auto 14px; width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.cz-ed-pane { display: none; flex-direction: column; gap: 12px; }
+.cz-ed-pane.active { display: flex; }
+.cz-ed-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cz-ed-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.cz-ed-field label,
+.cz-ed-label {
+  font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-secondary);
+}
+.cz-ed-field input[type="text"],
+.cz-ed-field input[type="number"],
+.cz-ed-field select {
+  width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 12px;
+  border: 0.5px solid var(--glass-border);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  color: var(--text-primary); font-size: 14px; font-weight: 500; outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.cz-ed-field select option { background: var(--bg-canvas); color: var(--text-primary); }
+.cz-ed-field input:focus, .cz-ed-field select:focus { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent); }
+.cz-ed-switch { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; font-size: 14px; font-weight: 600; }
+.cz-ed-switch input { width: 22px; height: 22px; accent-color: var(--accent); }
+.cz-ed-hint { font-size: 12px; color: var(--text-secondary); line-height: 1.4; }
+
+.cz-ed-menu { display: flex; flex-direction: column; gap: 4px; }
+.cz-ed-menu button {
+  min-height: 44px; border: none; border-radius: 12px; background: transparent; color: var(--text-primary);
+  font-size: 14px; font-weight: 600; text-align: left; padding: 0 14px; cursor: pointer;
+}
+.cz-ed-menu button:hover { background: rgba(128, 128, 128, 0.14); }
+.cz-ed-json {
+  font-family: "Courier New", monospace; font-size: 12px; max-height: 340px; overflow: auto;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  border: 0.5px solid var(--glass-border); border-radius: 12px; padding: 12px; margin-top: 8px; white-space: pre;
+}
+
+/* ---------- Keypad (se sustituye por el Atril de Entrada en la Fase D) ---------- */
+.cz-ed-keypad {
+  position: fixed; left: 16px; bottom: max(84px, calc(env(safe-area-inset-bottom) + 76px)); z-index: 55;
+  width: 322px; max-width: calc(100vw - 24px);
+  background: var(--glass-bg);
+  backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 0.5px solid var(--glass-border); border-radius: 20px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
+  user-select: none; -webkit-user-select: none;
+}
+.cz-ed-kp-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; cursor: grab; touch-action: none; }
+.cz-ed-kp-head:active { cursor: grabbing; }
+.cz-ed-kp-title { font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-secondary); }
+.cz-ed-kp-status { flex: 1; text-align: right; font-size: 11px; font-weight: 600; color: var(--text-secondary); line-height: 1.25; }
+.cz-ed-keypad.collapsed .cz-ed-kp-body { display: none; }
+.cz-ed-kp-body { padding: 4px 10px 12px; display: flex; flex-direction: column; gap: 6px; border-top: 0.5px solid var(--glass-border); }
+.cz-ed-kp-label { font-size: 10px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-secondary); margin-top: 6px; }
+.cz-ed-kp-row { display: grid; gap: 4px; }
+.cz-ed-kp-row.c4 { grid-template-columns: repeat(4, 1fr); }
+.cz-ed-kp-row.c5 { grid-template-columns: repeat(5, 1fr); }
+.cz-ed-kp-row.c7 { grid-template-columns: repeat(7, 1fr); }
+.cz-ed-kp-btn {
+  min-height: 44px; border-radius: 14px; background: transparent; border: none; color: var(--text-primary);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  cursor: pointer; touch-action: manipulation; transition: all 0.16s ease;
+}
+.cz-ed-kp-btn:hover { background: rgba(128, 128, 128, 0.12); }
+.cz-ed-kp-btn.active { background: var(--text-primary); color: var(--bg-canvas); font-weight: 700; }
+.cz-ed-kp-btn.danger { color: var(--accent); }
+.cz-ed-kp-btn .g { font-family: "Bravura Text", "Noto Music", "Segoe UI Symbol", "Apple Symbols", serif; font-size: 20px; line-height: 1.1; }
+.cz-ed-kp-btn .p { font-family: "Georgia", serif; font-size: 18px; font-weight: 700; }
+.cz-ed-kp-btn .l { font-size: 9.5px; font-weight: 600; letter-spacing: 0.2px; opacity: 0.75; }
+
+/* ---------- Avisos ---------- */
+.cz-ed-toast {
+  position: fixed; left: 50%; bottom: max(86px, calc(env(safe-area-inset-bottom) + 78px)); transform: translateX(-50%) translateY(8px);
+  background: var(--glass-bg); color: var(--text-primary); border: 0.5px solid var(--glass-border);
+  backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22); border-radius: 999px; padding: 10px 18px;
+  font-size: 13px; font-weight: 600; z-index: 140; opacity: 0; pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.cz-ed-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+@media (max-width: 900px) {
+  .cz-ed-popover { top: 112px; }
+}
