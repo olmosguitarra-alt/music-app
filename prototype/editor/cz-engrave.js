@@ -27,7 +27,8 @@ const CzEngrave = (() => {
       keys: n.rest ? [restKeyFor(clef, vi, isPoly)] : n.keys,
       duration: dur
     };
-    if (isPoly && !n.rest) opts.stem_direction = VOICE_META[vi].stem;
+    if (!n.rest && (n.stemDir === 1 || n.stemDir === -1)) opts.stem_direction = n.stemDir;
+    else if (isPoly && !n.rest) opts.stem_direction = VOICE_META[vi].stem;
     else opts.auto_stem = true;
 
     const sn = new VF.StaveNote(opts);
@@ -37,6 +38,15 @@ const CzEngrave = (() => {
       const art = new VF.Articulation(n.articulation);
       art.setPosition(n.articulation === "a@a" ? VF.Modifier.Position.ABOVE : (isPoly && VOICE_META[vi].stem < 0 ? VF.Modifier.Position.BELOW : VF.Modifier.Position.ABOVE));
       sn.addModifier(art, 0);
+    }
+
+    if (!n.rest && n.technique) {
+      const tAnn = new VF.Annotation(n.technique);
+      const isBelow = ["Ped.", "*", "u.c.", "t.c.", "m.s."].includes(n.technique);
+      const isItalic = /[a-z]/.test(n.technique) && n.technique.length > 1 && n.technique !== "C V";
+      tAnn.setFont("Georgia", n.technique.length <= 2 ? 12 : 11, isItalic ? "italic" : "bold");
+      tAnn.setVerticalJustification(isBelow ? VF.Annotation.VerticalJustify.BOTTOM : VF.Annotation.VerticalJustify.TOP);
+      sn.addModifier(tAnn, 0);
     }
 
     if (n.dynamic) {

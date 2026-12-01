@@ -28,6 +28,49 @@ const CzModel = (() => {
   ];
   const DYNAMICS = ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff", "sfz", "fp"];
 
+  // Técnicas e indicaciones filtradas automáticamente por familia de instrumento (Capa 3)
+  const INSTRUMENT_TECHNIQUES = {
+    guitar: [
+      { sym: "1", label: "Dedo 1" }, { sym: "2", label: "Dedo 2" }, { sym: "3", label: "Dedo 3" }, { sym: "4", label: "Dedo 4" },
+      { sym: "p", label: "Pulgar" }, { sym: "i", label: "Índice" }, { sym: "m", label: "Medio" }, { sym: "a", label: "Anular" },
+      { sym: "①", label: "1.ª cuerda" }, { sym: "②", label: "2.ª cuerda" }, { sym: "③", label: "3.ª cuerda" },
+      { sym: "④", label: "4.ª cuerda" }, { sym: "⑤", label: "5.ª cuerda" }, { sym: "⑥", label: "6.ª cuerda" },
+      { sym: "C V", label: "Cejilla V" }, { sym: "arm.", label: "Armónico" }, { sym: "s.t.", label: "Sul tasto" }, { sym: "s.p.", label: "Sul pont." }
+    ],
+    piano: [
+      { sym: "1", label: "Dedo 1" }, { sym: "2", label: "Dedo 2" }, { sym: "3", label: "Dedo 3" }, { sym: "4", label: "Dedo 4" }, { sym: "5", label: "Dedo 5" },
+      { sym: "Ped.", label: "Pedal sustain", below: true }, { sym: "*", label: "Soltar pedal", below: true },
+      { sym: "u.c.", label: "Una corda", below: true }, { sym: "t.c.", label: "Tre corde", below: true },
+      { sym: "m.d.", label: "Mano der." }, { sym: "m.s.", label: "Mano izq.", below: true }, { sym: "8va", label: "Octava alta" }
+    ],
+    strings: [
+      { sym: "Π", label: "Arco abajo" }, { sym: "V", label: "Arco arriba" },
+      { sym: "pizz.", label: "Pizzicato" }, { sym: "arco", label: "Arco" },
+      { sym: "0", label: "Al aire" }, { sym: "con sord.", label: "Con sordina" },
+      { sym: "senza sord.", label: "Sin sordina" }, { sym: "s.p.", label: "Sul pont." }, { sym: "s.t.", label: "Sul tasto" }
+    ],
+    winds: [
+      { sym: ",", label: "Respiración" }, { sym: "frull.", label: "Frullato" },
+      { sym: "senza vib.", label: "Sin vibrato" }, { sym: "espr.", label: "Espressivo" }, { sym: "solo", label: "Solo" }
+    ],
+    brass: [
+      { sym: "con sord.", label: "Con sordina" }, { sym: "aperto", label: "Abierto" },
+      { sym: "+", label: "Tapado" }, { sym: "o", label: "Abierto (o)" }, { sym: "frull.", label: "Frullato" }, { sym: ",", label: "Respiración" }
+    ],
+    voice: [
+      { sym: ",", label: "Respiración" }, { sym: "espr.", label: "Espressivo" },
+      { sym: "legato", label: "Legato" }, { sym: "sotto voce", label: "Sotto voce" }, { sym: "dolce", label: "Dolce" }
+    ]
+  };
+  function techniquesFor(inst) {
+    if (inst === "guitar") return INSTRUMENT_TECHNIQUES.guitar;
+    if (inst === "piano") return INSTRUMENT_TECHNIQUES.piano;
+    if (["violin", "viola", "cello", "bass"].includes(inst)) return INSTRUMENT_TECHNIQUES.strings;
+    if (["flute", "clarinet"].includes(inst)) return INSTRUMENT_TECHNIQUES.winds;
+    if (["trumpet", "trombone"].includes(inst)) return INSTRUMENT_TECHNIQUES.brass;
+    return INSTRUMENT_TECHNIQUES.voice;
+  }
+
   const SHORTCUT_PRESETS = {
     sibelius: {
       name: "Sibelius (predeterminado)",
@@ -114,6 +157,17 @@ const CzModel = (() => {
   }
   function sortKeys(keys) {
     return keys.slice().sort((a, b) => keyToMidi(a) - keyToMidi(b));
+  }
+  function enharmonicFlip(k) {
+    const p = parseKey(k), midi = keyToMidi(k);
+    if (p.acc > 0) return midiToKey(midi, false);
+    if (p.acc < 0) return midiToKey(midi, true);
+    const map = { e: ["f", -1, 0], f: ["e", 1, 0], b: ["c", -1, 1], c: ["b", 1, -1] };
+    if (map[p.step]) {
+      const [ns, na, doOct] = map[p.step];
+      return makeKey(ns, na, p.oct + doOct);
+    }
+    return k;
   }
 
   // ---- Ritmo y voces ----
@@ -247,9 +301,9 @@ const CzModel = (() => {
 
   return {
     STEPS, STEP_SEMI, QUARTER_TICKS, DUR_TICKS, DUR_ORDER, DUR_NAME, ACC_SYM, REST_KEY, CLEF_REF, CLEF_TOP_DIA,
-    ARTICULATIONS, DYNAMICS, SHORTCUT_PRESETS,
+    ARTICULATIONS, DYNAMICS, INSTRUMENT_TECHNIQUES, techniquesFor, SHORTCUT_PRESETS,
     INSTRUMENTS, CLEFS, TIME_SIGNATURES, TITLE_FONTS, TEXT_FONTS, KEY_FIFTHS, MAX_VOICES, VOICE_META,
-    keyLabel, keySigAccidentals, parseKey, makeKey, keyToMidi, diatonic, midiToKey, accidentalOf, sortKeys,
+    keyLabel, keySigAccidentals, parseKey, makeKey, keyToMidi, diatonic, midiToKey, accidentalOf, sortKeys, enharmonicFlip,
     noteTicks, capacity, ensureVoice, voiceNotes, measureTicks, measureHasAnyNotes, splitTicksToDurations,
     genId, emptyMeasure, createEmptyScore, migrateLegacy, exampleScore
   };

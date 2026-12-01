@@ -528,6 +528,46 @@ body.writing-focus .cz-ed-entrybar:not(.free-pos) {
   background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; cursor: pointer;
 }
 
+/* ---------- Buscador Universal (Capa 4 · Ctrl+K / Lupa) ---------- */
+.cz-search-modal {
+  width: min(560px, calc(100vw - 24px));
+  max-height: min(520px, calc(100dvh - 80px));
+}
+.cz-search-top {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 10px 10px 18px;
+  border-bottom: 0.5px solid var(--glass-border);
+  color: var(--text-secondary);
+}
+.cz-search-top .v-ico { width: 19px; height: 19px; }
+.cz-search-top input {
+  flex: 1; min-width: 0; border: none; background: transparent;
+  color: var(--text-primary); font-size: 15px; font-weight: 500; outline: none;
+  min-height: 44px;
+}
+.cz-search-list {
+  overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 3px;
+  scrollbar-width: thin;
+}
+.cz-search-item {
+  width: 100%; min-height: 46px; padding: 8px 14px; border: none; border-radius: 12px;
+  background: transparent; color: var(--text-primary); cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left;
+  touch-action: manipulation; transition: background 0.12s ease;
+}
+.cz-search-item:hover, .cz-search-item.top {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.cz-search-item span { display: flex; flex-direction: column; gap: 1px; }
+.cz-search-item strong { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
+.cz-search-item small { font-size: 11px; color: var(--text-secondary); }
+.cz-search-item kbd {
+  font-family: var(--font-sans); font-size: 11px; font-weight: 700;
+  padding: 3px 8px; border-radius: 7px;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-secondary); flex-shrink: 0;
+}
+
 /* ---------- Avisos ---------- */
 .cz-ed-toast {
   position: fixed; left: 50%; top: 72px; transform: translateX(-50%) translateY(-8px);

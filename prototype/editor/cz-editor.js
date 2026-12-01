@@ -60,7 +60,10 @@ const CzEditor = (() => {
     keys:    '<svg viewBox="0 0 24 24" class="v-ico"><rect x="3" y="6" width="18" height="12" rx="2"/><line x1="7" y1="10" x2="7.01" y2="10"/><line x1="11" y1="10" x2="11.01" y2="10"/><line x1="15" y1="10" x2="15.01" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/></svg>',
     hand:    '<svg viewBox="0 0 24 24" class="v-ico"><path d="M18 11V6a1.5 1.5 0 0 0-3 0v4"/><path d="M15 10V4.5a1.5 1.5 0 0 0-3 0V10"/><path d="M12 10V5.5a1.5 1.5 0 0 0-3 0V12"/><path d="M9 12v-1.5a1.5 1.5 0 0 0-3 0V15a6 6 0 0 0 12 0v-4"/></svg>',
     eye:     '<svg viewBox="0 0 24 24" class="v-ico"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>',
-    chord:   '<svg viewBox="0 0 24 24" class="v-ico"><ellipse cx="9" cy="17.5" rx="2.8" ry="2" transform="rotate(-15 9 17.5)"/><ellipse cx="9" cy="12.5" rx="2.8" ry="2" transform="rotate(-15 9 12.5)"/><ellipse cx="9" cy="7.5" rx="2.8" ry="2" transform="rotate(-15 9 7.5)"/><line x1="11.8" y1="17.5" x2="11.8" y2="4.5"/></svg>'
+    chord:   '<svg viewBox="0 0 24 24" class="v-ico"><ellipse cx="9" cy="17.5" rx="2.8" ry="2" transform="rotate(-15 9 17.5)"/><ellipse cx="9" cy="12.5" rx="2.8" ry="2" transform="rotate(-15 9 12.5)"/><ellipse cx="9" cy="7.5" rx="2.8" ry="2" transform="rotate(-15 9 7.5)"/><line x1="11.8" y1="17.5" x2="11.8" y2="4.5"/></svg>',
+    flip:    '<svg viewBox="0 0 24 24" class="v-ico"><path d="M7 4v16M7 4l-3 3M7 4l3 3"/><path d="M17 20V4M17 20l-3-3M17 20l3-3"/></svg>',
+    enharm:  '<svg viewBox="0 0 24 24" class="v-ico"><path d="M4 9h14l-3-3"/><path d="M20 15H6l3 3"/></svg>',
+    metro:   '<svg viewBox="0 0 24 24" class="v-ico"><path d="M6 20h12L14.5 4h-5L6 20Z"/><line x1="12" y1="15" x2="17" y2="7"/></svg>'
   };
 
   // Plantillas rápidas para Nueva Partitura (Mejora #7)
@@ -92,11 +95,15 @@ const CzEditor = (() => {
     touchWrite: false,
     penDetected: false,
     showRawInk: true,     // Paso 3: mostrar trazos originales tenues
-    brush: null,          // Mejora #6: { type: "art"|"dyn", value, label }
+    brush: null,          // Mejora #6: { type: "art"|"dyn"|"tech", value, label }
     voice: 0, caret: { m: 0, i: 0 }, sel: null,
     colorVoices: true, playing: false, modal: null,
     modalMode: "edit",    // Mejora #7: "edit" (Esta obra) | "new" (Nueva partitura)
     miniPop: null,        // Mejora #8 / #1 / #10
+    barTarget: null,      // Fase B: índice de compás al tocar barra in-place
+    metronome: false,     // Fase B: metrónomo en reproducción
+    mutedVoices: [false, false, false, false],
+    searchQuery: "",      // Fase B: Buscador Universal (Ctrl+K)
     expMenuOpen: false,
     libFilter: "all", libQuery: "", libSort: "modified"
   };
@@ -564,6 +571,8 @@ const CzEditor = (() => {
         loc.note.articulation = loc.note.articulation === ui.brush.value ? null : ui.brush.value;
       } else if (ui.brush.type === "dyn") {
         loc.note.dynamic = loc.note.dynamic === ui.brush.value ? null : ui.brush.value;
+      } else if (ui.brush.type === "tech" && !loc.note.rest) {
+        loc.note.technique = loc.note.technique === ui.brush.value ? null : ui.brush.value;
       }
       toast(`${ui.brush.label} aplicada`);
       return render();
@@ -718,8 +727,48 @@ const CzEditor = (() => {
     render();
   }
 
+  function actEnharmonic() {
+    const loc = selectedLoc();
+    if (!loc || loc.note.rest) return toast("Selecciona una nota para cambiar su enarmonía.");
+    const nextKeys = loc.note.keys.map(k => M.enharmonicFlip(k));
+    if (nextKeys.every((k, i) => k === loc.note.keys[i])) return toast("Esta nota no tiene enarmónico simple.");
+    pushHistory();
+    loc.note.keys = nextKeys;
+    loc.note.accidental = M.accidentalOf(nextKeys[0]);
+    toast(`Enarmónico: ${nextKeys[0].toUpperCase()}`);
+    render();
+  }
+  function actFlipStem() {
+    const loc = selectedLoc();
+    if (!loc || loc.note.rest) return toast("Selecciona una nota para invertir la plica.");
+    pushHistory();
+    const cur = loc.note.stemDir || (M.diatonic(loc.note.keys[0]) >= M.diatonic(CLEF_REF[staff().clef]) ? -1 : 1);
+    loc.note.stemDir = cur > 0 ? -1 : 1;
+    render();
+  }
+  function actTechnique(sym) {
+    const loc = selectedLoc();
+    if (loc && !loc.note.rest) {
+      pushHistory();
+      loc.note.technique = loc.note.technique === sym ? null : sym;
+      return render();
+    }
+    ui.brush = (ui.brush && ui.brush.type === "tech" && ui.brush.value === sym) ? null : { type: "tech", value: sym, label: sym };
+    if (ui.brush) { ui.drawer = null; toast(`Brocha armada: ${sym} · Toca una nota`); }
+    render();
+  }
+  function actBarlineAt(kind, mi) {
+    ensureMeasures(mi + 1);
+    pushHistory();
+    const m = measures()[mi];
+    if (kind === "single") m.barline = null;
+    else m.barline = m.barline === kind ? null : kind;
+    closeMiniPop();
+    render();
+  }
+
   function dispatch(act, triggerEl) {
-    const [name, arg] = act.split(":");
+    const [name, arg, arg2] = act.split(":");
     switch (name) {
       case "tool":
         ui.tool = arg; ui.drawer = null; ui.brush = null; closeMiniPop();
@@ -733,6 +782,9 @@ const CzEditor = (() => {
       case "rest": return actRest();
       case "fullRest": return actFullMeasureRest();
       case "dupNote": return actDuplicateSelected();
+      case "enharmonic": return actEnharmonic();
+      case "flipStem": return actFlipStem();
+      case "tech": return actTechnique(arg);
       case "tie": return actTie();
       case "slur": return actSlur(arg);
       case "art": return actArticulation(arg);
@@ -746,7 +798,16 @@ const CzEditor = (() => {
       case "clearInk": pushHistory(); score.inkStrokes = []; closeMiniPop(); toast("Trazos manuscritos limpiados"); return render();
       case "revertInk": return revertLastInk();
       case "bar": return actBarline(arg);
-      case "addMeasure": return actAddMeasure();
+      case "barAt": return actBarlineAt(arg, +arg2);
+      case "addMeasure": closeMiniPop(); return actAddMeasure();
+      case "pbSpeed": score.settings.playbackSpeed = +arg; closeMiniPop(); toast(`Velocidad de estudio: ${arg}%`); return render();
+      case "pbMetro": ui.metronome = !ui.metronome; openMiniPop("playback", $("[data-act='play']")); return toast(ui.metronome ? "Metrónomo activado" : "Metrónomo desactivado");
+      case "pbMute": {
+        const vi = +arg;
+        ui.mutedVoices[vi] = !ui.mutedVoices[vi];
+        openMiniPop("playback", $("[data-act='play']"));
+        return toast(`${VOICE_META[vi].label} ${ui.mutedVoices[vi] ? "silenciada" : "activa"}`);
+      }
       case "pitch": return stampPitch(arg);
       case "voice": return actVoice(+arg);
       case "step": return actStep(+arg);
@@ -816,10 +877,12 @@ const CzEditor = (() => {
 
     const secPerTick = 60 / (score.metadata.tempoBpm * score.settings.playbackSpeed / 100) / M.QUARTER_TICKS;
     const cap = capNow(), ac = getAudio();
-    let maxEnd = ac.currentTime + 0.1;
+    const startT = ac.currentTime + 0.1;
+    let maxEnd = startT;
 
     for (let vi = 0; vi < M.MAX_VOICES; vi++) {
-      let measureT = ac.currentTime + 0.1;
+      if (ui.mutedVoices[vi]) continue;
+      let measureT = startT;
       const events = [];
       for (let mi = 0; mi <= lastIdx; mi++) {
         let vt = measureT;
@@ -841,6 +904,25 @@ const CzEditor = (() => {
         const peak = Math.min(0.22, 0.28 / Math.sqrt(Math.max(1, ev.note.keys.length)));
         ev.note.keys.forEach(key => tone(M.keyToMidi(key), ev.start, dur * 0.94, peak));
         if (ev.start + dur > maxEnd) maxEnd = ev.start + dur;
+      }
+    }
+
+    // Metrónomo de estudio opcional (pulso acentuado en el primer tiempo de cada compás)
+    if (ui.metronome) {
+      const [tsN, tsD] = score.metadata.timeSignature.split("/").map(Number);
+      const beatTicks = Math.round(384 / tsD);
+      const beatSec = beatTicks * secPerTick;
+      const totalBeats = Math.ceil((maxEnd - startT) / beatSec);
+      for (let b = 0; b < totalBeats; b++) {
+        const t = startT + b * beatSec;
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = "sine";
+        o.frequency.value = b % tsN === 0 ? 1180 : 860;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(b % tsN === 0 ? 0.16 : 0.09, t + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+        o.connect(g).connect(ac.destination);
+        o.start(t); o.stop(t + 0.05);
       }
     }
     ui.playing = true; syncPlayButton();
@@ -990,7 +1072,7 @@ const CzEditor = (() => {
     return `
       <button class="cz-rail-btn active" data-act="mini:modes" id="czModeBtn" title="Modo de entrada (Tinta · Notas · Selección)" aria-label="Modo de entrada">${ICO.note}</button>
       <button class="cz-rail-btn" data-act="drawer:expr" data-rail-dr="expr" title="Expresión y técnica instrumental" aria-label="Expresión y técnica">${ICO.expr}</button>
-      <button class="cz-rail-btn" data-act="mini:search" id="czSearchBtn" title="Buscador universal (Ctrl+K)" aria-label="Buscador universal">${ICO.search}</button>`;
+      <button class="cz-rail-btn" data-act="modal:search" data-modal-btn="search" id="czSearchBtn" title="Buscador universal (Ctrl+K)" aria-label="Buscador universal">${ICO.search}</button>`;
   }
 
   // Capa 1 — Barra de Entrada flotante: 4 bloques limpios en 1 fila, 100% SVG vectorial
@@ -1090,6 +1172,16 @@ const CzEditor = (() => {
           <div class="cz-ed-modal-body"><div class="cz-ed-json" id="czJson"></div></div>
         </div>
       </div>
+      <div class="cz-ed-backdrop hidden" id="czModSearch">
+        <div class="cz-ed-modal cz-search-modal" role="dialog" aria-modal="true" aria-label="Buscador universal">
+          <div class="cz-search-top">
+            ${ICO.search}
+            <input type="search" id="czSearchInput" placeholder="Buscar símbolo, técnica o comando (ej. staccato, enarmónico, PDF, cejilla)…" autocomplete="off" />
+            <button class="cz-ico-close" data-act="modal:" aria-label="Cerrar">${ICO.close}</button>
+          </div>
+          <div class="cz-search-list" id="czSearchList"></div>
+        </div>
+      </div>
       <div class="cz-ed-toast" role="status" aria-live="polite"></div>`;
   }
 
@@ -1141,17 +1233,26 @@ const CzEditor = (() => {
         <button class="cz-mini-chip${ui.tool === "notes" ? " active" : ""}" data-act="tool:notes">${ICO.note}<span>Notas</span></button>
         <button class="cz-mini-chip${ui.tool === "select" ? " active" : ""}" data-act="tool:select">${ICO.cursor}<span>Selección</span></button>
       </div>`;
-    } else if (kind === "search") {
-      html = `<span class="cz-ed-label">Buscador rápido</span>
-        <div class="cz-mini-pop-row">
-          <button class="cz-mini-chip" data-act="addMeasure">${ICO.plus}<span>Añadir compás</span></button>
-          <button class="cz-mini-chip" data-act="fullRest">${NOTE_SVG.rest}<span>Silencio compás</span></button>
-          <button class="cz-mini-chip" data-act="tuplet"><span>3:2 Tresillo</span></button>
-          <button class="cz-mini-chip" data-act="bar:double">${NOTE_SVG.barDbl}<span>Doble barra</span></button>
-          <button class="cz-mini-chip" data-act="bar:repeat-begin">${NOTE_SVG.barRepB}<span>Inicio repet.</span></button>
-          <button class="cz-mini-chip" data-act="bar:repeat-end">${NOTE_SVG.barRepE}<span>Fin repet.</span></button>
-          <button class="cz-mini-chip" data-act="bar:end">${NOTE_SVG.barEnd}<span>Barra final</span></button>
-        </div>`;
+    } else if (kind === "barline") {
+      const mi = ui.barTarget ?? ui.caret.m;
+      const curBl = measures()[mi] ? measures()[mi].barline : null;
+      html = `<span class="cz-ed-label">Barra del compás ${mi + 1}</span><div class="cz-mini-pop-row">
+        <button class="cz-mini-chip${!curBl ? " active" : ""}" data-act="barAt:single:${mi}"><span>Simple</span></button>
+        <button class="cz-mini-chip${curBl === "double" ? " active" : ""}" data-act="barAt:double:${mi}">${NOTE_SVG.barDbl}<span>Doble</span></button>
+        <button class="cz-mini-chip${curBl === "repeat-begin" ? " active" : ""}" data-act="barAt:repeat-begin:${mi}">${NOTE_SVG.barRepB}<span>Inicio rep.</span></button>
+        <button class="cz-mini-chip${curBl === "repeat-end" ? " active" : ""}" data-act="barAt:repeat-end:${mi}">${NOTE_SVG.barRepE}<span>Fin rep.</span></button>
+        <button class="cz-mini-chip${curBl === "end" ? " active" : ""}" data-act="barAt:end:${mi}">${NOTE_SVG.barEnd}<span>Final</span></button>
+        <button class="cz-mini-chip" data-act="addMeasure">${ICO.plus}<span>+ Compás</span></button>
+      </div>`;
+    } else if (kind === "playback") {
+      const spd = score.settings.playbackSpeed || 100;
+      html = `<span class="cz-ed-label">Velocidad de estudio</span><div class="cz-mini-pop-row">
+        ${[70, 85, 100, 115].map(v => `<button class="cz-mini-chip${spd === v ? " active" : ""}" data-act="pbSpeed:${v}">${v}%</button>`).join("")}
+      </div>
+      <span class="cz-ed-label">Metrónomo y voces</span><div class="cz-mini-pop-row">
+        <button class="cz-mini-chip${ui.metronome ? " active" : ""}" data-act="pbMetro">${ICO.metro}<span>Metrónomo</span></button>
+        ${VOICE_META.map((vm, vi) => `<button class="cz-mini-chip${!ui.mutedVoices[vi] ? " active" : ""}" data-act="pbMute:${vi}"><span>${vm.short}${ui.mutedVoices[vi] ? " (M)" : ""}</span></button>`).join("")}
+      </div>`;
     } else if (kind === "ebMore") {
       html = `<span class="cz-ed-label">Modificadores y herramientas</span><div class="cz-mini-pop-row">
         <button class="cz-mini-chip${ui.tuplet === 3 ? " active" : ""}" data-act="tuplet"><span>3:2 Tresillo</span></button>
@@ -1211,9 +1312,16 @@ const CzEditor = (() => {
     let title = "", body = "";
 
     if (ui.drawer === "expr") {
-      title = "Expresión y Estructura";
+      const inst = score.metadata.instrument || "piano";
+      const instName = (INSTRUMENTS[inst] && INSTRUMENTS[inst].name) || "Piano";
+      const techs = M.techniquesFor(inst);
+      title = `Expresión · ${instName}`;
       const m = measures()[loc ? loc.m : ui.caret.m], bl = m ? m.barline : null;
       body = `
+        <span class="cz-ed-label">Técnica · ${instName}</span>
+        <div class="cz-drawer-grid c4">
+          ${techs.map(t => `<button class="cz-drawer-btn${(note && note.technique === t.sym) || (ui.brush && ui.brush.type === "tech" && ui.brush.value === t.sym) ? " active" : ""}" data-act="tech:${t.sym}" title="${t.label}"><span class="dyn">${t.sym}</span><span class="l">${t.label}</span></button>`).join("")}
+        </div>
         <span class="cz-ed-label">Articulaciones</span>
         <div class="cz-drawer-grid">
           ${ARTICULATIONS.map(a => `<button class="cz-drawer-btn${(note && note.articulation === a.code) || (ui.brush && ui.brush.value === a.code) ? " active" : ""}" data-act="art:${a.code}"><span class="g">${a.sym}</span><span class="l">${a.label}</span></button>`).join("")}
@@ -1310,10 +1418,13 @@ const CzEditor = (() => {
         <button class="cz-ctx-btn${n.accidental === "#" ? " active" : ""}" data-act="acc:#" title="Sostenido" aria-label="Sostenido">${NOTE_SVG.sharp}</button>
         <button class="cz-ctx-btn${n.accidental === "b" ? " active" : ""}" data-act="acc:b" title="Bemol" aria-label="Bemol">${NOTE_SVG.flat}</button>
         <button class="cz-ctx-btn" data-act="acc:n" title="Becuadro" aria-label="Becuadro">${NOTE_SVG.natural}</button>
+        <button class="cz-ctx-btn" data-act="enharmonic" title="Cambio enarmónico (F♯ ↔ G♭)" aria-label="Enarmónico">${ICO.enharm}</button>
+        <button class="cz-ctx-btn" data-act="flipStem" title="Invertir dirección de plica (X)" aria-label="Invertir plica">${ICO.flip}</button>
         <button class="cz-ctx-btn${n.dots ? " active" : ""}" data-act="dot" title="Puntillo" aria-label="Puntillo">${n.dots === 2 ? NOTE_SVG.dot2 : NOTE_SVG.dot}</button>
         <button class="cz-ctx-btn${n.tieNext ? " active" : ""}" data-act="tie" title="Ligadura" aria-label="Ligadura">${NOTE_SVG.tie}</button>
+        <button class="cz-ctx-btn${ui.chordMode ? " active" : ""}" data-act="chord" title="Modo acorde" aria-label="Acorde">${ICO.chord}</button>
         ${vBtns}
-        <button class="cz-ctx-btn" data-act="dupNote" title="Duplicar nota" aria-label="Duplicar">${ICO.copy}</button>
+        <button class="cz-ctx-btn" data-act="dupNote" title="Duplicar nota (R)" aria-label="Duplicar">${ICO.copy}</button>
         <button class="cz-ctx-btn danger" data-act="delete" title="Borrar" aria-label="Borrar">${ICO.trash}</button>
       </div>`;
     ctx.classList.remove("hidden");
@@ -1329,7 +1440,49 @@ const CzEditor = (() => {
   // ======================================================================
   // Modales (Mejoras #7 y #10)
   // ======================================================================
-  const MOD_IDS = { new: "czModNew", library: "czModLibrary", json: "czModJson" };
+  const MOD_IDS = { new: "czModNew", library: "czModLibrary", json: "czModJson", search: "czModSearch" };
+  function getSearchCatalog() {
+    const inst = score.metadata.instrument || "piano";
+    const instName = (INSTRUMENTS[inst] && INSTRUMENTS[inst].name) || "Piano";
+    const list = [
+      ...M.techniquesFor(inst).map(t => ({ label: `${t.sym} · ${t.label}`, cat: `Técnica (${instName})`, act: `tech:${t.sym}` })),
+      ...ARTICULATIONS.map(a => ({ label: `${a.label} (${a.sym})`, cat: "Articulación", act: `art:${a.code}` })),
+      ...DYNAMICS.map(d => ({ label: `Dinámica ${d}`, cat: "Dinámica", act: `dyn:${d}` })),
+      { label: "Cambio enarmónico (F♯ ↔ G♭)", cat: "Edición", act: "enharmonic", kbd: "Alt+E" },
+      { label: "Invertir dirección de plica", cat: "Edición", act: "flipStem", kbd: "X" },
+      { label: "Duplicar nota seleccionada", cat: "Edición", act: "dupNote", kbd: "R" },
+      { label: "Modo Acorde (apilar notas)", cat: "Entrada", act: "chord" },
+      { label: "Tresillo 3:2", cat: "Ritmo", act: "tuplet" },
+      { label: "Ligadura de prolongación (Tie)", cat: "Ligaduras", act: "tie" },
+      { label: "Inicio de ligadura de fraseo (Slur)", cat: "Ligaduras", act: "slur:start" },
+      { label: "Fin de ligadura de fraseo (Slur)", cat: "Ligaduras", act: "slur:end" },
+      { label: "Añadir compás al final", cat: "Estructura", act: "addMeasure" },
+      { label: "Silencio de compás completo", cat: "Estructura", act: "fullRest" },
+      { label: "Doble barra de compás", cat: "Barras", act: "bar:double" },
+      { label: "Inicio de repetición", cat: "Barras", act: "bar:repeat-begin" },
+      { label: "Fin de repetición", cat: "Barras", act: "bar:repeat-end" },
+      { label: "Barra final", cat: "Barras", act: "bar:end" },
+      { label: "Mostrar / Ocultar teclado C–B", cat: "Entrada", act: "pitchStrip" },
+      { label: "Limpiar trazos manuscritos", cat: "Stylus", act: "clearInk" },
+      { label: "Exportar PDF vectorial (Carta)", cat: "Exportar", act: "exportPdf" },
+      { label: "Exportar MusicXML 4.0", cat: "Exportar", act: "exportXml" },
+      { label: "Nueva partitura / Plantillas", cat: "Archivo", act: "modal:new" },
+      { label: "Biblioteca del editor", cat: "Archivo", act: "modal:library" },
+      { label: "Escuchar / Detener reproducción", cat: "Reproducción", act: "play", kbd: "Espacio" }
+    ];
+    return list;
+  }
+  function renderSearchResults() {
+    const listEl = $("#czSearchList");
+    if (!listEl) return;
+    const q = (ui.searchQuery || "").trim().toLowerCase();
+    const items = getSearchCatalog().filter(it => !q || (it.label + " " + it.cat).toLowerCase().includes(q)).slice(0, 18);
+    listEl.innerHTML = items.length ? items.map((it, idx) => `
+      <button class="cz-search-item${idx === 0 ? " top" : ""}" data-search-act="${it.act}">
+        <span><strong>${it.label}</strong><small>${it.cat}</small></span>
+        ${it.kbd ? `<kbd>${it.kbd}</kbd>` : ""}
+      </button>`).join("") : `<p class="cz-ed-hint" style="padding:16px">Sin resultados para «${q}».</p>`;
+  }
   function closeModal() {
     ui.modal = null; ui.expMenuOpen = false;
     $$(".cz-ed-backdrop").forEach(m => m.classList.add("hidden"));
@@ -1362,6 +1515,12 @@ const CzEditor = (() => {
     if (name === "new") { ui.modalMode = "new"; syncSettings(); syncModalMode(); }
     if (name === "library") renderLibraryGrid();
     if (name === "json") updateJson();
+    if (name === "search") {
+      ui.searchQuery = "";
+      const inp = $("#czSearchInput");
+      if (inp) { inp.value = ""; setTimeout(() => inp.focus(), 30); }
+      renderSearchResults();
+    }
   }
 
   async function renderLibraryGrid() {
@@ -1733,6 +1892,9 @@ const CzEditor = (() => {
       const st = info.stave;
       const top = st.getYForLine(0) - 36, h = st.getYForLine(4) - st.getYForLine(0) + 72;
       svg.appendChild(svgEl("rect", { x: st.getX(), y: top, width: st.getWidth(), height: h, fill: "transparent", "data-m": mi }, { cursor: ui.tool === "notes" ? "crosshair" : "default" }));
+      // Hitbox táctil sobre la barra de compás derecha (popover in-place Fase B)
+      const bx = st.getX() + st.getWidth() - 11;
+      svg.appendChild(svgEl("rect", { x: bx, y: st.getYForLine(0) - 8, width: 22, height: st.getYForLine(4) - st.getYForLine(0) + 16, fill: "transparent", "data-bar-m": mi }, { cursor: "pointer" }));
       if (info.over > 0) {
         const t = svgEl("text", { x: st.getX() + 6, y: st.getYForLine(4) + 32, "font-size": 11, "font-weight": 600 }, { fill: "var(--accent)" });
         t.textContent = "⚠ excede el compás";
@@ -1782,12 +1944,13 @@ const CzEditor = (() => {
         if (hit && hit.key !== dragNote.lastKey) {
           dragNote.lastKey = hit.key;
           renderGhost(ghostLayer, { ...hit, snapX: dragNote.x });
+          previewTone(M.keyToMidi(hit.key));
         }
         return;
       }
       if (ui.tool !== "notes") return;
       if (e.pointerType !== "mouse" && e.pointerType !== "pen") return;
-      if (e.target && e.target.dataset && e.target.dataset.id && !ui.chordMode) { ghostLayer.innerHTML = ""; return; }
+      if (e.target && e.target.dataset && (e.target.dataset.id || e.target.dataset.barM !== undefined) && !ui.chordMode) { ghostLayer.innerHTML = ""; return; }
       const pt = svgPoint(svg, e);
       renderGhost(ghostLayer, hitTestStaff(pt.x, pt.y));
     });
@@ -1797,10 +1960,19 @@ const CzEditor = (() => {
 
     svg.addEventListener("pointerdown", e => {
       const targetId = e.target && e.target.dataset ? e.target.dataset.id : null;
+      const targetBarM = e.target && e.target.dataset ? e.target.dataset.barM : undefined;
       const targetM = e.target && e.target.dataset ? e.target.dataset.m : undefined;
 
-      // Arrastre vertical de una nota ya seleccionada (ratón o lápiz) — Mejora #9
-      if (targetId && targetId === ui.sel && (e.pointerType === "mouse" || e.pointerType === "pen")) {
+      // Toque directo sobre una barra de compás → popover in-place (Fase B)
+      if (targetBarM !== undefined && !targetId) {
+        e.preventDefault();
+        ui.barTarget = +targetBarM;
+        openMiniPop("barline", e.target);
+        return;
+      }
+
+      // Arrastre vertical de una nota ya seleccionada (ratón, lápiz o dedo) con audición en vivo
+      if (targetId && targetId === ui.sel) {
         const loc = findNote(targetId);
         if (loc && !loc.note.rest) {
           const pt = svgPoint(svg, e);
@@ -1978,9 +2150,63 @@ const CzEditor = (() => {
         renderLibraryGrid();
         return;
       }
+      const sAct = e.target.closest("[data-search-act]");
+      if (sAct) {
+        const act = sAct.dataset.searchAct;
+        closeModal();
+        return dispatch(act, sAct);
+      }
       const b = e.target.closest("[data-act]");
-      if (b && !b.disabled) dispatch(b.dataset.act, b);
+      if (b && !b.disabled) {
+        if (b.dataset.act === "play" && b._longPressFired) { b._longPressFired = false; return; }
+        dispatch(b.dataset.act, b);
+      }
     });
+
+    // Toque largo (450 ms) o clic derecho en Play → mini-panel de Tempo %, Metrónomo y Voces
+    const playBtn = $("[data-act='play']");
+    if (playBtn) {
+      let lpTimer = null;
+      on(playBtn, "pointerdown", () => {
+        playBtn._longPressFired = false;
+        lpTimer = setTimeout(() => {
+          playBtn._longPressFired = true;
+          openMiniPop("playback", playBtn);
+        }, 450);
+      });
+      const clearLp = () => { clearTimeout(lpTimer); lpTimer = null; };
+      on(playBtn, "pointerup", clearLp);
+      on(playBtn, "pointercancel", clearLp);
+      on(playBtn, "pointerleave", clearLp);
+      on(playBtn, "contextmenu", e => { e.preventDefault(); openMiniPop("playback", playBtn); });
+    }
+
+    // Gestos táctiles globales sobre el lienzo: 2 dedos = Deshacer (Undo) · 3 dedos = Rehacer (Redo)
+    const canvasEl = $(".full-bleed-canvas");
+    if (canvasEl) {
+      let mt = null;
+      on(canvasEl, "touchstart", e => {
+        if (e.touches.length === 2 || e.touches.length === 3) {
+          const pts = Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY }));
+          mt = { count: Math.max(mt ? mt.count : 0, e.touches.length), startT: Date.now(), pts, moved: false };
+        }
+      }, { passive: true });
+      on(canvasEl, "touchmove", e => {
+        if (!mt) return;
+        for (let i = 0; i < Math.min(e.touches.length, mt.pts.length); i++) {
+          if (Math.hypot(e.touches[i].clientX - mt.pts[i].x, e.touches[i].clientY - mt.pts[i].y) > 18) mt.moved = true;
+        }
+      }, { passive: true });
+      on(canvasEl, "touchend", e => {
+        if (!mt || e.touches.length > 0) return;
+        const dt = Date.now() - mt.startT;
+        const cnt = mt.count, moved = mt.moved;
+        mt = null;
+        if (moved || dt > 280) return;
+        if (cnt === 2) { undo(); toast("Deshacer (2 dedos)"); }
+        else if (cnt === 3) { redo(); toast("Rehacer (3 dedos)"); }
+      }, { passive: true });
+    }
 
     on(document, "pointerdown", e => {
       if (ui.drawer && !e.target.closest("#czDrawer") && !e.target.closest("#czRail")) {
@@ -2008,7 +2234,20 @@ const CzEditor = (() => {
 
     on(root, "input", e => {
       if (e.target.id === "czLibSearch") { ui.libQuery = e.target.value; renderLibraryGrid(); }
+      if (e.target.id === "czSearchInput") { ui.searchQuery = e.target.value; renderSearchResults(); }
     });
+    const searchInp = $("#czSearchInput");
+    if (searchInp) {
+      on(searchInp, "keydown", e => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const top = $("#czSearchList .cz-search-item");
+          if (top) { const act = top.dataset.searchAct; closeModal(); dispatch(act, top); }
+        } else if (e.key === "Escape") {
+          e.preventDefault(); closeModal();
+        }
+      });
+    }
 
     const title = $("#czTitle");
     on(title, "keydown", e => { if (e.key === "Enter") { e.preventDefault(); title.blur(); } e.stopPropagation(); });
@@ -2031,20 +2270,28 @@ const CzEditor = (() => {
         return dispatch("deselect");
       }
       if (ui.modal) return;
+      if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "k") { e.preventDefault(); return toggleModal("search"); }
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "z") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "y") { e.preventDefault(); return redo(); }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && k.toLowerCase() === "j") { e.preventDefault(); return toggleModal("json"); }
       if (e.altKey && !e.ctrlKey && !e.metaKey && ["1", "2", "3", "4"].includes(k)) {
         e.preventDefault(); return dispatch("voice:" + (+k - 1));
       }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && k.toLowerCase() === "e") {
+        e.preventDefault(); return dispatch("enharmonic");
+      }
       if ((e.ctrlKey || e.metaKey) && (k === "ArrowUp" || k === "ArrowDown")) {
         e.preventDefault(); return dispatch(k === "ArrowUp" ? "oct:1" : "oct:-1");
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
+      if (k === " ") { e.preventDefault(); return dispatch("play"); }
+      if (k.toLowerCase() === "x") { e.preventDefault(); return dispatch("flipStem"); }
+
       const preset = SHORTCUT_PRESETS[score.settings.shortcutPreset || "sibelius"];
       if (preset.durs[k]) return dispatch("dur:" + preset.durs[k]);
       if (k.toLowerCase() === preset.rest.toLowerCase()) return dispatch("rest");
+      if (k.toLowerCase() === "r") { e.preventDefault(); return dispatch("dupNote"); }
       if (k === preset.tie || k.toLowerCase() === preset.tie.toLowerCase()) { e.preventDefault(); return dispatch("tie"); }
       if (k === preset.dot) return dispatch("dot");
 
