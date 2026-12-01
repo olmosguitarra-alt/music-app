@@ -1,16 +1,48 @@
 /* ==========================================================================
    Cadenza Staff Editor — MODELO (Cadenza Music Model v1.0)
-   Constantes musicales, utilidades de altura/ritmo y fábricas de partitura.
+   PPQ = 96 ticks por negra (384 por redonda): todas las figuras, puntillos,
+   dobles puntillos y tresillos son enteros exactos sin error de redondeo.
    Sin dependencias de DOM ni de VexFlow.
    ========================================================================== */
 const CzModel = (() => {
   const STEPS = ["c", "d", "e", "f", "g", "a", "b"];
   const STEP_SEMI = [0, 2, 4, 5, 7, 9, 11];
-  const DUR_TICKS = { "w": 64, "h": 32, "q": 16, "8": 8, "16": 4 };      // 64 ticks = redonda
-  const DUR_NAME = { "w": "Redonda", "h": "Blanca", "q": "Negra", "8": "Corchea", "16": "Semicorchea" };
-  const ACC_SYM = { "#": "♯", "b": "♭", "n": "♮" };
+
+  // 384 ticks = redonda (96 = negra)
+  const QUARTER_TICKS = 96;
+  const DUR_TICKS = { "w": 384, "h": 192, "q": 96, "8": 48, "16": 24, "32": 12 };
+  const DUR_ORDER = ["w", "h", "q", "8", "16", "32"];
+  const DUR_NAME = { "w": "Redonda", "h": "Blanca", "q": "Negra", "8": "Corchea", "16": "Semicorchea", "32": "Fusa" };
+  const ACC_SYM = { "#": "♯", "b": "♭", "n": "♮", "##": "𝄪", "bb": "𝄫" };
   const REST_KEY = { treble: "b/4", bass: "d/3", alto: "c/4", tenor: "a/3" };
   const CLEF_REF = { treble: "b/4", bass: "d/3", alto: "c/4", tenor: "a/3" };
+
+  const ARTICULATIONS = [
+    { code: "a.",  label: "Staccato", sym: "·" },
+    { code: "a-",  label: "Tenuto",   sym: "—" },
+    { code: "a>",  label: "Acento",   sym: ">" },
+    { code: "a^",  label: "Marcato",  sym: "^" },
+    { code: "a@a", label: "Calderón", sym: "𝄐" }
+  ];
+  const DYNAMICS = ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff", "sfz", "fp"];
+
+  const SHORTCUT_PRESETS = {
+    sibelius: {
+      name: "Sibelius (predeterminado)",
+      durs: { "6": "w", "5": "h", "4": "q", "3": "8", "2": "16", "1": "32" },
+      rest: "0", tie: "Enter", dot: "."
+    },
+    dorico: {
+      name: "Dorico",
+      durs: { "8": "w", "7": "h", "6": "q", "5": "8", "4": "16", "3": "32" },
+      rest: ",", tie: "t", dot: "."
+    },
+    cadenza: {
+      name: "Cadenza (secuencial)",
+      durs: { "1": "w", "2": "h", "3": "q", "4": "8", "5": "16", "6": "32" },
+      rest: "r", tie: "t", dot: "."
+    }
+  };
 
   const INSTRUMENTS = {
     piano:    { name: "Piano", clef: "treble" },
@@ -76,7 +108,10 @@ const CzModel = (() => {
   }
   function accidentalOf(k) {
     const p = parseKey(k);
-    return p.acc > 0 ? "#" : p.acc < 0 ? "b" : null;
+    return p.acc === 2 ? "##" : p.acc === 1 ? "#" : p.acc === -2 ? "bb" : p.acc === -1 ? "b" : null;
+  }
+  function sortKeys(keys) {
+    return keys.slice().sort((a, b) => keyToMidi(a) - keyToMidi(b));
   }
 
   // ---- Ritmo y voces ----
@@ -89,8 +124,14 @@ const CzModel = (() => {
     { id: "voice-4", label: "Voz 4", short: "V4", stem: -1, color: "#a0522d" }
   ];
 
-  function noteTicks(n) { const t = DUR_TICKS[n.duration]; return n.dots ? t * 1.5 : t; }
-  function capacity(ts) { const [n, d] = ts.split("/").map(Number); return n * 64 / d; }
+  function noteTicks(n) {
+    let t = DUR_TICKS[n.duration] || QUARTER_TICKS;
+    if (n.dots === 1) t = t * 3 / 2;
+    else if (n.dots === 2) t = t * 7 / 4;
+    if (n.tuplet === 3) t = Math.round(t * 2 / 3);
+    return t;
+  }
+  function capacity(ts) { const [n, d] = ts.split("/").map(Number); return Math.round(n * 384 / d); }
   function ensureVoice(m, vi) {
     while (m.voices.length <= vi) {
       const k = m.voices.length;
@@ -102,15 +143,39 @@ const CzModel = (() => {
   function measureTicks(m, vi = 0) { return voiceNotes(m, vi).reduce((s, n) => s + noteTicks(n), 0); }
   function measureHasAnyNotes(m) { return m.voices.some(v => v.notes.length > 0); }
 
+  // Descompone una duración en ticks en figuras válidas (para división con ligadura sobre barra)
+  function splitTicksToDurations(ticks) {
+    const out = [];
+    let rem = Math.round(ticks);
+    const candidates = [];
+    DUR_ORDER.forEach(d => {
+      const base = DUR_TICKS[d];
+      candidates.push({ duration: d, dots: 1, ticks: base * 3 / 2 });
+      candidates.push({ duration: d, dots: 0, ticks: base });
+    });
+    candidates.sort((a, b) => b.ticks - a.ticks);
+    while (rem >= 12) {
+      const found = candidates.find(c => c.ticks <= rem);
+      if (!found) break;
+      out.push({ duration: found.duration, dots: found.dots });
+      rem -= found.ticks;
+    }
+    return out;
+  }
+
   // ---- Fábricas ----
   let idCounter = 0;
   function genId() { return "n" + Date.now().toString(36) + (idCounter++).toString(36); }
 
   function defaultSettings() {
-    return { measuresPerSystem: 3, systems: 2, playbackSpeed: 100, titleFont: "Georgia", textFont: "Georgia", previewSound: true };
+    return {
+      measuresPerSystem: 3, systems: 2, playbackSpeed: 100,
+      titleFont: "Georgia", textFont: "Georgia", previewSound: true,
+      shortcutPreset: "sibelius"
+    };
   }
   function emptyMeasure(num) {
-    return { measureNumber: num, voices: [{ voiceId: "voice-1", notes: [] }] };
+    return { measureNumber: num, barline: null, voices: [{ voiceId: "voice-1", notes: [] }] };
   }
   function createEmptyScore() {
     return {
@@ -121,12 +186,12 @@ const CzModel = (() => {
     };
   }
 
-  // Migra el formato legado (measures[].notes) al formato con voces
   function migrateLegacy(doc) {
     doc.settings = Object.assign(defaultSettings(), doc.settings || {});
     doc.metadata.instrument = doc.metadata.instrument || "piano";
     doc.staves.forEach(st => st.measures.forEach(m => {
       if (!m.voices) { m.voices = [{ voiceId: "voice-1", notes: m.notes || [] }]; delete m.notes; }
+      if (m.barline === undefined) m.barline = null;
       m.voices.forEach(v => v.notes.forEach(n => {
         n.id = n.id || genId();
         n.dots = n.dots || 0;
@@ -148,11 +213,11 @@ const CzModel = (() => {
         measures: [
           { measureNumber: 1, voices: [
             { voiceId: "voice-1", notes: [
-              { keys: ["a/4"], duration: "q", provenance: { source: "stylus", confidence: 0.99 } },
+              { keys: ["a/4"], duration: "q", dynamic: "mp", provenance: { source: "stylus", confidence: 0.99 } },
               { keys: ["d/5"], duration: "q", provenance: kb },
-              { keys: ["f/5"], duration: "q", provenance: { source: "audio-mic", confidence: 0.88 } } ] },
+              { keys: ["f/5"], duration: "q", articulation: "a.", provenance: { source: "audio-mic", confidence: 0.88 } } ] },
             { voiceId: "voice-2", notes: [
-              { keys: ["d/4"], duration: "h", dots: 1, provenance: kb } ] }
+              { keys: ["d/4"], duration: "h", dots: 1, tieNext: true, provenance: kb } ] }
           ] },
           { measureNumber: 2, voices: [
             { voiceId: "voice-1", notes: [
@@ -164,12 +229,13 @@ const CzModel = (() => {
           ] },
           { measureNumber: 3, voices: [
             { voiceId: "voice-1", notes: [
-              { keys: ["d/5"], duration: "8", provenance: kb },
-              { keys: ["e/5"], duration: "8", provenance: kb },
-              { keys: ["f/5"], duration: "q", dots: 1, provenance: kb },
-              { keys: ["b/4"], duration: "8", rest: true, provenance: kb } ] },
+              { keys: ["d/5"], duration: "8", tuplet: 3, provenance: kb },
+              { keys: ["e/5"], duration: "8", tuplet: 3, provenance: kb },
+              { keys: ["f/5"], duration: "8", tuplet: 3, provenance: kb },
+              { keys: ["e/5"], duration: "q", provenance: kb },
+              { keys: ["d/5"], duration: "q", articulation: "a-", provenance: kb } ] },
             { voiceId: "voice-2", notes: [
-              { keys: ["d/4"], duration: "h", dots: 1, provenance: kb } ] }
+              { keys: ["d/4", "a/4"], duration: "h", dots: 1, provenance: kb } ] }
           ] },
           { measureNumber: 4, notes: [] }, { measureNumber: 5, notes: [] }, { measureNumber: 6, notes: [] }
         ]
@@ -178,10 +244,11 @@ const CzModel = (() => {
   }
 
   return {
-    STEPS, STEP_SEMI, DUR_TICKS, DUR_NAME, ACC_SYM, REST_KEY, CLEF_REF, INSTRUMENTS, CLEFS, TIME_SIGNATURES,
-    TITLE_FONTS, TEXT_FONTS, KEY_FIFTHS, MAX_VOICES, VOICE_META, keyLabel, keySigAccidentals,
-    parseKey, makeKey, keyToMidi, diatonic, midiToKey, accidentalOf,
-    noteTicks, capacity, ensureVoice, voiceNotes, measureTicks, measureHasAnyNotes,
+    STEPS, STEP_SEMI, QUARTER_TICKS, DUR_TICKS, DUR_ORDER, DUR_NAME, ACC_SYM, REST_KEY, CLEF_REF,
+    ARTICULATIONS, DYNAMICS, SHORTCUT_PRESETS,
+    INSTRUMENTS, CLEFS, TIME_SIGNATURES, TITLE_FONTS, TEXT_FONTS, KEY_FIFTHS, MAX_VOICES, VOICE_META,
+    keyLabel, keySigAccidentals, parseKey, makeKey, keyToMidi, diatonic, midiToKey, accidentalOf, sortKeys,
+    noteTicks, capacity, ensureVoice, voiceNotes, measureTicks, measureHasAnyNotes, splitTicksToDurations,
     genId, emptyMeasure, createEmptyScore, migrateLegacy, exampleScore
   };
 })();

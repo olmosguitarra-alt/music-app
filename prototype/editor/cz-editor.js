@@ -1,34 +1,48 @@
 /* ==========================================================================
-   Cadenza Staff Editor — MÓDULO DEL EDITOR
+   Cadenza Staff Editor — MÓDULO DEL EDITOR (Fase D: Atril de Entrada)
    Uso:  CzEditor.mount(document.getElementById("mode-editor"));
    - Barra superior minimalista de 3 iconos: +, Biblioteca del Editor, Play.
-   - Modales grandes centrados con fondo desenfocado (Configuración / Biblioteca).
-   - Hoja proporción tamaño Carta (8.5 × 11) estilo PDF en Modo Estudio.
-   - Keypad flotante de cristal templado (25% transparencia), redimensionable
-     desde las 4 esquinas con reescalado proporcional y Deshacer/Rehacer integrados.
-   - Polifonía de hasta 4 voces (V1–V4, Alt+1..4) y reproducción polifónica.
+   - Riel izquierdo de 8 categorías con panel lateral plegable (cristal templado).
+   - Barra de Entrada flotante (redimensionable 4 esquinas, cristal templado 25%)
+     con 6 figuras, doble puntillo, tresillo, acorde, ligadura, V1–V4, Deshacer/Rehacer
+     y tira táctil plegable de alturas.
+   - Popover contextual anclado a la nota seleccionada.
+   - División automática con ligadura de valor al cruzar barra de compás.
+   - Presets de atajos: Sibelius (por defecto), Dorico y Cadenza.
    ========================================================================== */
 const CzEditor = (() => {
   const M = CzModel;
-  const { STEPS, DUR_NAME, ACC_SYM, REST_KEY, CLEF_REF, INSTRUMENTS, KEY_FIFTHS, VOICE_META } = M;
+  const { STEPS, DUR_ORDER, DUR_NAME, ACC_SYM, REST_KEY, CLEF_REF, INSTRUMENTS, KEY_FIFTHS, VOICE_META, ARTICULATIONS, DYNAMICS, SHORTCUT_PRESETS } = M;
+
+  const DUR_GLYPH = { "w": "𝅝", "h": "𝅗𝅥", "q": "♩", "8": "♪", "16": "𝅘𝅥𝅯", "32": "𝅘𝅥𝅰" };
 
   const ICO = {
     plus: '<svg viewBox="0 0 24 24" class="v-ico"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
-    // Icono de biblioteca del editor (estantería vertical con volumen inclinado, distinto al dock principal)
     library: '<svg viewBox="0 0 24 24" class="v-ico"><path d="M4 19.5V5a1.5 1.5 0 0 1 1.5-1.5H8A1.5 1.5 0 0 1 9.5 5v14.5"/><path d="M9.5 19.5V6.5A1.5 1.5 0 0 1 11 5h2a1.5 1.5 0 0 1 1.5 1.5v13"/><path d="M14.8 19.5 13.6 7.4a1.4 1.4 0 0 1 1.25-1.54l1.9-.2a1.4 1.4 0 0 1 1.54 1.25l1.2 12.6"/><line x1="3" y1="19.5" x2="21" y2="19.5"/></svg>',
     play: '<svg viewBox="0 0 24 24" class="v-ico"><polygon points="7 4 20 12 7 20 7 4" fill="currentColor" stroke="none"/></svg>',
     stop: '<svg viewBox="0 0 24 24" class="v-ico"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/></svg>',
     undo: '<svg viewBox="0 0 24 24" class="v-ico"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>',
     redo: '<svg viewBox="0 0 24 24" class="v-ico"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>',
-    wedge: '<svg viewBox="0 0 24 24" class="v-ico"><polyline points="6 9 12 15 18 9"/></svg>',
-    search: '<svg viewBox="0 0 24 24" class="v-ico"><circle cx="11" cy="11" r="7.5"/><path d="m20 20-3.8-3.8"/></svg>'
+    search: '<svg viewBox="0 0 24 24" class="v-ico"><circle cx="11" cy="11" r="7.5"/><path d="m20 20-3.8-3.8"/></svg>',
+    cursor: '<svg viewBox="0 0 24 24" class="v-ico"><path d="m5 3 14 9-6.5 1.5L10 20 5 3z"/></svg>',
+    note: '<svg viewBox="0 0 24 24" class="v-ico"><ellipse cx="9" cy="17.5" rx="3.2" ry="2.4" transform="rotate(-18 9 17.5)"/><path d="M12 16.8V5c2.2 1.1 4.4 2.2 5 4.8"/></svg>',
+    lines: '<svg viewBox="0 0 24 24" class="v-ico"><path d="M4 15c4-7 12-7 16 0"/><line x1="5" y1="19" x2="19" y2="19"/></svg>',
+    struct: '<svg viewBox="0 0 24 24" class="v-ico"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="10" x2="20" y2="10"/><line x1="4" y1="14" x2="20" y2="14"/><line x1="4" y1="18" x2="20" y2="18"/><line x1="16" y1="5" x2="16" y2="19" stroke-width="2"/></svg>',
+    keys: '<svg viewBox="0 0 24 24" class="v-ico"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/><rect x="7.5" y="5" width="3" height="8" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="3" height="8" fill="currentColor" stroke="none"/></svg>',
+    grip: '<svg viewBox="0 0 12 24" width="10" height="18" fill="currentColor"><circle cx="3.5" cy="6" r="1.3"/><circle cx="8.5" cy="6" r="1.3"/><circle cx="3.5" cy="12" r="1.3"/><circle cx="8.5" cy="12" r="1.3"/><circle cx="3.5" cy="18" r="1.3"/><circle cx="8.5" cy="18" r="1.3"/></svg>'
   };
 
   let root = null;
   let score = null;
   let currentDocId = "doc-current";
+  let lastLayout = [];
+  let lastSvg = null;
+
   const ui = {
-    dur: "q", dot: false, accArm: null,
+    tool: "notes",        // select | notes
+    drawer: null,         // rests | acc | artic | lines | dyn | struct | null
+    dur: "q", dots: 0, accArm: null, tuplet: null, chordMode: false,
+    pitchStrip: true,
     voice: 0, caret: { m: 0, i: 0 }, sel: null,
     colorVoices: true, playing: false, modal: null,
     libFilter: "all", libQuery: "", libSort: "modified"
@@ -36,14 +50,12 @@ const CzEditor = (() => {
   const undoStack = [], redoStack = [];
   const cleanups = [];
 
-  // Catálogo local de borradores del editor (estructura base lista para IndexedDB)
   const editorLibrary = [
     { id: "doc-bach", category: "modified", updatedAt: "Hoy · 19:45", make: () => M.exampleScore() },
     { id: "doc-study", category: "draft", updatedAt: "Ayer · 18:10", make: () => {
       const s = M.createEmptyScore();
       s.metadata.title = "Estudio en Do mayor";
       s.metadata.composer = "Borrador personal";
-      s.metadata.timeSignature = "4/4";
       return s;
     }}
   ];
@@ -97,12 +109,9 @@ const CzEditor = (() => {
   function findNote(id) {
     const ms = measures();
     for (let m = 0; m < ms.length; m++) {
-      const voices = ms[m].voices;
-      for (let vi = 0; vi < voices.length; vi++) {
-        const notes = voices[vi].notes;
-        for (let i = 0; i < notes.length; i++) {
-          if (notes[i].id === id) return { m, vi, i, note: notes[i] };
-        }
+      for (let vi = 0; vi < ms[m].voices.length; vi++) {
+        const notes = ms[m].voices[vi].notes;
+        for (let i = 0; i < notes.length; i++) if (notes[i].id === id) return { m, vi, i, note: notes[i] };
       }
     }
     return null;
@@ -119,9 +128,6 @@ const CzEditor = (() => {
   }
   const selectedLoc = () => (ui.sel ? findNote(ui.sel) : null);
 
-  // ======================================================================
-  // Avisos
-  // ======================================================================
   let toastTimer;
   function toast(msg) {
     const t = $(".cz-ed-toast");
@@ -130,18 +136,18 @@ const CzEditor = (() => {
   }
 
   // ======================================================================
-  // Edición (con soporte de voces V1–V4)
+  // Edición musical (división con ligadura, acordes, tresillos, articulación, dinámica)
   // ======================================================================
   function referenceDiatonic() {
     const loc = selectedLoc();
-    if (loc && !loc.note.rest) return M.diatonic(loc.note.keys[0]);
+    if (loc && !loc.note.rest) return M.diatonic(loc.note.keys[loc.note.keys.length - 1]);
     const vi = ui.voice;
     const flat = flatVoiceNotes(vi);
     let before = 0;
     for (let m = 0; m < ui.caret.m; m++) before += readNotesOf(m, vi).length;
     before += ui.caret.i;
     for (let k = Math.min(before, flat.length) - 1; k >= 0; k--) {
-      if (!flat[k].note.rest) return M.diatonic(flat[k].note.keys[0]);
+      if (!flat[k].note.rest) return M.diatonic(flat[k].note.keys[flat[k].note.keys.length - 1]);
     }
     const base = M.diatonic(CLEF_REF[staff().clef]);
     return VOICE_META[vi].stem < 0 ? base - 4 : base;
@@ -156,45 +162,106 @@ const CzEditor = (() => {
   }
   function defaultAccFor(step) { return M.keySigAccidentals(score.metadata.key)[step] || 0; }
 
-  function newNote(opts) {
+  function makeNoteObj(opts) {
     const n = {
-      id: M.genId(), keys: [REST_KEY[staff().clef]], duration: ui.dur, dots: ui.dot ? 1 : 0, rest: !!opts.rest,
-      accidental: null, provenance: { source: "keyboard", confidence: 1.0 }
+      id: M.genId(),
+      keys: opts.rest ? [REST_KEY[staff().clef]] : [opts.key],
+      duration: opts.duration || ui.dur,
+      dots: opts.dots !== undefined ? opts.dots : ui.dots,
+      rest: !!opts.rest,
+      accidental: opts.rest ? null : M.accidentalOf(opts.key),
+      provenance: { source: "keyboard", confidence: 1.0 }
     };
-    if (!opts.rest) { n.keys = [opts.key]; n.accidental = M.accidentalOf(opts.key); }
+    if (opts.tuplet) n.tuplet = opts.tuplet;
+    if (opts.tieNext) n.tieNext = true;
     return n;
   }
-  const fits = (m, vi = ui.voice) => M.measureTicks(measures()[m], vi) <= capNow() + 1e-9;
+  const fits = (m, vi = ui.voice) => M.measureTicks(measures()[m], vi) <= capNow();
 
+  // Inserta en el cursor; si cruza la barra de compás, divide automáticamente con ligadura de valor
   function insertAtCaret(note) {
-    const { m, i } = ui.caret;
+    let m = ui.caret.m, i = ui.caret.i;
     const vi = ui.voice;
     ensureMeasures(m + 1);
     const cap = capNow();
     const used = M.measureTicks(measures()[m], vi);
-    if (used + M.noteTicks(note) > cap + 1e-9) {
-      toast(`No cabe en ${VOICE_META[vi].label} del compás ${m + 1}: quedan ${Math.max(0, cap - used) / 16} tiempos de negra.`);
-      return false;
+    const total = M.noteTicks(note);
+
+    if (used + total <= cap) {
+      pushHistory();
+      notesOf(m, vi).splice(i, 0, note);
+      ui.caret.i = i + 1;
+      if (used + total >= cap) { ensureMeasures(m + 2); ui.caret = { m: m + 1, i: 0 }; }
+      ui.accArm = null;
+      return true;
     }
-    pushHistory();
-    notesOf(m, vi).splice(i, 0, note);
-    ui.caret.i = i + 1;
-    if (used + M.noteTicks(note) >= cap - 1e-9) { ensureMeasures(m + 2); ui.caret = { m: m + 1, i: 0 }; }
-    ui.accArm = null;
-    return true;
+
+    // División automática sobre barra de compás (solo al final del compás y fuera de tresillo)
+    const rem = cap - used;
+    if (rem > 0 && i === readNotesOf(m, vi).length && !note.tuplet) {
+      const firstParts = M.splitTicksToDurations(rem);
+      const spillParts = M.splitTicksToDurations(total - rem);
+      if (firstParts.length && spillParts.length) {
+        pushHistory();
+        const curList = notesOf(m, vi);
+        firstParts.forEach(p => curList.push(makeNoteObj({
+          key: note.keys[0], rest: note.rest, duration: p.duration, dots: p.dots, tieNext: !note.rest
+        })));
+        ensureMeasures(m + 2);
+        const nextList = notesOf(m + 1, vi);
+        spillParts.forEach((p, idx) => nextList.push(makeNoteObj({
+          key: note.keys[0], rest: note.rest, duration: p.duration, dots: p.dots,
+          tieNext: !note.rest && idx < spillParts.length - 1
+        })));
+        ui.caret = { m: m + 1, i: nextList.length };
+        ui.accArm = null;
+        if (!note.rest) toast("Nota dividida con ligadura sobre barra de compás");
+        return true;
+      }
+    }
+
+    toast(`No cabe en ${VOICE_META[vi].label} del compás ${m + 1}.`);
+    return false;
   }
 
   function stampPitch(step) {
     const loc = selectedLoc();
     let acc = defaultAccFor(step);
-    if (ui.accArm === "#") acc = 1; else if (ui.accArm === "b") acc = -1; else if (ui.accArm === "n") acc = 0;
+    if (ui.accArm === "#") acc = 1; else if (ui.accArm === "b") acc = -1;
+    else if (ui.accArm === "##") acc = 2; else if (ui.accArm === "bb") acc = -2;
+    else if (ui.accArm === "n") acc = 0;
+
+    // En modo acorde, apila la nueva altura sobre la nota seleccionada o la última nota insertada
+    if (ui.chordMode) {
+      let target = loc;
+      if (!target) {
+        const cur = readNotesOf(ui.caret.m, ui.voice);
+        if (ui.caret.i > 0 && cur[ui.caret.i - 1] && !cur[ui.caret.i - 1].rest) {
+          target = { m: ui.caret.m, vi: ui.voice, i: ui.caret.i - 1, note: cur[ui.caret.i - 1] };
+        }
+      }
+      if (target && !target.note.rest) {
+        const topDia = M.diatonic(target.note.keys[target.note.keys.length - 1]);
+        let oct = nearestOctave(step, topDia + 2);
+        const key = M.makeKey(step, acc, oct);
+        if (!target.note.keys.includes(key)) {
+          pushHistory();
+          target.note.keys = M.sortKeys([...target.note.keys, key]);
+          ui.accArm = null;
+          target.note.keys.forEach(k => previewTone(M.keyToMidi(k)));
+          return render();
+        }
+        return;
+      }
+    }
+
     const key = M.makeKey(step, acc, nearestOctave(step, referenceDiatonic()));
     if (loc) {
       pushHistory();
       loc.note.rest = false; loc.note.keys = [key]; loc.note.accidental = M.accidentalOf(key);
       loc.note.provenance = { source: "keyboard", confidence: 1.0 };
       ui.accArm = null;
-    } else if (!insertAtCaret(newNote({ key }))) return;
+    } else if (!insertAtCaret(makeNoteObj({ key, tuplet: ui.tuplet }))) return;
     previewTone(M.keyToMidi(key));
     render();
   }
@@ -204,9 +271,8 @@ const CzEditor = (() => {
     const loc = selectedLoc();
     if (loc) {
       if (loc.vi === vi) { ui.voice = vi; return render(); }
-      const cap = capNow();
       const targetUsed = M.measureTicks(measures()[loc.m], vi);
-      if (targetUsed + M.noteTicks(loc.note) > cap + 1e-9) {
+      if (targetUsed + M.noteTicks(loc.note) > capNow()) {
         toast(`No cabe en ${VOICE_META[vi].label} del compás ${loc.m + 1}.`);
         return;
       }
@@ -214,9 +280,7 @@ const CzEditor = (() => {
       const [moved] = notesOf(loc.m, loc.vi).splice(loc.i, 1);
       const dest = notesOf(loc.m, vi);
       dest.push(moved);
-      ui.voice = vi;
-      ui.sel = moved.id;
-      ui.caret = { m: loc.m, i: dest.length };
+      ui.voice = vi; ui.sel = moved.id; ui.caret = { m: loc.m, i: dest.length };
       toast(`Nota movida a ${VOICE_META[vi].label}`);
       return render();
     }
@@ -242,27 +306,31 @@ const CzEditor = (() => {
   function actDot() {
     const loc = selectedLoc();
     if (loc) {
-      const old = loc.note.dots;
-      loc.note.dots = old ? 0 : 1;
-      const ok = fits(loc.m, loc.vi), nv = loc.note.dots;
+      const old = loc.note.dots || 0;
+      const next = (old + 1) % 3;
+      loc.note.dots = next;
+      const ok = fits(loc.m, loc.vi);
       loc.note.dots = old;
       if (!ok) toast("El puntillo no cabe en el compás.");
-      else { pushHistory(); loc.note.dots = nv; ui.dot = !!nv; }
-    } else ui.dot = !ui.dot;
+      else { pushHistory(); loc.note.dots = next; ui.dots = next; }
+    } else ui.dots = (ui.dots + 1) % 3;
     render();
   }
   function actAccidental(a) {
     const loc = selectedLoc();
     if (loc && !loc.note.rest) {
-      const p = M.parseKey(loc.note.keys[0]);
+      const idx = loc.note.keys.length - 1;
+      const p = M.parseKey(loc.note.keys[idx]);
       let acc;
       if (a === "#") acc = p.acc === 1 ? defaultAccFor(p.step) : 1;
       else if (a === "b") acc = p.acc === -1 ? defaultAccFor(p.step) : -1;
+      else if (a === "##") acc = p.acc === 2 ? defaultAccFor(p.step) : 2;
+      else if (a === "bb") acc = p.acc === -2 ? defaultAccFor(p.step) : -2;
       else acc = 0;
       pushHistory();
-      loc.note.keys = [M.makeKey(p.step, acc, p.oct)];
+      loc.note.keys[idx] = M.makeKey(p.step, acc, p.oct);
       loc.note.accidental = M.accidentalOf(loc.note.keys[0]);
-      previewTone(M.keyToMidi(loc.note.keys[0]));
+      previewTone(M.keyToMidi(loc.note.keys[idx]));
     } else ui.accArm = ui.accArm === a ? null : a;
     render();
   }
@@ -275,17 +343,84 @@ const CzEditor = (() => {
         const step = STEPS[((ref % 7) + 7) % 7];
         loc.note.rest = false; loc.note.keys = [M.makeKey(step, defaultAccFor(step), Math.floor(ref / 7))];
         loc.note.accidental = M.accidentalOf(loc.note.keys[0]);
-      } else { loc.note.rest = true; loc.note.accidental = null; }
-    } else if (!insertAtCaret(newNote({ rest: true }))) return;
+      } else { loc.note.rest = true; loc.note.accidental = null; loc.note.tieNext = false; }
+    } else if (!insertAtCaret(makeNoteObj({ rest: true, tuplet: ui.tuplet }))) return;
     render();
   }
+  function actFullMeasureRest() {
+    const m = ui.caret.m, vi = ui.voice;
+    ensureMeasures(m + 1);
+    pushHistory();
+    notesOf(m, vi).length = 0;
+    const parts = M.splitTicksToDurations(capNow());
+    parts.forEach(p => notesOf(m, vi).push(makeNoteObj({ rest: true, duration: p.duration, dots: p.dots })));
+    ensureMeasures(m + 2);
+    ui.sel = null; ui.caret = { m: m + 1, i: 0 };
+    render();
+  }
+  function actTie() {
+    const loc = selectedLoc();
+    if (!loc || loc.note.rest) { toast("Selecciona una nota para ligar."); return; }
+    pushHistory();
+    loc.note.tieNext = !loc.note.tieNext;
+    render();
+  }
+  function actSlur(which) {
+    const loc = selectedLoc();
+    if (!loc || loc.note.rest) { toast("Selecciona una nota para la ligadura de expresión."); return; }
+    pushHistory();
+    if (which === "start") loc.note.slurStart = !loc.note.slurStart;
+    else loc.note.slurEnd = !loc.note.slurEnd;
+    render();
+  }
+  function actArticulation(code) {
+    const loc = selectedLoc();
+    if (!loc || loc.note.rest) { toast("Selecciona una nota para aplicar la articulación."); return; }
+    pushHistory();
+    loc.note.articulation = loc.note.articulation === code ? null : code;
+    render();
+  }
+  function actDynamic(dyn) {
+    const loc = selectedLoc();
+    if (!loc) { toast("Selecciona una nota para añadir la dinámica."); return; }
+    pushHistory();
+    loc.note.dynamic = loc.note.dynamic === dyn ? null : dyn;
+    render();
+  }
+  function actTuplet() {
+    const loc = selectedLoc();
+    if (loc) {
+      pushHistory();
+      loc.note.tuplet = loc.note.tuplet === 3 ? null : 3;
+      if (!fits(loc.m, loc.vi)) { loc.note.tuplet = loc.note.tuplet === 3 ? null : 3; toast("No cabe en el compás."); }
+    } else {
+      ui.tuplet = ui.tuplet === 3 ? null : 3;
+      toast(ui.tuplet === 3 ? "Modo tresillo (3:2) activado" : "Modo tresillo desactivado");
+    }
+    render();
+  }
+  function actBarline(type) {
+    const loc = selectedLoc();
+    const m = loc ? loc.m : ui.caret.m;
+    ensureMeasures(m + 1);
+    pushHistory();
+    measures()[m].barline = measures()[m].barline === type ? null : type;
+    render();
+  }
+  function actAddMeasure() {
+    pushHistory();
+    measures().push(M.emptyMeasure(measures().length + 1));
+    score.settings.systems = Math.max(score.settings.systems, Math.ceil(measures().length / score.settings.measuresPerSystem));
+    render();
+  }
+
   function transposeSelected(fn) {
     const loc = selectedLoc();
     if (!loc || loc.note.rest) { toast("Selecciona una nota."); return; }
     pushHistory();
-    loc.note.keys = [fn(loc.note.keys[0])];
+    loc.note.keys = M.sortKeys(loc.note.keys.map(fn));
     loc.note.accidental = M.accidentalOf(loc.note.keys[0]);
-    previewTone(M.keyToMidi(loc.note.keys[0]));
+    loc.note.keys.forEach(k => previewTone(M.keyToMidi(k)));
     render();
   }
   function actStep(dir) {
@@ -303,8 +438,7 @@ const CzEditor = (() => {
     if (loc) {
       pushHistory();
       notesOf(loc.m, loc.vi).splice(loc.i, 1);
-      ui.voice = loc.vi;
-      ui.caret = { m: loc.m, i: loc.i }; ui.sel = null;
+      ui.voice = loc.vi; ui.caret = { m: loc.m, i: loc.i }; ui.sel = null;
     } else {
       const { m, i } = ui.caret, vi = ui.voice;
       if (i > 0) { pushHistory(); notesOf(m, vi).splice(i - 1, 1); ui.caret.i = i - 1; }
@@ -321,20 +455,18 @@ const CzEditor = (() => {
     if (loc) {
       ui.voice = loc.vi;
       ui.caret = { m: loc.m, i: loc.i + 1 };
-      ui.dur = loc.note.duration; ui.dot = !!loc.note.dots;
-      if (!loc.note.rest) previewTone(M.keyToMidi(loc.note.keys[0]));
+      ui.dur = loc.note.duration; ui.dots = loc.note.dots || 0;
+      if (!loc.note.rest) loc.note.keys.forEach(k => previewTone(M.keyToMidi(k)));
     }
     render();
   }
   function caretAfter(m, i, vi = ui.voice) {
-    if (i >= readNotesOf(m, vi).length && M.measureTicks(measures()[m], vi) >= capNow() - 1e-9) {
+    if (i >= readNotesOf(m, vi).length && M.measureTicks(measures()[m], vi) >= capNow()) {
       ensureMeasures(m + 2); ui.caret = { m: m + 1, i: 0 };
     } else ui.caret = { m, i };
   }
   function actLeft() {
-    const loc = selectedLoc();
-    const vi = loc ? loc.vi : ui.voice;
-    const flat = flatVoiceNotes(vi);
+    const loc = selectedLoc(), vi = loc ? loc.vi : ui.voice, flat = flatVoiceNotes(vi);
     let idx;
     if (loc) idx = flat.findIndex(f => f.note.id === loc.note.id) - 1;
     else { let before = 0; for (let m = 0; m < ui.caret.m; m++) before += readNotesOf(m, vi).length; idx = before + ui.caret.i - 1; }
@@ -369,6 +501,7 @@ const CzEditor = (() => {
     next.settings.playbackSpeed = Math.min(200, Math.max(25, +$("#cz-s-speed").value || 100));
     next.settings.titleFont = $("#cz-s-titleFont").value;
     next.settings.textFont = $("#cz-s-textFont").value;
+    next.settings.shortcutPreset = $("#cz-s-shortcutPreset").value;
     next.settings.previewSound = $("[data-set='previewSound']").checked;
     next.staves[0].clef = $("#cz-s-clef").value;
     ui.colorVoices = $("[data-set='colorVoices']").checked;
@@ -394,13 +527,30 @@ const CzEditor = (() => {
     render();
   }
 
+  function toggleDrawer(name) {
+    ui.drawer = ui.drawer === name ? null : name;
+    renderRailAndDrawer();
+  }
+
   function dispatch(act) {
     const [name, arg] = act.split(":");
     switch (name) {
+      case "tool": ui.tool = arg; ui.drawer = null; if (arg === "select") ui.chordMode = false; return render();
+      case "drawer": return toggleDrawer(arg);
       case "dur": return actDuration(arg);
       case "acc": return actAccidental(arg);
       case "dot": return actDot();
       case "rest": return actRest();
+      case "fullRest": return actFullMeasureRest();
+      case "tie": return actTie();
+      case "slur": return actSlur(arg);
+      case "art": return actArticulation(arg);
+      case "dyn": return actDynamic(arg);
+      case "tuplet": return actTuplet();
+      case "chord": ui.chordMode = !ui.chordMode; toast(ui.chordMode ? "Modo acorde: añade notas apiladas" : "Modo acorde desactivado"); return render();
+      case "pitchStrip": ui.pitchStrip = !ui.pitchStrip; return renderEntryBar();
+      case "bar": return actBarline(arg);
+      case "addMeasure": return actAddMeasure();
       case "pitch": return stampPitch(arg);
       case "voice": return actVoice(+arg);
       case "step": return actStep(+arg);
@@ -417,12 +567,11 @@ const CzEditor = (() => {
       case "modal": return toggleModal(arg);
       case "createNew": return createNewFromModal();
       case "openDoc": return openLibraryDoc(arg);
-      case "example": return openLibraryDoc("doc-bach");
     }
   }
 
   // ======================================================================
-  // Audio local polifónico (Web Audio API)
+  // Audio local polifónico (soporta acordes y ligaduras de valor)
   // ======================================================================
   let audioCtx = null, playTimer = null;
   function getAudio() {
@@ -430,7 +579,7 @@ const CzEditor = (() => {
     if (audioCtx.state === "suspended") audioCtx.resume();
     return audioCtx;
   }
-  function tone(midi, start, dur, gainPeak = 0.24) {
+  function tone(midi, start, dur, gainPeak = 0.22) {
     const ac = getAudio();
     const o = ac.createOscillator(), g = ac.createGain();
     o.type = "triangle"; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
@@ -442,7 +591,7 @@ const CzEditor = (() => {
   }
   function previewTone(midi) {
     if (score.settings.previewSound === false) return;
-    try { tone(midi, getAudio().currentTime, 0.35, 0.26); } catch (e) { /* sin audio */ }
+    try { tone(midi, getAudio().currentTime, 0.32, 0.22); } catch (e) {}
   }
   function togglePlay() {
     if (ui.playing) return stopPlay();
@@ -451,29 +600,38 @@ const CzEditor = (() => {
     ms.forEach((m, idx) => { if (M.measureHasAnyNotes(m)) lastIdx = idx; });
     if (lastIdx < 0) { toast("No hay notas para reproducir."); return; }
 
-    const secPerTick = 60 / (score.metadata.tempoBpm * score.settings.playbackSpeed / 100) / 16;
+    const secPerTick = 60 / (score.metadata.tempoBpm * score.settings.playbackSpeed / 100) / M.QUARTER_TICKS;
     const cap = capNow();
     const ac = getAudio();
-    let measureT = ac.currentTime + 0.1;
-    let maxEnd = measureT;
+    let maxEnd = ac.currentTime + 0.1;
 
-    for (let mi = 0; mi <= lastIdx; mi++) {
-      const m = ms[mi];
-      const activeCount = m.voices.filter(v => v.notes.length > 0).length || 1;
-      const peak = Math.min(0.24, 0.34 / Math.sqrt(activeCount));
-      let maxMeasureDur = 0;
-
-      m.voices.forEach(v => {
+    // Construye la línea temporal por voz para enlazar ligaduras (tieNext) entre notas y compases
+    for (let vi = 0; vi < M.MAX_VOICES; vi++) {
+      let measureT = ac.currentTime + 0.1;
+      const events = [];
+      for (let mi = 0; mi <= lastIdx; mi++) {
+        const notes = M.voiceNotes(ms[mi], vi);
         let vt = measureT;
-        v.notes.forEach(note => {
-          const d = M.noteTicks(note) * secPerTick;
-          if (!note.rest) tone(M.keyToMidi(note.keys[0]), vt, d * 0.95, peak);
+        notes.forEach(n => {
+          const d = M.noteTicks(n) * secPerTick;
+          events.push({ start: vt, dur: d, note: n });
           vt += d;
         });
-        if (vt > maxEnd) maxEnd = vt;
-        if (vt - measureT > maxMeasureDur) maxMeasureDur = vt - measureT;
-      });
-      measureT += Math.max(cap * secPerTick, maxMeasureDur);
+        measureT += Math.max(cap * secPerTick, vt - measureT);
+      }
+      for (let k = 0; k < events.length; k++) {
+        const ev = events[k];
+        if (ev.note.rest) continue;
+        let dur = ev.dur;
+        while (ev.note.tieNext && k + 1 < events.length && !events[k + 1].note.rest) {
+          k++;
+          dur += events[k].dur;
+          if (!events[k].note.tieNext) break;
+        }
+        const peak = Math.min(0.22, 0.28 / Math.sqrt(Math.max(1, ev.note.keys.length)));
+        ev.note.keys.forEach(key => tone(M.keyToMidi(key), ev.start, dur * 0.94, peak));
+        if (ev.start + dur > maxEnd) maxEnd = ev.start + dur;
+      }
     }
 
     ui.playing = true; syncPlayButton();
@@ -494,7 +652,7 @@ const CzEditor = (() => {
   }
 
   // ======================================================================
-  // Interfaz: construcción
+  // Construcción de la interfaz (Atril de Entrada + Modales)
   // ======================================================================
   function opt(value, label, current) { return `<option value="${value}"${String(value) === String(current) ? " selected" : ""}>${label}</option>`; }
   function fieldSelect(key, label, options) {
@@ -513,6 +671,7 @@ const CzEditor = (() => {
     const sysOpts = [1, 2, 3, 4, 5, 6, 8].map(v => opt(v, v)).join("");
     const tfOpts = M.TITLE_FONTS.map(v => opt(v, v)).join("");
     const xfOpts = M.TEXT_FONTS.map(v => opt(v, v)).join("");
+    const spOpts = Object.keys(SHORTCUT_PRESETS).map(k => opt(k, SHORTCUT_PRESETS[k].name)).join("");
     return `
       <div class="cz-ed-modal" role="dialog" aria-modal="true" aria-label="Configuración y nueva partitura">
         <div class="cz-ed-modal-head">
@@ -528,6 +687,7 @@ const CzEditor = (() => {
             <button class="seg-btn" data-tab="pagina" role="tab">Página</button>
             <button class="seg-btn" data-tab="sonido" role="tab">Sonido</button>
             <button class="seg-btn" data-tab="texto" role="tab">Tipografía</button>
+            <button class="seg-btn" data-tab="atajos" role="tab">Atajos</button>
           </div>
           <div class="cz-ed-pane active" data-pane="pieza">
             <div class="cz-ed-row2">${fieldText("title", "Título")}${fieldText("composer", "Compositor")}</div>
@@ -547,11 +707,13 @@ const CzEditor = (() => {
             <div class="cz-ed-row2">${fieldSelect("titleFont", "Fuente de títulos", tfOpts)}${fieldSelect("textFont", "Fuente de textos", xfOpts)}</div>
             <p class="cz-ed-hint">Se aplica al encabezado de la hoja tamaño carta y a la numeración de compases.</p>
           </div>
+          <div class="cz-ed-pane" data-pane="atajos">
+            ${fieldSelect("shortcutPreset", "Esquema de atajos de teclado", spOpts)}
+            <p class="cz-ed-hint" id="czShortcutHint"></p>
+          </div>
         </div>
         <div class="cz-ed-modal-foot">
-          <div class="cz-ed-foot-group">
-            <button class="cz-ed-btn ghost" data-act="modal:json">Modelo JSON</button>
-          </div>
+          <div class="cz-ed-foot-group"><button class="cz-ed-btn ghost" data-act="modal:json">Modelo JSON</button></div>
           <div class="cz-ed-foot-group">
             <button class="cz-ed-btn" data-act="modal:">Aplicar a la actual</button>
             <button class="cz-ed-btn primary" data-act="createNew">Crear nueva partitura</button>
@@ -566,7 +728,7 @@ const CzEditor = (() => {
         <div class="cz-ed-modal-head">
           <div>
             <div class="cz-ed-modal-title">Biblioteca del Editor</div>
-            <div class="cz-ed-modal-sub">Partituras creadas, editadas y borradores (estructura ampliable)</div>
+            <div class="cz-ed-modal-sub">Partituras creadas, editadas y borradores</div>
           </div>
           <button class="btn-bare-x" data-act="modal:" aria-label="Cerrar">✕</button>
         </div>
@@ -589,76 +751,87 @@ const CzEditor = (() => {
           <div class="cz-lib-grid" id="czLibGrid"></div>
         </div>
         <div class="cz-ed-modal-foot">
-          <span class="cz-ed-hint">Persistencia offline en IndexedDB y etiquetas personalizadas se conectarán al definir la estructura final.</span>
+          <span class="cz-ed-hint">Persistencia offline en IndexedDB y carpetas personalizadas se conectarán al definir la estructura final.</span>
           <button class="cz-ed-btn primary" data-act="modal:new">＋ Nueva partitura</button>
         </div>
       </div>`;
   }
 
-  function buildKeypad() {
-    const b = (act, g, l, title, cls = "g") => `<button class="cz-ed-kp-btn" data-act="${act}" title="${title}" aria-label="${title}"><span class="${cls}">${g}</span><span class="l">${l}</span></button>`;
+  function buildRail() {
+    return `
+      <button class="cz-rail-btn" data-act="tool:select" data-rail-tool="select" title="Seleccionar" aria-label="Seleccionar">${ICO.cursor}<span class="r-lbl">Selec.</span></button>
+      <button class="cz-rail-btn active" data-act="tool:notes" data-rail-tool="notes" title="Entrada de notas" aria-label="Notas">${ICO.note}<span class="r-lbl">Notas</span></button>
+      <div class="cz-rail-div"></div>
+      <button class="cz-rail-btn" data-act="drawer:rests" data-rail-dr="rests" title="Silencios" aria-label="Silencios"><span class="r-sym">𝄽</span><span class="r-lbl">Silenc.</span></button>
+      <button class="cz-rail-btn" data-act="drawer:acc" data-rail-dr="acc" title="Alteraciones" aria-label="Alteraciones"><span class="r-sym">♯</span><span class="r-lbl">Alter.</span></button>
+      <button class="cz-rail-btn" data-act="drawer:artic" data-rail-dr="artic" title="Articulaciones" aria-label="Articulaciones"><span class="r-sym">𝄐</span><span class="r-lbl">Artic.</span></button>
+      <button class="cz-rail-btn" data-act="drawer:lines" data-rail-dr="lines" title="Líneas y ligaduras" aria-label="Líneas">${ICO.lines}<span class="r-lbl">Líneas</span></button>
+      <button class="cz-rail-btn" data-act="drawer:dyn" data-rail-dr="dyn" title="Dinámicas" aria-label="Dinámicas"><span class="r-sym" style="font-style:italic;font-family:Georgia,serif;font-weight:700">mf</span><span class="r-lbl">Dinám.</span></button>
+      <button class="cz-rail-btn" data-act="drawer:struct" data-rail-dr="struct" title="Estructura y barras" aria-label="Estructura">${ICO.struct}<span class="r-lbl">Estruct.</span></button>`;
+  }
+
+  function buildEntryBar() {
+    const durBtns = DUR_ORDER.map(d =>
+      `<button class="cz-eb-btn" data-act="dur:${d}" title="${DUR_NAME[d]}" aria-label="${DUR_NAME[d]}"><span class="g">${DUR_GLYPH[d]}</span></button>`
+    ).join("");
     const voiceBtns = VOICE_META.map((vm, vi) => {
       const dotColor = vm.color || "var(--text-primary)";
-      return `<button class="cz-ed-kp-btn voice-pill" data-act="voice:${vi}" title="${vm.label} (Alt+${vi + 1})" aria-label="${vm.label}"><span class="vdot" style="background:${dotColor}"></span><span class="l">${vm.short}</span></button>`;
+      return `<button class="cz-eb-btn" data-act="voice:${vi}" title="${vm.label} (Alt+${vi + 1})" aria-label="${vm.label}"><span class="vdot" style="background:${dotColor}"></span><span class="t">${vm.short}</span></button>`;
     }).join("");
+    const pitchBtns = STEPS.map(s =>
+      `<button class="cz-eb-btn" data-act="pitch:${s}" aria-label="Nota ${s.toUpperCase()}"><span class="p">${s.toUpperCase()}</span></button>`
+    ).join("");
     return `
       <span class="cz-kp-rz nw" data-rz="nw" aria-hidden="true"></span>
       <span class="cz-kp-rz ne" data-rz="ne" aria-hidden="true"></span>
       <span class="cz-kp-rz sw" data-rz="sw" aria-hidden="true"></span>
       <span class="cz-kp-rz se" data-rz="se" aria-hidden="true"></span>
-      <div class="cz-ed-kp-head" id="czKpHead">
-        <div class="cz-ed-kp-meta">
-          <span class="cz-ed-kp-title">Keypad</span>
-          <span class="cz-ed-kp-status" id="czKpStatus"></span>
-        </div>
-        <div class="cz-ed-kp-actions">
-          <button class="cz-kp-hbtn" data-act="undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">${ICO.undo}</button>
-          <button class="cz-kp-hbtn" data-act="redo" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">${ICO.redo}</button>
-          <button class="cz-kp-hbtn collapse" id="czKpCollapse" title="Plegar / desplegar" aria-label="Plegar keypad">${ICO.wedge}</button>
-        </div>
+      <div class="cz-eb-row">
+        <span class="cz-eb-grip" id="czEbGrip" title="Arrastrar barra">${ICO.grip}</span>
+        ${durBtns}
+        <div class="cz-eb-div"></div>
+        <button class="cz-eb-btn" data-act="dot" title="Puntillo / Doble puntillo (.)" aria-label="Puntillo"><span class="t" id="czDotLbl">•</span></button>
+        <button class="cz-eb-btn" data-act="rest" title="Silencio" aria-label="Silencio"><span class="g">𝄽</span></button>
+        <button class="cz-eb-btn" data-act="acc:#" title="Sostenido"><span class="g">♯</span></button>
+        <button class="cz-eb-btn" data-act="acc:b" title="Bemol"><span class="g">♭</span></button>
+        <button class="cz-eb-btn" data-act="acc:n" title="Becuadro"><span class="g">♮</span></button>
+        <div class="cz-eb-div"></div>
+        <button class="cz-eb-btn" data-act="tie" title="Ligadura de valor"><span class="g">⌒</span></button>
+        <button class="cz-eb-btn" data-act="tuplet" title="Tresillo (3:2)"><span class="t">3</span></button>
+        <button class="cz-eb-btn" data-act="chord" title="Modo acorde (apilar notas)"><span class="t">+Ac</span></button>
+        <div class="cz-eb-div"></div>
+        ${voiceBtns}
+        <div class="cz-eb-div"></div>
+        <button class="cz-eb-btn" data-act="undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">${ICO.undo}</button>
+        <button class="cz-eb-btn" data-act="redo" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">${ICO.redo}</button>
+        <button class="cz-eb-btn" data-act="pitchStrip" title="Mostrar / ocultar teclado de notas" aria-label="Teclado de notas">${ICO.keys}</button>
       </div>
-      <div class="cz-ed-kp-body">
-        <div class="cz-ed-kp-row c4">${voiceBtns}</div>
-        <div class="cz-ed-kp-label">Figuras</div>
-        <div class="cz-ed-kp-row c5">
-          ${b("dur:w", "𝅝", "Redonda", "Redonda (1)")}${b("dur:h", "𝅗𝅥", "Blanca", "Blanca (2)")}${b("dur:q", "♩", "Negra", "Negra (3)")}
-          ${b("dur:8", "♪", "Corchea", "Corchea (4)")}${b("dur:16", "𝅘𝅥𝅯", "Semic.", "Semicorchea (5)")}
-        </div>
-        <div class="cz-ed-kp-label">Alteraciones y valor</div>
-        <div class="cz-ed-kp-row c5">
-          ${b("acc:#", "♯", "+", "Sostenido (+)")}${b("acc:b", "♭", "−", "Bemol (−)")}${b("acc:n", "♮", "0", "Becuadro (0)")}
-          ${b("dot", "•", "Puntillo", "Puntillo (.)")}${b("rest", "𝄽", "Silencio", "Silencio (R)")}
-        </div>
-        <div class="cz-ed-kp-label">Altura</div>
-        <div class="cz-ed-kp-row c7">
-          ${["c", "d", "e", "f", "g", "a", "b"].map(s => `<button class="cz-ed-kp-btn" data-act="pitch:${s}" aria-label="Nota ${s.toUpperCase()}"><span class="p">${s.toUpperCase()}</span></button>`).join("")}
-        </div>
-        <div class="cz-ed-kp-label">Edición y navegación</div>
-        <div class="cz-ed-kp-row c4">
-          ${b("step:1", "↑", "Grado", "Subir un grado (↑)")}${b("step:-1", "↓", "Grado", "Bajar un grado (↓)")}
-          ${b("semi:1", "½↑", "Semitono", "Subir un semitono")}${b("semi:-1", "½↓", "Semitono", "Bajar un semitono")}
-        </div>
-        <div class="cz-ed-kp-row c4">
-          ${b("oct:1", "8↑", "Octava", "Subir octava (Mayús+↑)")}${b("oct:-1", "8↓", "Octava", "Bajar octava (Mayús+↓)")}
-          ${b("left", "◀", "Nota", "Nota anterior (←)")}${b("right", "▶", "Nota", "Nota siguiente (→)")}
-        </div>
-        <div class="cz-ed-kp-row c4">
-          ${b("measure:-1", "‹", "Compás", "Compás anterior")}${b("measure:1", "›", "Compás", "Compás siguiente")}
-          <button class="cz-ed-kp-btn danger" data-act="delete" title="Borrar (Supr)" aria-label="Borrar"><span class="g">⌫</span><span class="l">Borrar</span></button>
-          ${b("deselect", "✕", "Esc", "Deseleccionar (Esc)")}
-        </div>
+      <div class="cz-eb-row cz-ed-pitchstrip" id="czPitchStrip">
+        ${pitchBtns}
+        <div class="cz-eb-div"></div>
+        <button class="cz-eb-btn" data-act="step:1" title="Subir un grado (↑)"><span class="t">↑</span></button>
+        <button class="cz-eb-btn" data-act="step:-1" title="Bajar un grado (↓)"><span class="t">↓</span></button>
+        <button class="cz-eb-btn" data-act="oct:1" title="Subir octava"><span class="t">8↑</span></button>
+        <button class="cz-eb-btn" data-act="oct:-1" title="Bajar octava"><span class="t">8↓</span></button>
+        <button class="cz-eb-btn" data-act="left" title="Nota anterior (←)"><span class="t">◀</span></button>
+        <button class="cz-eb-btn" data-act="right" title="Nota siguiente (→)"><span class="t">▶</span></button>
+        <button class="cz-eb-btn danger" data-act="delete" title="Borrar (Supr)"><span class="t">⌫</span></button>
+        <span class="cz-eb-status" id="czEbStatus"></span>
       </div>`;
   }
 
   function buildDOM() {
     root.innerHTML = `
-      <!-- Barra superior minimalista: solo 3 iconos (+, Biblioteca, Escuchar) -->
       <div class="glass-pill floating-bottom-bar staffpad-dock cz-ed-dock" role="toolbar" aria-label="Acciones del editor">
         <button class="cz-top-btn" data-act="modal:new" data-modal-btn="new" title="Nueva partitura y configuración" aria-label="Nueva partitura y configuración">${ICO.plus}</button>
         <button class="cz-top-btn" data-act="modal:library" data-modal-btn="library" title="Biblioteca del editor" aria-label="Biblioteca del editor">${ICO.library}</button>
         <div class="rail-divider-v"></div>
         <button class="cz-top-btn play" data-act="play" title="Escuchar partitura" aria-label="Escuchar partitura">${ICO.play}</button>
       </div>
+
+      <!-- Riel izquierdo de categorías + panel lateral plegable -->
+      <nav class="cz-ed-rail cz-glass" id="czRail" aria-label="Categorías de notación">${buildRail()}</nav>
+      <aside class="cz-ed-drawer cz-glass hidden" id="czDrawer" aria-label="Opciones de categoría"></aside>
 
       <!-- Hoja de partitura tamaño Carta (8.5 × 11) -->
       <div class="full-bleed-canvas">
@@ -669,14 +842,20 @@ const CzEditor = (() => {
               <h2 id="czTitle" contenteditable="true" spellcheck="false" aria-label="Título de la obra"></h2>
               <span id="czSub"></span>
             </div>
-            <span class="folio-meta badge-engraving" id="czStatus">✦ Editor</span>
+            <span class="folio-meta badge-engraving" id="czStatus">✦ Atril</span>
           </div>
           <div class="folio-staff-area staffpad-grid-bg cz-ed-staff" id="czStaff"><div class="cz-ed-svgwrap" id="czSvgWrap"></div></div>
           <div class="folio-footer"><span id="czFootL"></span><span id="czFootR"></span></div>
         </div>
       </div>
 
-      <!-- Modales grandes centrados con fondo desenfocado -->
+      <!-- Barra de Entrada flotante (cristal templado, redimensionable 4 esquinas) -->
+      <aside class="cz-ed-entrybar cz-glass" id="czEntryBar" aria-label="Barra de entrada de notas">${buildEntryBar()}</aside>
+
+      <!-- Popover contextual anclado junto a la nota seleccionada -->
+      <div class="cz-ed-ctx cz-glass hidden" id="czCtx" role="toolbar" aria-label="Edición rápida de nota"></div>
+
+      <!-- Modales grandes centrados -->
       <div class="cz-ed-backdrop hidden" id="czModNew">${buildNewScoreModal()}</div>
       <div class="cz-ed-backdrop hidden" id="czModLibrary">${buildLibraryModal()}</div>
       <div class="cz-ed-backdrop hidden" id="czModJson">
@@ -689,9 +868,153 @@ const CzEditor = (() => {
         </div>
       </div>
 
-      <!-- Keypad flotante de cristal templado redimensionable -->
-      <aside class="cz-ed-keypad" id="czKeypad" aria-label="Keypad de notas">${buildKeypad()}</aside>
       <div class="cz-ed-toast" role="status" aria-live="polite"></div>`;
+  }
+
+  // ======================================================================
+  // Render de paneles del Atril de Entrada
+  // ======================================================================
+  function renderRailAndDrawer() {
+    $$("[data-rail-tool]").forEach(b => b.classList.toggle("active", !ui.drawer && b.dataset.railTool === ui.tool));
+    $$("[data-rail-dr]").forEach(b => b.classList.toggle("active", b.dataset.railDr === ui.drawer));
+
+    const dr = $("#czDrawer");
+    if (!ui.drawer) { dr.classList.add("hidden"); return; }
+
+    const loc = selectedLoc(), note = loc ? loc.note : null;
+    const titles = { rests: "Silencios", acc: "Alteraciones", artic: "Articulaciones", lines: "Líneas y ligaduras", dyn: "Dinámicas", struct: "Estructura y barras" };
+    let body = "";
+
+    if (ui.drawer === "rests") {
+      body = `
+        <div class="cz-drawer-grid c2">
+          <button class="cz-drawer-btn" data-act="rest"><span class="g">𝄽</span><span class="l">Silencio (${DUR_NAME[ui.dur]})</span></button>
+          <button class="cz-drawer-btn" data-act="fullRest"><span class="g">𝄻</span><span class="l">Compás completo</span></button>
+        </div>
+        <p class="cz-ed-hint">También puedes convertir cualquier nota seleccionada en silencio.</p>`;
+    } else if (ui.drawer === "acc") {
+      body = `
+        <div class="cz-drawer-grid">
+          <button class="cz-drawer-btn${ui.accArm === "#" ? " active" : ""}" data-act="acc:#"><span class="g">♯</span><span class="l">Sostenido</span></button>
+          <button class="cz-drawer-btn${ui.accArm === "b" ? " active" : ""}" data-act="acc:b"><span class="g">♭</span><span class="l">Bemol</span></button>
+          <button class="cz-drawer-btn${ui.accArm === "n" ? " active" : ""}" data-act="acc:n"><span class="g">♮</span><span class="l">Becuadro</span></button>
+          <button class="cz-drawer-btn${ui.accArm === "##" ? " active" : ""}" data-act="acc:##"><span class="g">𝄪</span><span class="l">Doble sost.</span></button>
+          <button class="cz-drawer-btn${ui.accArm === "bb" ? " active" : ""}" data-act="acc:bb"><span class="g">𝄫</span><span class="l">Doble bemol</span></button>
+          <button class="cz-drawer-btn" data-act="semi:1"><span class="l">½↑</span><span class="l">Semitono</span></button>
+        </div>`;
+    } else if (ui.drawer === "artic") {
+      body = `
+        <div class="cz-drawer-grid">
+          ${ARTICULATIONS.map(a => `<button class="cz-drawer-btn${note && note.articulation === a.code ? " active" : ""}" data-act="art:${a.code}"><span class="g">${a.sym}</span><span class="l">${a.label}</span></button>`).join("")}
+        </div>
+        <p class="cz-ed-hint">Toca una nota en el pentagrama y pulsa una articulación para aplicarla o quitarla.</p>`;
+    } else if (ui.drawer === "lines") {
+      body = `
+        <div class="cz-drawer-grid c2">
+          <button class="cz-drawer-btn${note && note.tieNext ? " active" : ""}" data-act="tie"><span class="g">⌒</span><span class="l">Ligadura de valor</span></button>
+          <button class="cz-drawer-btn${ui.tuplet === 3 ? " active" : ""}" data-act="tuplet"><span class="g">3</span><span class="l">Tresillo (3:2)</span></button>
+          <button class="cz-drawer-btn${note && note.slurStart ? " active" : ""}" data-act="slur:start"><span class="g">╭</span><span class="l">Inicio fraseo</span></button>
+          <button class="cz-drawer-btn${note && note.slurEnd ? " active" : ""}" data-act="slur:end"><span class="g">╮</span><span class="l">Fin fraseo</span></button>
+        </div>`;
+    } else if (ui.drawer === "dyn") {
+      body = `
+        <div class="cz-drawer-grid c4">
+          ${DYNAMICS.map(d => `<button class="cz-drawer-btn${note && note.dynamic === d ? " active" : ""}" data-act="dyn:${d}"><span class="dyn">${d}</span></button>`).join("")}
+        </div>
+        <p class="cz-ed-hint">Selecciona una nota y elige su matiz dinámico.</p>`;
+    } else if (ui.drawer === "struct") {
+      const m = measures()[loc ? loc.m : ui.caret.m];
+      const bl = m ? m.barline : null;
+      body = `
+        <div class="cz-drawer-grid c2">
+          <button class="cz-drawer-btn" data-act="addMeasure"><span class="g">＋</span><span class="l">Añadir compás</span></button>
+          <button class="cz-drawer-btn${bl === "double" ? " active" : ""}" data-act="bar:double"><span class="g">‖</span><span class="l">Doble barra</span></button>
+          <button class="cz-drawer-btn${bl === "repeat-begin" ? " active" : ""}" data-act="bar:repeat-begin"><span class="g">𝄆</span><span class="l">Inicio repet.</span></button>
+          <button class="cz-drawer-btn${bl === "repeat-end" ? " active" : ""}" data-act="bar:repeat-end"><span class="g">𝄇</span><span class="l">Fin repet.</span></button>
+          <button class="cz-drawer-btn${bl === "end" ? " active" : ""}" data-act="bar:end"><span class="g">𝄂</span><span class="l">Barra final</span></button>
+          <button class="cz-drawer-btn" data-act="modal:new"><span class="g">𝄞</span><span class="l">Clave / Compás</span></button>
+        </div>`;
+    }
+
+    dr.innerHTML = `
+      <div class="cz-drawer-head">
+        <span class="cz-drawer-title">${titles[ui.drawer]}</span>
+        <button class="btn-bare-x" data-act="drawer:${ui.drawer}" aria-label="Cerrar panel">✕</button>
+      </div>${body}`;
+    dr.classList.remove("hidden");
+  }
+
+  function renderEntryBar() {
+    const eb = $("#czEntryBar");
+    eb.classList.toggle("hidden", ui.tool === "select");
+    $$(".cz-eb-btn[data-act^='dur:']").forEach(b => b.classList.toggle("active", b.dataset.act === "dur:" + ui.dur));
+    $$(".cz-eb-btn[data-act^='voice:']").forEach(b => b.classList.toggle("active", b.dataset.act === "voice:" + ui.voice));
+    $$(".cz-eb-btn[data-act^='acc:']").forEach(b => b.classList.toggle("active", !!ui.accArm && b.dataset.act === "acc:" + ui.accArm));
+    $(".cz-eb-btn[data-act='dot']").classList.toggle("active", ui.dots > 0);
+    $("#czDotLbl").textContent = ui.dots === 2 ? "••" : "•";
+    const loc = selectedLoc();
+    $(".cz-eb-btn[data-act='rest']").classList.toggle("active", !!(loc && loc.note.rest));
+    $(".cz-eb-btn[data-act='tie']").classList.toggle("active", !!(loc && loc.note.tieNext));
+    $(".cz-eb-btn[data-act='tuplet']").classList.toggle("active", ui.tuplet === 3 || !!(loc && loc.note.tuplet === 3));
+    $(".cz-eb-btn[data-act='chord']").classList.toggle("active", ui.chordMode);
+    $(".cz-eb-btn[data-act='pitchStrip']").classList.toggle("active", ui.pitchStrip);
+    $("#czPitchStrip").classList.toggle("hidden", !ui.pitchStrip);
+
+    const m = loc ? loc.m : ui.caret.m, vi = loc ? loc.vi : ui.voice;
+    const used = measures()[m] ? M.measureTicks(measures()[m], vi) : 0;
+    $("#czEbStatus").textContent = `${VOICE_META[vi].short} · c.${m + 1} (${Math.round(used / M.QUARTER_TICKS * 100) / 100}/${Math.round(capNow() / M.QUARTER_TICKS * 100) / 100})`;
+    $("[data-act='undo']").disabled = !undoStack.length;
+    $("[data-act='redo']").disabled = !redoStack.length;
+  }
+
+  function renderContextPopover() {
+    const ctx = $("#czCtx");
+    const loc = selectedLoc();
+    if (!loc || !lastSvg) { ctx.classList.add("hidden"); return; }
+
+    let coords = null;
+    for (const info of lastLayout) {
+      const hit = info.notes.find(n => n.id === loc.note.id);
+      if (hit) { coords = hit; break; }
+    }
+    if (!coords) { ctx.classList.add("hidden"); return; }
+
+    const n = loc.note;
+    const vBtns = VOICE_META.map((vm, vi) => {
+      const c = vm.color || "var(--text-primary)";
+      return `<button class="cz-ctx-btn${loc.vi === vi ? " active" : ""}" data-act="voice:${vi}" title="Mover a ${vm.label}"><span class="vdot" style="background:${c}"></span>${vm.short}</button>`;
+    }).join("");
+
+    ctx.innerHTML = `
+      <div class="cz-ctx-row">
+        ${DUR_ORDER.map(d => `<button class="cz-ctx-btn${n.duration === d ? " active" : ""}" data-act="dur:${d}" title="${DUR_NAME[d]}"><span class="g">${DUR_GLYPH[d]}</span></button>`).join("")}
+        <button class="cz-ctx-btn${n.dots ? " active" : ""}" data-act="dot" title="Puntillo">${n.dots === 2 ? "••" : "•"}</button>
+        <button class="cz-ctx-btn${n.accidental === "#" ? " active" : ""}" data-act="acc:#"><span class="g">♯</span></button>
+        <button class="cz-ctx-btn${n.accidental === "b" ? " active" : ""}" data-act="acc:b"><span class="g">♭</span></button>
+        <button class="cz-ctx-btn" data-act="acc:n"><span class="g">♮</span></button>
+      </div>
+      <div class="cz-ctx-row">
+        <button class="cz-ctx-btn" data-act="step:1" title="Subir grado">↑</button>
+        <button class="cz-ctx-btn" data-act="step:-1" title="Bajar grado">↓</button>
+        <button class="cz-ctx-btn" data-act="oct:1" title="Subir octava">8↑</button>
+        <button class="cz-ctx-btn" data-act="oct:-1" title="Bajar octava">8↓</button>
+        <button class="cz-ctx-btn${n.tieNext ? " active" : ""}" data-act="tie" title="Ligadura"><span class="g">⌒</span></button>
+        <button class="cz-ctx-btn${n.articulation === "a." ? " active" : ""}" data-act="art:a." title="Staccato">·</button>
+        <button class="cz-ctx-btn${n.articulation === "a>" ? " active" : ""}" data-act="art:a>" title="Acento">&gt;</button>
+        ${vBtns}
+        <button class="cz-ctx-btn danger" data-act="delete" title="Borrar">⌫</button>
+      </div>`;
+    ctx.classList.remove("hidden");
+
+    const sr = lastSvg.getBoundingClientRect();
+    const cr = ctx.getBoundingClientRect();
+    let left = sr.left + coords.x - cr.width / 2;
+    let top = sr.top + coords.y - cr.height - 26;
+    if (top < 64) top = sr.top + coords.y + 28;
+    left = Math.min(Math.max(12, left), window.innerWidth - cr.width - 12);
+    top = Math.min(Math.max(64, top), window.innerHeight - cr.height - 12);
+    ctx.style.left = Math.round(left) + "px";
+    ctx.style.top = Math.round(top) + "px";
   }
 
   // ======================================================================
@@ -770,14 +1093,12 @@ const CzEditor = (() => {
       case "speed": score.settings.playbackSpeed = Math.min(200, Math.max(25, +v || 100)); break;
       case "titleFont": score.settings.titleFont = v; break;
       case "textFont": score.settings.textFont = v; break;
+      case "shortcutPreset": score.settings.shortcutPreset = v; break;
       case "previewSound": score.settings.previewSound = !!v; break;
       case "colorVoices": ui.colorVoices = !!v; break;
     }
   }
 
-  // ======================================================================
-  // Sincronización de la interfaz
-  // ======================================================================
   function syncSettings() {
     const set = (key, val) => {
       const el = $(`[data-set="${key}"]`);
@@ -790,7 +1111,13 @@ const CzEditor = (() => {
     set("tempoBpm", score.metadata.tempoBpm); set("mps", score.settings.measuresPerSystem);
     set("systems", score.settings.systems); set("speed", score.settings.playbackSpeed);
     set("titleFont", score.settings.titleFont); set("textFont", score.settings.textFont);
+    set("shortcutPreset", score.settings.shortcutPreset || "sibelius");
     set("previewSound", score.settings.previewSound !== false); set("colorVoices", ui.colorVoices);
+
+    const p = SHORTCUT_PRESETS[score.settings.shortcutPreset || "sibelius"];
+    const dursTxt = Object.entries(p.durs).map(([k, d]) => `${k}=${DUR_NAME[d]}`).join(", ");
+    const hint = $("#czShortcutHint");
+    if (hint) hint.textContent = `Figuras: ${dursTxt} · Silencio: ${p.rest} · Ligadura: ${p.tie} · Puntillo: ${p.dot} · Voces: Alt+1..4 · Alturas: A–G.`;
   }
 
   function syncFolioHeader() {
@@ -808,22 +1135,6 @@ const CzEditor = (() => {
     $("#czFootR").textContent = VOICE_META[ui.voice].label + (activeV > 1 ? ` · Polifonía (${activeV} voces)` : "");
   }
 
-  function updateKeypad() {
-    $$("[data-act^='voice:']").forEach(b => b.classList.toggle("active", b.dataset.act === "voice:" + ui.voice));
-    $$(".cz-ed-kp-btn[data-act^='dur:']").forEach(b => b.classList.toggle("active", b.dataset.act === "dur:" + ui.dur));
-    $$(".cz-ed-kp-btn[data-act^='acc:']").forEach(b => b.classList.toggle("active", !!ui.accArm && b.dataset.act === "acc:" + ui.accArm));
-    $(".cz-ed-kp-btn[data-act='dot']").classList.toggle("active", ui.dot);
-    const loc = selectedLoc();
-    $(".cz-ed-kp-btn[data-act='rest']").classList.toggle("active", !!(loc && loc.note.rest));
-    const m = loc ? loc.m : ui.caret.m;
-    const vi = loc ? loc.vi : ui.voice;
-    const used = measures()[m] ? M.measureTicks(measures()[m], vi) : 0;
-    const fig = DUR_NAME[ui.dur] + (ui.dot ? "·" : "") + (ui.accArm ? " " + ACC_SYM[ui.accArm] : "");
-    $("#czKpStatus").textContent = `${VOICE_META[vi].short} · ${fig} · c.${m + 1} (${used / 16}/${capNow() / 16})`;
-    $("[data-act='undo']").disabled = !undoStack.length;
-    $("[data-act='redo']").disabled = !redoStack.length;
-  }
-
   function updateJson() {
     if (ui.modal !== "json") return;
     $("#czJson").textContent = JSON.stringify(score, null, 2);
@@ -834,7 +1145,7 @@ const CzEditor = (() => {
   }
 
   // ======================================================================
-  // Dibujo de la partitura + capa de interacción polifónica
+  // Dibujo de la partitura + capa de interacción
   // ======================================================================
   const SVGNS = "http://www.w3.org/2000/svg";
   function svgEl(name, attrs, style) {
@@ -852,6 +1163,7 @@ const CzEditor = (() => {
     const { svg, layout } = CzEngrave.render($("#czSvgWrap"), score, {
       count, sel: ui.sel, ink, accent, colorVoices: ui.colorVoices
     });
+    lastSvg = svg; lastLayout = layout;
 
     layout.forEach((info, mi) => {
       const st = info.stave;
@@ -873,7 +1185,7 @@ const CzEditor = (() => {
       });
     });
 
-    if (!ui.sel && layout[ui.caret.m]) {
+    if (!ui.sel && ui.tool === "notes" && layout[ui.caret.m]) {
       const info = layout[ui.caret.m], st = info.stave;
       const xs = info.voiceXs[ui.voice] || [];
       let cx;
@@ -908,119 +1220,86 @@ const CzEditor = (() => {
     syncFolioHeader();
     syncSettings();
     renderScore();
-    updateKeypad();
+    renderRailAndDrawer();
+    renderEntryBar();
+    renderContextPopover();
     updateJson();
   }
 
   // ======================================================================
-  // Keypad: arrastre + redimensionado fluido desde las 4 esquinas
+  // Barra de Entrada: arrastre + redimensionado fluido desde las 4 esquinas
   // ======================================================================
-  function bindKeypadGestures() {
-    const kp = $("#czKeypad"), head = $("#czKpHead");
-    const BASE_W = 336, MIN_W = 264;
+  function bindEntryBarGestures() {
+    const eb = $("#czEntryBar"), grip = $("#czEbGrip");
+    const BASE_W = 720, MIN_W = 300;
 
-    function clampKeypad() {
-      const r = kp.getBoundingClientRect();
-      const maxW = Math.min(540, window.innerWidth - 16);
+    function clampEB() {
+      const r = eb.getBoundingClientRect();
+      const maxW = Math.min(960, window.innerWidth - 16);
       if (r.width > maxW) {
-        kp.style.width = maxW + "px";
-        kp.style.setProperty("--kp-s", (maxW / BASE_W).toFixed(3));
+        eb.style.width = maxW + "px";
+        eb.style.setProperty("--eb-s", Math.max(0.78, Math.min(1.3, maxW / BASE_W)).toFixed(3));
       }
-      if (kp.style.top && kp.style.top !== "auto") {
-        const rr = kp.getBoundingClientRect();
+      if (eb.classList.contains("free-pos")) {
+        const rr = eb.getBoundingClientRect();
         const x = Math.min(Math.max(8, rr.left), Math.max(8, window.innerWidth - rr.width - 8));
-        const y = Math.min(Math.max(58, rr.top), Math.max(58, window.innerHeight - Math.min(rr.height, 80) - 8));
-        kp.style.left = x + "px";
-        kp.style.top = y + "px";
+        const y = Math.min(Math.max(58, rr.top), Math.max(58, window.innerHeight - rr.height - 8));
+        eb.style.left = x + "px"; eb.style.top = y + "px";
       }
     }
 
-    // Arrastre desde la cabecera (respetando botones y esquinas)
     let drag = null;
-    on(head, "pointerdown", e => {
-      if (e.target.closest("button") || e.target.closest(".cz-kp-rz")) return;
-      const r = kp.getBoundingClientRect();
+    on(grip, "pointerdown", e => {
+      const r = eb.getBoundingClientRect();
+      eb.classList.add("free-pos");
+      eb.style.left = r.left + "px"; eb.style.top = r.top + "px"; eb.style.bottom = "auto";
       drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height };
-      kp.style.left = r.left + "px"; kp.style.top = r.top + "px"; kp.style.bottom = "auto";
-      head.setPointerCapture(e.pointerId);
+      grip.setPointerCapture(e.pointerId);
     });
-    on(head, "pointermove", e => {
+    on(grip, "pointermove", e => {
       if (!drag) return;
-      const x = Math.min(Math.max(8, e.clientX - drag.dx), Math.max(8, window.innerWidth - drag.w - 8));
-      const y = Math.min(Math.max(58, e.clientY - drag.dy), Math.max(58, window.innerHeight - Math.min(drag.h, 80) - 8));
-      kp.style.left = x + "px";
-      kp.style.top = y + "px";
+      eb.style.left = Math.min(Math.max(8, e.clientX - drag.dx), Math.max(8, window.innerWidth - drag.w - 8)) + "px";
+      eb.style.top = Math.min(Math.max(58, e.clientY - drag.dy), Math.max(58, window.innerHeight - drag.h - 8)) + "px";
     });
     const endDrag = () => { drag = null; };
-    on(head, "pointerup", endDrag); on(head, "pointercancel", endDrag);
+    on(grip, "pointerup", endDrag); on(grip, "pointercancel", endDrag);
 
-    // Redimensionado desde cualquiera de las 4 esquinas (nw, ne, sw, se)
     let rz = null;
-    $$(".cz-kp-rz").forEach(handle => {
+    eb.querySelectorAll(".cz-kp-rz").forEach(handle => {
       on(handle, "pointerdown", e => {
         e.stopPropagation();
-        const r = kp.getBoundingClientRect();
-        rz = {
-          dir: handle.dataset.rz,
-          startX: e.clientX, startY: e.clientY,
-          startW: r.width, startH: r.height,
-          left: r.left, right: r.right, top: r.top, bottom: r.bottom
-        };
-        kp.style.left = r.left + "px";
-        kp.style.top = r.top + "px";
-        kp.style.bottom = "auto";
-        kp.classList.add("resizing");
+        const r = eb.getBoundingClientRect();
+        eb.classList.add("free-pos", "resizing");
+        eb.style.left = r.left + "px"; eb.style.top = r.top + "px"; eb.style.bottom = "auto";
+        rz = { dir: handle.dataset.rz, startX: e.clientX, startY: e.clientY, startW: r.width, right: r.right, bottom: r.bottom };
         handle.setPointerCapture(e.pointerId);
       });
       on(handle, "pointermove", e => {
         if (!rz) return;
-        const dx = e.clientX - rz.startX;
-        const dy = e.clientY - rz.startY;
-        const fromLeft = rz.dir.includes("w");
-        const fromTop = rz.dir.includes("n");
-
-        // Combina movimiento horizontal y vertical para que el gesto diagonal sea natural
-        const deltaX = fromLeft ? -dx : dx;
-        const deltaY = fromTop ? -dy : dy;
-        const delta = Math.abs(deltaX) >= Math.abs(deltaY) ? deltaX : deltaY * 0.72;
-
-        const maxW = Math.min(540, window.innerWidth - 16);
+        const fromLeft = rz.dir.includes("w"), fromTop = rz.dir.includes("n");
+        const dx = fromLeft ? -(e.clientX - rz.startX) : (e.clientX - rz.startX);
+        const dy = fromTop ? -(e.clientY - rz.startY) : (e.clientY - rz.startY);
+        const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy * 1.4;
+        const maxW = Math.min(960, window.innerWidth - 16);
         const newW = Math.min(maxW, Math.max(MIN_W, rz.startW + delta));
-        const scale = newW / BASE_W;
-
-        kp.style.width = Math.round(newW) + "px";
-        kp.style.setProperty("--kp-s", scale.toFixed(3));
-
-        if (fromLeft) {
-          const newLeft = Math.max(8, rz.right - newW);
-          kp.style.left = Math.round(newLeft) + "px";
-        }
-        if (fromTop) {
-          const newH = kp.getBoundingClientRect().height;
-          const newTop = Math.max(58, rz.bottom - newH);
-          kp.style.top = Math.round(newTop) + "px";
-        }
+        const scale = Math.max(0.80, Math.min(1.28, newW / BASE_W));
+        eb.style.width = Math.round(newW) + "px";
+        eb.style.setProperty("--eb-s", scale.toFixed(3));
+        if (fromLeft) eb.style.left = Math.round(Math.max(8, rz.right - newW)) + "px";
+        if (fromTop) eb.style.top = Math.round(Math.max(58, rz.bottom - eb.getBoundingClientRect().height)) + "px";
       });
-      const endRz = () => {
-        if (!rz) return;
-        rz = null;
-        kp.classList.remove("resizing");
-        clampKeypad();
-      };
-      on(handle, "pointerup", endRz);
-      on(handle, "pointercancel", endRz);
+      const endRz = () => { if (!rz) return; rz = null; eb.classList.remove("resizing"); clampEB(); };
+      on(handle, "pointerup", endRz); on(handle, "pointercancel", endRz);
     });
 
-    on($("#czKpCollapse"), "click", () => { kp.classList.toggle("collapsed"); clampKeypad(); });
-    on(window, "resize", clampKeypad);
+    on(window, "resize", clampEB);
   }
 
   // ======================================================================
-  // Eventos generales
+  // Eventos generales + Presets de atajos (Sibelius / Dorico / Cadenza)
   // ======================================================================
   function bindEvents() {
     on(root, "click", e => {
-      // Cerrar modal al tocar el fondo desenfocado
       if (e.target.classList.contains("cz-ed-backdrop")) return closeModal();
 
       const tab = e.target.closest("[data-tab]");
@@ -1039,6 +1318,12 @@ const CzEditor = (() => {
       }
       const b = e.target.closest("[data-act]");
       if (b && !b.disabled) dispatch(b.dataset.act);
+    });
+
+    on(document, "pointerdown", e => {
+      if (ui.drawer && !e.target.closest("#czDrawer") && !e.target.closest("#czRail")) {
+        ui.drawer = null; renderRailAndDrawer();
+      }
     });
 
     on(root, "change", e => {
@@ -1062,30 +1347,41 @@ const CzEditor = (() => {
       render();
     });
 
+    // Reposicionar popover contextual al hacer scroll en la hoja
+    on($(".full-bleed-canvas"), "scroll", () => { if (ui.sel) renderContextPopover(); }, { passive: true });
+
     on(document, "keydown", e => {
       if (!visible()) return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable) return;
       const k = e.key;
-      if (k === "Escape" && ui.modal) return closeModal();
+      if (k === "Escape") {
+        if (ui.modal) return closeModal();
+        if (ui.drawer) { ui.drawer = null; return renderRailAndDrawer(); }
+        return dispatch("deselect");
+      }
       if (ui.modal) return;
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "z") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "y") { e.preventDefault(); return redo(); }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && k.toLowerCase() === "j") { e.preventDefault(); return toggleModal("json"); }
       if (e.altKey && !e.ctrlKey && !e.metaKey && ["1", "2", "3", "4"].includes(k)) {
-        e.preventDefault();
-        return dispatch("voice:" + (+k - 1));
+        e.preventDefault(); return dispatch("voice:" + (+k - 1));
+      }
+      if ((e.ctrlKey || e.metaKey) && (k === "ArrowUp" || k === "ArrowDown")) {
+        e.preventDefault(); return dispatch(k === "ArrowUp" ? "oct:1" : "oct:-1");
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (k === "Escape") return dispatch("deselect");
-      const durKeys = { "1": "w", "2": "h", "3": "q", "4": "8", "5": "16" };
-      if (durKeys[k]) return dispatch("dur:" + durKeys[k]);
+
+      const preset = SHORTCUT_PRESETS[score.settings.shortcutPreset || "sibelius"];
+      if (preset.durs[k]) return dispatch("dur:" + preset.durs[k]);
+      if (k.toLowerCase() === preset.rest.toLowerCase()) return dispatch("rest");
+      if (k === preset.tie || k.toLowerCase() === preset.tie.toLowerCase()) { e.preventDefault(); return dispatch("tie"); }
+      if (k === preset.dot) return dispatch("dot");
+
       if (k.length === 1 && "abcdefg".includes(k.toLowerCase())) return dispatch("pitch:" + k.toLowerCase());
       switch (k) {
-        case ".": return dispatch("dot");
-        case "r": case "R": return dispatch("rest");
         case "+": case "=": return dispatch("acc:#");
         case "-": return dispatch("acc:b");
-        case "0": return dispatch("acc:n");
+        case "n": case "N": return dispatch("acc:n");
         case "ArrowUp": e.preventDefault(); return dispatch(e.shiftKey ? "oct:1" : "step:1");
         case "ArrowDown": e.preventDefault(); return dispatch(e.shiftKey ? "oct:-1" : "step:-1");
         case "ArrowLeft": e.preventDefault(); return dispatch("left");
@@ -1094,7 +1390,7 @@ const CzEditor = (() => {
       }
     });
 
-    bindKeypadGestures();
+    bindEntryBarGestures();
 
     let rt;
     on(window, "resize", () => { clearTimeout(rt); rt = setTimeout(() => visible() && render(), 150); });
@@ -1114,7 +1410,8 @@ const CzEditor = (() => {
     root = rootEl;
     score = M.createEmptyScore();
     currentDocId = "doc-current";
-    ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 }; ui.modal = null; ui.playing = false;
+    ui.tool = "notes"; ui.drawer = null; ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 };
+    ui.modal = null; ui.playing = false; ui.dots = 0; ui.tuplet = null; ui.chordMode = false;
     undoStack.length = 0; redoStack.length = 0;
     buildDOM();
     bindEvents();
