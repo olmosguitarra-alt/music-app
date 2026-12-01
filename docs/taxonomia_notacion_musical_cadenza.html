@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Taxonomía Universal de Notación Musical e Instrumentación — Cadenza Staff Editor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Crimson+Pro:ital,wght@0,500;0,600;1,400&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" />
+  <style>
+    :root {
+      --linen: #f7efe7;
+      --paper: #fcf8f4;
+      --ink: #1a1512;
+      --muted: #594d46;
+      --burgundy: #6b172b;
+      --burgundy-soft: rgba(107, 23, 43, 0.08);
+      --copper: rgba(74, 52, 46, 0.18);
+      --shadow: 0 10px 28px rgba(44, 28, 22, 0.07);
+
+      /* Paleta de frecuencia de uso con alto contraste sobre papel claro */
+      --g-ink: #14532d; --g-bg: #dcfce7; --g-bd: #16a34a;
+      --y-ink: #78350f; --y-bg: #fef3c7; --y-bd: #d97706;
+      --o-ink: #9a3412; --o-bg: #ffedd5; --o-bd: #ea580c;
+      --r-ink: #7f1d1d; --r-bg: #fee2e2; --r-bd: #dc2626;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--linen); color: var(--ink);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.5; min-height: 100vh;
+    }
+
+    /* ---------- Layout principal con índice lateral ---------- */
+    .layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); max-width: 1460px; margin: 0 auto; gap: 24px; padding: 20px 20px 80px; }
+    aside.toc {
+      position: sticky; top: 18px; align-self: start; max-height: calc(100vh - 36px); overflow-y: auto;
+      background: var(--paper); border: 1px solid var(--copper); border-radius: 16px; padding: 18px 16px;
+      box-shadow: var(--shadow); scrollbar-width: thin;
+    }
+    .toc-brand { font-family: "Cinzel", Georgia, serif; font-size: 0.95rem; color: var(--burgundy); letter-spacing: 0.04em; margin-bottom: 4px; }
+    .toc-sub { font-family: "Crimson Pro", Georgia, serif; font-size: 0.92rem; color: var(--muted); font-style: italic; margin-bottom: 14px; }
+    .toc-part { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--burgundy); margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid var(--copper); }
+    .toc-part:first-of-type { border-top: none; margin-top: 4px; padding-top: 0; }
+    .toc a {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      padding: 5px 8px; border-radius: 8px; text-decoration: none; color: var(--ink);
+      font-size: 0.81rem; font-weight: 500; transition: background 0.14s ease, color 0.14s ease;
+    }
+    .toc a:hover { background: var(--burgundy-soft); color: var(--burgundy); }
+    .toc a .cnt { font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    /* ---------- Cabecera editorial ---------- */
+    main { min-width: 0; }
+    .hero {
+      background: var(--paper); border: 1px solid var(--copper); border-radius: 18px;
+      padding: 28px 30px 24px; box-shadow: var(--shadow); margin-bottom: 18px;
+    }
+    .eyebrow {
+      display: inline-block; font-size: 0.73rem; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--burgundy); background: var(--burgundy-soft);
+      padding: 4px 12px; border-radius: 999px; margin-bottom: 10px;
+    }
+    h1 { font-family: "Playfair Display", Georgia, serif; font-size: clamp(1.55rem, 2.5vw, 2.15rem); color: var(--ink); line-height: 1.2; margin-bottom: 8px; }
+    .hero p { font-family: "Crimson Pro", Georgia, serif; font-size: 1.12rem; color: var(--muted); max-width: 820px; }
+
+    /* ---------- Leyenda y barra de filtros fija ---------- */
+    .filter-bar {
+      position: sticky; top: 12px; z-index: 40;
+      background: rgba(252, 248, 244, 0.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--copper); border-radius: 16px; padding: 14px 16px;
+      box-shadow: 0 10px 28px rgba(44, 28, 22, 0.10); margin-bottom: 22px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .search-box {
+      flex: 1; min-width: 220px; padding: 9px 14px; border-radius: 999px;
+      border: 1px solid var(--copper); background: #fff; color: var(--ink); font-size: 0.9rem; outline: none;
+    }
+    .search-box:focus { border-color: var(--burgundy); box-shadow: 0 0 0 2px rgba(107, 23, 43, 0.14); }
+    .fbtn {
+      padding: 7px 13px; border-radius: 999px; border: 1.5px solid var(--copper); background: #fff;
+      color: var(--ink); font-size: 0.82rem; font-weight: 600; cursor: pointer; display: inline-flex;
+      align-items: center; gap: 6px; transition: all 0.14s ease;
+    }
+    .fbtn:hover { transform: translateY(-1px); }
+    .fbtn.active { border-color: var(--burgundy); background: var(--burgundy); color: #fff; }
+    .fbtn.lvl-g.active { background: var(--g-ink); border-color: var(--g-ink); color: #fff; }
+    .fbtn.lvl-y.active { background: var(--y-ink); border-color: var(--y-ink); color: #fff; }
+    .fbtn.lvl-o.active { background: var(--o-ink); border-color: var(--o-ink); color: #fff; }
+    .fbtn.lvl-r.active { background: var(--r-ink); border-color: var(--r-ink); color: #fff; }
+    .legend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; font-size: 0.78rem; }
+    .leg-item { padding: 6px 10px; border-radius: 10px; border: 1px solid transparent; display: flex; align-items: center; gap: 7px; }
+    .leg-g { background: var(--g-bg); color: var(--g-ink); border-color: rgba(22, 163, 74, 0.3); }
+    .leg-y { background: var(--y-bg); color: var(--y-ink); border-color: rgba(217, 119, 6, 0.3); }
+    .leg-o { background: var(--o-bg); color: var(--o-ink); border-color: rgba(234, 88, 12, 0.3); }
+    .leg-r { background: var(--r-bg); color: var(--r-ink); border-color: rgba(220, 38, 38, 0.3); }
+
+    /* ---------- Partes y secciones ---------- */
+    .part-banner {
+      margin: 28px 0 14px; padding: 14px 20px; border-left: 4px solid var(--burgundy);
+      background: var(--paper); border-radius: 0 12px 12px 0; border-top: 1px solid var(--copper);
+      border-right: 1px solid var(--copper); border-bottom: 1px solid var(--copper);
+    }
+    .part-banner h2 { font-family: "Cinzel", Georgia, serif; font-size: 1.25rem; color: var(--burgundy); letter-spacing: 0.03em; }
+    .part-banner p { font-family: "Crimson Pro", Georgia, serif; font-size: 1rem; color: var(--muted); }
+
+    section.cat-card {
+      background: var(--paper); border: 1px solid var(--copper); border-radius: 16px;
+      padding: 20px 22px; margin-bottom: 18px; box-shadow: var(--shadow); scroll-margin-top: 130px;
+    }
+    .cat-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--copper); padding-bottom: 10px; margin-bottom: 14px; }
+    .cat-head h3 { font-family: "Playfair Display", Georgia, serif; font-size: 1.2rem; color: var(--ink); }
+    .cat-count { font-size: 0.78rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+    .sub-title { font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--burgundy); margin: 14px 0 8px; }
+
+    .item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 9px; }
+    .item {
+      display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: start;
+      padding: 10px 12px; border-radius: 11px; background: #fff; border: 1px solid var(--copper);
+      border-left-width: 4px; transition: transform 0.12s ease;
+    }
+    .item:hover { transform: translateY(-1px); }
+    .item.g { border-left-color: var(--g-bd); }
+    .item.y { border-left-color: var(--y-bd); }
+    .item.o { border-left-color: var(--o-bd); }
+    .item.r { border-left-color: var(--r-bd); }
+
+    .glyph {
+      min-height: 44px; padding: 4px 6px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+      text-align: center; font-family: "Bravura Text", "Noto Music", "Segoe UI Symbol", "Apple Symbols", Georgia, serif;
+      font-size: 1.22rem; font-weight: 700; line-height: 1.15; word-break: break-word;
+    }
+    .item.g .glyph { background: var(--g-bg); color: var(--g-ink); }
+    .item.y .glyph { background: var(--y-bg); color: var(--y-ink); }
+    .item.o .glyph { background: var(--o-bg); color: var(--o-ink); }
+    .item.r .glyph { background: var(--r-bg); color: var(--r-ink); }
+
+    .meta-name { font-size: 0.87rem; font-weight: 700; line-height: 1.28; margin-bottom: 2px; }
+    .item.g .meta-name { color: var(--g-ink); }
+    .item.y .meta-name { color: var(--y-ink); }
+    .item.o .meta-name { color: var(--o-ink); }
+    .item.r .meta-name { color: var(--r-ink); }
+    .meta-desc { font-size: 0.78rem; color: var(--muted); line-height: 1.35; }
+    .lvl-tag {
+      display: inline-block; font-size: 0.66rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; padding: 1px 6px; border-radius: 4px; margin-left: 5px; vertical-align: middle;
+    }
+    .item.g .lvl-tag { background: var(--g-bg); color: var(--g-ink); }
+    .item.y .lvl-tag { background: var(--y-bg); color: var(--y-ink); }
+    .item.o .lvl-tag { background: var(--o-bg); color: var(--o-ink); }
+    .item.r .lvl-tag { background: var(--r-bg); color: var(--r-ink); }
+
+    .hidden { display: none !important; }
+    .empty-msg { text-align: center; padding: 40px 20px; color: var(--muted); font-family: "Crimson Pro", serif; font-size: 1.15rem; }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; padding: 12px 12px 60px; }
+      aside.toc { position: static; max-height: 260px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="toc" id="tocNav">
+      <div class="toc-brand">CADENZA STAFF EDITOR</div>
+      <div class="toc-sub">Taxonomía de Notación &amp; UI</div>
+      <div id="tocLinks"></div>
+    </aside>
+
+    <main>
+      <header class="hero">
+        <span class="eyebrow">Documento de Referencia Editorial &amp; Arquitectura UI</span>
+        <h1>Taxonomía Universal de Notación Musical e Instrumentación</h1>
+        <p>Catálogo exhaustivo de símbolos, signos, articulaciones, indicaciones editoriales y técnicas instrumentales (referencia: Elaine Gould <em>Behind Bars</em>, Gardner Read y estándar SMuFL), clasificados por frecuencia de uso para definir la jerarquía de menús de <strong>Cadenza Staff Editor</strong>.</p>
+      </header>
+
+      <div class="filter-bar">
+        <div class="filter-row">
+          <input type="search" id="searchInput" class="search-box" placeholder="Buscar símbolo, término italiano, instrumento o técnica (ej. sul ponticello, mordente, Bartók, 8va)…" />
+          <button class="fbtn active" data-lvl="all">Todos (<span id="cnt-all">0</span>)</button>
+          <button class="fbtn lvl-g" data-lvl="g">🟢 Nivel 1 (<span id="cnt-g">0</span>)</button>
+          <button class="fbtn lvl-y" data-lvl="y">🟡 Nivel 2 (<span id="cnt-y">0</span>)</button>
+          <button class="fbtn lvl-o" data-lvl="o">🟠 Nivel 3 (<span id="cnt-o">0</span>)</button>
+          <button class="fbtn lvl-r" data-lvl="r">🔴 Nivel 4 (<span id="cnt-r">0</span>)</button>
+        </div>
+        <div class="legend-grid">
+          <div class="leg-item leg-g"><strong>🟢 Muy usado (Nivel 1 UI):</strong> Keypad / barra flotante principal.</div>
+          <div class="leg-item leg-y"><strong>🟡 Frecuente (Nivel 2 UI):</strong> Pestañas secundarias / submenús rápidos.</div>
+          <div class="leg-item leg-o"><strong>🟠 Especializado (Nivel 3 UI):</strong> Paleta expandida / menú de instrumento.</div>
+          <div class="leg-item leg-r"><strong>🔴 Raro / Avanzado (Nivel 4 UI):</strong> Catálogo avanzado / buscador.</div>
+        </div>
+      </div>
+
+      <div id="contentRoot"></div>
+      <div id="emptyMsg" class="empty-msg hidden">No se encontraron símbolos que coincidan con el filtro actual.</div>
+    </main>
+  </div>
+
+  <script>
+    // Formato de cada elemento: [nivel("g"|"y"|"o"|"r"), glifo, nombreTécnico, funciónBreve]
+    const TAXONOMY_PART_1 = [
+      {
+        id: "p1-1", title: "1. Estructura del sistema y pentagramas",
+        subs: [
+          { name: "Pentagrama y pautas", items: [
+            ["g", "𝄚", "Pentagrama estándar (5 líneas, 4 espacios)", "Rejilla fundamental de alturas en la notación occidental."],
+            ["g", "—", "Líneas adicionales (Ledger lines)", "Extienden temporalmente la tesitura por encima o debajo del pentagrama."],
+            ["y", "—", "Pauta de 1 línea (Single-line staff)", "Para instrumentos de percusión de altura indeterminada."],
+            ["o", "☰", "Pauta de 2 a 4 líneas", "Uso en percusión múltiple (toms, temple blocks) o canto gregoriano (tetragrama)."],
+            ["y", "≡", "Pauta de 6 líneas (Tablatura / TAB)", "Representación de cuerdas para guitarra, laúd o bajo (4–6 líneas)."],
+            ["o", "ossia", "Pentagrama Ossia (alternativa)", "Pentagrama reducido sobre o bajo el principal con pasaje alternativo o facilitado."],
+            ["r", "𝄚(s)", "Pentagrama de cue / guía reducido", "Pauta pequeña temporal para mostrar entradas de otro instrumento."]
+          ]},
+          { name: "Agrupación, sistemas y numeración", items: [
+            ["g", "𝄔", "Llave (Brace / Accolade)", "Une los dos pentagramas de un mismo instrumento (piano, arpa, marimba, órgano)."],
+            ["g", "𝄕", "Corchete (Bracket)", "Agrupa instrumentos de una misma familia orquestal o coro."],
+            ["y", "⌊ ⌋", "Subcorchete (Sub-bracket)", "Agrupa instrumentos iguales dentro de una familia (ej. Violines I y II)."],
+            ["y", "//", "Divisor de sistema (System divider)", "Doble diagonal gruesa entre sistemas en partituras orquestales grandes."],
+            ["g", "12", "Numeración de compases (Measure numbers)", "Referencia numérica al inicio de sistema o periódica."],
+            ["y", "[A]", "Marca de ensayo (Rehearsal mark)", "Letra o número enmarcado para localizar secciones en ensayos."],
+            ["o", "↵", "Salto de sistema manual (System break)", "Fuerza el inicio de un nuevo sistema en la maquetación."],
+            ["o", "⤓", "Salto de página manual (Page break)", "Fuerza el paso a la página siguiente (ideal para vueltas de página cómodas)."],
+            ["r", "✂", "Corte de sistema (Cut-away / Senza misura)", "Interrupción visual del pentagrama durante silencios prolongados en partituras modernas."]
+          ]}
+        ]
+      },
+      {
+        id: "p1-2", title: "2. Claves y octavación",
+        subs: [
+          { name: "Claves estándar y de uso frecuente", items: [
+            ["g", "𝄞", "Clave de Sol en 2.ª línea (Treble / G clef)", "Sitúa el Sol4 en la segunda línea; la más universal."],
+            ["g", "𝄢", "Clave de Fa en 4.ª línea (Bass / F clef)", "Sitúa el Fa3 en la cuarta línea; registros graves."],
+            ["y", "𝄡", "Clave de Do en 3.ª línea (Alto / C clef)", "Sitúa el Do4 en la línea central; estándar de la viola."],
+            ["y", "𝄡₄", "Clave de Do en 4.ª línea (Tenor / C clef)", "Sitúa el Do4 en la cuarta línea; registro agudo de chelo, fagot y trombón."],
+            ["y", "𝄥", "Clave de percusión / neutra (Neutral clef)", "Dos barras verticales paralelas o rectángulo para altura indeterminada."],
+            ["y", "TAB", "Clave de Tablatura (TAB)", "Indica lectura por trastes y cuerdas en guitarra, bajo o laúd."]
+          ]},
+          { name: "Claves octavadas e históricas", items: [
+            ["y", "𝄠", "Clave de Sol 8.ª baja (Treble clef 8vb)", "Suena una octava más grave; estándar en voz de tenor y guitarra."],
+            ["o", "𝄟", "Clave de Sol 8.ª alta (Treble clef 8va)", "Suena una octava más aguda (piccolo, celesta, soprano coloratura)."],
+            ["o", "𝄤", "Clave de Fa 8.ª baja (Bass clef 8vb)", "Suena una octava más grave (contrabajo, contrafagot)."],
+            ["r", "𝄣", "Clave de Fa 8.ª alta (Bass clef 8va)", "Suena una octava más aguda."],
+            ["r", "𝄡₁", "Clave de Do en 1.ª línea (Soprano)", "Uso histórico en música vocal barroca y lectura de partituras antiguas."],
+            ["r", "𝄡₂", "Clave de Do en 2.ª línea (Mezzosoprano)", "Uso histórico en música coral renacentista y barroca."],
+            ["r", "𝄢₃", "Clave de Fa en 3.ª línea (Barítono)", "Uso histórico en escritura coral y de cámara barroca."],
+            ["r", "𝄞₁", "Clave de Sol en 1.ª línea (Violín francés)", "Uso histórico en el Barroco francés (Lully, Rameau)."]
+          ]},
+          { name: "Líneas de octavación (Ottava)", items: [
+            ["g", "8va", "Octava alta (Ottava alta / sopra)", "Se ejecuta una octava por encima de lo escrito."],
+            ["y", "8vb", "Octava baja (Ottava bassa / sotto)", "Se ejecuta una octava por debajo de lo escrito."],
+            ["o", "15ma", "Quincena alta (Quindicesima alta)", "Se ejecuta dos octavas por encima de lo escrito."],
+            ["o", "15mb", "Quincena baja (Quindicesima bassa)", "Se ejecuta dos octavas por debajo de lo escrito."],
+            ["g", "loco", "Loco (en su lugar)", "Cancela una línea de octavación y devuelve el registro escrito."],
+            ["r", "22ma", "Veintidosena (Ventiduesima)", "Tres octavas de desplazamiento; uso extremo en piano u órgano."]
+          ]}
+        ]
+      },
+      {
+        id: "p1-3", title: "3. Figuras rítmicas, silencios y agrupaciones",
+        subs: [
+          { name: "Figuras de nota", items: [
+            ["r", "𝆶", "Máxima (Maxima / Duplex longa)", "Equivale a 8 redondas; notación mensural antigua."],
+            ["r", "𝆷", "Longa (Longa)", "Equivale a 4 redondas; notación antigua y finales barrocos."],
+            ["o", "𝅜", "Cuadrada / Breve (Breve / Double whole)", "Equivale a 2 redondas; común en compás 4/2 y música coral."],
+            ["g", "𝅝", "Redonda (Whole note / Semibreve)", "4 tiempos de negra en 4/4."],
+            ["g", "𝅗𝅥", "Blanca (Half note / Minim)", "2 tiempos de negra."],
+            ["g", "♩", "Negra (Quarter note / Crotchet)", "Unidad de pulso más habitual."],
+            ["g", "♪", "Corchea (Eighth note / Quaver)", "Medio tiempo de negra."],
+            ["g", "𝅘𝅥𝅯", "Semicorchea (Sixteenth note / Semiquaver)", "Un cuarto de negra."],
+            ["y", "𝅘𝅥𝅰", "Fusa (Thirty-second note / Demisemiquaver)", "Un octavo de negra."],
+            ["o", "𝅘𝅥𝅱", "Semifusa (Sixty-fourth note / Hemidemisemiquaver)", "Un dieciseisavo de negra."],
+            ["r", "𝅘𝅥𝅲", "Garrapatea (128th note)", "1/32 de negra; pasajes lentos muy ornamentados (Beethoven, Chopin)."],
+            ["r", "1/256", "Semigarrapatea (256th note)", "1/64 de negra; uso extremadamente raro."]
+          ]},
+          { name: "Silencios", items: [
+            ["o", "𝄺", "Silencio de breve / cuadrada", "Cubre el espacio completo entre 3.ª y 4.ª línea."],
+            ["g", "𝄻", "Silencio de redonda / compás completo", "Colgado de la 4.ª línea; también representa silencio de compás entero."],
+            ["g", "𝄼", "Silencio de blanca", "Apoyado sobre la 3.ª línea."],
+            ["g", "𝄽", "Silencio de negra", "Silencio de un pulso de negra."],
+            ["g", "𝄾", "Silencio de corchea", "Un corchete."],
+            ["g", "𝄿", "Silencio de semicorchea", "Dos corchetes."],
+            ["y", "𝅀", "Silencio de fusa", "Tres corchetes."],
+            ["o", "𝅁", "Silencio de semifusa", "Cuatro corchetes."],
+            ["r", "𝅂", "Silencio de garrapatea", "Cinco corchetes."],
+            ["y", "𝄺 8", "Silencio multicompás (Multi-measure rest)", "Agrupa varios compases de silencio consecutivos en particellas."]
+          ]},
+          { name: "Puntillos, barras, grupos irregulares y trémolos", items: [
+            ["g", "•", "Puntillo simple (Augmentation dot)", "Aumenta la duración en la mitad de su valor."],
+            ["y", "••", "Doble puntillo (Double dot)", "Aumenta la duración en 3/4 de su valor."],
+            ["r", "•••", "Triple puntillo (Triple dot)", "Aumenta la duración en 7/8 de su valor (Chopin, Wagner)."],
+            ["g", "♫", "Barras de unión (Beams)", "Agrupan corcheas o figuras menores según la subdivisión del compás."],
+            ["y", "⌒3", "Tresillo (Triplet 3:2)", "Tres figuras en el tiempo de dos."],
+            ["y", "2", "Dosillo (Duplet 2:3)", "Dos figuras en el tiempo de tres en compases compuestos."],
+            ["y", "5 / 6", "Quintillo y Seisillo (Quintuplet / Sextuplet)", "5 o 6 figuras en el tiempo de 4."],
+            ["o", "7 / 9", "Septillo y Grupos irregulares complejos (n:m)", "Subdivisiones irregulares con relación explícita (ej. 7:4, 11:8)."],
+            ["o", "⧗", "Barra en abanico (Feathered beam)", "Aceleración o desaceleración gradual dentro de un grupo barrado."],
+            ["y", "𝅧", "Trémolo medido de 1 nota (1–2 barras)", "Repetición rítmica exacta (corcheas o semicorcheas)."],
+            ["y", "𝅩", "Trémolo no medido (3+ barras)", "Repetición rápida libre de una nota o entre dos notas/acordes."],
+            ["y", "𝅘𝅥𝅮/", "Nota de adorno con barra (Acciaccatura / Grace note)", "Nota pequeña muy breve antes o sobre el pulso."],
+            ["y", "𝅘𝅥𝅮", "Nota de adorno sin barra (Apoyatura breve)", "Nota pequeña que toma parte del valor de la nota principal."]
+          ]}
+        ]
+      },
+      {
+        id: "p1-4", title: "4. Compases, métrica y barras",
+        subs: [
+          { name: "Indicaciones de compás y métrica", items: [
+            ["g", "4/4", "Compás cuaternario simple (4/4)", "Cuatro pulsos de negra por compás."],
+            ["g", "3/4", "Compás ternario simple (3/4)", "Tres pulsos de negra por compás."],
+            ["g", "2/4", "Compás binario simple (2/4)", "Dos pulsos de negra por compás."],
+            ["g", "6/8", "Compás binario compuesto (6/8)", "Dos pulsos de negra con puntillo."],
+            ["g", "𝄴", "Compasillo (Common time C)", "Equivalente tradicional a 4/4."],
+            ["g", "𝄵", "Compasillo partido (Alla breve / Cut time ¢)", "Equivalente a 2/2 (dos pulsos de blanca)."],
+            ["y", "9/8 · 12/8", "Compases compuestos ternario y cuaternario", "Tres o cuatro pulsos de negra con puntillo."],
+            ["y", "2/2 · 3/2 · 3/8", "Compases simples de blanca y corchea", "Uso frecuente en música coral, barroca y danzas."],
+            ["y", "5/4 · 7/8", "Compases de amalgama / asimétricos", "Agrupación desigual (3+2, 2+2+3, 3+2+2)."],
+            ["o", "3+2+3/8", "Compás aditivo explícito", "Indica directamente la subdivisión interna de pulsos."],
+            ["o", "4/4 + 3/8", "Compases alternantes / polimétricos", "Alternancia periódica o superposición de métricas distintas."],
+            ["o", "♩=♩.", "Equivalencia métrica (Metric modulation)", "Iguala una figura del compás previo con otra del nuevo compás."],
+            ["r", "senza misura", "Sin compás / métrica libre (X / sin cifra)", "Ausencia de barras periódicas; ritmo libre o espacial."],
+            ["r", "5/6", "Compás irracional (Irrational time signature)", "Denominador no potencia de 2 (ej. tercios de blanca en Ferneyhough/Adès)."]
+          ]},
+          { name: "Barras de compás", items: [
+            ["g", "𝄀", "Barra simple (Single barline)", "Separación regular entre compases."],
+            ["g", "𝄁", "Doble barra (Double barline)", "Marca cambio de sección, tonalidad o compás."],
+            ["g", "𝄂", "Barra final (Final barline)", "Línea fina + línea gruesa al concluir la obra o movimiento."],
+            ["g", "𝄆", "Barra de inicio de repetición (Start repeat)", "Marca el punto desde donde se repite una sección."],
+            ["g", "𝄇", "Barra de fin de repetición (End repeat)", "Envía al inicio de repetición anterior o al comienzo."],
+            ["y", "𝄇𝄆", "Doble barra de repetición (Back-to-back repeat)", "Cierra una repetición y abre inmediatamente la siguiente."],
+            ["o", "𝄄", "Barra punteada / discontinua (Dashed barline)", "Subdivide compases largos o de amalgama sin corte fuerte."],
+            ["o", "╵", "Barra corta / Tick barline", "Pequeña marca en la línea superior para orientación en canto libre."],
+            ["r", "│", "Mensurstrich", "Barra dibujada solo entre pentagramas, nunca atravesándolos (polifonía renacentista)."]
+          ]}
+        ]
+      },
+      {
+        id: "p1-5", title: "5. Alturas, alteraciones y armaduras",
+        subs: [
+          { name: "Alteraciones estándar y microtonales", items: [
+            ["g", "♯", "Sostenido (Sharp)", "Eleva la altura un semitono."],
+            ["g", "♭", "Bemol (Flat)", "Desciende la altura un semitono."],
+            ["g", "♮", "Becuadro (Natural)", "Anula alteraciones previas o de armadura."],
+            ["y", "𝄪", "Doble sostenido (Double sharp)", "Eleva la altura dos semitonos (un tono)."],
+            ["y", "𝄫", "Doble bemol (Double flat)", "Desciende la altura dos semitonos (un tono)."],
+            ["y", "(♯)", "Alteración de cortesía / precaución", "Entre paréntesis para recordar una altura en compases posteriores."],
+            ["o", "𝄲", "Cuarto de tono ascendente (Semi-sharp)", "Eleva la nota un cuarto de tono (+50 cents)."],
+            ["o", "𝄳", "Cuarto de tono descendente (Semi-flat)", "Desciende la nota un cuarto de tono (−50 cents)."],
+            ["r", "♯3/4", "Tres cuartos de tono ascendente (Sesqui-sharp)", "Eleva la nota 150 cents."],
+            ["r", "♭3/4", "Tres cuartos de tono descendente (Sesqui-flat)", "Desciende la nota 150 cents."],
+            ["r", "↑ / ↓", "Flechas microtonales (Sextos / Octavos de tono)", "Desviación microtonal fina sobre alteraciones o notas."]
+          ]},
+          { name: "Armaduras y cabezas de nota especiales", items: [
+            ["g", "♯ / ♭", "Armaduras estándar (0 a 7 sostenidos o bemoles)", "Definen la tonalidad mayor o menor al inicio de cada sistema."],
+            ["r", "♯+♭", "Armadura no estándar / modal / bitonal", "Combinación libre de alteraciones (Bartók, música modal o contemporánea)."],
+            ["y", "✕", "Cabeza en cruz (Cross notehead)", "Percusión, notas habladas (Sprechstimme) o notas muertas en guitarra."],
+            ["y", "◇", "Cabeza en diamante (Diamond notehead)", "Armónicos de cuerda o notas presionadas sin sonar en piano."],
+            ["y", "𝅂", "Cabeza rítmica / barra diagonal (Slash notehead)", "Comping rítmico e improvisación en jazz y música popular."],
+            ["o", "△", "Cabeza triangular (Triangle notehead)", "Efectos de percusión o golpes específicos en escritura moderna."],
+            ["o", "(♩)", "Nota entre paréntesis (Ghost / Optional note)", "Nota fantasma, opcional o de resonancia implícita."],
+            ["r", "│", "Sin cabeza (Stem-only / headless)", "Ritmo puro sin altura definida."]
+          ]}
+        ]
+      },
+      {
+        id: "p1-6", title: "6. Dinámicas",
+        subs: [
+          { name: "Dinámicas absolutas", items: [
+            ["r", "pppp", "Pianissississimo", "Límite extremo de suavidad."],
+            ["o", "ppp", "Pianississimo", "Extremadamente suave."],
+            ["g", "pp", "Pianissimo", "Muy suave."],
+            ["g", "p", "Piano", "Suave."],
+            ["g", "mp", "Mezzopiano", "Moderadamente suave."],
+            ["g", "mf", "Mezzoforte", "Moderadamente fuerte."],
+            ["g", "f", "Forte", "Fuerte."],
+            ["g", "ff", "Fortissimo", "Muy fuerte."],
+            ["o", "fff", "Fortississimo", "Extremadamente fuerte."],
+            ["r", "ffff", "Fortissississimo", "Límite extremo de intensidad (Tchaikovsky, Mahler)."]
+          ]},
+          { name: "Dinámicas súbitas, combinadas y graduales", items: [
+            ["g", "fp", "Forte-piano", "Ataque fuerte seguido inmediatamente de piano."],
+            ["g", "sfz", "Sforzando / Sforzato", "Acento súbito y marcado sobre una nota o acorde."],
+            ["y", "sf", "Sforzando breve", "Variante clásica de sfz (Beethoven, Mozart)."],
+            ["y", "sffz", "Subito fortissimo sforzato", "Acento súbito de gran intensidad."],
+            ["y", "rfz", "Rinforzando (rf / rfz)", "Refuerzo súbito de una breve frase o acorde."],
+            ["o", "fz", "Forzando", "Énfasis fuerte sobre una nota."],
+            ["y", "sub. p", "Subito piano / subito forte", "Cambio dinámico repentino sin transición."],
+            ["g", "＜", "Regulador crescendo (Hairpin)", "Aumento gradual de intensidad."],
+            ["g", "＞", "Regulador diminuendo / decrescendo", "Disminución gradual de intensidad."],
+            ["g", "cresc.", "Crescendo (texto + línea punteada)", "Aumento progresivo de volumen."],
+            ["g", "dim.", "Diminuendo / Decrescendo (decresc.)", "Reducción progresiva de volumen."],
+            ["y", "morendo", "Morendo / Perdendosi / Smorzando", "Apagándose gradualmente en volumen y velocidad."],
+            ["o", "n", "Niente / al niente (○＜ / ＞○)", "Nacer desde el silencio o extinguirse hasta el silencio absoluto."],
+            ["o", "sotto voce", "Sotto voce / Mezza voce", "A media voz, íntimo y contenido."]
+          ]}
+        ]
+      },
+      {
+        id: "p1-7", title: "7. Articulaciones, acentos y ataques",
+        subs: [
+          { name: "Articulaciones de ataque y duración", items: [
+            ["g", "·", "Staccato", "Nota acortada y separada de la siguiente."],
+            ["y", "▼", "Staccatissimo (wedge)", "Nota extremadamente corta y incisiva."],
+            ["g", "—", "Tenuto", "Sostener todo el valor de la nota con leve peso."],
+            ["g", "＞", "Acento (Accent)", "Ataque enfatizado respecto a las notas vecinas."],
+            ["y", "＾", "Marcato", "Acento fuerte, seco y acortado."],
+            ["y", "·—", "Portato / Mezzo-staccato (Loure)", "Combinación de punto y tenuto o ligadura; articulación suave y pesante."],
+            ["o", "＞·", "Acento + Staccato", "Ataque enfatizado y corto."],
+            ["o", "＾—", "Marcato + Tenuto", "Ataque muy marcado pero sosteniendo la duración."]
+          ]},
+          { name: "Calderones, respiraciones y cesuras", items: [
+            ["g", "𝄐", "Calderón / Fermata normal", "Prolongación expresiva a criterio del intérprete."],
+            ["o", "𝄐(△)", "Calderón corto (Short fermata)", "Forma triangular; prolongación breve."],
+            ["o", "𝄐(⊓)", "Calderón largo (Long fermata)", "Forma cuadrada; prolongación extensa."],
+            ["r", "𝄐(l)", "Calderón muy largo (Very long fermata)", "Símbolo contemporáneo de suspensión prolongada."],
+            ["g", "𝄒", "Coma de respiración (Breath mark)", "Breve pausa para respirar o frasear."],
+            ["y", "𝄓", "Cesura (Caesura / Railroad tracks //)", "Interrupción completa del pulso antes de reanudar."],
+            ["o", "✓", "Marca de articulación seca / Checkmark", "Pausa mínima de articulación sin perder el pulso."]
+          ]}
+        ]
+      },
+      {
+        id: "p1-8", title: "8. Ligaduras y líneas continuas",
+        subs: [
+          { name: "Ligaduras, deslizamientos y arpegios", items: [
+            ["g", "⌒", "Ligadura de prolongación / valor (Tie)", "Suma la duración de dos notas de igual altura."],
+            ["g", "︵", "Ligadura de expresión / fraseo (Slur)", "Indica ejecución legato o unidad de frase."],
+            ["o", "┄⌒┄", "Ligadura punteada (Dashed slur / tie)", "Ligadura editorial o aplicable solo en una estrofa."],
+            ["y", "gliss.", "Glissando (línea recta o ondulada)", "Deslizamiento continuo a través de todas las alturas intermedias."],
+            ["o", "port.", "Portamento", "Arrastre expresivo sutil entre dos alturas (voz, cuerdas, trombón)."],
+            ["g", "tr~~~", "Línea de trino (Trill spanner)", "Indica la duración exacta de un trino sostenido."],
+            ["y", "𝆃", "Arpegio ascendente (Arpeggiato)", "Línea vertical ondulada; despliega el acorde de grave a agudo."],
+            ["o", "𝆃↓", "Arpegio descendente", "Línea ondulada con flecha hacia abajo; de agudo a grave."],
+            ["o", "[", "Sin arpegiar (Non arpeggiato)", "Corchete vertical que exige atacar todas las notas estrictamente juntas."],
+            ["y", "L.V.", "Laissez vibrer (arco abierto tras nota)", "Dejar resonar libremente sin apagar (piano, arpa, guitarra, percusión)."]
+          ]}
+        ]
+      },
+      {
+        id: "p1-9", title: "9. Ornamentos y adornos",
+        subs: [
+          { name: "Ornamentos estándar", items: [
+            ["g", "tr", "Trino (Trill)", "Alternancia rápida con la nota superior diatónica o alterada."],
+            ["y", "♯tr", "Trino con alteración superior", "Indica sostenido, bemol o becuadro en la nota auxiliar del trino."],
+            ["y", "𝆜", "Mordente superior / Semitrino (Upper mordent / Pralltriller)", "Alternancia rápida principal–superior–principal."],
+            ["y", "𝆝", "Mordente inferior (Lower mordent)", "Con barra vertical; alternancia principal–inferior–principal."],
+            ["y", "𝆗", "Grupeto (Turn)", "Ornamento de 4 notas rodeando la principal (sup.–princ.–inf.–princ.)."],
+            ["o", "𝆘", "Grupeto invertido (Inverted turn)", "Comienza por la nota inferior (inf.–princ.–sup.–princ.)."],
+            ["y", "♪", "Apoyatura (Appoggiatura)", "Nota melódica apoyada sobre el pulso que resuelve por grado conjunto."],
+            ["g", "♪/", "Acciaccatura (Mordente de una nota)", "Nota de adorno tachada, ejecutada lo más breve posible."]
+          ]},
+          { name: "Ornamentos barrocos franceses y alemanes", items: [
+            ["r", "𝆟", "Trino con preparación inferior / superior (Schleifer)", "Prefijo melódico barroco antes del trino (J. S. Bach, Couperin)."],
+            ["r", "𝆡", "Cadencia / Trino con resolución (Nachschlag)", "Cierre ornamentado al final de un trino barroco."],
+            ["r", "∿", "Tremblement / Pincé (Barroco francés)", "Símbolos específicos de clavecín francés (Rameau, Couperin)."],
+            ["r", "𝆞", "Haydn ornament / Turno vertical", "Ornamento del Clasicismo vienés."]
+          ]}
+        ]
+      },
+      {
+        id: "p1-10", title: "10. Tempo, agógica y carácter",
+        subs: [
+          { name: "Indicaciones metronómicas y términos de tempo", items: [
+            ["g", "♩ = 90", "Indicación metronómica (BPM)", "Velocidad exacta en pulsos por minuto."],
+            ["o", "Larghissimo", "Larghissimo / Grave", "Extremadamente lento y solemne (≤ 44 BPM)."],
+            ["y", "Largo · Lento", "Largo / Larghetto / Lento", "Muy lento y amplio (44–66 BPM)."],
+            ["g", "Adagio", "Adagio", "Lento y reposado (56–72 BPM)."],
+            ["g", "Andante", "Andante / Andantino", "A paso tranquilo y fluido (72–100 BPM)."],
+            ["g", "Moderato", "Moderato", "Velocidad moderada (96–112 BPM)."],
+            ["g", "Allegretto", "Allegretto", "Ligeramente animado (104–118 BPM)."],
+            ["g", "Allegro", "Allegro", "Rápido y brillante (116–144 BPM)."],
+            ["y", "Vivace", "Vivace / Vivo", "Muy vivo y enérgico (140–168 BPM)."],
+            ["y", "Presto", "Presto / Prestissimo", "Muy rápido o lo más rápido posible (≥ 168 BPM)."]
+          ]},
+          { name: "Modificaciones de tempo (Agógica)", items: [
+            ["g", "rit.", "Ritardando / Ritenuto (riten.)", "Disminución gradual (o retención inmediata) de la velocidad."],
+            ["g", "rall.", "Rallentando", "Frenado progresivo y amplio."],
+            ["g", "accel.", "Accelerando", "Aceleración gradual del pulso."],
+            ["g", "a tempo", "A tempo", "Retoma el tempo previo tras una modificación agógica."],
+            ["y", "Tempo I", "Tempo primo", "Retoma el tempo inicial de la obra o sección."],
+            ["y", "rubato", "Tempo rubato", "Flexibilidad expresiva del pulso."],
+            ["y", "poco a poco", "Poco a poco / Molto / Poco", "Modificadores de gradualidad e intensidad."],
+            ["y", "più mosso", "Più mosso / Meno mosso", "Más movido o menos movido que el tempo actual."],
+            ["o", "string.", "Stringendo / Affrettando", "Acelerando con tensión dramática creciente."],
+            ["o", "allarg.", "Allargando / Slargando", "Ensanchando el tempo y frecuentemente la sonoridad."],
+            ["o", "calando", "Calando / Mancando", "Disminuyendo tempo y volumen simultáneamente."],
+            ["o", "senza tempo", "Senza tempo / Ad libitum / L'istesso tempo", "Pulso libre o mantenimiento del mismo pulso tras cambio de compás."]
+          ]},
+          { name: "Principales términos de carácter y expresión", items: [
+            ["g", "espress.", "Espressivo / Dolce / Cantabile", "Expresivo, dulce y con carácter cantado."],
+            ["g", "legato", "Legato / Molto legato", "Notas ligadas sin separación perceptible."],
+            ["y", "marcato", "Marcato / Pesante / Maestoso", "Con peso, relieve y carácter majestuoso."],
+            ["y", "leggiero", "Leggiero / Grazioso / Scherzando", "Ligero, grácil o juguetón."],
+            ["y", "agitato", "Agitato / Appassionato / Con fuoco", "Agitado, apasionado y con fuego."],
+            ["o", "misterioso", "Misterioso / Dolente / Mesto / Tranquillo", "Términos afectivos de atmósfera específica."],
+            ["o", "con moto", "Con moto / Con brio / Con sordina", "Indicaciones combinadas de impulso o timbre."]
+          ]}
+        ]
+      },
+      {
+        id: "p1-11", title: "11. Navegación, repeticiones y abreviaturas",
+        subs: [
+          { name: "Saltos, casillas y abreviaturas editoriales", items: [
+            ["g", "1. / 2.", "Casillas de 1.ª y 2.ª vuelta (Volta brackets)", "Finales alternativos en secciones repetidas."],
+            ["g", "D.C.", "Da Capo (al Fine / al Coda)", "Volver al inicio absoluto de la obra."],
+            ["g", "D.S.", "Dal Segno (al Fine / al Coda)", "Volver hasta el signo Segno."],
+            ["g", "𝄋", "Segno", "Marca de destino para Dal Segno."],
+            ["g", "𝄌", "Coda / To Coda", "Marca de salto hacia la sección final."],
+            ["g", "Fine", "Fine", "Indica el final definitivo tras un Da Capo o Dal Segno."],
+            ["y", "𝄎", "Repetición de 1 compás (%)", "Repite exactamente el compás anterior."],
+            ["o", "𝄏", "Repetición de 2 compases", "Centrado sobre la barra divisoria; repite los dos compases previos."],
+            ["y", "𝄍", "Repetición de pulso (Beat repeat /)", "Repite el grupo rítmico del tiempo anterior."],
+            ["y", "sim.", "Simile", "Continuar con la misma articulación, pedal o patrón rítmico."],
+            ["y", "tacet", "Tacet (al fine)", "El instrumento guarda silencio todo el movimiento."],
+            ["o", "colla parte", "Colla parte / Colla voce", "El acompañante sigue libremente el tempo del solista."],
+            ["y", "cue", "Notas guía (Cue notes)", "Notas pequeñas de otro instrumento para facilitar la entrada tras silencios largos."],
+            ["o", "attacca", "Attacca (subito)", "Pasar al siguiente movimiento sin pausa."],
+            ["o", "V.S.", "Volti subito", "Pasar página rápidamente."]
+          ]}
+        ]
+      },
+      {
+        id: "p1-12", title: "12. Armonía, polifonía y texto musical",
+        subs: [
+          { name: "Voces, cifrados y texto vocal", items: [
+            ["g", "V1–V4", "Voces independientes (Polifonía en un pentagrama)", "Diferenciación de plicas arriba/abajo para múltiples líneas simultáneas."],
+            ["g", "Cmaj7", "Cifrado americano / moderno (Chord symbols)", "Símbolos armónicos sobre el pentagrama (m, maj7, dim, aug, sus4, /G)."],
+            ["o", "6/4", "Bajo cifrado (Figured bass / Basso continuo)", "Números y alteraciones bajo la línea del bajo barroco."],
+            ["o", "V7 / ii°", "Grados romanos (Análisis armónico)", "Notación analítica funcional y modulaciones."],
+            ["g", "la—", "Texto lírico, guiones silábicos y melismas", "Alineación de sílabas con guiones (-) y líneas de prolongación (_)."],
+            ["y", "1. 2.", "Números de estrofa (Verse numbers)", "Múltiples líneas de letra bajo una misma melodía."],
+            ["y", "Div.", "Divisi / Unisono (a 2, a 3, tutti, solo)", "Reparto de voces dentro de una misma sección instrumental o coral."]
+          ]}
+        ]
+      },
+      {
+        id: "p1-13", title: "13. Notación contemporánea y extendida (siglos XX–XXI)",
+        subs: [
+          { name: "Recursos gráficos y aleatorios modernos", items: [
+            ["o", "█", "Cluster (racimo tonal)", "Barra vertical negra (cromático) o blanca (diatónico) indicando rango de notas simultáneas."],
+            ["o", "├─┤", "Notación proporcional / espacial (Time-space)", "La distancia horizontal representa segundos reales (ej. 5\"–8\")."],
+            ["o", "[ ♪♫ ]→", "Caja aleatoria (Aleatoric box + flecha)", "Repetir libremente el motivo contenido durante el tiempo indicado por la flecha."],
+            ["r", "◯→●", "Transformación gradual de timbre (Morphing)", "Flecha continua entre dos técnicas (ej. ord. → sul pont. → ruido de aire)."],
+            ["r", "∿∿", "Vibrato gráfico (senza / molto / wide)", "Onda sinusoidal dibujada sobre la nota mostrando amplitud y velocidad del vibrato."],
+            ["r", "×", "Altura aproximada (Más alta / más baja posible)", "Flecha vertical o cabeza triangular indicando límite extremo del instrumento."],
+            ["r", "◐", "Notación gráfica / gestual libre", "Símbolos no convencionales con leyenda explicativa al inicio de la partitura."]
+          ]}
+        ]
+      }
+    ];
+
+    const TAXONOMY_PART_2 = [
+      {
+        id: "p2-1", title: "1. Cuerda pulsada — Guitarra clásica y Arpa",
+        subs: [
+          { name: "Guitarra clásica", items: [
+            ["g", "1 2 3 4", "Digitación mano izquierda (índice a meñique)", "Números arábigos junto a la cabeza; 0 indica cuerda al aire."],
+            ["g", "p i m a", "Digitación mano derecha (pulgar, índice, medio, anular)", "Letras minúsculas; c (chico) o x para el meñique (poco frecuente)."],
+            ["g", "①–⑥", "Número de cuerda en círculo", "Indica en qué cuerda (1.ª Mi agudo a 6.ª Mi grave) pulsar la nota."],
+            ["g", "C V · ½C", "Cejilla completa y media cejilla (C / B / ½C)", "Cejilla con el índice en el traste indicado en número romano."],
+            ["g", "II · V · IX", "Posición en el diapasón (números romanos)", "Indica el traste donde se ubica el dedo 1 de la mano izquierda."],
+            ["y", "rasg.", "Rasgueado (flechas ↑ / ↓ + secuencia p-i-m-a)", "Barrido rítmico de cuerdas con indicación de dirección y dedos."],
+            ["y", "arm. 12", "Armónicos naturales (◇ / arm. / harm. + traste)", "Rozamiento suave en nodos naturales (trastes 12, 7, 5)."],
+            ["y", "arm. oct.", "Armónicos artificiales (◇ + nota pisada)", "Mano izquierda pisa la nota y derecha roza 12 trastes arriba."],
+            ["y", "sul tasto", "Sul tasto / Dolce (sobre el diapasón)", "Pulsación cerca del mástil para timbre cálido y oscuro."],
+            ["y", "sul pont.", "Sul ponticello / Metálico (cerca del puente)", "Pulsación junto al puente para timbre brillante y incisivo."],
+            ["y", "ord.", "Ordinario / Naturale", "Regreso a la zona normal de pulsación sobre la boca."],
+            ["y", "apoy. / tir.", "Apoyando (Rest stroke) / Tirando (Free stroke)", "Técnica de pulsación apoyada en la cuerda adyacente o libre."],
+            ["y", "lig.", "Ligados técnicos (Hammer-on / Pull-off)", "Ligadura de expresión con digitación de mano izquierda (ascendente/descendente)."],
+            ["y", "⑥ = D", "Scordatura (afinación alternativa)", "Al inicio de la obra (ej. 6.ª en Re, 3.ª en Fa♯)."],
+            ["o", "camp.", "Campanella", "Escala repartida en cuerdas distintas dejando resonar notas superpuestas."],
+            ["o", "tamb.", "Tambora", "Percusión de las cuerdas cerca del puente con el borde del pulgar."],
+            ["o", "golpe", "Golpe (✕ / recuadro en tapa)", "Percusión directa sobre la tapa armónica con uña o yema."],
+            ["o", "pizz.", "Pizzicato guitarrístico (étouffé)", "Apagado parcial con el canto de la mano derecha sobre el puente."],
+            ["o", "⊘", "Pizzicato Bartók (Snap pizzicato)", "Tirar de la cuerda verticalmente hasta que golpee el diapasón."],
+            ["o", "—", "Guía de dedo (Arrastre de dedo en la misma cuerda)", "Línea recta corta antes de un número de dedo indicando desplazamiento."],
+            ["r", "×", "Nota muerta / apagada (Dead note / X)", "Cuerda silenciada con la mano izquierda para ataque puramente percusivo."],
+            ["r", "c", "Dedo meñique mano derecha (c / e / x)", "Uso especializado en acordes de cinco notas o rasgueados flamencos."]
+          ]},
+          { name: "Arpa", items: [
+            ["g", "1 2 3 4", "Digitación de arpa (pulgar a anular)", "Nunca se utiliza el meñique (5); números arriba/abajo por mano."],
+            ["g", "D♮ C♯ B♭", "Indicaciones de pedal en texto", "Cambios de afinación de los 7 pedales (izquierda: Re-Do-Si; derecha: Mi-Fa-Sol-La)."],
+            ["g", "┰┸│┰┰┸┰", "Diagrama de pedales (Salzedo)", "Representación gráfica de la posición (♭/♮/♯) de los 7 pedales."],
+            ["g", "gliss.", "Glissando de arpa (con diagrama/notas de escala)", "Barrido continuo especificando la afinación exacta de las 7 cuerdas."],
+            ["y", "○", "Armónico de arpa (círculo sobre la nota)", "Suena una octava por encima de lo escrito."],
+            ["y", "⊕", "Étouffé / Sons étouffés (apagado)", "Silenciar inmediatamente la vibración de la cuerda con la palma o dedos."],
+            ["y", "bisb.", "Bisbigliando", "Trémolo rápido y suave entre dos cuerdas enarmónicas."],
+            ["y", "p.d.l.t.", "Près de la table (cerca de la tabla armónica)", "Pulsación baja para timbre metálico y seco tipo guitarra."],
+            ["y", "L.V.", "Laissez vibrer (dejar vibrar)", "Indica no apagar las cuerdas tras el acorde."],
+            ["o", "sons xyl.", "Sons xylophoniques", "Apagado con la mano izquierda mientras la derecha pulsa, imitando xilófono."],
+            ["o", "♫↓", "Arpegio inverso / en bloque", "Especificación de dirección o ataque simultáneo sin arpegiar."],
+            ["r", "⚡", "Thunder effect / Pedal glissando", "Efectos contemporáneos de Salzedo: golpe grave o desplazamiento de pedal tras pulsar."]
+          ]}
+        ]
+      },
+      {
+        id: "p2-2", title: "2. Teclado — Piano",
+        subs: [
+          { name: "Digitación, pedales y distribución de manos", items: [
+            ["g", "1 2 3 4 5", "Digitación pianística (pulgar=1 a meñique=5)", "Números sobre la mano derecha y debajo de la mano izquierda."],
+            ["g", "4–5", "Sustitución silenciosa de dedo (Finger substitution)", "Cambio de dedo manteniendo la tecla presionada sin volver a percutir."],
+            ["g", "𝆮 … 𝆯", "Pedal de resonancia tradicional (Ped. / *)", "Pisar y soltar el pedal derecho (damper pedal)."],
+            ["g", "└─∧─┘", "Línea de pedal con cambios (Pedal bracket)", "Notación moderna precisa de pisado, cambio rápido (∧) y levantado."],
+            ["y", "½ Ped.", "Medio pedal / Cuarto de pedal", "Depresión parcial para limpiar graves conservando resonancia aguda."],
+            ["y", "u.c. / t.c.", "Una corda / Tre corde", "Pisar y soltar el pedal izquierdo (timbre velado y más suave)."],
+            ["y", "Sost. Ped.", "Pedal tonal / Sostenuto (S.P.)", "Pedal central que sostiene solo las teclas ya presionadas al pisarlo."],
+            ["g", "m.d. / m.s.", "Mano derecha / Mano izquierda (r.h. / l.h.)", "Asigna explícitamente una nota o voz a una mano específica."],
+            ["y", "┌ / └", "Corchete de reparto de mano (Cross-staff bracket)", "Indica que una nota escrita en un pentagrama la toca la otra mano."],
+            ["y", "sopra / sotto", "Cruce de manos (m.s. sopra / m.d. sotto)", "Indica qué mano pasa por encima o por debajo en un cruce."],
+            ["y", "𝆃", "Arpegiado (continuo entre ambos pentagramas o dividido)", "Línea ondulada continua (una mano tras otra) o separada (simultáneas)."],
+            ["o", "◇", "Teclas presionadas silenciosamente (Silent depression)", "Cabezas en diamante para abrir armónicos por simpatía."],
+            ["o", "█", "Cluster de palma / puño / antebrazo", "Símbolo de racimo tonal con indicación de mano, palma o brazo."],
+            ["r", "pizz. / prep.", "Piano interior y piano preparado (Inside piano)", "Pulsar cuerdas con dedo, rasgueo con púa, apagado con mano o inserción de objetos (Cage)."]
+          ]}
+        ]
+      },
+      {
+        id: "p2-3", title: "3. Familia de las cuerdas frotadas — Violín, Viola, Violonchelo y Contrabajo",
+        subs: [
+          { name: "Arcos y golpes de arco", items: [
+            ["g", "𝆪", "Arco abajo (Down-bow / Tirar Π)", "Movimiento del arco desde el talón hacia la punta."],
+            ["g", "𝆫", "Arco arriba (Up-bow / Empujar V)", "Movimiento del arco desde la punta hacia el talón."],
+            ["g", "détaché", "Détaché", "Una nota por cambio de arco, amplio y sin separación seca."],
+            ["g", "spicc.", "Spiccato / Saltando (Sautillé)", "Arco rebotado sobre la cuerda (controlado o rápido)."],
+            ["y", "martelé", "Martelé", "Ataque mordido y seco con parada limpia del arco entre notas."],
+            ["y", "ricochet", "Ricochet / Jeté", "Múltiples rebotes consecutivos en una misma dirección de arco."],
+            ["y", "sul pont.", "Sul ponticello (s.p.)", "Arco junto al puente; sonido vidrioso y rico en armónicos agudos."],
+            ["y", "sul tasto", "Sul tasto / Sulla tastiera (s.t.)", "Arco sobre el diapasón; sonido suave, dulce y aflautado."],
+            ["y", "flaut.", "Flautando", "Arco muy veloz y ligero sobre el diapasón con sonoridad de flauta."],
+            ["y", "col legno", "Col legno battuto / Col legno tratto", "Golpear o frotar la cuerda con la madera de la vara del arco."],
+            ["y", "al tall.", "Al tallone / Alla punta / Metà arco", "Zona exacta del arco: talón (Frog), punta (Tip) o mitad."],
+            ["o", "geteilte", "Arco libre / Non-vibrato (senza vib.)", "Especificación de ausencia de vibrato o cambio libre de arco."],
+            ["r", "overpress.", "Sobrepresión (Scratch tone / Crunch)", "Presión extrema del arco rompiendo el tono fundamental en ruido."]
+          ]},
+          { name: "Pizzicato, digitaciones, cuerdas, sordinas y armónicos", items: [
+            ["g", "pizz.", "Pizzicato (y regreso con arco)", "Pulsar la cuerda con dedo de mano derecha; se cancela con 'arco'."],
+            ["y", "+", "Pizzicato de mano izquierda (+)", "Cruz pequeña sobre la nota; pulsada con dedo de la mano izquierda."],
+            ["o", "⊘", "Pizzicato Bartók (Snap pizzicato)", "Cuerda tirada verticalmente para chasquear contra el diapasón."],
+            ["g", "0 1 2 3 4", "Cuerda al aire (0) y digitación (1–4)", "Dedos de la mano izquierda sobre el diapasón."],
+            ["y", "ϙ", "Posición de pulgar (Thumb position — Chelo y Contrabajo)", "Círculo con tallo inferior; el pulgar actúa como cejilla móvil en registro agudo."],
+            ["g", "sul G · IV", "Indicación de cuerda (sul G, sul D, I–IV)", "Fuerza la ejecución sobre una cuerda específica para mantener timbre."],
+            ["y", "I–VII pos.", "Indicación de posición (1.ª a 7.ª+)", "Referencia pedagógica y técnica de ubicación de la mano izquierda."],
+            ["g", "con sord.", "Con sordina / Senza sordina (via sord.)", "Colocar o retirar la sordina sobre el puente."],
+            ["g", "○", "Armónico natural (Natural harmonic)", "Círculo sobre la nota o cabeza de diamante en el nodo."],
+            ["y", "♩+◇", "Armónico artificial (Artificial harmonic)", "Nota pisada (negra) + dedo rozando a una 4.ª justa (diamante)."],
+            ["g", "div. / unis.", "Divisi / Gli altri / Unisono (a 2, a 3)", "División de atriles en sección de cuerdas y posterior reunificación."],
+            ["o", "IV = C", "Scordatura (ej. 5.ª cuerda o extensión Do en Contrabajo)", "Afinación alterada o uso de extensión grave en contrabajo orquestal."]
+          ]}
+        ]
+      },
+      {
+        id: "p2-4", title: "4. Maderas — Piccolo, Flauta, Oboe, Corno inglés, Clarinete y Fagot",
+        subs: [
+          { name: "Flauta traversa y Piccolo", items: [
+            ["g", "𝄒", "Respiración (Breath mark)", "Toma de aire coordinada con el fraseo."],
+            ["y", "flz.", "Frullato (Flutter-tongue / Flatterzunge)", "Trémolo con la lengua (r vibrante) o úvula; suele combinarse con 3 barras de trémolo."],
+            ["y", "8va (Picc.)", "Transposición de Piccolo (suena 8.ª alta)", "Escrito en clave de Sol; suena una octava superior a lo escrito."],
+            ["y", "senza vib.", "Senza vibrato / Molto vibrato", "Control explícito del vibrato en pasajes camerísticos u orquestales."],
+            ["o", "○", "Armónicos de flauta (Overblowing)", "Sobrepresión de aire usando digitación fundamental grave."],
+            ["o", "bisb.", "Bisbigliando (trino tímbrico)", "Alternancia rápida con digitación alternativa sobre la misma altura."],
+            ["o", "key click", "Key clicks (percusión de llaves, cabeza ✕)", "Golpe audible de las llaves con o sin sonido de aire."],
+            ["o", "aeolian", "Sonido eólico / Aire (Air sound / cabeza ◇ o △)", "Soplo con proporción variable de aire y tono."],
+            ["r", "jet whistle", "Jet whistle (flecha ascendente rápida)", "Embocadura sellada con golpe súbito de aire produciendo barrido agudo."],
+            ["r", "tongue ram", "Tongue ram (golpe de lengua)", "Sellado brusco de la embocadura con lengua; suena una 7.ª mayor más grave."],
+            ["r", "multiph.", "Multifónicos (con diagrama de digitación)", "Dos o más alturas simultáneas con digitación específica."]
+          ]},
+          { name: "Oboe y Corno inglés", items: [
+            ["g", "𝄒", "Respiración y control de caña doble", "Marcas de aire esenciales por la alta resistencia de la caña doble."],
+            ["g", "in F (C.I.)", "Corno inglés en Fa (suena 5.ª justa más grave)", "Escrito en clave de Sol; comparte digitación y técnica general del oboe."],
+            ["y", "vib. / s.v.", "Vibrato / Senza vibrato", "Indicaciones frecuentes en solos orquestales de oboe y corno inglés."],
+            ["y", "F / L / R", "Digitaciones de horquilla y alternativas (Left/Right)", "Indicación de llave izquierda/derecha (Fa horquilla, Mi♭, Si♭) en pasajes rápidos."],
+            ["o", "flz.", "Frullato (Flutter-tongue)", "Menos natural que en flauta por la caña doble, pero usado en siglo XX–XXI."],
+            ["o", "gliss.", "Glissando labial / de dedos", "Deslizamiento gradual destapando parcialmente llaves y relajando embocadura."],
+            ["o", "muta", "Cambio de instrumento (Muta in Corno inglese)", "Indicación de cambio entre oboe y corno inglés en la misma particella."],
+            ["r", "multiph.", "Multifónicos / Rolling tone / Sonido de caña sola", "Técnicas contemporáneas con diagrama de digitación o solo caña."]
+          ]},
+          { name: "Clarinete", items: [
+            ["g", "in B♭ / A", "Cambio de instrumento (Clarinete en Si♭ / en La)", "Transposición estándar (2.ª mayor o 3.ª menor abajo); 'muta in A'."],
+            ["y", "chalumeau", "Indicaciones de registro (Chalumeau / Clarion / Altissimo)", "Referencia de color: grave oscuro (chalumeau), medio brillante o sobreagudo."],
+            ["y", "gliss.", "Glissando de clarinete (ej. Rhapsody in Blue)", "Arrastre continuo con embocadura y dedos en el registro agudo."],
+            ["y", "subtone", "Subtone / Sotto voce", "Sonido aterciopelado, íntimo y con leve aire en el registro grave."],
+            ["y", "flz.", "Frullato (Flutter-tongue)", "Trémolo lingual sobre nota sostenida."],
+            ["o", "slap", "Slap tongue (cabeza ✕ o 'slap')", "Chasquido percusivo de la lengua contra la caña con efecto pizzicato."],
+            ["o", "bell up", "Campana arriba (Schalltrichter auf / Bell up)", "Elevar la campana para máxima proyección (Mahler, Stravinsky)."],
+            ["r", "multiph.", "Multifónicos y microtonos de clarinete", "Acordes multifónicos con diagrama de digitación y llaves."]
+          ]},
+          { name: "Fagot", items: [
+            ["g", "𝄢 / 𝄡₄", "Alternancia Clave de Fa / Clave de Do en 4.ª", "Cambio habitual a clave de tenor en pasajes líricos agudos."],
+            ["g", "𝄒", "Respiración", "Puntos de toma de aire en líneas largas de bajo o solos."],
+            ["y", "con sord.", "Con sordina (sordina en campana)", "Atenuación del registro grave extremo (Si♭1–Mi2)."],
+            ["o", "flz.", "Frullato (Flutter-tongue)", "Efecto vibrante con la lengua."],
+            ["o", "slap", "Slap tongue / Flicking (llaves de octava)", "Chasquido de caña o indicación de llave de registro agudo."],
+            ["r", "multiph.", "Multifónicos y sonido de tudel (Bocal)", "Acordes espectrales contemporáneos o ejecución sin cuerpo."]
+          ]}
+        ]
+      },
+      {
+        id: "p2-5", title: "5. Metales — Corno francés, Trompeta, Trombón y Tuba",
+        subs: [
+          { name: "Corno francés (Trompa)", items: [
+            ["g", "+", "Tapado (Stopped / Gestopft / Bouché)", "Mano derecha cerrando completamente la campana; sonido nasal y metálico."],
+            ["g", "o", "Abierto (Open / Offen / Ouvert)", "Cancela el sonido tapado o la sordina."],
+            ["g", "con sord.", "Con sordina / Senza sordina (sordina cónica)", "Indicación de sordina (no confundir con tapado a mano '+')."],
+            ["y", "cuivré", "Cuivré / Brassy / Schmetternd", "Sonido metálico y rasgado de gran potencia (abierto o tapado)."],
+            ["y", "bell up", "Campana arriba (Pavillons en l'air / Schalltrichter auf)", "Levantar la campana hacia el público para máxima proyección."],
+            ["y", "gliss.", "Glissando natural (Rip / Serie armónica)", "Barrido rápido ascendente por los armónicos naturales."],
+            ["y", "flz.", "Frullato (Flutter-tongue)", "Trémolo rápido de lengua."],
+            ["o", "½ +", "Medio tapado (Half-stopped / Echo horn)", "Efecto de eco lejano con mano parcialmente cerrada."]
+          ]},
+          { name: "Trompeta", items: [
+            ["g", "straight", "Sordina Straight (con sord.)", "Sordina cónica estándar de aluminio o fibra; brillante y penetrante."],
+            ["g", "cup", "Sordina Cup", "Timbre cálido, redondo y aterciopelado."],
+            ["g", "Harmon +/o", "Sordina Harmon / Wah-wah (stem in/out + / o)", "Con tubo o sin tubo; '+' cerrado con mano, 'o' abierto."],
+            ["y", "plunger", "Sordina Plunger / Bucket (+ / o)", "Efecto vocal manual con desatascador o sordina de cubo suave."],
+            ["y", "flz.", "Frullato (Flutter-tongue)", "Trémolo lingual frecuente en repertorio sinfónico y jazz."],
+            ["y", "t-k / t-k-t", "Doble y triple picado (Double / Triple tonguing)", "Articulación veloz en pasajes de semicorcheas o tresillos."],
+            ["y", "fall / doit", "Fall (caída) y Doit (subida final)", "Líneas curvas descendentes o ascendentes al final de la nota (jazz/big band)."],
+            ["y", "shake", "Shake (trino labial amplio)", "Línea ondulada gruesa; oscilación rápida entre armónicos vecinos."],
+            ["o", "rip / scoop", "Rip (barrido rápido) y Scoop (ataque desde abajo)", "Líneas de aproximación ascendente a la nota."],
+            ["o", "½ valve", "Half-valve (medio pistón)", "Pistones a medio recorrido para timbre ahogado y glissando continuo."]
+          ]},
+          { name: "Trombón", items: [
+            ["g", "I–VII", "Posiciones de vara (números romanos I a VII)", "Indica la posición exacta de la vara (útil en glissandos y alternativas)."],
+            ["g", "gliss.", "Glissando de vara (Slide glissando)", "Deslizamiento continuo verdadero dentro de la misma serie armónica."],
+            ["g", "con sord.", "Sordinas (Straight, Cup, Harmon, Bucket, Plunger)", "Igual familia de sordinas que la trompeta."],
+            ["y", "𝄢 / 𝄡₄ / 𝄡", "Cambio de clave (Fa / Tenor / Alto)", "Uso frecuente de clave de Do en 4.ª (y 3.ª en trombón alto)."],
+            ["y", "pedal", "Notas pedales (Pedal tones)", "Armónicos fundamentales graves (Si♭1 hacia abajo)."],
+            ["y", "flz.", "Frullato (Flutter-tongue)", "Trémolo de lengua."],
+            ["o", "F-att.", "Transpositor en Fa (F-attachment / válvula)", "Indica uso de la válvula de cuarto tono/cuarta para notas graves o ligados."]
+          ]},
+          { name: "Tuba", items: [
+            ["g", "con sord.", "Con sordina / Senza sordina", "Requiere compases de preparación por el gran tamaño de la sordina."],
+            ["g", "𝄒", "Respiración (muy frecuente en registro grave)", "Indispensable por el gran volumen de aire requerido."],
+            ["y", "pedal", "Notas pedales (registro subgrave)", "Fundamentales muy graves de gran cuerpo orquestal."],
+            ["o", "flz.", "Frullato (Flutter-tongue)", "Trémolo lingual de timbre rugoso."],
+            ["r", "sing+play", "Multifónicos vocalizados (Cantar y tocar simultáneo)", "Dos pentagramas o doble voz (nota cantada + nota tocada)."]
+          ]}
+        ]
+      },
+      {
+        id: "p2-6", title: "6. Percusión orquestal — Timbales, Bombo y Percusiones principales",
+        subs: [
+          { name: "Timbales (Timpani)", items: [
+            ["g", "G–C–D–F", "Afinación inicial y cambios de nota (muta C in C♯)", "Indica la afinación de los calderos al inicio y cambios durante silencios."],
+            ["g", "𝅩 / tr~~~", "Redoble (Roll — trémolo 3 barras o trino)", "Redoble sostenido, frecuentemente ligado a la nota de resolución."],
+            ["g", "hard / soft", "Tipo de baquetas (Duras / Medias / Blandas / Madera)", "Fieltro blando, medio, duro, franela o madera (Holzschlägel)."],
+            ["g", "secco / ⊕", "Apagado / Secco / Muffle (damp)", "Silenciar inmediatamente el parche con la mano tras el golpe."],
+            ["y", "L.V.", "Laissez vibrer (dejar vibrar)", "Dejar que la resonancia del parche se extinga libremente."],
+            ["y", "gliss.", "Glissando de pedal (Pedal glissando)", "Cambio continuo de afinación con el pedal mientras resuena el golpe o redoble."],
+            ["y", "centro / borde", "Zona de golpeo (Al centro / Sul bordo / Normal)", "Al centro produce sonido seco y opaco; cerca del borde, más armónicos."],
+            ["o", "R / L", "Baqueteo y baquetas cruzadas (R/L, Cross-sticking)", "Indicación de mano derecha/izquierda en pasajes rápidos entre calderos."]
+          ]},
+          { name: "Bombo orquestal (Gran Cassa / Bass Drum)", items: [
+            ["g", "maza blanda", "Tipo de maza (Blanda / Doble maza / Madera)", "Maza grande de fieltro blando, par de mazas para redoble o madera."],
+            ["g", "𝅩", "Redoble de bombo", "Con dos mazas blandas o baquetas de timbal."],
+            ["g", "secco / ⊕", "Apagado con mano o rodilla (Damp / Secco)", "Detener la vibración del parche inmediatamente."],
+            ["g", "L.V.", "Laissez vibrer", "Dejar resonar libremente sin apagar."],
+            ["o", "sul cerchio", "Golpe en el aro de madera (Rim / Holz)", "Golpe seco sobre el aro exterior del bombo."],
+            ["o", "ruthe", "Con Ruthe (varillas de abedul — Mahler)", "Golpe simultáneo o alterno con haz de varillas sobre el parche y aro."]
+          ]},
+          { name: "Tarola / Caja, Platillos, Triángulo, Pandereta y Castañuelas", items: [
+            ["g", "snares on/off", "Tarola: Bordonera puesta / quitada (Con / Senza corda)", "Con bordonera (sonido clásico crujiente) o sin bordonera (sonido tipo tom)."],
+            ["g", "𝅩 / ♪/♩", "Tarola: Redoble, Flam (apoyatura) y Drag", "Rudimentos fundamentales de caja orquestal."],
+            ["y", "rimshot", "Tarola: Rimshot y Cross-stick (aro)", "Golpe simultáneo parche+aro (rimshot) o baqueta apoyada en aro."],
+            ["y", "escobillas", "Tarola: Escobillas (Brushes / Drahtbesen)", "Golpeo o barrido circular sobre el parche."],
+            ["g", "a 2 / susp.", "Platillos: De choque (Piatti a 2) y Suspendido", "Choque entre pares o platillo suspendido con baquetas blandas/duras."],
+            ["g", "L.V. / ⊕", "Platillos: Dejar vibrar (L.V.) / Apagar al pecho (secco)", "Control fundamental de la cola sonora del platillo."],
+            ["o", "arco", "Platillo suspendido / Tam-tam con arco (Con arco)", "Frotar el borde metálico con arco de contrabajo para armónicos etéreos."],
+            ["g", "△", "Triángulo (golpe abierto, trino interior y apagado ⊕)", "Notación en pauta de 1 línea; trino rápido entre dos lados."],
+            ["g", "pandereta", "Pandereta: Golpe (mano/rodilla), Trino (shake) y Pulgar (thumb roll)", "Diferenciación entre golpe seco, agitado largo y redoble de pulgar en el parche."],
+            ["y", "castañuelas", "Castañuelas (de mano o montadas en máquina)", "Ritmos articulados y redobles rápidos sobre 1 línea."]
+          ]},
+          { name: "Percusión afinada (Láminas y Campanas) y Gongs / Maderas", items: [
+            ["g", "xilófono", "Xilófono (suena 8.ª alta · baquetas duras/goma/plástico)", "Escrito en clave de Sol; suena una octava arriba."],
+            ["g", "marimba", "Marimba (gran pentagrama · 2 o 4 baquetas)", "Indicación de 4 baquetas (números 1–4 de izq. a der.) y redobles independientes."],
+            ["g", "vib. mot.", "Vibráfono: Motor (Motor on / off · slow / fast)", "Activación y velocidad del vibrato motorizado."],
+            ["g", "Ped. (Vib.)", "Vibráfono: Pedal de apagador y damp (L.V. / ⊕)", "Línea de pedal igual al piano y apagado con baqueta (mallet dampening)."],
+            ["g", "glock.", "Glockenspiel / Lira (suena 15.ª alta · baquetas metal/duras)", "Escrito en clave de Sol; suena dos octavas arriba."],
+            ["y", "campanas", "Campanas tubulares (Chimes · martillo de cuero/plástico + pedal)", "Indicaciones de pedal de resonancia y L.V."],
+            ["y", "tam-tam", "Tam-tam / Gong (maza grande pesada, borde/centro, L.V./⊕)", "Diferenciar Tam-tam (altura indeterminada) de Gong afinado."],
+            ["y", "woodblock", "Caja china (Woodblock) y Temple blocks (3–5 alturas)", "Pictograma rectangular o pauta de 3–5 líneas para temple blocks."],
+            ["y", "● ○ ◐", "Pictogramas estándar de baquetas (SMuFL)", "Cabeza negra (dura), blanca (blanda), media (semiblanda), madera, escobilla, triángulo."]
+          ]}
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // MOTOR DE RENDERIZADO, FILTROS Y CONTEO EXACTO
+    // =========================================================================
+    const LEVEL_NAME = { g: "Nivel 1 · Muy usado", y: "Nivel 2 · Frecuente", o: "Nivel 3 · Especializado", r: "Nivel 4 · Raro" };
+    let activeLevel = "all";
+    let searchQuery = "";
+
+    function countItems(parts) {
+      const c = { all: 0, g: 0, y: 0, o: 0, r: 0 };
+      parts.forEach(p => p.cats.forEach(cat => cat.subs.forEach(sub => sub.items.forEach(it => {
+        c.all++; c[it[0]]++;
+      }))));
+      return c;
+    }
+
+    const ALL_PARTS = [
+      { title: "PARTE I — Escritura y Notación Musical Universal", desc: "Elementos universales de la escritura musical clásica, moderna y contemporánea.", cats: TAXONOMY_PART_1 },
+      { title: "PARTE II — Indicaciones Técnicas y de Digitación por Instrumento", desc: "Técnicas, símbolos, abreviaturas y digitaciones organizadas por familia orquestal y solista.", cats: TAXONOMY_PART_2 }
+    ];
+
+    function buildTOC() {
+      const toc = document.getElementById("tocLinks");
+      toc.innerHTML = ALL_PARTS.map((part, pi) => {
+        const links = part.cats.map(cat => {
+          const n = cat.subs.reduce((s, sub) => s + sub.items.length, 0);
+          return `<a href="#${cat.id}"><span>${cat.title}</span><span class="cnt">${n}</span></a>`;
+        }).join("");
+        return `<div class="toc-part">${pi === 0 ? "Parte I · Universal" : "Parte II · Instrumentos"}</div>${links}`;
+      }).join("");
+    }
+
+    function renderAll() {
+      const root = document.getElementById("contentRoot");
+      const q = searchQuery.trim().toLowerCase();
+      let totalVisible = 0;
+
+      const htmlParts = ALL_PARTS.map(part => {
+        const catsHtml = part.cats.map(cat => {
+          let catCount = 0;
+          const subsHtml = cat.subs.map(sub => {
+            const items = sub.items.filter(([lvl, glyph, name, desc]) => {
+              if (activeLevel !== "all" && lvl !== activeLevel) return false;
+              if (q && !(glyph + " " + name + " " + desc + " " + sub.name + " " + cat.title).toLowerCase().includes(q)) return false;
+              return true;
+            });
+            if (!items.length) return "";
+            catCount += items.length;
+            return `<div class="sub-title">${sub.name}</div><div class="item-grid">` + items.map(([lvl, glyph, name, desc]) => `
+              <article class="item ${lvl}">
+                <div class="glyph">${glyph}</div>
+                <div>
+                  <div class="meta-name">${name}<span class="lvl-tag">${LEVEL_NAME[lvl].split(" · ")[0]}</span></div>
+                  <div class="meta-desc">${desc}</div>
+                </div>
+              </article>`).join("") + `</div>`;
+          }).join("");
+
+          if (!catCount) return "";
+          totalVisible += catCount;
+          return `<section class="cat-card" id="${cat.id}">
+            <div class="cat-head"><h3>${cat.title}</h3><span class="cat-count">${catCount} elementos</span></div>
+            ${subsHtml}
+          </section>`;
+        }).join("");
+
+        if (!catsHtml) return "";
+        return `<div class="part-banner"><h2>${part.title}</h2><p>${part.desc}</p></div>${catsHtml}`;
+      }).join("");
+
+      root.innerHTML = htmlParts;
+      document.getElementById("emptyMsg").classList.toggle("hidden", totalVisible > 0);
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const totals = countItems(ALL_PARTS);
+      ["all", "g", "y", "o", "r"].forEach(k => { document.getElementById("cnt-" + k).textContent = totals[k]; });
+      buildTOC();
+      renderAll();
+
+      document.querySelectorAll(".fbtn").forEach(btn => btn.addEventListener("click", () => {
+        activeLevel = btn.dataset.lvl;
+        document.querySelectorAll(".fbtn").forEach(b => b.classList.toggle("active", b === btn));
+        renderAll();
+      }));
+      document.getElementById("searchInput").addEventListener("input", e => {
+        searchQuery = e.target.value;
+        renderAll();
+      });
+    });
+  </script>
+</body>
+</html>
