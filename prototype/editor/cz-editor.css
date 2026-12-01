@@ -62,76 +62,87 @@
 }
 .cz-ink-canvas.active-ink { pointer-events: auto; cursor: crosshair; }
 
-/* Glifos musicales SVG uniformes (Mejora #5) */
-.n-ico { width: calc(20px * var(--eb-s, 1)); height: calc(20px * var(--eb-s, 1)); display: block; flex-shrink: 0; }
-.cz-ctx-btn .n-ico { width: 17px; height: 17px; }
-.cz-drawer-btn .n-ico { width: 20px; height: 20px; }
+/* Glifos musicales SVG vectoriales e iconos lineales minimalistas (stroke 1.6) */
+#mode-editor .v-ico {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  flex-shrink: 0;
+}
+#mode-editor .v-ico-xs { width: 13px !important; height: 13px !important; opacity: 0.72; }
+.n-ico { width: calc(21px * var(--eb-s, 1)); height: calc(21px * var(--eb-s, 1)); display: block; flex-shrink: 0; }
+.cz-ctx-btn .n-ico, .cz-ctx-btn .v-ico { width: 18px; height: 18px; }
+.cz-drawer-btn .n-ico, .cz-drawer-btn .v-ico { width: 20px; height: 20px; }
+.cz-mini-chip .n-ico, .cz-mini-chip .v-ico { width: 16px; height: 16px; }
+.cz-ico-close {
+  width: 44px; height: 44px; border-radius: 50%; border: none; background: transparent;
+  color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; touch-action: manipulation; transition: background 0.14s ease, color 0.14s ease;
+}
+.cz-ico-close:hover { background: color-mix(in srgb, var(--text-primary) 10%, transparent); color: var(--text-primary); }
+.cz-ico-close .v-ico { width: 18px; height: 18px; }
 
-/* ---------- Textura compartida: Cristal templado (25% transparencia) ---------- */
+/* ---------- Textura compartida: Hermandad visual con Modo Estudio ---------- */
 .cz-glass {
-  background: color-mix(in srgb, var(--card-bg) 75%, transparent);
-  backdrop-filter: blur(24px) saturate(165%);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
-  border: 1px solid color-mix(in srgb, var(--text-primary) 13%, transparent);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  background: color-mix(in srgb, var(--card-bg) 82%, transparent);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
+  box-shadow: 0 12px 32px rgba(24, 18, 14, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
-/* ---------- Barra superior minimalista (solo 3 iconos: +, Biblioteca, Play) ---------- */
+/* ---------- Barra superior minimalista (3 iconos lineales, 44×44 px) ---------- */
 #mode-editor .cz-ed-dock {
-  height: 46px;
+  height: 52px;
   padding: 4px 6px !important;
   gap: 4px !important;
   align-items: center;
 }
 #mode-editor .cz-ed-dock .cz-top-btn {
-  width: 38px; height: 38px; border-radius: 50%; border: none;
+  width: 44px; height: 44px; border-radius: 50%; border: none;
   background: transparent; color: var(--text-primary);
   display: inline-flex; align-items: center; justify-content: center;
-  cursor: pointer; flex-shrink: 0;
+  cursor: pointer; flex-shrink: 0; touch-action: manipulation;
   transition: background 0.18s ease, color 0.18s ease, transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
 }
-#mode-editor .cz-ed-dock .cz-top-btn:hover { background: rgba(128, 128, 128, 0.15); }
+#mode-editor .cz-ed-dock .cz-top-btn:hover { background: color-mix(in srgb, var(--text-primary) 10%, transparent); }
 #mode-editor .cz-ed-dock .cz-top-btn:active { transform: scale(0.94); }
 #mode-editor .cz-ed-dock .cz-top-btn.open { background: var(--text-primary); color: var(--bg-canvas); }
 #mode-editor .cz-ed-dock .cz-top-btn.play {
   background: var(--accent); color: var(--accent-ink);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.14);
 }
 #mode-editor .cz-ed-dock .cz-top-btn.play:hover { filter: brightness(1.08); }
 #mode-editor .cz-ed-dock .cz-top-btn.play.listening { background: #2e6b4e; color: #f0fdf4; }
-#mode-editor .cz-ed-dock .cz-top-btn .v-ico { width: 18px; height: 18px; }
+#mode-editor .cz-ed-dock .cz-top-btn .v-ico { width: 19px; height: 19px; }
 
-/* ---------- 1. Riel izquierdo de categorías (estilo concepts-tool-rail) ---------- */
+/* ---------- 1. Riel lateral minimalista: 3 controles lineales (44×44 px) ---------- */
 .cz-ed-rail {
   position: fixed;
   left: 14px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 54;
-  border-radius: 20px;
-  padding: 7px 5px;
+  border-radius: 28px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  max-height: calc(100dvh - 140px);
-  overflow-y: auto;
-  scrollbar-width: none;
+  gap: 4px;
 }
-.cz-ed-rail::-webkit-scrollbar { display: none; }
 
 .cz-rail-btn {
-  width: 50px;
-  height: 46px;
-  border-radius: 14px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   border: none;
   background: transparent;
   color: var(--text-secondary);
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
   cursor: pointer;
   flex-shrink: 0;
   touch-action: manipulation;
@@ -139,12 +150,9 @@
 }
 .cz-rail-btn:hover { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 10%, transparent); }
 .cz-rail-btn:active { transform: scale(0.94); }
-.cz-rail-btn.active { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.cz-rail-btn.active { background: var(--accent); color: var(--accent-ink); }
 .cz-rail-btn:disabled { opacity: 0.30; cursor: default; }
-.cz-rail-btn .v-ico { width: 17px; height: 17px; }
-.cz-rail-btn .r-sym { font-family: "Bravura Text", "Noto Music", "Segoe UI Symbol", serif; font-size: 17px; line-height: 1; }
-.cz-rail-btn .r-lbl { font-size: 9px; font-weight: 600; letter-spacing: 0.1px; line-height: 1; }
-.cz-rail-div { width: 28px; height: 0.5px; background: var(--glass-border); margin: 2px 0; flex-shrink: 0; }
+.cz-rail-btn .v-ico { width: 19px; height: 19px; }
 
 /* ---------- Panel lateral plegable de categoría ---------- */
 .cz-ed-drawer {
@@ -256,10 +264,10 @@ body.writing-focus .cz-ed-entrybar:not(.free-pos) {
 }
 
 .cz-eb-btn {
-  min-width: calc(38px * var(--eb-s));
-  height: calc(40px * var(--eb-s));
-  padding: 0 calc(6px * var(--eb-s));
-  border-radius: calc(12px * var(--eb-s));
+  min-width: calc(44px * var(--eb-s));
+  height: calc(44px * var(--eb-s));
+  padding: 0 calc(7px * var(--eb-s));
+  border-radius: calc(13px * var(--eb-s));
   border: none;
   background: transparent;
   color: var(--text-primary);
@@ -272,6 +280,7 @@ body.writing-focus .cz-ed-entrybar:not(.free-pos) {
   touch-action: manipulation;
   transition: background 0.14s ease, color 0.14s ease, height 0.12s cubic-bezier(0.16, 1, 0.3, 1), min-width 0.12s cubic-bezier(0.16, 1, 0.3, 1);
 }
+.cz-eb-voice { padding: 0 calc(10px * var(--eb-s)); }
 .cz-eb-btn:hover { background: color-mix(in srgb, var(--text-primary) 11%, transparent); }
 .cz-eb-btn:active { transform: scale(0.94); }
 .cz-eb-btn.active { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
@@ -348,9 +357,9 @@ body.writing-focus .cz-ed-entrybar:not(.free-pos) {
 .cz-ctx-row { display: flex; align-items: center; gap: 3px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .cz-ctx-row::-webkit-scrollbar { display: none; }
 .cz-ctx-btn {
-  min-width: 34px; height: 34px; padding: 0 6px; border-radius: 10px; border: none;
+  min-width: 44px; height: 44px; padding: 0 8px; border-radius: 12px; border: none;
   background: transparent; color: var(--text-primary);
-  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; touch-action: manipulation;
 }
 .cz-ctx-btn:hover { background: color-mix(in srgb, var(--text-primary) 12%, transparent); }
@@ -487,9 +496,10 @@ body.writing-focus .cz-ed-entrybar:not(.free-pos) {
 }
 .cz-mini-pop-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .cz-mini-chip {
-  min-height: 36px; padding: 0 11px; border-radius: 999px; border: 0.5px solid var(--glass-border);
+  min-height: 44px; padding: 0 13px; border-radius: 999px; border: 0.5px solid var(--glass-border);
   background: color-mix(in srgb, var(--text-primary) 6%, transparent); color: var(--text-primary);
-  font-size: 12.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+  font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  touch-action: manipulation; transition: background 0.14s ease, color 0.14s ease;
 }
 .cz-mini-chip:hover { background: color-mix(in srgb, var(--text-primary) 13%, transparent); }
 .cz-mini-chip.active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
@@ -529,12 +539,104 @@ body.writing-focus .cz-ed-entrybar:not(.free-pos) {
 }
 .cz-ed-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+/* ---------- Tablet (vertical y horizontal: ej. TCL NXTPAPER 14 / iPad) ---------- */
+@media (max-width: 1024px) {
+  #mode-editor .full-bleed-canvas { padding: 74px 14px 154px 78px !important; }
+  #mode-editor .score-folio.cz-ed-letter { width: calc(100vw - 92px); min-height: calc((100vw - 92px) * 11 / 8.5); }
+  .cz-ed-rail { left: 10px; }
+  .cz-ed-drawer { left: 74px; }
+  .cz-ed-entrybar { max-width: calc(100vw - 20px); }
+}
+
 @media (max-width: 900px) {
-  #mode-editor .full-bleed-canvas { padding: 108px 10px 150px 72px !important; }
-  #mode-editor .score-folio.cz-ed-letter { width: calc(100vw - 84px); min-height: calc((100vw - 84px) * 11 / 8.5); }
-  .cz-ed-rail { left: 8px; padding: 5px 4px; }
-  .cz-rail-btn { width: 44px; height: 42px; }
-  .cz-ed-drawer { left: 64px; }
-  .cz-ed-entrybar { width: calc(100vw - 20px); }
   .cz-ed-row2, .cz-ed-row3 { grid-template-columns: 1fr; }
+}
+
+/* ---------- Teléfono (≤ 640px): thumb-zone + píldora colapsada + bottom-sheet ---------- */
+@media (max-width: 640px) {
+  #mode-editor .full-bleed-canvas {
+    padding: 68px 8px 168px 8px !important;
+  }
+  #mode-editor .score-folio.cz-ed-letter {
+    width: calc(100vw - 16px);
+    min-height: calc((100vw - 16px) * 11 / 8.5);
+    padding: 16px 12px 14px;
+  }
+  #mode-editor .folio-header {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+  }
+
+  /* Riel lateral colapsado en píldora horizontal discreta encima de la Barra de Entrada */
+  .cz-ed-rail {
+    left: 50%;
+    top: auto;
+    bottom: max(136px, calc(env(safe-area-inset-bottom) + 128px));
+    transform: translateX(-50%);
+    flex-direction: row;
+    padding: 4px 6px;
+    border-radius: 999px;
+    gap: 4px;
+  }
+  body.writing-focus .cz-ed-rail {
+    bottom: max(80px, calc(env(safe-area-inset-bottom) + 74px));
+  }
+
+  /* Barra de Entrada anclada en zona de pulgar (thumb-zone) con scroll horizontal fluido */
+  .cz-ed-entrybar,
+  .cz-ed-entrybar.free-pos {
+    left: 8px !important;
+    right: 8px !important;
+    top: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    transform: none !important;
+    border-radius: 20px;
+    padding: 6px 8px;
+    bottom: max(72px, calc(env(safe-area-inset-bottom) + 64px));
+  }
+  body.writing-focus .cz-ed-entrybar,
+  body.writing-focus .cz-ed-entrybar.free-pos {
+    bottom: max(14px, calc(env(safe-area-inset-bottom) + 10px));
+  }
+  .cz-eb-row {
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+  .cz-eb-btn { scroll-snap-align: start; }
+  .cz-eb-grip, .cz-kp-rz { display: none !important; }
+
+  /* Paneles plegables y mini-popovers convertidos en bottom-sheet deslizable */
+  .cz-ed-drawer,
+  .cz-mini-pop {
+    left: 0 !important;
+    right: 0 !important;
+    top: auto !important;
+    bottom: 0 !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 64dvh;
+    border-radius: 24px 24px 0 0;
+    padding: 22px 16px max(20px, env(safe-area-inset-bottom));
+    animation: czSheetUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .cz-ed-drawer::before,
+  .cz-mini-pop::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  }
+  @keyframes czSheetUp {
+    from { opacity: 0; transform: translateY(28px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
 }

@@ -13,33 +13,54 @@ const CzEditor = (() => {
   const M = CzModel;
   const { STEPS, DUR_ORDER, DUR_NAME, ACC_SYM, REST_KEY, CLEF_REF, CLEF_TOP_DIA, INSTRUMENTS, KEY_FIFTHS, VOICE_META, ARTICULATIONS, DYNAMICS, SHORTCUT_PRESETS } = M;
 
-  // Glifos musicales SVG vectoriales uniformes (Mejora #5)
+  // Glifos musicales SVG vectoriales nítidos (cero dependencias Unicode)
   const NOTE_SVG = {
-    w:   '<svg viewBox="0 0 24 24" class="n-ico"><ellipse cx="12" cy="12" rx="6.2" ry="4.3" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-14 12 12)"/></svg>',
-    h:   '<svg viewBox="0 0 24 24" class="n-ico"><ellipse cx="9.5" cy="16.5" rx="4.4" ry="3.1" fill="none" stroke="currentColor" stroke-width="1.8" transform="rotate(-18 9.5 16.5)"/><line x1="13.5" y1="15.8" x2="13.5" y2="4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    q:   '<svg viewBox="0 0 24 24" class="n-ico"><ellipse cx="9.5" cy="16.5" rx="4.4" ry="3.2" fill="currentColor" transform="rotate(-18 9.5 16.5)"/><line x1="13.4" y1="15.8" x2="13.4" y2="4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    "8": '<svg viewBox="0 0 24 24" class="n-ico"><ellipse cx="8.5" cy="17" rx="4.1" ry="3" fill="currentColor" transform="rotate(-18 8.5 17)"/><path d="M12.2 16.2V4.2c2.8 1.4 5.2 2.9 5.2 5.8 0 1.3-.5 2.4-1.3 3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    "16":'<svg viewBox="0 0 24 24" class="n-ico"><ellipse cx="8.2" cy="17.5" rx="3.9" ry="2.8" fill="currentColor" transform="rotate(-18 8.2 17.5)"/><path d="M11.7 16.8V4c2.8 1.2 5.1 2.4 5.1 4.8M11.7 8.4c2.8 1.2 5.1 2.4 5.1 4.8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>',
-    "32":'<svg viewBox="0 0 24 24" class="n-ico"><ellipse cx="8" cy="18" rx="3.7" ry="2.6" fill="currentColor" transform="rotate(-18 8 18)"/><path d="M11.3 17.4V3.5c2.7 1 5 2 5 4M11.3 7.3c2.7 1 5 2 5 4M11.3 11.1c2.7 1 5 2 5 4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg>',
-    rest:'<svg viewBox="0 0 24 24" class="n-ico"><path d="M10.5 5.5 14 9.5l-3.5 3.8 3.2 3.2c-1.8-.4-3.3.3-3.5 1.8-.2 1.2.8 2.1 2.1 2.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    tie: '<svg viewBox="0 0 24 24" class="n-ico"><path d="M4 15.5c4.5-6.5 11.5-6.5 16 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+    w:       '<svg viewBox="0 0 24 24" class="n-ico"><ellipse cx="12" cy="12" rx="6.2" ry="4.3" fill="none" stroke="currentColor" stroke-width="1.9" transform="rotate(-14 12 12)"/></svg>',
+    h:       '<svg viewBox="0 0 24 24" class="n-ico"><ellipse cx="9.5" cy="16.5" rx="4.4" ry="3.1" fill="none" stroke="currentColor" stroke-width="1.8" transform="rotate(-18 9.5 16.5)"/><line x1="13.5" y1="15.8" x2="13.5" y2="4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>',
+    q:       '<svg viewBox="0 0 24 24" class="n-ico"><ellipse cx="9.5" cy="16.5" rx="4.4" ry="3.2" fill="currentColor" transform="rotate(-18 9.5 16.5)"/><line x1="13.4" y1="15.8" x2="13.4" y2="4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>',
+    "8":     '<svg viewBox="0 0 24 24" class="n-ico"><ellipse cx="8.5" cy="17" rx="4.1" ry="3" fill="currentColor" transform="rotate(-18 8.5 17)"/><path d="M12.2 16.2V4.2c2.8 1.4 5.2 2.9 5.2 5.8 0 1.3-.5 2.4-1.3 3.2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>',
+    "16":    '<svg viewBox="0 0 24 24" class="n-ico"><ellipse cx="8.2" cy="17.5" rx="3.9" ry="2.8" fill="currentColor" transform="rotate(-18 8.2 17.5)"/><path d="M11.7 16.8V4c2.8 1.2 5.1 2.4 5.1 4.8M11.7 8.4c2.8 1.2 5.1 2.4 5.1 4.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+    "32":    '<svg viewBox="0 0 24 24" class="n-ico"><ellipse cx="8" cy="18" rx="3.7" ry="2.6" fill="currentColor" transform="rotate(-18 8 18)"/><path d="M11.3 17.4V3.5c2.7 1 5 2 5 4M11.3 7.3c2.7 1 5 2 5 4M11.3 11.1c2.7 1 5 2 5 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    rest:    '<svg viewBox="0 0 24 24" class="n-ico"><path d="M10.5 5.5 14 9.5l-3.5 3.8 3.2 3.2c-1.8-.4-3.3.3-3.5 1.8-.2 1.2.8 2.1 2.1 2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    tie:     '<svg viewBox="0 0 24 24" class="n-ico"><path d="M4 15.5c4.5-6.5 11.5-6.5 16 0" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/></svg>',
+    dot:     '<svg viewBox="0 0 24 24" class="n-ico"><circle cx="12" cy="12" r="2.7" fill="currentColor"/></svg>',
+    dot2:    '<svg viewBox="0 0 24 24" class="n-ico"><circle cx="8.5" cy="12" r="2.4" fill="currentColor"/><circle cx="15.5" cy="12" r="2.4" fill="currentColor"/></svg>',
+    sharp:   '<svg viewBox="0 0 24 24" class="n-ico"><path d="M9.5 4.5v15M14.5 3.5v15M6.5 10l11-2.2M6.5 15.8l11-2.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+    flat:    '<svg viewBox="0 0 24 24" class="n-ico"><path d="M9 4.5v14.5c3.8-1.4 6.5-3.6 6.5-6 0-1.9-1.4-3.1-3.3-2.6-1.3.3-2.3 1-3.2 1.9" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    natural: '<svg viewBox="0 0 24 24" class="n-ico"><path d="M9 4.5v11.2l6-1.5M15 19.5V8.3l-6 1.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    slurS:   '<svg viewBox="0 0 24 24" class="n-ico"><path d="M6 16c2.5-6 7-8.5 12-8.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>',
+    slurE:   '<svg viewBox="0 0 24 24" class="n-ico"><path d="M6 7.5c5 0 9.5 2.5 12 8.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>',
+    barDbl:  '<svg viewBox="0 0 24 24" class="n-ico"><line x1="10" y1="5" x2="10" y2="19" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="14.5" y1="5" x2="14.5" y2="19" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    barRepB: '<svg viewBox="0 0 24 24" class="n-ico"><line x1="7.5" y1="5" x2="7.5" y2="19" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><line x1="11.5" y1="5" x2="11.5" y2="19" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="15.5" cy="10" r="1.4" fill="currentColor"/><circle cx="15.5" cy="14" r="1.4" fill="currentColor"/></svg>',
+    barRepE: '<svg viewBox="0 0 24 24" class="n-ico"><circle cx="8.5" cy="10" r="1.4" fill="currentColor"/><circle cx="8.5" cy="14" r="1.4" fill="currentColor"/><line x1="12.5" y1="5" x2="12.5" y2="19" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="16.5" y1="5" x2="16.5" y2="19" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
+    barEnd:  '<svg viewBox="0 0 24 24" class="n-ico"><line x1="9.5" y1="5" x2="9.5" y2="19" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="14.5" y1="5" x2="14.5" y2="19" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>'
   };
 
+  // Iconografía UI 100% minimalista y lineal (stroke 1.6, round, fill none)
   const ICO = {
-    plus: '<svg viewBox="0 0 24 24" class="v-ico"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+    plus:    '<svg viewBox="0 0 24 24" class="v-ico"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
     library: '<svg viewBox="0 0 24 24" class="v-ico"><path d="M4 19.5V5a1.5 1.5 0 0 1 1.5-1.5H8A1.5 1.5 0 0 1 9.5 5v14.5"/><path d="M9.5 19.5V6.5A1.5 1.5 0 0 1 11 5h2a1.5 1.5 0 0 1 1.5 1.5v13"/><path d="M14.8 19.5 13.6 7.4a1.4 1.4 0 0 1 1.25-1.54l1.9-.2a1.4 1.4 0 0 1 1.54 1.25l1.2 12.6"/><line x1="3" y1="19.5" x2="21" y2="19.5"/></svg>',
-    play: '<svg viewBox="0 0 24 24" class="v-ico"><polygon points="7 4 20 12 7 20 7 4" fill="currentColor" stroke="none"/></svg>',
-    stop: '<svg viewBox="0 0 24 24" class="v-ico"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/></svg>',
-    undo: '<svg viewBox="0 0 24 24" class="v-ico"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>',
-    redo: '<svg viewBox="0 0 24 24" class="v-ico"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>',
-    search: '<svg viewBox="0 0 24 24" class="v-ico"><circle cx="11" cy="11" r="7.5"/><path d="m20 20-3.8-3.8"/></svg>',
-    cursor: '<svg viewBox="0 0 24 24" class="v-ico"><path d="m5 3 14 9-6.5 1.5L10 20 5 3z"/></svg>',
-    pen: '<svg viewBox="0 0 24 24" class="v-ico"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
-    note: '<svg viewBox="0 0 24 24" class="v-ico"><ellipse cx="9" cy="17.5" rx="3.2" ry="2.4" transform="rotate(-18 9 17.5)"/><path d="M12 16.8V5c2.2 1.1 4.4 2.2 5 4.8"/></svg>',
-    expr: '<svg viewBox="0 0 24 24" class="v-ico"><path d="M4 15c4-7 12-7 16 0"/><circle cx="12" cy="17" r="1.6" fill="currentColor"/></svg>',
-    struct: '<svg viewBox="0 0 24 24" class="v-ico"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="10" x2="20" y2="10"/><line x1="4" y1="14" x2="20" y2="14"/><line x1="4" y1="18" x2="20" y2="18"/><line x1="16" y1="5" x2="16" y2="19" stroke-width="2"/></svg>',
-    more: '<svg viewBox="0 0 24 24" class="v-ico"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></svg>',
-    grip: '<svg viewBox="0 0 12 24" width="10" height="18" fill="currentColor"><circle cx="3.5" cy="6" r="1.3"/><circle cx="8.5" cy="6" r="1.3"/><circle cx="3.5" cy="12" r="1.3"/><circle cx="8.5" cy="12" r="1.3"/><circle cx="3.5" cy="18" r="1.3"/><circle cx="8.5" cy="18" r="1.3"/></svg>'
+    play:    '<svg viewBox="0 0 24 24" class="v-ico"><polygon points="8 5 19 12 8 19 8 5"/></svg>',
+    stop:    '<svg viewBox="0 0 24 24" class="v-ico"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>',
+    undo:    '<svg viewBox="0 0 24 24" class="v-ico"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>',
+    redo:    '<svg viewBox="0 0 24 24" class="v-ico"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>',
+    search:  '<svg viewBox="0 0 24 24" class="v-ico"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>',
+    cursor:  '<svg viewBox="0 0 24 24" class="v-ico"><path d="m5 3 14 9-6.5 1.5L10 20 5 3z"/></svg>',
+    pen:     '<svg viewBox="0 0 24 24" class="v-ico"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    note:    '<svg viewBox="0 0 24 24" class="v-ico"><ellipse cx="9" cy="17.5" rx="3.2" ry="2.4" transform="rotate(-18 9 17.5)"/><path d="M12 16.8V5c2.2 1.1 4.4 2.2 5 4.8"/></svg>',
+    expr:    '<svg viewBox="0 0 24 24" class="v-ico"><path d="M4 14.5c4-6.5 12-6.5 16 0"/><circle cx="12" cy="16.8" r="1.4"/></svg>',
+    more:    '<svg viewBox="0 0 24 24" class="v-ico"><circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/></svg>',
+    grip:    '<svg viewBox="0 0 12 24" width="10" height="18" fill="currentColor"><circle cx="3.5" cy="6" r="1.2"/><circle cx="8.5" cy="6" r="1.2"/><circle cx="3.5" cy="12" r="1.2"/><circle cx="8.5" cy="12" r="1.2"/><circle cx="3.5" cy="18" r="1.2"/><circle cx="8.5" cy="18" r="1.2"/></svg>',
+    close:   '<svg viewBox="0 0 24 24" class="v-ico"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>',
+    trash:   '<svg viewBox="0 0 24 24" class="v-ico"><path d="M3 6h18"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6"/><path d="M19 6v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>',
+    up:      '<svg viewBox="0 0 24 24" class="v-ico"><path d="m18 15-6-6-6 6"/></svg>',
+    down:    '<svg viewBox="0 0 24 24" class="v-ico"><path d="m6 9 6 6 6-6"/></svg>',
+    copy:    '<svg viewBox="0 0 24 24" class="v-ico"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    chevD:   '<svg viewBox="0 0 24 24" class="v-ico v-ico-xs"><path d="m6 9 6 6 6-6"/></svg>',
+    keys:    '<svg viewBox="0 0 24 24" class="v-ico"><rect x="3" y="6" width="18" height="12" rx="2"/><line x1="7" y1="10" x2="7.01" y2="10"/><line x1="11" y1="10" x2="11.01" y2="10"/><line x1="15" y1="10" x2="15.01" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/></svg>',
+    hand:    '<svg viewBox="0 0 24 24" class="v-ico"><path d="M18 11V6a1.5 1.5 0 0 0-3 0v4"/><path d="M15 10V4.5a1.5 1.5 0 0 0-3 0V10"/><path d="M12 10V5.5a1.5 1.5 0 0 0-3 0V12"/><path d="M9 12v-1.5a1.5 1.5 0 0 0-3 0V15a6 6 0 0 0 12 0v-4"/></svg>',
+    eye:     '<svg viewBox="0 0 24 24" class="v-ico"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+    chord:   '<svg viewBox="0 0 24 24" class="v-ico"><ellipse cx="9" cy="17.5" rx="2.8" ry="2" transform="rotate(-15 9 17.5)"/><ellipse cx="9" cy="12.5" rx="2.8" ry="2" transform="rotate(-15 9 12.5)"/><ellipse cx="9" cy="7.5" rx="2.8" ry="2" transform="rotate(-15 9 7.5)"/><line x1="11.8" y1="17.5" x2="11.8" y2="4.5"/></svg>'
   };
 
   // Plantillas rápidas para Nueva Partitura (Mejora #7)
@@ -964,18 +985,15 @@ const CzEditor = (() => {
       </div>`;
   }
 
-  // Mejora #4: Riel izquierdo simplificado a 5 categorías claras (incluye Escritura manuscrita Paso 3)
+  // Capa 1 — Riel lateral minimalista: exactamente 3 controles lineales (Modo · Expresión · Buscador)
   function buildRail() {
     return `
-      <button class="cz-rail-btn" data-act="tool:select" data-rail-tool="select" title="Seleccionar y arrastrar tono" aria-label="Seleccionar">${ICO.cursor}<span class="r-lbl">Selec.</span></button>
-      <button class="cz-rail-btn" data-act="tool:ink" data-rail-tool="ink" title="Escritura manuscrita con Stylus (gestos)" aria-label="Escritura manuscrita">${ICO.pen}<span class="r-lbl">Escrit.</span></button>
-      <button class="cz-rail-btn active" data-act="tool:notes" data-rail-tool="notes" title="Entrada directa de notas" aria-label="Notas">${ICO.note}<span class="r-lbl">Notas</span></button>
-      <div class="cz-rail-div"></div>
-      <button class="cz-rail-btn" data-act="drawer:expr" data-rail-dr="expr" title="Articulaciones, dinámicas y ligaduras" aria-label="Expresión">${ICO.expr}<span class="r-lbl">Expres.</span></button>
-      <button class="cz-rail-btn" data-act="drawer:struct" data-rail-dr="struct" title="Compases, silencios y barras" aria-label="Estructura">${ICO.struct}<span class="r-lbl">Estruct.</span></button>`;
+      <button class="cz-rail-btn active" data-act="mini:modes" id="czModeBtn" title="Modo de entrada (Tinta · Notas · Selección)" aria-label="Modo de entrada">${ICO.note}</button>
+      <button class="cz-rail-btn" data-act="drawer:expr" data-rail-dr="expr" title="Expresión y técnica instrumental" aria-label="Expresión y técnica">${ICO.expr}</button>
+      <button class="cz-rail-btn" data-act="mini:search" id="czSearchBtn" title="Buscador universal (Ctrl+K)" aria-label="Buscador universal">${ICO.search}</button>`;
   }
 
-  // Mejora #1, #2, #5 y UX #4: 1 fila ultracompacta con selector único de voz (V1 ▾) sin desbordamiento en tablet vertical
+  // Capa 1 — Barra de Entrada flotante: 4 bloques limpios en 1 fila, 100% SVG vectorial
   function buildEntryBar() {
     const durBtns = DUR_ORDER.map(d =>
       `<button class="cz-eb-btn" data-act="dur:${d}" title="${DUR_NAME[d]}" aria-label="${DUR_NAME[d]}">${NOTE_SVG[d]}</button>`
@@ -991,27 +1009,28 @@ const CzEditor = (() => {
       <div class="cz-eb-row">
         <span class="cz-eb-grip" id="czEbGrip" title="Arrastrar barra">${ICO.grip}</span>
         ${durBtns}
+        <button class="cz-eb-btn" data-act="dot" id="czDotBtn" title="Puntillo / Doble puntillo (.)" aria-label="Puntillo">${NOTE_SVG.dot}</button>
         <div class="cz-eb-div"></div>
-        <button class="cz-eb-btn" data-act="dot" title="Puntillo / Doble puntillo (.)" aria-label="Puntillo"><span class="t" id="czDotLbl">•</span></button>
         <button class="cz-eb-btn" data-act="rest" title="Silencio" aria-label="Silencio">${NOTE_SVG.rest}</button>
-        <button class="cz-eb-btn" data-act="acc:#" title="Sostenido"><span class="g">♯</span></button>
-        <button class="cz-eb-btn" data-act="acc:b" title="Bemol"><span class="g">♭</span></button>
-        <button class="cz-eb-btn" data-act="acc:n" title="Becuadro"><span class="g">♮</span></button>
+        <button class="cz-eb-btn" data-act="acc:#" title="Sostenido" aria-label="Sostenido">${NOTE_SVG.sharp}</button>
+        <button class="cz-eb-btn" data-act="acc:b" title="Bemol" aria-label="Bemol">${NOTE_SVG.flat}</button>
+        <button class="cz-eb-btn" data-act="acc:n" title="Becuadro" aria-label="Becuadro">${NOTE_SVG.natural}</button>
         <div class="cz-eb-div"></div>
-        <button class="cz-eb-btn" data-act="mini:voices" id="czVoiceBtn" title="Cambiar voz (Alt+1..4)" aria-label="Voz activa"><span class="vdot" id="czVoiceDot"></span><span class="t" id="czVoiceLbl">V1 ▾</span></button>
+        <button class="cz-eb-btn cz-eb-voice" data-act="mini:voices" id="czVoiceBtn" title="Cambiar voz (Alt+1..4)" aria-label="Voz activa"><span class="vdot" id="czVoiceDot"></span><span class="t" id="czVoiceLbl">V1</span>${ICO.chevD}</button>
+        <button class="cz-eb-btn" data-act="tie" id="czTieBtn" title="Ligadura de prolongación" aria-label="Ligadura">${NOTE_SVG.tie}</button>
         <div class="cz-eb-div"></div>
         <button class="cz-eb-btn" data-act="undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">${ICO.undo}</button>
         <button class="cz-eb-btn" data-act="redo" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">${ICO.redo}</button>
-        <button class="cz-eb-btn" data-act="mini:ebMore" title="Más opciones (ligadura, tresillo, acorde, teclado C–B)" aria-label="Más opciones">${ICO.more}</button>
+        <button class="cz-eb-btn" data-act="mini:ebMore" title="Más opciones" aria-label="Más opciones">${ICO.more}</button>
       </div>
       <div class="cz-eb-row cz-ed-pitchstrip hidden" id="czPitchStrip">
         ${pitchBtns}
         <div class="cz-eb-div"></div>
-        <button class="cz-eb-btn" data-act="step:1" title="Subir grado (↑)"><span class="t">↑</span></button>
-        <button class="cz-eb-btn" data-act="step:-1" title="Bajar grado (↓)"><span class="t">↓</span></button>
-        <button class="cz-eb-btn" data-act="oct:1" title="Subir octava"><span class="t">8↑</span></button>
-        <button class="cz-eb-btn" data-act="oct:-1" title="Bajar octava"><span class="t">8↓</span></button>
-        <button class="cz-eb-btn danger" data-act="delete" title="Borrar (Supr)"><span class="t">⌫</span></button>
+        <button class="cz-eb-btn" data-act="step:1" title="Subir grado" aria-label="Subir grado">${ICO.up}</button>
+        <button class="cz-eb-btn" data-act="step:-1" title="Bajar grado" aria-label="Bajar grado">${ICO.down}</button>
+        <button class="cz-eb-btn" data-act="oct:1" title="Subir octava" aria-label="Subir octava"><span class="t">+8</span></button>
+        <button class="cz-eb-btn" data-act="oct:-1" title="Bajar octava" aria-label="Bajar octava"><span class="t">−8</span></button>
+        <button class="cz-eb-btn danger" data-act="delete" title="Borrar" aria-label="Borrar">${ICO.trash}</button>
         <span class="cz-eb-status" id="czEbStatus"></span>
       </div>`;
   }
@@ -1081,6 +1100,8 @@ const CzEditor = (() => {
     ui.miniPop = null;
     const p = $("#czMiniPop");
     if (p) p.classList.add("hidden");
+    const sb = $("#czSearchBtn");
+    if (sb) sb.classList.remove("active");
   }
   function openMiniPop(kind, triggerEl) {
     if (ui.miniPop === kind) return closeMiniPop();
@@ -1114,23 +1135,53 @@ const CzEditor = (() => {
         <button class="cz-mini-chip" data-act="quickTempo:2">+2</button>
         <button class="cz-mini-chip" data-act="quickTempo:10">+10</button>
       </div>`;
+    } else if (kind === "modes") {
+      html = `<span class="cz-ed-label">Modo de entrada</span><div class="cz-mini-pop-row">
+        <button class="cz-mini-chip${ui.tool === "ink" ? " active" : ""}" data-act="tool:ink">${ICO.pen}<span>Tinta</span></button>
+        <button class="cz-mini-chip${ui.tool === "notes" ? " active" : ""}" data-act="tool:notes">${ICO.note}<span>Notas</span></button>
+        <button class="cz-mini-chip${ui.tool === "select" ? " active" : ""}" data-act="tool:select">${ICO.cursor}<span>Selección</span></button>
+      </div>`;
+    } else if (kind === "search") {
+      html = `<span class="cz-ed-label">Buscador rápido</span>
+        <div class="cz-mini-pop-row">
+          <button class="cz-mini-chip" data-act="addMeasure">${ICO.plus}<span>Añadir compás</span></button>
+          <button class="cz-mini-chip" data-act="fullRest">${NOTE_SVG.rest}<span>Silencio compás</span></button>
+          <button class="cz-mini-chip" data-act="tuplet"><span>3:2 Tresillo</span></button>
+          <button class="cz-mini-chip" data-act="bar:double">${NOTE_SVG.barDbl}<span>Doble barra</span></button>
+          <button class="cz-mini-chip" data-act="bar:repeat-begin">${NOTE_SVG.barRepB}<span>Inicio repet.</span></button>
+          <button class="cz-mini-chip" data-act="bar:repeat-end">${NOTE_SVG.barRepE}<span>Fin repet.</span></button>
+          <button class="cz-mini-chip" data-act="bar:end">${NOTE_SVG.barEnd}<span>Barra final</span></button>
+        </div>`;
     } else if (kind === "ebMore") {
       html = `<span class="cz-ed-label">Modificadores y herramientas</span><div class="cz-mini-pop-row">
-        <button class="cz-mini-chip${ui.tuplet === 3 ? " active" : ""}" data-act="tuplet">3 · Tresillo</button>
-        <button class="cz-mini-chip${ui.chordMode ? " active" : ""}" data-act="chord">+ Acorde</button>
-        <button class="cz-mini-chip" data-act="tie">⌒ Ligadura</button>
-        <button class="cz-mini-chip${ui.pitchStrip ? " active" : ""}" data-act="pitchStrip">⌨ Teclado C–B</button>
-        <button class="cz-mini-chip${ui.touchWrite ? " active" : ""}" data-act="touchWrite">🖐 Dedo escribe</button>
-        <button class="cz-mini-chip${ui.showRawInk ? " active" : ""}" data-act="toggleInk">✎ Ver trazos</button>
+        <button class="cz-mini-chip${ui.tuplet === 3 ? " active" : ""}" data-act="tuplet"><span>3:2 Tresillo</span></button>
+        <button class="cz-mini-chip${ui.chordMode ? " active" : ""}" data-act="chord">${ICO.chord}<span>Acorde</span></button>
+        <button class="cz-mini-chip${ui.pitchStrip ? " active" : ""}" data-act="pitchStrip">${ICO.keys}<span>Teclado C–B</span></button>
+        <button class="cz-mini-chip${ui.touchWrite ? " active" : ""}" data-act="touchWrite">${ICO.hand}<span>Dedo escribe</span></button>
+        <button class="cz-mini-chip${ui.showRawInk ? " active" : ""}" data-act="toggleInk">${ICO.eye}<span>Ver trazos</span></button>
+        <button class="cz-mini-chip" data-act="addMeasure">${ICO.plus}<span>Añadir compás</span></button>
       </div>`;
     }
     pop.innerHTML = html;
     pop.classList.remove("hidden");
 
-    const tr = triggerEl ? triggerEl.getBoundingClientRect() : { left: window.innerWidth / 2, top: 80, bottom: 100, width: 0 };
+    const isPhone = window.innerWidth <= 640;
+    if (isPhone) {
+      pop.style.left = "";
+      pop.style.top = "";
+      return;
+    }
+
+    const tr = triggerEl ? triggerEl.getBoundingClientRect() : { left: window.innerWidth / 2, top: 80, bottom: 100, width: 0, right: window.innerWidth / 2 };
     const pr = pop.getBoundingClientRect();
-    let left = tr.left + tr.width / 2 - pr.width / 2;
-    let top = (kind === "ebMore" || kind === "voices") ? tr.top - pr.height - 10 : tr.bottom + 8;
+    let left, top;
+    if (kind === "modes" || kind === "search") {
+      left = tr.right + 12;
+      top = tr.top + tr.height / 2 - pr.height / 2;
+    } else {
+      left = tr.left + tr.width / 2 - pr.width / 2;
+      top = (kind === "ebMore" || kind === "voices") ? tr.top - pr.height - 10 : tr.bottom + 8;
+    }
     if (top < 60) top = tr.bottom + 8;
     left = Math.min(Math.max(12, left), window.innerWidth - pr.width - 12);
     top = Math.min(Math.max(60, top), window.innerHeight - pr.height - 12);
@@ -1139,11 +1190,19 @@ const CzEditor = (() => {
   }
 
   // ======================================================================
-  // Render de paneles (Riel 5 categorías, Barra de Entrada, Popover 1 fila)
+  // Render de paneles (Riel 3 controles, Barra de Entrada, Popover 1 fila)
   // ======================================================================
   function renderRailAndDrawer() {
-    $$("[data-rail-tool]").forEach(b => b.classList.toggle("active", !ui.drawer && b.dataset.railTool === ui.tool));
+    const modeBtn = $("#czModeBtn");
+    if (modeBtn) {
+      modeBtn.innerHTML = ui.tool === "ink" ? ICO.pen : (ui.tool === "select" ? ICO.cursor : ICO.note);
+      modeBtn.classList.toggle("active", !ui.drawer && ui.miniPop !== "search");
+      const modeLbl = ui.tool === "ink" ? "Tinta Stylus" : (ui.tool === "select" ? "Selección" : "Notas");
+      modeBtn.title = `Modo: ${modeLbl} (tocar para cambiar)`;
+    }
     $$("[data-rail-dr]").forEach(b => b.classList.toggle("active", b.dataset.railDr === ui.drawer));
+    const searchBtn = $("#czSearchBtn");
+    if (searchBtn) searchBtn.classList.toggle("active", ui.miniPop === "search");
 
     const dr = $("#czDrawer");
     if (!ui.drawer) { dr.classList.add("hidden"); return; }
@@ -1152,7 +1211,8 @@ const CzEditor = (() => {
     let title = "", body = "";
 
     if (ui.drawer === "expr") {
-      title = "Expresión";
+      title = "Expresión y Estructura";
+      const m = measures()[loc ? loc.m : ui.caret.m], bl = m ? m.barline : null;
       body = `
         <span class="cz-ed-label">Articulaciones</span>
         <div class="cz-drawer-grid">
@@ -1165,31 +1225,27 @@ const CzEditor = (() => {
         <span class="cz-ed-label">Ligaduras y ritmos</span>
         <div class="cz-drawer-grid c2">
           <button class="cz-drawer-btn${note && note.tieNext ? " active" : ""}" data-act="tie">${NOTE_SVG.tie}<span class="l">Ligadura valor</span></button>
-          <button class="cz-drawer-btn${ui.tuplet === 3 ? " active" : ""}" data-act="tuplet"><span class="g">3</span><span class="l">Tresillo 3:2</span></button>
-          <button class="cz-drawer-btn${note && note.slurStart ? " active" : ""}" data-act="slur:start"><span class="g">╭</span><span class="l">Inicio fraseo</span></button>
-          <button class="cz-drawer-btn${note && note.slurEnd ? " active" : ""}" data-act="slur:end"><span class="g">╮</span><span class="l">Fin fraseo</span></button>
+          <button class="cz-drawer-btn${ui.tuplet === 3 ? " active" : ""}" data-act="tuplet"><span class="g">3:2</span><span class="l">Tresillo</span></button>
+          <button class="cz-drawer-btn${note && note.slurStart ? " active" : ""}" data-act="slur:start">${NOTE_SVG.slurS}<span class="l">Inicio fraseo</span></button>
+          <button class="cz-drawer-btn${note && note.slurEnd ? " active" : ""}" data-act="slur:end">${NOTE_SVG.slurE}<span class="l">Fin fraseo</span></button>
+        </div>
+        <span class="cz-ed-label">Compases y barras</span>
+        <div class="cz-drawer-grid c2">
+          <button class="cz-drawer-btn" data-act="addMeasure">${ICO.plus}<span class="l">Añadir compás</span></button>
+          <button class="cz-drawer-btn" data-act="fullRest">${NOTE_SVG.rest}<span class="l">Silencio compás</span></button>
+          <button class="cz-drawer-btn${bl === "double" ? " active" : ""}" data-act="bar:double">${NOTE_SVG.barDbl}<span class="l">Doble barra</span></button>
+          <button class="cz-drawer-btn${bl === "repeat-begin" ? " active" : ""}" data-act="bar:repeat-begin">${NOTE_SVG.barRepB}<span class="l">Inicio repet.</span></button>
+          <button class="cz-drawer-btn${bl === "repeat-end" ? " active" : ""}" data-act="bar:repeat-end">${NOTE_SVG.barRepE}<span class="l">Fin repet.</span></button>
+          <button class="cz-drawer-btn${bl === "end" ? " active" : ""}" data-act="bar:end">${NOTE_SVG.barEnd}<span class="l">Barra final</span></button>
+        </div>
+        <div class="cz-drawer-grid c2">
+          <button class="cz-drawer-btn${ui.showRawInk ? " active" : ""}" data-act="toggleInk">${ICO.eye}<span class="l">Ver trazos</span></button>
+          <button class="cz-drawer-btn" data-act="clearInk">${ICO.trash}<span class="l">Limpiar trazos</span></button>
         </div>
         <p class="cz-ed-hint">Toca una articulación o dinámica: si no hay nota seleccionada, queda armada para aplicarla en 1 toque.</p>`;
-    } else if (ui.drawer === "struct") {
-      title = "Estructura";
-      const m = measures()[loc ? loc.m : ui.caret.m], bl = m ? m.barline : null;
-      body = `
-        <div class="cz-drawer-grid c2">
-          <button class="cz-drawer-btn" data-act="addMeasure"><span class="g">＋</span><span class="l">Añadir compás</span></button>
-          <button class="cz-drawer-btn" data-act="fullRest">${NOTE_SVG.rest}<span class="l">Silencio compás</span></button>
-          <button class="cz-drawer-btn${bl === "double" ? " active" : ""}" data-act="bar:double"><span class="g">‖</span><span class="l">Doble barra</span></button>
-          <button class="cz-drawer-btn${bl === "repeat-begin" ? " active" : ""}" data-act="bar:repeat-begin"><span class="g">𝄆</span><span class="l">Inicio repet.</span></button>
-          <button class="cz-drawer-btn${bl === "repeat-end" ? " active" : ""}" data-act="bar:repeat-end"><span class="g">𝄇</span><span class="l">Fin repet.</span></button>
-          <button class="cz-drawer-btn${bl === "end" ? " active" : ""}" data-act="bar:end"><span class="g">𝄂</span><span class="l">Barra final</span></button>
-        </div>
-        <span class="cz-ed-label">Tinta manuscrita</span>
-        <div class="cz-drawer-grid c2">
-          <button class="cz-drawer-btn${ui.showRawInk ? " active" : ""}" data-act="toggleInk"><span class="l">Ver trazos</span></button>
-          <button class="cz-drawer-btn" data-act="clearInk"><span class="l">Limpiar trazos</span></button>
-        </div>`;
     }
 
-    dr.innerHTML = `<div class="cz-drawer-head"><span class="cz-drawer-title">${title}</span><button class="btn-bare-x" data-act="drawer:${ui.drawer}" aria-label="Cerrar">✕</button></div>${body}`;
+    dr.innerHTML = `<div class="cz-drawer-head"><span class="cz-drawer-title">${title}</span><button class="cz-ico-close" data-act="drawer:${ui.drawer}" aria-label="Cerrar">${ICO.close}</button></div>${body}`;
     dr.classList.remove("hidden");
   }
 
@@ -1198,14 +1254,19 @@ const CzEditor = (() => {
     eb.classList.toggle("hidden", ui.tool === "select");
     $$(".cz-eb-btn[data-act^='dur:']").forEach(b => b.classList.toggle("active", b.dataset.act === "dur:" + ui.dur));
     $$(".cz-eb-btn[data-act^='acc:']").forEach(b => b.classList.toggle("active", !!ui.accArm && b.dataset.act === "acc:" + ui.accArm));
-    $(".cz-eb-btn[data-act='dot']").classList.toggle("active", ui.dots > 0);
-    $("#czDotLbl").textContent = ui.dots === 2 ? "••" : "•";
+    const dotBtn = $("#czDotBtn");
+    if (dotBtn) {
+      dotBtn.classList.toggle("active", ui.dots > 0);
+      dotBtn.innerHTML = ui.dots === 2 ? NOTE_SVG.dot2 : NOTE_SVG.dot;
+    }
     const vm = VOICE_META[ui.voice];
     const vDot = $("#czVoiceDot"), vLbl = $("#czVoiceLbl");
     if (vDot) vDot.style.background = vm.color || "var(--text-primary)";
-    if (vLbl) vLbl.textContent = `${vm.short} ▾`;
+    if (vLbl) vLbl.textContent = vm.short;
     const loc = selectedLoc();
     $(".cz-eb-btn[data-act='rest']").classList.toggle("active", !!(loc && loc.note.rest));
+    const tieBtn = $("#czTieBtn");
+    if (tieBtn) tieBtn.classList.toggle("active", !!(loc && loc.note.tieNext));
     $("#czPitchStrip").classList.toggle("hidden", !ui.pitchStrip);
 
     const m = loc ? loc.m : ui.caret.m, vi = loc ? loc.vi : ui.voice;
@@ -1224,7 +1285,7 @@ const CzEditor = (() => {
     }
   }
 
-  // Mejora #9: Popover contextual compacto de 1 sola fila + botón Duplicar
+  // Capa 2 — Popover contextual de 1 sola fila, 100% iconos SVG lineales
   function renderContextPopover() {
     const ctx = $("#czCtx");
     const loc = selectedLoc();
@@ -1244,24 +1305,24 @@ const CzEditor = (() => {
 
     ctx.innerHTML = `
       <div class="cz-ctx-row">
-        <button class="cz-ctx-btn" data-act="step:1" title="Subir grado (o arrastra la nota)">↑</button>
-        <button class="cz-ctx-btn" data-act="step:-1" title="Bajar grado (o arrastra la nota)">↓</button>
-        <button class="cz-ctx-btn${n.accidental === "#" ? " active" : ""}" data-act="acc:#" title="Sostenido">♯</button>
-        <button class="cz-ctx-btn${n.accidental === "b" ? " active" : ""}" data-act="acc:b" title="Bemol">♭</button>
-        <button class="cz-ctx-btn" data-act="acc:n" title="Becuadro">♮</button>
-        <button class="cz-ctx-btn${n.dots ? " active" : ""}" data-act="dot" title="Puntillo">${n.dots === 2 ? "••" : "•"}</button>
-        <button class="cz-ctx-btn${n.tieNext ? " active" : ""}" data-act="tie" title="Ligadura">${NOTE_SVG.tie}</button>
+        <button class="cz-ctx-btn" data-act="step:1" title="Subir grado (o arrastra la nota)" aria-label="Subir grado">${ICO.up}</button>
+        <button class="cz-ctx-btn" data-act="step:-1" title="Bajar grado (o arrastra la nota)" aria-label="Bajar grado">${ICO.down}</button>
+        <button class="cz-ctx-btn${n.accidental === "#" ? " active" : ""}" data-act="acc:#" title="Sostenido" aria-label="Sostenido">${NOTE_SVG.sharp}</button>
+        <button class="cz-ctx-btn${n.accidental === "b" ? " active" : ""}" data-act="acc:b" title="Bemol" aria-label="Bemol">${NOTE_SVG.flat}</button>
+        <button class="cz-ctx-btn" data-act="acc:n" title="Becuadro" aria-label="Becuadro">${NOTE_SVG.natural}</button>
+        <button class="cz-ctx-btn${n.dots ? " active" : ""}" data-act="dot" title="Puntillo" aria-label="Puntillo">${n.dots === 2 ? NOTE_SVG.dot2 : NOTE_SVG.dot}</button>
+        <button class="cz-ctx-btn${n.tieNext ? " active" : ""}" data-act="tie" title="Ligadura" aria-label="Ligadura">${NOTE_SVG.tie}</button>
         ${vBtns}
-        <button class="cz-ctx-btn" data-act="dupNote" title="Duplicar nota">＋</button>
-        <button class="cz-ctx-btn danger" data-act="delete" title="Borrar">⌫</button>
+        <button class="cz-ctx-btn" data-act="dupNote" title="Duplicar nota" aria-label="Duplicar">${ICO.copy}</button>
+        <button class="cz-ctx-btn danger" data-act="delete" title="Borrar" aria-label="Borrar">${ICO.trash}</button>
       </div>`;
     ctx.classList.remove("hidden");
 
     const sr = lastSvg.getBoundingClientRect(), cr = ctx.getBoundingClientRect();
     let left = sr.left + coords.x - cr.width / 2;
-    let top = sr.top + coords.y - cr.height - 24;
-    if (top < 64) top = sr.top + coords.y + 26;
-    ctx.style.left = Math.round(Math.min(Math.max(12, left), window.innerWidth - cr.width - 12)) + "px";
+    let top = sr.top + coords.y - cr.height - 26;
+    if (top < 64) top = sr.top + coords.y + 28;
+    ctx.style.left = Math.round(Math.min(Math.max(10, left), window.innerWidth - cr.width - 10)) + "px";
     ctx.style.top = Math.round(Math.min(Math.max(64, top), window.innerHeight - cr.height - 12)) + "px";
   }
 
@@ -1409,11 +1470,11 @@ const CzEditor = (() => {
 
     const status = $("#czStatus");
     if (status) {
-      if (ui.tool === "select") status.textContent = "✦ Selección";
-      else if (ui.tool === "ink") status.textContent = "✦ Escritura Stylus";
-      else if (ui.penDetected) status.textContent = "✦ Stylus · Dedos navegan";
-      else if (ui.touchWrite) status.textContent = "✦ Lápiz y Toque";
-      else status.textContent = "✦ Notas";
+      if (ui.tool === "select") status.textContent = "Selección";
+      else if (ui.tool === "ink") status.textContent = "Escritura Stylus";
+      else if (ui.penDetected) status.textContent = "Stylus · Dedos navegan";
+      else if (ui.touchWrite) status.textContent = "Lápiz y Toque";
+      else status.textContent = "Notas";
     }
   }
 
