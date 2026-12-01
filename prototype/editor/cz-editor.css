@@ -44,10 +44,27 @@
 
 #mode-editor .folio-title h2 { outline: none; border-radius: 6px; padding: 0 6px; }
 #mode-editor .folio-title h2:focus { box-shadow: 0 0 0 1.5px var(--accent); }
+.cz-meta-btn {
+  background: transparent; border: none; color: inherit; font: inherit; padding: 2px 6px; border-radius: 6px;
+  cursor: pointer; transition: background 0.14s ease, color 0.14s ease;
+}
+.cz-meta-btn:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 .cz-ed-caret { animation: czBlink 1s steps(2, start) infinite; }
 @keyframes czBlink { to { visibility: hidden; } }
 .cz-ghost-layer { pointer-events: none; transition: opacity 0.1s ease; }
 .cz-ghost-pill { font-family: var(--font-sans); font-size: 10px; font-weight: 700; }
+
+/* Capa de tinta manuscrita Catmull-Rom (Paso 3) */
+.cz-ink-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 12; touch-action: pan-x pan-y pinch-zoom;
+}
+.cz-ink-canvas.active-ink { pointer-events: auto; cursor: crosshair; }
+
+/* Glifos musicales SVG uniformes (Mejora #5) */
+.n-ico { width: calc(20px * var(--eb-s, 1)); height: calc(20px * var(--eb-s, 1)); display: block; flex-shrink: 0; }
+.cz-ctx-btn .n-ico { width: 17px; height: 17px; }
+.cz-drawer-btn .n-ico { width: 20px; height: 20px; }
 
 /* ---------- Textura compartida: Cristal templado (25% transparencia) ---------- */
 .cz-glass {
@@ -186,17 +203,21 @@
   bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
   transform: translateX(-50%);
   z-index: 55;
-  width: min(740px, calc(100vw - 96px));
-  max-width: calc(100vw - 16px);
+  width: fit-content;
+  max-width: calc(100vw - 24px);
   border-radius: calc(20px * var(--eb-s));
-  padding: calc(8px * var(--eb-s)) calc(12px * var(--eb-s));
+  padding: calc(7px * var(--eb-s)) calc(12px * var(--eb-s));
   display: flex;
   flex-direction: column;
   gap: calc(6px * var(--eb-s));
   user-select: none;
   -webkit-user-select: none;
   color: var(--text-primary);
-  transition: box-shadow 0.2s ease;
+  transition: box-shadow 0.2s ease, bottom 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* Mejora #3: cuando writing-focus oculta el dock inferior, la Barra de Entrada baja limpiamente */
+body.writing-focus .cz-ed-entrybar:not(.free-pos) {
+  bottom: max(22px, calc(env(safe-area-inset-bottom) + 16px));
 }
 .cz-ed-entrybar.free-pos { transform: none; }
 .cz-ed-entrybar.resizing { box-shadow: 0 18px 44px rgba(0, 0, 0, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
@@ -454,6 +475,46 @@
   font-family: "Courier New", monospace; font-size: 12px; max-height: 360px; overflow: auto;
   background: color-mix(in srgb, var(--text-primary) 6%, transparent);
   border: 0.5px solid var(--glass-border); border-radius: 12px; padding: 12px; white-space: pre;
+}
+
+/* ---------- Mini-popovers (edición directa en folio, Más de Barra, Exportar ▾, Revertir trazo) ---------- */
+.cz-mini-pop {
+  position: fixed; z-index: 140; border-radius: 18px; padding: 10px 12px;
+  color: var(--text-primary); display: flex; flex-direction: column; gap: 8px;
+  min-width: 190px; max-width: calc(100vw - 24px);
+  animation: czCtxIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.cz-mini-pop-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.cz-mini-chip {
+  min-height: 36px; padding: 0 11px; border-radius: 999px; border: 0.5px solid var(--glass-border);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent); color: var(--text-primary);
+  font-size: 12.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+}
+.cz-mini-chip:hover { background: color-mix(in srgb, var(--text-primary) 13%, transparent); }
+.cz-mini-chip.active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+
+.cz-tpl-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.cz-exp-wrap { position: relative; display: inline-flex; }
+.cz-exp-menu {
+  position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 10; min-width: 190px;
+  border-radius: 16px; padding: 6px; display: flex; flex-direction: column; gap: 2px;
+}
+.cz-exp-menu button {
+  min-height: 40px; padding: 0 12px; border: none; border-radius: 10px; background: transparent;
+  color: var(--text-primary); font-size: 13px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.cz-exp-menu button:hover { background: color-mix(in srgb, var(--text-primary) 12%, transparent); }
+
+/* Píldora discreta de conversión reversible de trazo + brocha armada */
+.cz-ink-pill {
+  position: fixed; left: 50%; top: 72px; transform: translateX(-50%); z-index: 145;
+  border-radius: 999px; padding: 6px 8px 6px 14px; display: flex; align-items: center; gap: 10px;
+  font-size: 12.5px; font-weight: 600; color: var(--text-primary);
+  animation: czCtxIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.cz-ink-pill button {
+  min-height: 30px; padding: 0 11px; border-radius: 999px; border: none;
+  background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; cursor: pointer;
 }
 
 /* ---------- Avisos ---------- */

@@ -91,6 +91,9 @@
     </nav>
   </div>
 
+  <!-- Pestaña mínima de Cadenza para mostrar el dock inferior cuando writing-focus está activo -->
+  <button class="dock-reveal-handle hidden" id="dockRevealHandle" title="Mostrar barra de modos" aria-label="Mostrar barra de modos"><span></span></button>
+
   <!-- Cajón de configuración con las 5 paletas (copia del de la app) -->
   <aside class="settings-drawer hidden" id="settingsDrawer">
     <div class="settings-head">
@@ -117,6 +120,7 @@
   <script src="editor/cz-engrave.js"></script>
   <script src="editor/cz-storage.js"></script>
   <script src="editor/cz-export.js"></script>
+  <script src="editor/cz-ink.js"></script>
   <script src="editor/cz-editor.js"></script>
   <script>
     // ---- Lógica mínima del cascarón (en la app real la aporta app.js) ----
@@ -140,6 +144,11 @@
         const note = document.getElementById("shellNote");
         note.classList.remove("hidden"); clearTimeout(t); t = setTimeout(() => note.classList.add("hidden"), 2200);
       }));
+
+      document.getElementById("dockRevealHandle").addEventListener("click", () => {
+        document.body.classList.remove("writing-focus");
+        document.getElementById("dockRevealHandle").classList.add("hidden");
+      });
 
       CzEditor.mount(document.getElementById("mode-editor"));
     })();
