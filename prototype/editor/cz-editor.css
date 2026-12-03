@@ -611,6 +611,31 @@ body.cz-inking .cz-ed-dock {
   color: var(--text-secondary); flex-shrink: 0;
 }
 
+/* Botón de acción en el cajón de configuración (sin interferir con .palette-opt) */
+.cz-drawer-action-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--glass-border));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.cz-drawer-action-btn:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: var(--accent);
+}
+
 /* ---------- Estudio «Entrenar mi escritura» (Ventana flotante grande + lienzo dividido) ---------- */
 .cz-train-modal {
   width: min(840px, calc(100vw - 24px));

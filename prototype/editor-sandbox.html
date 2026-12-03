@@ -12,7 +12,7 @@
   <!-- Hoja de estilos REAL de Cadenza (solo lectura): garantiza identidad idéntica -->
   <link rel="stylesheet" href="styles.css" />
   <!-- Estilos exclusivos del editor (solo tokens de Cadenza) -->
-  <link rel="stylesheet" href="editor/cz-editor.css?v=20261203" />
+  <link rel="stylesheet" href="editor/cz-editor.css?v=20261203b" />
 
   <!-- VexFlow 4.2.4 (MIT): copia local para uso sin conexión; CDN solo como respaldo -->
   <script src="vendor/vexflow-4.2.4.js"></script>
@@ -130,7 +130,7 @@
     </div>
     <div class="settings-section">
       <span class="settings-label">Escritura con Stylus</span>
-      <button class="palette-opt" id="btnOpenTrainModal" type="button" style="justify-content:center;font-weight:700;border-color:var(--accent);color:var(--accent);">
+      <button class="cz-drawer-action-btn" id="btnOpenTrainModal" type="button">
         <span>Entrenar mi escritura</span>
       </button>
     </div>
@@ -140,13 +140,13 @@
     Este modo pertenece a la app principal (el sandbox solo contiene el Editor).
   </div>
 
-  <script src="editor/cz-model.js?v=20261203"></script>
-  <script src="editor/cz-engrave.js?v=20261203"></script>
-  <script src="editor/cz-storage.js?v=20261203"></script>
-  <script src="editor/cz-export.js?v=20261203"></script>
-  <script src="editor/cz-recognizer.js?v=20261203"></script>
-  <script src="editor/cz-ink.js?v=20261203"></script>
-  <script src="editor/cz-editor.js?v=20261203"></script>
+  <script src="editor/cz-model.js?v=20261203b"></script>
+  <script src="editor/cz-engrave.js?v=20261203b"></script>
+  <script src="editor/cz-storage.js?v=20261203b"></script>
+  <script src="editor/cz-export.js?v=20261203b"></script>
+  <script src="editor/cz-recognizer.js?v=20261203b"></script>
+  <script src="editor/cz-ink.js?v=20261203b"></script>
+  <script src="editor/cz-editor.js?v=20261203b"></script>
   <script>
     // ---- Lógica mínima del cascarón (en la app real la aporta app.js) ----
     (function shell() {
@@ -157,10 +157,11 @@
       drawer.addEventListener("click", e => e.stopPropagation());
       document.addEventListener("click", () => drawer.classList.add("hidden"));
 
-      document.querySelectorAll(".palette-opt").forEach(btn => btn.addEventListener("click", () => {
+      document.querySelectorAll(".palette-opt[data-palette]").forEach(btn => btn.addEventListener("click", () => {
+        if (!btn.dataset.palette) return;
         document.body.classList.remove(...PALETTES);
         document.body.classList.add(btn.dataset.palette);
-        document.querySelectorAll(".palette-opt").forEach(b => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".palette-opt[data-palette]").forEach(b => b.classList.toggle("active", b === btn));
       }));
 
       let t;
@@ -179,7 +180,8 @@
         document.getElementById("dockRevealHandle").classList.add("hidden");
       });
 
-      document.getElementById("btnOpenTrainModal").addEventListener("click", () => {
+      document.getElementById("btnOpenTrainModal").addEventListener("click", e => {
+        e.stopPropagation();
         drawer.classList.add("hidden");
         CzEditor.dispatch("modal:train");
       });

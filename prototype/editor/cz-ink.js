@@ -156,7 +156,8 @@ const CzInk = (() => {
     }
 
     // 3. Dos cabezas consecutivas sin plica desplazadas horizontalmente → notas separadas
-    if (hasHead && !hasStem && nM.isNoteheadLike && gap.dx > sp * 1.1) {
+    //    (solo si están bien separadas; trazos cortos pegados como letras de palabras sí se agrupan)
+    if (hasHead && !hasStem && nM.isNoteheadLike && gap.dx > sp * 1.45 && pMs.length === 1) {
       return false;
     }
 
@@ -177,6 +178,12 @@ const CzInk = (() => {
 
     // 7. Corchete corto tocando o muy cerca de la plica
     if (hasStem && !nM.isDot && gap.dx <= sp * 1.6 && gap.dy <= sp * 1.6) {
+      return true;
+    }
+
+    // 7b. Palabras / dinámicas multi-letra (ej. mf, pp, sfz, pizz., rit., cresc.)
+    //     Trazos cortos contiguos en horizontal sin plica larga se mantienen juntos
+    if (!hasStem && !nM.isVertical && gap.dx <= sp * 1.6 && gap.dy <= sp * 1.3 && nM.h <= sp * 2.6) {
       return true;
     }
 
@@ -210,35 +217,50 @@ const CzInk = (() => {
 
     // 2. Motor híbrido $P contextual (solo si hay plantillas entrenadas/de fábrica)
     if (typeof CzRecognizer !== "undefined") {
-      const isNearNote = !!(nearestNote && nearestDist < sp * 3.8);
+      // Radio estricto para near-note: solo encima, debajo o pegado a la izquierda de la nota.
+      // Si el músico escribe una nueva nota a la derecha, es free-space y nunca choca con la anterior.
+      const dxNote = nearestNote ? (gBox.cx - nearestNote.x) : Infinity;
+      const isSingleDot = ms.length === 1 && ms[0].isDot;
+      const isNearNote = !!(
+        nearestNote &&
+        nearestDist < sp * 2.4 &&
+        Math.abs(dxNote) < sp * 2.0 &&
+        !(dxNote > sp * 1.35 && !isSingleDot)
+      );
       const context = isNearNote ? "near-note" : "free-space";
       const cands = CzRecognizer.recognize(strokes, {
         limit: 3,
         context,
         instrument: opts.instrument || "piano",
-        minConfidence: 0.62
+        minConfidence: 0.68,
+        minMargin: 0.22
       });
       if (cands.length) {
         const top = cands[0], meta = top.meta || {};
+        const hitBox = hitTestFn(gBox.cx, gBox.cy);
         if (meta.role === "acc" && nearestNote) {
           return { kind: "acc", noteId: nearestNote.id, value: meta.acc, confidence: top.confidence, label: `${meta.name} (${meta.glyph})`, candidates: cands };
         }
         if (meta.role === "art" && meta.art && nearestNote) {
           return { kind: "art", noteId: nearestNote.id, value: meta.art, confidence: top.confidence, label: meta.name, candidates: cands };
         }
-        if (meta.role === "tech" && nearestNote) {
-          return { kind: "tech", noteId: nearestNote.id, value: meta.glyph, confidence: top.confidence, label: meta.name, candidates: cands };
+        if (meta.role === "dot" && nearestNote) {
+          return { kind: "dot", noteId: nearestNote.id, confidence: top.confidence, label: "Puntillo", candidates: cands };
         }
-        if (meta.role === "dyn" && meta.dyn && nearestNote) {
-          return { kind: "dyn", noteId: nearestNote.id, value: meta.dyn, confidence: top.confidence, label: `Dinámica ${meta.dyn}`, candidates: cands };
+        if (meta.role === "dyn") {
+          if (meta.dyn) {
+            return { kind: "dyn", noteId: nearestNote ? nearestNote.id : null, hit: hitBox, value: meta.dyn, confidence: top.confidence, label: `Dinámica ${meta.dyn}`, candidates: cands };
+          }
+          return { kind: "expr", noteId: nearestNote ? nearestNote.id : null, hit: hitBox, value: meta.glyph || meta.name, confidence: top.confidence, label: meta.name, candidates: cands };
+        }
+        if (meta.role === "tech" || meta.role === "orn" || meta.role === "other") {
+          return { kind: "expr", noteId: nearestNote ? nearestNote.id : null, hit: hitBox, value: meta.glyph || meta.name, confidence: top.confidence, label: meta.name, candidates: cands };
         }
         if (meta.role === "rest" && meta.rest) {
-          const hit = hitTestFn(gBox.cx, gBox.cy);
-          if (hit) return { kind: "rest", hit, duration: meta.rest, confidence: top.confidence, label: meta.name, candidates: cands };
+          if (hitBox) return { kind: "rest", hit: hitBox, duration: meta.rest, confidence: top.confidence, label: meta.name, candidates: cands };
         }
         if (meta.role === "barline" && meta.barline) {
-          const hit = hitTestFn(gBox.cx, gBox.cy);
-          if (hit) return { kind: "barline", mi: hit.mi, barline: meta.barline, confidence: top.confidence, label: meta.name, candidates: cands };
+          if (hitBox) return { kind: "barline", mi: hitBox.mi, barline: meta.barline, confidence: top.confidence, label: meta.name, candidates: cands };
         }
         if (meta.role === "note" && meta.dur) {
           // Regla híbrida: duración viene de $P, altura exacta viene de la posición Y de la cabeza sobre el pentagrama
@@ -304,6 +326,15 @@ const CzInk = (() => {
           if (nearTop || nearBot) flagCount++;
         }
       });
+    }
+
+    // Guardia anti-falsos positivos: palabras escritas a mano (3+ trazos anchos sin plica)
+    // o trazos horizontales muy largos (ligaduras/reguladores) NO se convierten en notas
+    if (ms.length >= 3 && !stemStroke && gBox.w > sp * 2.5) {
+      return { kind: "raw", confidence: 0, label: "Palabra/signo no reconocido (trazo conservado)" };
+    }
+    if (ms.length === 1 && headStroke.w > sp * 3.0 && headStroke.h < sp * 1.4) {
+      return { kind: "raw", confidence: 0, label: "Trazo horizontal libre (conservado)" };
     }
 
     let headX = headStroke.cx, headY = headStroke.cy;

@@ -579,10 +579,10 @@ const CzRecognizer = (() => {
       // Filtrado por instrumento activo: nunca comparar técnicas de instrumentos ajenos
       if (meta.catKey === "instruments" && meta.subId !== activeInstSub && context !== "any") return false;
       if (context === "near-note") {
-        return ["acc", "art", "orn", "dot", "tech"].includes(meta.role);
+        return ["acc", "art", "orn", "dot", "dyn", "tech", "other"].includes(meta.role);
       }
       if (context === "free-space") {
-        return ["note", "rest", "dyn", "barline", "line"].includes(meta.role);
+        return ["note", "rest", "dyn", "barline", "line", "orn", "tech", "other"].includes(meta.role);
       }
       return true;
     });
@@ -617,6 +617,12 @@ const CzRecognizer = (() => {
     });
 
     bestPerSymbol.sort((a, b) => a.dist - b.dist);
+    if (opts.minMargin && bestPerSymbol.length >= 2) {
+      const top = bestPerSymbol[0], second = bestPerSymbol[1];
+      if (top.meta.role !== second.meta.role && (second.dist - top.dist) < opts.minMargin && top.confidence < 0.78) {
+        return [];
+      }
+    }
     return bestPerSymbol.slice(0, limit);
   }
 

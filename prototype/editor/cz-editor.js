@@ -1059,7 +1059,7 @@ const CzEditor = (() => {
         </div>
         <div class="cz-ed-modal-body cz-train-body">
           <div class="glass-pill mode-segmented cz-ed-tabs cz-train-scope" role="tablist" aria-label="Filtro de símbolos">
-            <button class="seg-btn active" data-act="trainScope:essential" data-tscope="essential" role="tab">Esenciales 🟢</button>
+            <button class="seg-btn active" data-act="trainScope:essential" data-tscope="essential" role="tab">Esenciales</button>
             <button class="seg-btn" data-act="trainScope:all" data-tscope="all" role="tab">Todos (139)</button>
           </div>
           <div class="cz-train-selectors">
@@ -1894,7 +1894,7 @@ const CzEditor = (() => {
       </button>`).join("") : `<p class="cz-ed-hint" style="padding:16px">Sin resultados para «${q}».</p>`;
   }
   function closeModal() {
-    ui.modal = null; ui.expMenuOpen = false;
+    ui.modal = null; ui.expMenuOpen = false; ui.trainTest = false;
     $$(".cz-ed-backdrop").forEach(m => m.classList.add("hidden"));
     $$("[data-modal-btn]").forEach(b => b.classList.remove("open"));
     $("#czExpMenu")?.classList.add("hidden");
@@ -1917,6 +1917,7 @@ const CzEditor = (() => {
   function toggleModal(name) {
     if (!name || ui.modal === name) return closeModal();
     closeModal(); closeMiniPop();
+    if (ui.drawer) { ui.drawer = null; renderRailAndDrawer(); }
     ui.modal = name;
     document.getElementById(MOD_IDS[name]).classList.remove("hidden");
     const btn = $(`[data-modal-btn="${name}"]`);
@@ -2428,19 +2429,34 @@ const CzEditor = (() => {
             converted = true;
             targetNoteId = res.noteId;
           }
-        } else if (res.kind === "dyn") {
+        } else if (res.kind === "dot") {
           const loc = findNote(res.noteId);
-          if (loc && res.value) {
-            loc.note.dynamic = loc.note.dynamic === res.value ? null : res.value;
+          if (loc) {
+            loc.note.dots = ((loc.note.dots || 0) + 1) % 3;
             converted = true;
             targetNoteId = res.noteId;
           }
-        } else if (res.kind === "tech") {
-          const loc = findNote(res.noteId);
-          if (loc && !loc.note.rest && res.value) {
+        } else if (res.kind === "dyn") {
+          let loc = res.noteId ? findNote(res.noteId) : null;
+          if (!loc && res.hit) {
+            const arr = readNotesOf(res.hit.mi, ui.voice);
+            if (arr.length) loc = findNote(arr[arr.length - 1].id);
+          }
+          if (loc && res.value) {
+            loc.note.dynamic = loc.note.dynamic === res.value ? null : res.value;
+            converted = true;
+            targetNoteId = loc.note.id;
+          }
+        } else if (res.kind === "tech" || res.kind === "expr") {
+          let loc = res.noteId ? findNote(res.noteId) : null;
+          if (!loc && res.hit) {
+            const arr = readNotesOf(res.hit.mi, ui.voice);
+            if (arr.length) loc = findNote(arr[arr.length - 1].id);
+          }
+          if (loc && res.value) {
             loc.note.technique = loc.note.technique === res.value ? null : res.value;
             converted = true;
-            targetNoteId = res.noteId;
+            targetNoteId = loc.note.id;
           }
         } else if (res.kind === "rest" && res.hit) {
           ensureMeasures(res.hit.mi + 1);
