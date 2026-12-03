@@ -55,12 +55,23 @@
 .cz-ghost-layer { pointer-events: none; transition: opacity 0.1s ease; }
 .cz-ghost-pill { font-family: var(--font-sans); font-size: 10px; font-weight: 700; }
 
-/* Capa de tinta manuscrita Catmull-Rom (Paso 3) */
+/* Capa de tinta manuscrita Catmull-Rom (Hito 1: captura fiable de stylus + navegación libre con dedo) */
 .cz-ink-canvas {
   position: absolute; inset: 0; width: 100%; height: 100%;
   pointer-events: none; z-index: 12; touch-action: pan-x pan-y pinch-zoom;
 }
 .cz-ink-canvas.active-ink { pointer-events: auto; cursor: crosshair; }
+.cz-ink-canvas.inking-capture { pointer-events: auto; touch-action: none; }
+
+/* Mientras el stylus sobrevuela o traza, se bloquea scroll/pointercancel solo en el lienzo musical;
+   al tocar con el dedo se quita cz-pen-hover para mantener scroll y pinch-to-zoom 100% nativos. */
+body.cz-pen-hover #mode-editor .cz-ed-svgwrap svg,
+body.cz-pen-hover #mode-editor .cz-ink-canvas,
+body.cz-inking #mode-editor .cz-ed-svgwrap svg,
+body.cz-inking #mode-editor .cz-ink-canvas,
+body.cz-inking #mode-editor .cz-ed-staff {
+  touch-action: none !important;
+}
 
 /* Glifos musicales SVG vectoriales e iconos lineales minimalistas (stroke 1.6) */
 #mode-editor .v-ico {

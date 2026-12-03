@@ -1791,22 +1791,93 @@ const CzEditor = (() => {
 
   function bindInkCanvas() {
     const canvas = $("#czInkCanvas");
+    const stage = $(".cz-ed-stage");
     if (!canvas || typeof CzInk === "undefined") return;
     let activePts = null;
+    let activePenId = null;
     let pendingStrokes = [];
     let inkCommitTimer = null;
+    let liveRaf = 0;
     const DEBOUNCE_MS = 520;
+
+    function normPressure(ev, fallback) {
+      return (typeof ev.pressure === "number" && ev.pressure > 0 && ev.pressure <= 1) ? ev.pressure : fallback;
+    }
+
+    function endInkingState() {
+      document.body.classList.remove("cz-inking");
+      canvas.classList.remove("inking-capture");
+      if (liveRaf) { cancelAnimationFrame(liveRaf); liveRaf = 0; }
+      activePenId = null;
+    }
+
+    function drawLiveBuffer() {
+      liveRaf = 0;
+      const w = canvas.clientWidth || parseFloat(canvas.style.width) || 0;
+      const h = canvas.clientHeight || parseFloat(canvas.style.height) || 0;
+      if (!w || !h) return;
+      const ctx = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const inkColor = css("--paper-ink") || "#1a1512";
+      const accent = css("--accent") || "#7a1c32";
+      if (ui.showRawInk && score.inkStrokes && score.inkStrokes.length) {
+        score.inkStrokes.forEach(st => {
+          CzInk.drawSmoothStroke(ctx, st.pts, st.converted ? accent : inkColor, st.converted ? 0.16 : 0.72);
+        });
+      }
+      pendingStrokes.forEach(pts => CzInk.drawSmoothStroke(ctx, pts, accent, 0.82));
+      if (activePts && activePts.length) CzInk.drawSmoothStroke(ctx, activePts, accent, 0.90);
+    }
+
+    function scheduleLiveDraw() {
+      if (!liveRaf) liveRaf = requestAnimationFrame(drawLiveBuffer);
+    }
+
+    // Hover inteligente de stylus: aplica touch-action:none solo al acercar el lápiz;
+    // cualquier toque con dedo lo quita al instante para mantener scroll/zoom nativos.
+    if (stage) {
+      on(stage, "pointerenter", e => { if (e.pointerType === "pen") document.body.classList.add("cz-pen-hover"); });
+      on(stage, "pointermove", e => {
+        if (e.pointerType === "pen") document.body.classList.add("cz-pen-hover");
+        else if (e.pointerType === "touch" && activePenId === null) document.body.classList.remove("cz-pen-hover");
+      });
+      on(stage, "pointerleave", e => { if (e.pointerType === "pen" && activePenId === null) document.body.classList.remove("cz-pen-hover"); });
+      on(stage, "pointerdown", e => {
+        if (e.pointerType === "touch" && activePenId === null) document.body.classList.remove("cz-pen-hover");
+      }, { capture: true });
+      on(stage, "touchstart", () => {
+        if (activePenId === null) document.body.classList.remove("cz-pen-hover");
+      }, { passive: true, capture: true });
+      // Rechazo de palma durante trazo activo de lápiz
+      on(stage, "touchmove", e => {
+        if (activePenId !== null) e.preventDefault();
+      }, { passive: false });
+    }
 
     function beginStroke(e) {
       if (e.pointerType === "touch") return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
-      if (e.pointerType === "pen") { ui.penDetected = true; syncFolioHeader(); }
+      if (e.pointerType === "pen") {
+        if (!ui.penDetected) { ui.penDetected = true; syncFolioHeader(); }
+        document.body.classList.add("cz-pen-hover");
+      }
       clearTimeout(inkCommitTimer);
       e.preventDefault();
-      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      activePenId = e.pointerId;
+      canvas.classList.add("inking-capture");
       document.body.classList.add("cz-inking");
+      try { (e.currentTarget || canvas).setPointerCapture(e.pointerId); } catch (err) {}
       const r = canvas.getBoundingClientRect();
-      activePts = [{ x: e.clientX - r.left, y: e.clientY - r.top, p: e.pressure || 0.5 }];
+      activePts = [{
+        x: e.clientX - r.left,
+        y: e.clientY - r.top,
+        p: normPressure(e, 0.45),
+        t: e.timeStamp || Date.now()
+      }];
+      scheduleLiveDraw();
     }
     startPenInk = beginStroke;
 
@@ -1815,16 +1886,27 @@ const CzEditor = (() => {
       beginStroke(e);
     });
 
-    on(canvas, "pointermove", e => {
-      if (!activePts) return;
+    // Seguimiento en window por pointerId: nunca pierde pointermove/pointerup aunque setPointerCapture no capture
+    on(window, "pointermove", e => {
+      if (!activePts || e.pointerId !== activePenId) return;
       e.preventDefault();
       const r = canvas.getBoundingClientRect();
-      activePts.push({ x: e.clientX - r.left, y: e.clientY - r.top, p: e.pressure || 0.5 });
-      const ctx = canvas.getContext("2d");
-      const dpr = window.devicePixelRatio || 1;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      CzInk.drawSmoothStroke(ctx, activePts.slice(-4), css("--accent") || "#7a1c32", 0.88);
-    });
+      const coalesced = (typeof e.getCoalescedEvents === "function") ? e.getCoalescedEvents() : null;
+      const evts = (coalesced && coalesced.length) ? coalesced : [e];
+      for (let i = 0; i < evts.length; i++) {
+        const ev = evts[i];
+        const x = ev.clientX - r.left;
+        const y = ev.clientY - r.top;
+        const prev = activePts[activePts.length - 1];
+        if (prev && Math.hypot(x - prev.x, y - prev.y) < 0.8) continue;
+        activePts.push({
+          x, y,
+          p: normPressure(ev, prev ? prev.p : 0.45),
+          t: ev.timeStamp || Date.now()
+        });
+      }
+      scheduleLiveDraw();
+    }, { passive: false });
 
     function commitPendingGroup() {
       if (!pendingStrokes.length) return;
@@ -1880,8 +1962,9 @@ const CzEditor = (() => {
       render();
     }
 
-    function finishStroke() {
-      document.body.classList.remove("cz-inking");
+    function finishStroke(e) {
+      if (e && activePenId !== null && e.pointerId !== activePenId) return;
+      endInkingState();
       if (!activePts) return;
       const pts = activePts;
       activePts = null;
@@ -1905,17 +1988,26 @@ const CzEditor = (() => {
         }
       }
 
-      // Acumular en la ventana de pausa inteligente (~520 ms) para gestos compuestos
+      // Acumular en la ventana de pausa inteligente (~520 ms)
       pendingStrokes.push(pts);
+      drawLiveBuffer();
       clearTimeout(inkCommitTimer);
       inkCommitTimer = setTimeout(commitPendingGroup, DEBOUNCE_MS);
     }
 
-    on(canvas, "pointerup", finishStroke);
-    on(canvas, "pointercancel", () => {
-      document.body.classList.remove("cz-inking");
+    function cancelStroke(e) {
+      if (e && activePenId !== null && e.pointerId !== activePenId) return;
+      if (!activePts) return;
+      endInkingState();
       activePts = null;
-      syncInkCanvas();
+      drawLiveBuffer();
+    }
+
+    on(window, "pointerup", finishStroke);
+    on(window, "pointercancel", cancelStroke);
+    on(window, "blur", () => {
+      if (activePts) { endInkingState(); activePts = null; drawLiveBuffer(); }
+      document.body.classList.remove("cz-pen-hover");
     });
   }
 
@@ -2404,7 +2496,7 @@ const CzEditor = (() => {
   }
   function unmount() {
     stopPlay();
-    document.body.classList.remove("writing-focus");
+    document.body.classList.remove("writing-focus", "cz-inking", "cz-pen-hover");
     cleanups.splice(0).forEach(fn => fn());
     if (root) root.innerHTML = "";
     root = null;
