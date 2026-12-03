@@ -2376,6 +2376,8 @@ const CzEditor = (() => {
       let pinch = null;
       on(canvasEl, "touchstart", e => {
         if (e.touches.length === 2) {
+          // Indicar al navegador desde touchstart que JS maneja el pellizco (evita touchcancel en Chrome Android)
+          e.preventDefault();
           const [t0, t1] = e.touches;
           const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
           pinch = { d0: Math.max(10, dist), z0: ui.zoom, active: false };
@@ -2385,15 +2387,15 @@ const CzEditor = (() => {
           const pts = Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY }));
           mt = { count: 3, startT: Date.now(), pts, moved: false };
         }
-      }, { passive: true });
+      }, { passive: false });
       on(canvasEl, "touchmove", e => {
         if (e.touches.length === 2 && pinch) {
+          e.preventDefault();
           const [t0, t1] = e.touches;
           const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-          if (pinch.active || Math.abs(dist - pinch.d0) > 10) {
+          if (pinch.active || Math.abs(dist - pinch.d0) > 5) {
             pinch.active = true;
             if (mt) mt.moved = true;
-            e.preventDefault();
             applyFolioZoom(pinch.z0 * (dist / pinch.d0));
           }
           return;
