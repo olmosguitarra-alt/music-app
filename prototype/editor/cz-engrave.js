@@ -73,7 +73,7 @@ const CzEngrave = (() => {
   /**
    * @param container  elemento donde se crea el <svg>
    * @param score      Cadenza Music Model
-   * @param view       { count, sel, ink, accent, colorVoices }
+   * @param view       { count, startMeasure, totalMeasures, sel, ink, accent, colorVoices }
    * @returns          { svg, layout[] }
    */
   function render(container, score, view) {
@@ -81,23 +81,31 @@ const CzEngrave = (() => {
     container.innerHTML = "";
 
     const mps = score.settings.measuresPerSystem;
-    const count = view.count;
-    const systems = Math.ceil(count / mps);
+    const startM = view.startMeasure || 0;
+    const pageCount = view.count;
+    const totalMeasures = view.totalMeasures || (startM + pageCount);
+    const systems = Math.max(1, Math.ceil(pageCount / mps));
     const clef = score.staves[0].clef, key = score.metadata.key, ts = score.metadata.timeSignature;
     const [tsN, tsD] = ts.split("/").map(Number);
     const cap = capacity(ts);
     const keyCount = Math.abs(KEY_FIFTHS[key] || 0);
 
-    const sysH = 148, topPad = 40;
+    const sysH = 140, topPad = 34;
     const extraFirst = 48 + keyCount * 11;
     const extraTime = 30;
-    let W = Math.max(container.clientWidth - 4, 320);
-    W = Math.max(W, mps * 124 + extraFirst + extraTime + 20);
+    const W = Math.max(540, mps * 140 + extraFirst + extraTime + 20);
+    const H = systems * sysH + 28;
     const usable = W - 20;
 
     const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
-    renderer.resize(W, systems * sysH + 34);
+    renderer.resize(W, H);
     const ctx = renderer.getContext();
+    const rootSvg = container.querySelector("svg");
+    if (rootSvg) {
+      rootSvg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      rootSvg.style.width = "100%";
+      rootSvg.style.height = "auto";
+    }
     ctx.setFillStyle(view.ink); ctx.setStrokeStyle(view.ink);
     const textFont = score.settings.textFont;
 
@@ -107,25 +115,27 @@ const CzEngrave = (() => {
 
     for (let s = 0; s < systems; s++) {
       const y = topPad + s * sysH;
-      const firstExtra = extraFirst + (s === 0 ? extraTime : 0);
+      const firstExtra = extraFirst + (startM === 0 && s === 0 ? extraTime : 0);
       const base = (usable - firstExtra) / mps;
       let x = 10;
       for (let c = 0; c < mps; c++) {
-        const mi = s * mps + c;
-        if (mi >= count) break;
+        const localIdx = s * mps + c;
+        if (localIdx >= pageCount) break;
+        const mi = startM + localIdx;
         const w = c === 0 ? base + firstExtra : base;
         const stave = new VF.Stave(x, y, w);
         const measure = score.staves[0].measures[mi];
+        if (!measure) break;
         if (c === 0) { stave.addClef(clef); stave.addKeySignature(key); }
         if (mi === 0) stave.addTimeSignature(ts);
-        applyBarlines(stave, measure, mi === count - 1, VF);
+        applyBarlines(stave, measure, mi === totalMeasures - 1, VF);
         stave.setContext(ctx).draw();
 
         if (c === 0) {
           ctx.save(); ctx.setFont(textFont, 12, "italic"); ctx.fillText(String(mi + 1), x + 2, y - 6); ctx.restore();
         }
 
-        const info = { stave, notes: [], voiceXs: {}, over: 0 };
+        const info = { mi, stave, notes: [], voiceXs: {}, over: 0 };
         const active = [];
         measure.voices.forEach((v, vi) => {
           if (v && v.notes && v.notes.length) active.push({ vi, notes: v.notes });

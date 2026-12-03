@@ -104,6 +104,7 @@ const CzEditor = (() => {
     metronome: false,     // Fase B: metrónomo en reproducción
     mutedVoices: [false, false, false, false],
     searchQuery: "",      // Fase B: Buscador Universal (Ctrl+K)
+    page: 0,              // Página actual (paginación automática tamaño Carta)
     zoom: 1, panX: 0, panY: 0, // Motor de zoom focal + paneo (idéntico al Modo Estudio)
     expMenuOpen: false,
     libFilter: "all", libQuery: "", libSort: "modified"
@@ -151,12 +152,69 @@ const CzEditor = (() => {
     const ms = measures();
     while (ms.length < count) ms.push(M.emptyMeasure(ms.length + 1));
   }
+  const SYS_PAGE_1 = 4;
+  const SYS_PAGE_N = 5;
+
   function displayCount() {
     const mps = score.settings.measuresPerSystem;
+    const capP1 = SYS_PAGE_1 * mps;
     let last = -1;
     measures().forEach((m, i) => { if (M.measureHasAnyNotes(m)) last = i; });
     last = Math.max(last, ui.caret.m);
-    return Math.max(score.settings.systems * mps, Math.ceil((last + 1) / mps) * mps);
+    const minNeeded = Math.max(score.settings.systems * mps, Math.ceil((last + 1) / mps) * mps, measures().length);
+    if (minNeeded <= capP1) return Math.min(capP1, Math.max(score.settings.systems * mps, Math.ceil((last + 1) / mps) * mps));
+    const extraPages = Math.ceil((minNeeded - capP1) / (SYS_PAGE_N * mps));
+    return capP1 + extraPages * SYS_PAGE_N * mps;
+  }
+
+  function pageForMeasure(mIdx) {
+    const mps = score.settings.measuresPerSystem;
+    const capP1 = SYS_PAGE_1 * mps;
+    if (mIdx < capP1) return 0;
+    return 1 + Math.floor((mIdx - capP1) / (SYS_PAGE_N * mps));
+  }
+
+  function pageInfo() {
+    const mps = score.settings.measuresPerSystem;
+    const capP1 = SYS_PAGE_1 * mps;
+    const capPN = SYS_PAGE_N * mps;
+    const totalMeasures = displayCount();
+    const totalPages = totalMeasures <= capP1 ? 1 : 1 + Math.ceil((totalMeasures - capP1) / capPN);
+    ui.page = Math.max(0, Math.min(ui.page, totalPages - 1));
+    const startMeasure = ui.page === 0 ? 0 : capP1 + (ui.page - 1) * capPN;
+    const count = ui.page === 0 ? Math.min(capP1, totalMeasures) : Math.min(capPN, totalMeasures - startMeasure);
+    return { page: ui.page, totalPages, startMeasure, count, totalMeasures };
+  }
+
+  function goToPage(p) {
+    const info = pageInfo();
+    const next = Math.max(0, Math.min(info.totalPages - 1, p));
+    if (next === ui.page) return;
+    ui.page = next;
+    ui.sel = null;
+    ui.zoom = 1; ui.panX = 0; ui.panY = 0;
+    applyFolioTransform();
+    const nextInfo = pageInfo();
+    ui.caret = { m: nextInfo.startMeasure, i: readNotesOf(nextInfo.startMeasure, ui.voice).length };
+    render();
+  }
+
+  function addBlankPage() {
+    const mps = score.settings.measuresPerSystem;
+    const capP1 = SYS_PAGE_1 * mps;
+    const capPN = SYS_PAGE_N * mps;
+    const info = pageInfo();
+    const newTotal = info.totalPages === 1 ? capP1 + capPN : capP1 + info.totalPages * capPN;
+    pushHistory();
+    ensureMeasures(newTotal);
+    ui.page = info.totalPages;
+    ui.sel = null;
+    ui.zoom = 1; ui.panX = 0; ui.panY = 0;
+    applyFolioTransform();
+    const nextStart = capP1 + (ui.page - 1) * capPN;
+    ui.caret = { m: nextStart, i: 0 };
+    toast(`Página ${ui.page + 1} añadida`);
+    render();
   }
 
   // ======================================================================
@@ -208,12 +266,11 @@ const CzEditor = (() => {
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2300);
   }
 
-  // Mejora #3: writing-focus automático en modo Notas o Escritura para eliminar doble pila inferior
+  // Mantener siempre visible la barra inferior de modos y la cápsula BachGPT
   function syncWritingFocus() {
-    const writing = ui.tool === "notes" || ui.tool === "ink";
-    document.body.classList.toggle("writing-focus", writing);
+    document.body.classList.remove("writing-focus");
     const h = document.getElementById("dockRevealHandle");
-    if (h) h.classList.toggle("hidden", !writing);
+    if (h) h.classList.add("hidden");
   }
 
   // ======================================================================
@@ -803,6 +860,8 @@ const CzEditor = (() => {
       case "bar": return actBarline(arg);
       case "barAt": return actBarlineAt(arg, +arg2);
       case "resetZoom": return applyFolioZoom(1);
+      case "page": return goToPage(ui.page + (+arg));
+      case "addPage": return addBlankPage();
       case "addMeasure": closeMiniPop(); return actAddMeasure();
       case "pbSpeed": score.settings.playbackSpeed = +arg; closeMiniPop(); toast(`Velocidad de estudio: ${arg}%`); return render();
       case "pbMetro": ui.metronome = !ui.metronome; openMiniPop("playback", $("[data-act='play']")); return toast(ui.metronome ? "Metrónomo activado" : "Metrónomo desactivado");
@@ -1071,15 +1130,7 @@ const CzEditor = (() => {
       </div>`;
   }
 
-  // Capa 1 — Riel lateral minimalista: exactamente 3 controles lineales (Modo · Expresión · Buscador)
-  function buildRail() {
-    return `
-      <button class="cz-rail-btn active" data-act="mini:modes" id="czModeBtn" title="Modo de entrada (Tinta · Notas · Selección)" aria-label="Modo de entrada">${ICO.note}</button>
-      <button class="cz-rail-btn" data-act="drawer:expr" data-rail-dr="expr" title="Expresión y técnica instrumental" aria-label="Expresión y técnica">${ICO.expr}</button>
-      <button class="cz-rail-btn" data-act="modal:search" data-modal-btn="search" id="czSearchBtn" title="Buscador universal (Ctrl+K)" aria-label="Buscador universal">${ICO.search}</button>`;
-  }
-
-  // Capa 1 — Barra de Entrada flotante: 4 bloques limpios en 1 fila, 100% SVG vectorial
+  // Barra de Entrada vertical dispuesta en el margen lateral izquierdo (100% SVG vectorial)
   function buildEntryBar() {
     const durBtns = DUR_ORDER.map(d =>
       `<button class="cz-eb-btn" data-act="dur:${d}" title="${DUR_NAME[d]}" aria-label="${DUR_NAME[d]}">${NOTE_SVG[d]}</button>`
@@ -1088,12 +1139,7 @@ const CzEditor = (() => {
       `<button class="cz-eb-btn" data-act="pitch:${s}" aria-label="Nota ${s.toUpperCase()}"><span class="p">${s.toUpperCase()}</span></button>`
     ).join("");
     return `
-      <span class="cz-kp-rz nw" data-rz="nw" aria-hidden="true"></span>
-      <span class="cz-kp-rz ne" data-rz="ne" aria-hidden="true"></span>
-      <span class="cz-kp-rz sw" data-rz="sw" aria-hidden="true"></span>
-      <span class="cz-kp-rz se" data-rz="se" aria-hidden="true"></span>
       <div class="cz-eb-row">
-        <span class="cz-eb-grip" id="czEbGrip" title="Arrastrar barra">${ICO.grip}</span>
         ${durBtns}
         <button class="cz-eb-btn" data-act="dot" id="czDotBtn" title="Puntillo / Doble puntillo (.)" aria-label="Puntillo">${NOTE_SVG.dot}</button>
         <div class="cz-eb-div"></div>
@@ -1102,7 +1148,7 @@ const CzEditor = (() => {
         <button class="cz-eb-btn" data-act="acc:b" title="Bemol" aria-label="Bemol">${NOTE_SVG.flat}</button>
         <button class="cz-eb-btn" data-act="acc:n" title="Becuadro" aria-label="Becuadro">${NOTE_SVG.natural}</button>
         <div class="cz-eb-div"></div>
-        <button class="cz-eb-btn cz-eb-voice" data-act="mini:voices" id="czVoiceBtn" title="Cambiar voz (Alt+1..4)" aria-label="Voz activa"><span class="vdot" id="czVoiceDot"></span><span class="t" id="czVoiceLbl">V1</span>${ICO.chevD}</button>
+        <button class="cz-eb-btn cz-eb-voice" data-act="mini:voices" id="czVoiceBtn" title="Cambiar voz (Alt+1..4)" aria-label="Voz activa"><span class="vdot" id="czVoiceDot"></span><span class="t" id="czVoiceLbl">V1</span></button>
         <button class="cz-eb-btn" data-act="tie" id="czTieBtn" title="Ligadura de prolongación" aria-label="Ligadura">${NOTE_SVG.tie}</button>
         <div class="cz-eb-div"></div>
         <button class="cz-eb-btn" data-act="undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">${ICO.undo}</button>
@@ -1123,43 +1169,59 @@ const CzEditor = (() => {
 
   function buildDOM() {
     root.innerHTML = `
-      <div class="glass-pill floating-bottom-bar staffpad-dock cz-ed-dock" role="toolbar" aria-label="Acciones del editor">
+      <div class="glass-pill floating-bottom-bar staffpad-dock cz-ed-dock" id="czTopDock" role="toolbar" aria-label="Acciones del editor">
         <button class="cz-top-btn" data-act="modal:new" data-modal-btn="new" title="Nueva partitura y configuración" aria-label="Nueva partitura y configuración">${ICO.plus}</button>
         <button class="cz-top-btn" data-act="modal:library" data-modal-btn="library" title="Biblioteca del editor" aria-label="Biblioteca del editor">${ICO.library}</button>
+        <button class="cz-top-btn play" data-act="play" title="Escuchar partitura (mantén pulsado para estudio)" aria-label="Escuchar partitura">${ICO.play}</button>
         <div class="rail-divider-v"></div>
-        <button class="cz-top-btn play" data-act="play" title="Escuchar partitura" aria-label="Escuchar partitura">${ICO.play}</button>
+        <button class="cz-top-btn active" data-act="mini:modes" id="czModeBtn" title="Modo de entrada (Tinta · Notas · Selección)" aria-label="Modo de entrada">${ICO.note}</button>
+        <button class="cz-top-btn" data-act="drawer:expr" data-rail-dr="expr" title="Expresión y técnica instrumental" aria-label="Expresión y técnica">${ICO.expr}</button>
+        <button class="cz-top-btn" data-act="modal:search" data-modal-btn="search" id="czSearchBtn" title="Buscador universal (Ctrl+K)" aria-label="Buscador universal">${ICO.search}</button>
       </div>
 
-      <nav class="cz-ed-rail cz-glass" id="czRail" aria-label="Herramientas del editor">${buildRail()}</nav>
-      <aside class="cz-ed-drawer cz-glass hidden" id="czDrawer" aria-label="Opciones de categoría"></aside>
+      <aside class="cz-ed-drawer cz-glass hidden" id="czDrawer" aria-label="Expresión y técnica"></aside>
 
       <div class="full-bleed-canvas">
         <div class="cz-zoom-wrap" id="czZoomWrap">
           <div class="score-folio staffpad-folio cz-ed-letter">
-          <div class="folio-header">
-            <!-- Mejora #8: edición directa en 1 toque sobre Armadura, Tempo y Compás -->
-            <span class="folio-meta" id="czMeta">
-              <button class="cz-meta-btn" data-act="mini:key" id="czBtnKey" title="Cambiar armadura"></button>
-              ·
-              <button class="cz-meta-btn" data-act="mini:tempo" id="czBtnTempo" title="Cambiar tempo"></button>
-              ·
-              <button class="cz-meta-btn" data-act="mini:ts" id="czBtnTs" title="Cambiar compás"></button>
-            </span>
-            <div class="folio-title">
-              <h2 id="czTitle" contenteditable="true" spellcheck="false" aria-label="Título de la obra"></h2>
-              <span id="czSub"></span>
+            <div class="folio-header" id="czFolioHead">
+              <span class="folio-meta" id="czMeta">
+                <button class="cz-meta-btn" data-act="mini:key" id="czBtnKey" title="Cambiar armadura"></button>
+                ·
+                <button class="cz-meta-btn" data-act="mini:tempo" id="czBtnTempo" title="Cambiar tempo"></button>
+                ·
+                <button class="cz-meta-btn" data-act="mini:ts" id="czBtnTs" title="Cambiar compás"></button>
+              </span>
+              <div class="folio-title">
+                <h2 id="czTitle" contenteditable="true" spellcheck="false" aria-label="Título de la obra"></h2>
+                <span id="czSub"></span>
+              </div>
+              <span class="folio-meta badge-engraving" id="czStatus"></span>
             </div>
-            <span class="folio-meta badge-engraving" id="czStatus"></span>
-          </div>
-          <div class="folio-staff-area staffpad-grid-bg cz-ed-staff" id="czStaff">
-            <div class="cz-ed-stage">
-              <div class="cz-ed-svgwrap" id="czSvgWrap"></div>
-              <canvas class="cz-ink-canvas" id="czInkCanvas"></canvas>
+            <div class="cz-running-head hidden" id="czRunHead">
+              <span id="czRunTitle"></span>
+              <span id="czRunPage"></span>
             </div>
-          </div>
-          <div class="folio-footer"><span id="czFootL"></span><span id="czFootR"></span></div>
+            <div class="folio-staff-area staffpad-grid-bg cz-ed-staff" id="czStaff">
+              <div class="cz-ed-stage">
+                <div class="cz-ed-svgwrap" id="czSvgWrap"></div>
+                <canvas class="cz-ink-canvas" id="czInkCanvas"></canvas>
+              </div>
+            </div>
+            <div class="folio-footer"><span id="czFootL"></span><span id="czFootR"></span></div>
           </div>
         </div>
+      </div>
+
+      <div class="cz-page-scrubber glass-pill" id="czPageScrubber" role="region" aria-label="Navegación de páginas">
+        <button type="button" class="scrub-nav-btn" data-act="page:-1" id="czPagePrev" title="Página anterior" aria-label="Página anterior">‹</button>
+        <span class="scrubber-page-pill" id="czPageLabel">Pág. 1 / 1</span>
+        <div class="scrubber-track-wrap">
+          <div class="scrubber-track"><div class="scrubber-fill" id="czPageFill"></div></div>
+          <input type="range" class="scrubber-range-input" id="czPageRange" min="1" max="1" step="1" value="1" aria-label="Ir a página" />
+        </div>
+        <button type="button" class="scrub-nav-btn" data-act="page:1" id="czPageNext" title="Siguiente página" aria-label="Siguiente página">›</button>
+        <button type="button" class="scrub-nav-btn cz-add-page-btn" data-act="addPage" title="Añadir página en blanco" aria-label="Añadir página en blanco">${ICO.plus}</button>
       </div>
 
       <aside class="cz-ed-entrybar cz-glass" id="czEntryBar" aria-label="Barra de entrada de notas">${buildEntryBar()}</aside>
@@ -1283,12 +1345,12 @@ const CzEditor = (() => {
     const tr = triggerEl ? triggerEl.getBoundingClientRect() : { left: window.innerWidth / 2, top: 80, bottom: 100, width: 0, right: window.innerWidth / 2 };
     const pr = pop.getBoundingClientRect();
     let left, top;
-    if (kind === "modes" || kind === "search") {
-      left = tr.right + 12;
+    if (kind === "ebMore" || kind === "voices") {
+      left = tr.right + 10;
       top = tr.top + tr.height / 2 - pr.height / 2;
     } else {
       left = tr.left + tr.width / 2 - pr.width / 2;
-      top = (kind === "ebMore" || kind === "voices") ? tr.top - pr.height - 10 : tr.bottom + 8;
+      top = tr.bottom + 10;
     }
     if (top < 60) top = tr.bottom + 8;
     left = Math.min(Math.max(12, left), window.innerWidth - pr.width - 12);
@@ -1437,8 +1499,9 @@ const CzEditor = (() => {
     ctx.classList.remove("hidden");
 
     const sr = lastSvg.getBoundingClientRect(), cr = ctx.getBoundingClientRect();
-    const scaleX = sr.width / (lastSvg.clientWidth || sr.width || 1);
-    const scaleY = sr.height / (lastSvg.clientHeight || sr.height || 1);
+    const { bw, bh } = svgLogicalSize(lastSvg);
+    const scaleX = sr.width / (bw || sr.width || 1);
+    const scaleY = sr.height / (bh || sr.height || 1);
     let left = sr.left + coords.x * scaleX - cr.width / 2;
     let top = sr.top + coords.y * scaleY - cr.height - 26;
     if (top < 64) top = sr.top + coords.y * scaleY + 28;
@@ -1703,23 +1766,30 @@ const CzEditor = (() => {
     applyFolioTransform();
   }
 
+  function svgLogicalSize(svg) {
+    if (!svg) return { bw: 1, bh: 1 };
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    const bw = (vb && vb.width) || parseFloat(svg.getAttribute("width")) || svg.clientWidth || 1;
+    const bh = (vb && vb.height) || parseFloat(svg.getAttribute("height")) || svg.clientHeight || 1;
+    return { bw, bh };
+  }
+
   function svgPoint(svg, e) {
     const r = svg.getBoundingClientRect();
-    const bw = svg.clientWidth || parseFloat(svg.getAttribute("width")) || r.width || 1;
-    const bh = svg.clientHeight || parseFloat(svg.getAttribute("height")) || r.height || 1;
+    const { bw, bh } = svgLogicalSize(svg);
     return { x: (e.clientX - r.left) * (bw / (r.width || 1)), y: (e.clientY - r.top) * (bh / (r.height || 1)) };
   }
   function canvasPoint(canvas, e) {
     const r = canvas.getBoundingClientRect();
-    const bw = canvas.clientWidth || parseFloat(canvas.style.width) || r.width || 1;
-    const bh = canvas.clientHeight || parseFloat(canvas.style.height) || r.height || 1;
+    const { bw, bh } = lastSvg ? svgLogicalSize(lastSvg) : { bw: r.width || 1, bh: r.height || 1 };
     return { x: (e.clientX - r.left) * (bw / (r.width || 1)), y: (e.clientY - r.top) * (bh / (r.height || 1)) };
   }
 
   function hitTestStaff(svgX, svgY) {
     const clef = staff().clef, topDia = CLEF_TOP_DIA[clef] ?? 38;
-    for (let mi = 0; mi < lastLayout.length; mi++) {
-      const info = lastLayout[mi], st = info.stave;
+    for (let li = 0; li < lastLayout.length; li++) {
+      const info = lastLayout[li], st = info.stave;
+      const mi = info.mi !== undefined ? info.mi : li;
       const sx = st.getX(), sw = st.getWidth();
       if (svgX < sx || svgX > sx + sw) continue;
       const y0 = st.getYForLine(0), y4 = st.getYForLine(4);
@@ -1818,13 +1888,12 @@ const CzEditor = (() => {
   function syncInkCanvas() {
     const canvas = $("#czInkCanvas");
     if (!canvas || !lastSvg) return;
-    const w = lastSvg.clientWidth || lastSvg.getBoundingClientRect().width;
-    const h = lastSvg.clientHeight || lastSvg.getBoundingClientRect().height;
+    const { bw: w, bh: h } = svgLogicalSize(lastSvg);
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
-    canvas.style.width = w + "px";
-    canvas.style.height = h + "px";
+    canvas.style.width = "100%";
+    canvas.style.height = "100%";
     canvas.classList.toggle("active-ink", ui.tool === "ink");
 
     const ctx = canvas.getContext("2d");
@@ -1866,8 +1935,8 @@ const CzEditor = (() => {
 
     function drawLiveBuffer() {
       liveRaf = 0;
-      const w = canvas.clientWidth || parseFloat(canvas.style.width) || 0;
-      const h = canvas.clientHeight || parseFloat(canvas.style.height) || 0;
+      if (!lastSvg) return;
+      const { bw: w, bh: h } = svgLogicalSize(lastSvg);
       if (!w || !h) return;
       const ctx = canvas.getContext("2d");
       const dpr = window.devicePixelRatio || 1;
@@ -2062,17 +2131,53 @@ const CzEditor = (() => {
     });
   }
 
+  function syncPageScrubber(pInfo) {
+    const lbl = $("#czPageLabel");
+    if (lbl) lbl.textContent = `Pág. ${pInfo.page + 1} / ${pInfo.totalPages}`;
+    const range = $("#czPageRange");
+    if (range) {
+      range.max = String(pInfo.totalPages);
+      range.value = String(pInfo.page + 1);
+    }
+    const fill = $("#czPageFill");
+    if (fill) {
+      const pct = pInfo.totalPages <= 1 ? 100 : Math.round(((pInfo.page + 1) / pInfo.totalPages) * 100);
+      fill.style.width = pct + "%";
+    }
+    const prev = $("#czPagePrev"), next = $("#czPageNext");
+    if (prev) prev.disabled = pInfo.page <= 0;
+    if (next) next.disabled = pInfo.page >= pInfo.totalPages - 1;
+
+    const head = $("#czFolioHead"), runHead = $("#czRunHead");
+    if (head) head.classList.toggle("hidden", pInfo.page > 0);
+    if (runHead) {
+      runHead.classList.toggle("hidden", pInfo.page === 0);
+      const rt = $("#czRunTitle"), rp = $("#czRunPage");
+      if (rt) rt.textContent = score.metadata.title || "Sin título";
+      if (rp) rp.textContent = `Pág. ${pInfo.page + 1}`;
+    }
+  }
+
   function renderScore() {
-    const count = displayCount();
-    ensureMeasures(count);
+    // Si el cursor avanzó a un compás de otra página, pasar automáticamente a esa página
+    const caretPage = pageForMeasure(ui.caret.m);
+    if (caretPage !== ui.page && !ui.sel) ui.page = caretPage;
+    const pInfo = pageInfo();
+    ensureMeasures(pInfo.totalMeasures);
+    syncPageScrubber(pInfo);
+
     const accent = css("--accent") || "#7a1c32";
     const ink = css("--paper-ink") || "#1a1512";
     const { svg, layout } = CzEngrave.render($("#czSvgWrap"), score, {
-      count, sel: ui.sel, ink, accent, colorVoices: ui.colorVoices
+      count: pInfo.count,
+      startMeasure: pInfo.startMeasure,
+      totalMeasures: pInfo.totalMeasures,
+      sel: ui.sel, ink, accent, colorVoices: ui.colorVoices
     });
     lastSvg = svg; lastLayout = layout;
 
-    layout.forEach((info, mi) => {
+    layout.forEach((info, li) => {
+      const mi = info.mi !== undefined ? info.mi : (pInfo.startMeasure + li);
       const st = info.stave;
       const top = st.getYForLine(0) - 36, h = st.getYForLine(4) - st.getYForLine(0) + 72;
       svg.appendChild(svgEl("rect", { x: st.getX(), y: top, width: st.getWidth(), height: h, fill: "transparent", "data-m": mi }, { cursor: ui.tool === "notes" ? "crosshair" : "default" }));
@@ -2104,8 +2209,9 @@ const CzEditor = (() => {
     const ghostLayer = svgEl("g", { class: "cz-ghost-layer" });
     svg.appendChild(ghostLayer);
 
-    if (!ui.sel && ui.tool === "notes" && layout[ui.caret.m]) {
-      const info = layout[ui.caret.m], st = info.stave;
+    const caretInfo = layout.find(x => x.mi === ui.caret.m);
+    if (!ui.sel && ui.tool === "notes" && caretInfo) {
+      const info = caretInfo, st = info.stave;
       const xs = info.voiceXs[ui.voice] || [];
       let cx;
       if (!xs.length) cx = st.getNoteStartX() + 8;
@@ -2506,7 +2612,7 @@ const CzEditor = (() => {
     }
 
     on(document, "pointerdown", e => {
-      if (ui.drawer && !e.target.closest("#czDrawer") && !e.target.closest("#czRail")) {
+      if (ui.drawer && !e.target.closest("#czDrawer") && !e.target.closest("#czTopDock")) {
         ui.drawer = null; renderRailAndDrawer();
       }
       if (ui.miniPop && !e.target.closest("#czMiniPop") && !e.target.closest("[data-act^='mini:']")) {
@@ -2532,6 +2638,7 @@ const CzEditor = (() => {
     on(root, "input", e => {
       if (e.target.id === "czLibSearch") { ui.libQuery = e.target.value; renderLibraryGrid(); }
       if (e.target.id === "czSearchInput") { ui.searchQuery = e.target.value; renderSearchResults(); }
+      if (e.target.id === "czPageRange") { goToPage(Math.max(0, (+e.target.value || 1) - 1)); }
     });
     const searchInp = $("#czSearchInput");
     if (searchInp) {
@@ -2605,7 +2712,7 @@ const CzEditor = (() => {
       }
     });
 
-    bindEntryBarGestures();
+    if ($("#czEbGrip")) bindEntryBarGestures();
     bindInkCanvas();
 
     let rt;
@@ -2629,7 +2736,7 @@ const CzEditor = (() => {
     currentDocMeta = { category: "created", createdAt: Date.now() };
     ui.tool = "notes"; ui.drawer = null; ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 };
     ui.modal = null; ui.playing = false; ui.dots = 0; ui.tuplet = null; ui.chordMode = false;
-    ui.brush = null; ui.miniPop = null; ui.pitchStrip = false; ui.zoom = 1; ui.panX = 0; ui.panY = 0;
+    ui.brush = null; ui.miniPop = null; ui.pitchStrip = false; ui.page = 0; ui.zoom = 1; ui.panX = 0; ui.panY = 0;
     undoStack.length = 0; redoStack.length = 0;
     buildDOM();
     bindEvents();

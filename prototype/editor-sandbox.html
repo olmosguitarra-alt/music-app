@@ -91,6 +91,24 @@
     </nav>
   </div>
 
+  <!-- Píldora BachGPT de Cadenza (solo referencia visual en el sandbox; sin efecto funcional) -->
+  <button class="bachgpt-fab" id="bachGptFab" type="button" title="BachGPT (referencia visual de la app principal)" aria-label="BachGPT">
+    <div class="bach-8bit-icon" aria-hidden="true">
+      <svg viewBox="0 0 16 16" width="18" height="18" shape-rendering="crispEdges">
+        <rect x="4" y="2" width="8" height="2" fill="currentColor"/>
+        <rect x="3" y="4" width="10" height="2" fill="currentColor"/>
+        <rect x="4" y="6" width="8" height="5" fill="currentColor" opacity="0.22"/>
+        <rect x="5" y="7" width="2" height="2" fill="currentColor"/>
+        <rect x="9" y="7" width="2" height="2" fill="currentColor"/>
+        <rect x="3" y="6" width="1" height="4" fill="currentColor"/>
+        <rect x="12" y="6" width="1" height="4" fill="currentColor"/>
+        <rect x="5" y="11" width="6" height="2" fill="currentColor"/>
+      </svg>
+    </div>
+    <span class="bach-fab-label">BachGPT</span>
+    <span class="bach-fab-sparkle" aria-hidden="true">✦</span>
+  </button>
+
   <!-- Pestaña mínima de Cadenza para mostrar el dock inferior cuando writing-focus está activo -->
   <button class="dock-reveal-handle hidden" id="dockRevealHandle" title="Mostrar barra de modos" aria-label="Mostrar barra de modos"><span></span></button>
 
@@ -139,11 +157,15 @@
       }));
 
       let t;
-      document.querySelectorAll(".seg-btn[data-mode]").forEach(btn => btn.addEventListener("click", () => {
-        if (btn.dataset.mode === "editor") return;
+      function showShellNote() {
         const note = document.getElementById("shellNote");
         note.classList.remove("hidden"); clearTimeout(t); t = setTimeout(() => note.classList.add("hidden"), 2200);
+      }
+      document.querySelectorAll(".seg-btn[data-mode]").forEach(btn => btn.addEventListener("click", () => {
+        if (btn.dataset.mode === "editor") return;
+        showShellNote();
       }));
+      document.getElementById("bachGptFab").addEventListener("click", showShellNote);
 
       document.getElementById("dockRevealHandle").addEventListener("click", () => {
         document.body.classList.remove("writing-focus");

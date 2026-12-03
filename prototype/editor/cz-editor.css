@@ -4,50 +4,71 @@
    Cristal templado (25% transparencia = 75% opacidad) en paneles flotantes.
    ========================================================================== */
 
-/* ---------- Lienzo y hoja proporción Carta (8.5 × 11, zoom focal igual a Modo Estudio) ---------- */
-#mode-editor { touch-action: pan-x pan-y; }
+/* ---------- Lienzo y hoja proporción Carta (8.5 × 11, sin scroll al 100%, zoom focal) ---------- */
+#mode-editor { touch-action: pan-x pan-y; max-width: 100vw; overflow: hidden; }
 #mode-editor .full-bleed-canvas {
-  padding: 68px 16px 140px 84px !important;
-  align-items: flex-start !important;
+  width: 100%;
+  height: 100%;
+  padding: 66px 18px 118px 76px !important;
+  display: flex !important;
+  align-items: center !important;
   justify-content: center !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
-}
-#mode-editor .full-bleed-canvas.is-zoomed {
   overflow: hidden !important;
-  touch-action: none !important;
+  touch-action: none;
 }
 #mode-editor .cz-zoom-wrap {
+  height: 100%;
+  max-height: 100%;
+  max-width: 100%;
+  aspect-ratio: 8.5 / 11;
   flex-shrink: 0;
   margin: 0 auto;
   overflow: hidden;
   border-radius: 6px;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
 }
 
 #mode-editor .score-folio.cz-ed-letter {
-  width: min(850px, calc(100vw - 104px));
-  height: auto;
-  min-height: calc(min(850px, calc(100vw - 104px)) * 11 / 8.5);
-  aspect-ratio: 8.5 / 11;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   max-width: none;
-  padding: clamp(20px, 3vw, 40px) clamp(18px, 3.2vw, 42px) clamp(16px, 2vw, 28px);
+  padding: clamp(12px, 2vh, 26px) clamp(14px, 2.2vw, 32px) clamp(10px, 1.4vh, 18px);
+  display: flex;
+  flex-direction: column;
   flex-shrink: 0;
   transform-origin: 0 0;
   will-change: transform;
 }
 
-#mode-editor .cz-ed-staff {
-  min-height: 0;
-  overflow-x: auto;
-  overflow-y: visible;
-  scrollbar-width: thin;
-  scrollbar-color: var(--paper-line) transparent;
+.cz-running-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-display);
+  font-size: 12px;
+  color: var(--paper-ink);
+  opacity: 0.68;
+  padding-bottom: 6px;
+  margin-bottom: 4px;
+  border-bottom: 0.5px solid var(--paper-line);
+  flex-shrink: 0;
 }
-#mode-editor .cz-ed-stage { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+
+#mode-editor .cz-ed-staff {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+#mode-editor .cz-ed-stage { position: relative; width: 100%; max-height: 100%; margin: 0 auto; }
 #mode-editor .cz-ed-svgwrap { width: 100%; position: relative; }
-#mode-editor .cz-ed-svgwrap svg { display: block; touch-action: none; }
+#mode-editor .cz-ed-svgwrap svg { display: block; width: 100%; height: auto; touch-action: none; }
 
 /* Tinta de imprenta: el negro por defecto de VexFlow adopta --paper-ink según la paleta */
 #mode-editor .cz-ed-svgwrap svg [fill="#000000"],
@@ -124,15 +145,24 @@ body.cz-inking #mode-editor .cz-ed-staff {
   box-shadow: 0 12px 32px rgba(24, 18, 14, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
-/* ---------- Barra superior minimalista (3 iconos lineales, 44×44 px) ---------- */
+/* ---------- Barra superior unificada (6 iconos lineales con aire y proporción) ---------- */
 #mode-editor .cz-ed-dock {
-  height: 52px;
-  padding: 4px 6px !important;
-  gap: 4px !important;
+  position: fixed !important;
+  top: max(10px, env(safe-area-inset-top)) !important;
+  bottom: auto !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  width: fit-content !important;
+  height: 50px;
+  padding: 4px 10px !important;
+  gap: 6px !important;
   align-items: center;
+  justify-content: center !important;
+  z-index: 70;
 }
 #mode-editor .cz-ed-dock .cz-top-btn {
-  width: 44px; height: 44px; border-radius: 50%; border: none;
+  width: 40px; height: 40px; border-radius: 50%; border: none;
   background: transparent; color: var(--text-primary);
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; flex-shrink: 0; touch-action: manipulation;
@@ -140,6 +170,7 @@ body.cz-inking #mode-editor .cz-ed-staff {
 }
 #mode-editor .cz-ed-dock .cz-top-btn:hover { background: color-mix(in srgb, var(--text-primary) 10%, transparent); }
 #mode-editor .cz-ed-dock .cz-top-btn:active { transform: scale(0.94); }
+#mode-editor .cz-ed-dock .cz-top-btn.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 #mode-editor .cz-ed-dock .cz-top-btn.open { background: var(--text-primary); color: var(--bg-canvas); }
 #mode-editor .cz-ed-dock .cz-top-btn.play {
   background: var(--accent); color: var(--accent-ink);
@@ -147,53 +178,17 @@ body.cz-inking #mode-editor .cz-ed-staff {
 }
 #mode-editor .cz-ed-dock .cz-top-btn.play:hover { filter: brightness(1.08); }
 #mode-editor .cz-ed-dock .cz-top-btn.play.listening { background: #2e6b4e; color: #f0fdf4; }
-#mode-editor .cz-ed-dock .cz-top-btn .v-ico { width: 19px; height: 19px; }
+#mode-editor .cz-ed-dock .cz-top-btn .v-ico { width: 18px; height: 18px; }
 
-/* ---------- 1. Riel lateral minimalista: 3 controles lineales (44×44 px) ---------- */
-.cz-ed-rail {
-  position: fixed;
-  left: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 54;
-  border-radius: 28px;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.cz-rail-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  touch-action: manipulation;
-  transition: background 0.16s ease, color 0.16s ease, transform 0.14s ease;
-}
-.cz-rail-btn:hover { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 10%, transparent); }
-.cz-rail-btn:active { transform: scale(0.94); }
-.cz-rail-btn.active { background: var(--accent); color: var(--accent-ink); }
-.cz-rail-btn:disabled { opacity: 0.30; cursor: default; }
-.cz-rail-btn .v-ico { width: 19px; height: 19px; }
-
-/* ---------- Panel lateral plegable de categoría ---------- */
+/* ---------- Panel plegable de Expresión y Técnica (anclado bajo barra superior) ---------- */
 .cz-ed-drawer {
   position: fixed;
-  left: 78px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 56;
-  width: min(268px, calc(100vw - 96px));
-  max-height: calc(100dvh - 160px);
+  left: 50%;
+  top: 68px;
+  transform: translateX(-50%);
+  z-index: 62;
+  width: min(320px, calc(100vw - 28px));
+  max-height: calc(100dvh - 190px);
   overflow-y: auto;
   border-radius: 20px;
   padding: 14px;
@@ -201,12 +196,12 @@ body.cz-inking #mode-editor .cz-ed-staff {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: czSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: czDropIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   scrollbar-width: thin;
 }
-@keyframes czSlideIn {
-  from { opacity: 0; transform: translateY(-50%) translateX(-10px) scale(0.97); }
-  to   { opacity: 1; transform: translateY(-50%) translateX(0) scale(1); }
+@keyframes czDropIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(-8px) scale(0.97); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
 }
 .cz-drawer-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 6px; border-bottom: 0.5px solid var(--glass-border); }
 .cz-drawer-title { font-family: var(--font-display); font-size: 15px; font-weight: 700; }
@@ -235,138 +230,140 @@ body.cz-inking #mode-editor .cz-ed-staff {
 .cz-drawer-btn .dyn { font-family: "Georgia", serif; font-style: italic; font-weight: 700; font-size: 15px; }
 .cz-drawer-btn .l { font-size: 10px; font-weight: 600; opacity: 0.85; text-align: center; }
 
-/* ---------- 2. Barra de Entrada flotante (redimensionable 4 esquinas) ---------- */
+/* ---------- 2. Barra de Entrada vertical en el margen lateral izquierdo ---------- */
 .cz-ed-entrybar {
   --eb-s: 1;
   position: fixed;
-  left: 50%;
-  bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
-  transform: translateX(-50%);
+  left: 12px;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
   z-index: 55;
-  width: fit-content;
-  max-width: calc(100vw - 24px);
-  border-radius: calc(20px * var(--eb-s));
-  padding: calc(7px * var(--eb-s)) calc(12px * var(--eb-s));
+  width: 52px;
+  max-height: calc(100dvh - 156px);
+  border-radius: 26px;
+  padding: 6px 4px;
   display: flex;
   flex-direction: column;
-  gap: calc(6px * var(--eb-s));
+  align-items: center;
+  gap: 4px;
+  overflow-y: auto;
+  scrollbar-width: none;
   user-select: none;
   -webkit-user-select: none;
   color: var(--text-primary);
-  transition: box-shadow 0.2s ease, bottom 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
-/* Mejora #3: cuando writing-focus oculta el dock inferior, la Barra de Entrada baja limpiamente */
-body.writing-focus .cz-ed-entrybar:not(.free-pos) {
-  bottom: max(22px, calc(env(safe-area-inset-bottom) + 16px));
-}
-.cz-ed-entrybar.free-pos { transform: none; }
-.cz-ed-entrybar.resizing { box-shadow: 0 18px 44px rgba(0, 0, 0, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.cz-ed-entrybar::-webkit-scrollbar { display: none; }
 
 .cz-eb-row {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: calc(4px * var(--eb-s));
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 1px 2px;
+  gap: 2px;
+  width: 100%;
 }
-.cz-eb-row::-webkit-scrollbar { display: none; }
-
-.cz-eb-grip {
-  width: calc(18px * var(--eb-s));
-  min-height: calc(36px * var(--eb-s));
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: grab;
-  touch-action: none;
-  color: var(--text-secondary);
-  opacity: 0.55;
-  flex-shrink: 0;
-}
-.cz-eb-grip:active { cursor: grabbing; opacity: 1; }
 
 .cz-eb-div {
-  width: 0.5px;
-  height: calc(24px * var(--eb-s));
+  width: 24px;
+  height: 0.5px;
   background: var(--glass-border);
-  margin: 0 calc(2px * var(--eb-s));
+  margin: 3px 0;
   flex-shrink: 0;
 }
 
 .cz-eb-btn {
-  min-width: calc(44px * var(--eb-s));
-  height: calc(44px * var(--eb-s));
-  padding: 0 calc(7px * var(--eb-s));
-  border-radius: calc(13px * var(--eb-s));
+  width: 42px;
+  min-width: 42px;
+  height: 38px;
+  padding: 0;
+  border-radius: 12px;
   border: none;
   background: transparent;
   color: var(--text-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: calc(4px * var(--eb-s));
+  gap: 3px;
   cursor: pointer;
   flex-shrink: 0;
   touch-action: manipulation;
-  transition: background 0.14s ease, color 0.14s ease, height 0.12s cubic-bezier(0.16, 1, 0.3, 1), min-width 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background 0.14s ease, color 0.14s ease;
 }
-.cz-eb-voice { padding: 0 calc(10px * var(--eb-s)); }
+.cz-eb-voice { padding: 0 4px; }
 .cz-eb-btn:hover { background: color-mix(in srgb, var(--text-primary) 11%, transparent); }
 .cz-eb-btn:active { transform: scale(0.94); }
 .cz-eb-btn.active { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .cz-eb-btn:disabled { opacity: 0.30; cursor: default; }
 .cz-eb-btn.danger { color: var(--accent); }
-.cz-eb-btn .g { font-family: "Bravura Text", "Noto Music", "Segoe UI Symbol", serif; font-size: calc(19px * var(--eb-s)); line-height: 1; }
-.cz-eb-btn .p { font-family: "Georgia", serif; font-size: calc(15px * var(--eb-s)); font-weight: 700; }
-.cz-eb-btn .t { font-size: calc(11.5px * var(--eb-s)); font-weight: 700; }
-.cz-eb-btn .v-ico { width: calc(16px * var(--eb-s)); height: calc(16px * var(--eb-s)); }
-.cz-eb-btn .vdot { width: calc(7px * var(--eb-s)); height: calc(7px * var(--eb-s)); border-radius: 50%; flex-shrink: 0; }
+.cz-eb-btn .g { font-family: "Bravura Text", "Noto Music", "Segoe UI Symbol", serif; font-size: 18px; line-height: 1; }
+.cz-eb-btn .p { font-family: "Georgia", serif; font-size: 14px; font-weight: 700; }
+.cz-eb-btn .t { font-size: 11px; font-weight: 700; }
+.cz-eb-btn .v-ico { width: 16px; height: 16px; }
+.cz-eb-btn .vdot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 .cz-eb-btn.active .vdot { box-shadow: 0 0 0 1.5px var(--accent-ink); }
 
 .cz-ed-pitchstrip {
   border-top: 0.5px solid var(--glass-border);
-  padding-top: calc(5px * var(--eb-s));
-  justify-content: space-between;
+  padding-top: 4px;
 }
 .cz-ed-pitchstrip.hidden { display: none !important; }
-.cz-eb-status {
-  font-size: calc(11px * var(--eb-s));
-  font-weight: 600;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  margin-left: auto;
-  padding: 0 4px;
-}
+.cz-eb-status { display: none; }
 
-/* 4 manijas táctiles de redimensionado en las esquinas de la Barra de Entrada */
-.cz-kp-rz {
-  position: absolute;
-  width: 22px;
-  height: 22px;
-  z-index: 6;
-  touch-action: none;
+/* ---------- Barra de progreso de páginas (estilo Modo Estudio PDF) ---------- */
+.cz-page-scrubber {
+  position: fixed;
+  left: 50%;
+  bottom: max(70px, calc(env(safe-area-inset-bottom) + 64px));
+  transform: translateX(-50%);
+  z-index: 56;
+  height: 36px;
+  width: min(420px, calc(100vw - 140px));
+  padding: 0 10px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 8px;
 }
-.cz-kp-rz::after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  opacity: 0.25;
-  transition: opacity 0.16s ease, transform 0.16s ease;
+.cz-page-scrubber .scrubber-track-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 60px;
+  height: 24px;
+  display: flex;
+  align-items: center;
 }
-.cz-kp-rz:hover::after,
-.cz-ed-entrybar.resizing .cz-kp-rz::after { opacity: 0.72; transform: scale(1.12); }
-.cz-kp-rz.nw { top: 0; left: 0; cursor: nwse-resize; }
-.cz-kp-rz.nw::after { border-top: 2px solid var(--text-secondary); border-left: 2px solid var(--text-secondary); border-top-left-radius: 4px; }
-.cz-kp-rz.ne { top: 0; right: 0; cursor: nesw-resize; }
-.cz-kp-rz.ne::after { border-top: 2px solid var(--text-secondary); border-right: 2px solid var(--text-secondary); border-top-right-radius: 4px; }
-.cz-kp-rz.sw { bottom: 0; left: 0; cursor: nesw-resize; }
-.cz-kp-rz.sw::after { border-bottom: 2px solid var(--text-secondary); border-left: 2px solid var(--text-secondary); border-bottom-left-radius: 4px; }
-.cz-kp-rz.se { bottom: 0; right: 0; cursor: nwse-resize; }
-.cz-kp-rz.se::after { border-bottom: 2px solid var(--text-secondary); border-right: 2px solid var(--text-secondary); border-bottom-right-radius: 4px; }
+.cz-page-scrubber .scrubber-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  overflow: hidden;
+}
+.cz-page-scrubber .scrubber-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.16s ease;
+}
+.cz-page-scrubber .scrubber-range-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.cz-page-scrubber .scrub-nav-btn {
+  width: 28px; height: 28px; border-radius: 50%; border: none; background: transparent;
+  color: var(--text-primary); font-size: 17px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+}
+.cz-page-scrubber .scrub-nav-btn:disabled { opacity: 0.28; cursor: default; }
+.cz-page-scrubber .scrub-nav-btn:not(:disabled):hover { background: color-mix(in srgb, var(--text-primary) 10%, transparent); }
+.cz-page-scrubber .scrubber-page-pill {
+  font-size: 11.5px; font-weight: 700; color: var(--text-secondary); white-space: nowrap;
+}
+.cz-page-scrubber .cz-add-page-btn .v-ico { width: 15px; height: 15px; }
 
 /* ---------- 3. Popover contextual junto a la nota seleccionada ---------- */
 .cz-ed-ctx {
@@ -627,72 +624,51 @@ body.cz-inking .cz-ed-dock {
 
 /* ---------- Tablet (vertical y horizontal: ej. TCL NXTPAPER 14 / iPad) ---------- */
 @media (max-width: 1024px) {
-  #mode-editor .full-bleed-canvas { padding: 74px 14px 154px 78px !important; }
-  #mode-editor .score-folio.cz-ed-letter { width: calc(100vw - 92px); min-height: calc((100vw - 92px) * 11 / 8.5); }
-  .cz-ed-rail { left: 10px; }
-  .cz-ed-drawer { left: 74px; }
-  .cz-ed-entrybar { max-width: calc(100vw - 20px); }
+  #mode-editor .full-bleed-canvas { padding: 66px 14px 116px 70px !important; }
+  .cz-ed-entrybar { left: 10px; }
 }
 
 @media (max-width: 900px) {
   .cz-ed-row2, .cz-ed-row3 { grid-template-columns: 1fr; }
 }
 
-/* ---------- Teléfono (≤ 640px): thumb-zone + píldora colapsada + bottom-sheet ---------- */
+/* ---------- Teléfono (≤ 640px): hoja limpia + barra lateral izquierda + barra superior compacta ---------- */
 @media (max-width: 640px) {
-  #mode-editor .full-bleed-canvas {
-    padding: 68px 8px 168px 8px !important;
+  #mode-editor .cz-ed-dock {
+    height: 44px;
+    padding: 3px 6px !important;
+    gap: 2px !important;
   }
-  #mode-editor .score-folio.cz-ed-letter {
-    width: calc(100vw - 16px);
-    min-height: calc((100vw - 16px) * 11 / 8.5);
-    padding: 16px 12px 14px;
+  #mode-editor .cz-ed-dock .cz-top-btn { width: 34px; height: 34px; }
+  #mode-editor .cz-ed-dock .cz-top-btn .v-ico { width: 16px; height: 16px; }
+
+  #mode-editor .full-bleed-canvas {
+    padding: 60px 8px 110px 56px !important;
+  }
+  #mode-editor .cz-zoom-wrap {
+    width: 100%;
+    height: auto;
+    max-height: 100%;
   }
   #mode-editor .folio-header {
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     text-align: center;
   }
-
-  /* Riel lateral colapsado en píldora horizontal discreta encima de la Barra de Entrada */
-  .cz-ed-rail {
-    left: 50%;
-    top: auto;
-    bottom: max(136px, calc(env(safe-area-inset-bottom) + 128px));
-    transform: translateX(-50%);
-    flex-direction: row;
-    padding: 4px 6px;
-    border-radius: 999px;
-    gap: 4px;
+  .cz-ed-entrybar {
+    left: 6px;
+    width: 44px;
+    padding: 4px 2px;
+    max-height: calc(100dvh - 150px);
   }
-  body.writing-focus .cz-ed-rail {
-    bottom: max(80px, calc(env(safe-area-inset-bottom) + 74px));
+  .cz-eb-btn { width: 38px; min-width: 38px; height: 36px; }
+  .cz-page-scrubber {
+    width: calc(100vw - 100px);
+    bottom: max(66px, calc(env(safe-area-inset-bottom) + 60px));
+    padding: 0 8px;
+    gap: 5px;
   }
-
-  /* Barra de Entrada anclada en zona de pulgar (thumb-zone) con scroll horizontal fluido */
-  .cz-ed-entrybar,
-  .cz-ed-entrybar.free-pos {
-    left: 8px !important;
-    right: 8px !important;
-    top: auto !important;
-    width: auto !important;
-    max-width: none !important;
-    transform: none !important;
-    border-radius: 20px;
-    padding: 6px 8px;
-    bottom: max(72px, calc(env(safe-area-inset-bottom) + 64px));
-  }
-  body.writing-focus .cz-ed-entrybar,
-  body.writing-focus .cz-ed-entrybar.free-pos {
-    bottom: max(14px, calc(env(safe-area-inset-bottom) + 10px));
-  }
-  .cz-eb-row {
-    -webkit-overflow-scrolling: touch;
-    scroll-snap-type: x proximity;
-  }
-  .cz-eb-btn { scroll-snap-align: start; }
-  .cz-eb-grip, .cz-kp-rz { display: none !important; }
 
   /* Paneles plegables y mini-popovers convertidos en bottom-sheet deslizable */
   .cz-ed-drawer,
