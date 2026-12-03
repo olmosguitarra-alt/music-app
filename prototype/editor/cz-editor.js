@@ -1435,8 +1435,9 @@ const CzEditor = (() => {
     ctx.classList.remove("hidden");
 
     const sr = lastSvg.getBoundingClientRect(), cr = ctx.getBoundingClientRect();
-    const scaleX = sr.width / (lastSvg.clientWidth || sr.width || 1);
-    const scaleY = sr.height / (lastSvg.clientHeight || sr.height || 1);
+    const { bw, bh } = svgLogicalSize(lastSvg);
+    const scaleX = sr.width / (bw || sr.width || 1);
+    const scaleY = sr.height / (bh || sr.height || 1);
     let left = sr.left + coords.x * scaleX - cr.width / 2;
     let top = sr.top + coords.y * scaleY - cr.height - 26;
     if (top < 64) top = sr.top + coords.y * scaleY + 28;
@@ -1663,11 +1664,19 @@ const CzEditor = (() => {
     if (style) Object.assign(el.style, style);
     return el;
   }
+  function svgLogicalSize(svg) {
+    if (!svg) return { bw: 1, bh: 1 };
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    const bw = (vb && vb.width) || parseFloat(svg.getAttribute("width")) || svg.clientWidth || 1;
+    const bh = (vb && vb.height) || parseFloat(svg.getAttribute("height")) || svg.clientHeight || 1;
+    return { bw, bh };
+  }
+
   function applyFolioZoom(z) {
     const clamped = Math.min(2.2, Math.max(0.65, z));
     ui.zoom = Math.abs(clamped - 1) < 0.03 ? 1 : Number(clamped.toFixed(3));
     const folio = $(".score-folio.cz-ed-letter");
-    if (folio) folio.style.transform = ui.zoom === 1 ? "" : `scale(${ui.zoom})`;
+    if (folio) folio.style.setProperty("--cz-zoom", String(ui.zoom));
     const pill = $("#czZoomPill");
     if (pill) {
       pill.textContent = `${Math.round(ui.zoom * 100)}% · 1:1`;
@@ -1678,14 +1687,12 @@ const CzEditor = (() => {
 
   function svgPoint(svg, e) {
     const r = svg.getBoundingClientRect();
-    const bw = svg.clientWidth || parseFloat(svg.getAttribute("width")) || r.width || 1;
-    const bh = svg.clientHeight || parseFloat(svg.getAttribute("height")) || r.height || 1;
+    const { bw, bh } = svgLogicalSize(svg);
     return { x: (e.clientX - r.left) * (bw / (r.width || 1)), y: (e.clientY - r.top) * (bh / (r.height || 1)) };
   }
   function canvasPoint(canvas, e) {
     const r = canvas.getBoundingClientRect();
-    const bw = canvas.clientWidth || parseFloat(canvas.style.width) || r.width || 1;
-    const bh = canvas.clientHeight || parseFloat(canvas.style.height) || r.height || 1;
+    const { bw, bh } = lastSvg ? svgLogicalSize(lastSvg) : { bw: r.width || 1, bh: r.height || 1 };
     return { x: (e.clientX - r.left) * (bw / (r.width || 1)), y: (e.clientY - r.top) * (bh / (r.height || 1)) };
   }
 
@@ -1791,13 +1798,12 @@ const CzEditor = (() => {
   function syncInkCanvas() {
     const canvas = $("#czInkCanvas");
     if (!canvas || !lastSvg) return;
-    const w = lastSvg.clientWidth || lastSvg.getBoundingClientRect().width;
-    const h = lastSvg.clientHeight || lastSvg.getBoundingClientRect().height;
+    const { bw: w, bh: h } = svgLogicalSize(lastSvg);
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
-    canvas.style.width = w + "px";
-    canvas.style.height = h + "px";
+    canvas.style.width = "100%";
+    canvas.style.height = "100%";
     canvas.classList.toggle("active-ink", ui.tool === "ink");
 
     const ctx = canvas.getContext("2d");
@@ -1839,8 +1845,8 @@ const CzEditor = (() => {
 
     function drawLiveBuffer() {
       liveRaf = 0;
-      const w = canvas.clientWidth || parseFloat(canvas.style.width) || 0;
-      const h = canvas.clientHeight || parseFloat(canvas.style.height) || 0;
+      if (!lastSvg) return;
+      const { bw: w, bh: h } = svgLogicalSize(lastSvg);
       if (!w || !h) return;
       const ctx = canvas.getContext("2d");
       const dpr = window.devicePixelRatio || 1;

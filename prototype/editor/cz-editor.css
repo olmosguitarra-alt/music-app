@@ -4,38 +4,42 @@
    Cristal templado (25% transparencia = 75% opacidad) en paneles flotantes.
    ========================================================================== */
 
-/* ---------- Lienzo y hoja proporción Carta (8.5 × 11, estilo PDF en Estudio) ---------- */
+/* ---------- Contenedor raíz y hoja proporción Carta (8.5 × 11) ---------- */
+#mode-editor {
+  max-width: 100vw;
+  overflow: hidden;
+}
 #mode-editor .full-bleed-canvas {
-  padding: 68px 16px 140px 84px !important;
+  width: 100%;
+  height: 100%;
+  padding: 72px 16px 148px 76px !important;
   align-items: flex-start !important;
-  justify-content: center !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
+  justify-content: flex-start !important;
+  overflow: auto !important;
   -webkit-overflow-scrolling: touch;
 }
 
 #mode-editor .score-folio.cz-ed-letter {
-  width: min(850px, calc(100vw - 104px));
+  --folio-base-w: min(850px, calc(100vw - 96px));
+  --cz-zoom: 1;
+  width: calc(var(--folio-base-w) * var(--cz-zoom));
   height: auto;
-  min-height: calc(min(850px, calc(100vw - 104px)) * 11 / 8.5);
+  min-height: calc(var(--folio-base-w) * var(--cz-zoom) * 11 / 8.5);
   aspect-ratio: 8.5 / 11;
   max-width: none;
-  padding: clamp(20px, 3vw, 40px) clamp(18px, 3.2vw, 42px) clamp(16px, 2vw, 28px);
+  margin: 0 auto;
+  padding: clamp(18px, 3vw, 38px) clamp(14px, 3vw, 40px) clamp(16px, 2vw, 28px);
   flex-shrink: 0;
-  transform-origin: top center;
-  will-change: transform;
 }
 
 #mode-editor .cz-ed-staff {
   min-height: 0;
-  overflow-x: auto;
-  overflow-y: visible;
-  scrollbar-width: thin;
-  scrollbar-color: var(--paper-line) transparent;
+  width: 100%;
+  overflow: visible;
 }
-#mode-editor .cz-ed-stage { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+#mode-editor .cz-ed-stage { position: relative; width: 100%; margin: 0 auto; }
 #mode-editor .cz-ed-svgwrap { width: 100%; position: relative; }
-#mode-editor .cz-ed-svgwrap svg { display: block; touch-action: pan-x pan-y; }
+#mode-editor .cz-ed-svgwrap svg { display: block; width: 100%; height: auto; touch-action: pan-x pan-y; }
 
 /* Tinta de imprenta: el negro por defecto de VexFlow adopta --paper-ink según la paleta */
 #mode-editor .cz-ed-svgwrap svg [fill="#000000"],
@@ -116,10 +120,19 @@ body.cz-inking #mode-editor .cz-ed-staff {
 
 /* ---------- Barra superior minimalista (3 iconos lineales, 44×44 px) ---------- */
 #mode-editor .cz-ed-dock {
-  height: 52px;
-  padding: 4px 6px !important;
+  position: fixed !important;
+  top: max(10px, env(safe-area-inset-top)) !important;
+  bottom: auto !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  width: fit-content !important;
+  height: 50px;
+  padding: 3px 6px !important;
   gap: 4px !important;
   align-items: center;
+  justify-content: center !important;
+  z-index: 70;
 }
 #mode-editor .cz-ed-dock .cz-top-btn {
   width: 44px; height: 44px; border-radius: 50%; border: none;
@@ -285,17 +298,17 @@ body.writing-focus .cz-ed-entrybar:not(.free-pos) {
 }
 
 .cz-eb-btn {
-  min-width: calc(44px * var(--eb-s));
+  min-width: calc(38px * var(--eb-s));
   height: calc(44px * var(--eb-s));
-  padding: 0 calc(7px * var(--eb-s));
-  border-radius: calc(13px * var(--eb-s));
+  padding: 0 calc(5px * var(--eb-s));
+  border-radius: calc(12px * var(--eb-s));
   border: none;
   background: transparent;
   color: var(--text-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: calc(4px * var(--eb-s));
+  gap: calc(3px * var(--eb-s));
   cursor: pointer;
   flex-shrink: 0;
   touch-action: manipulation;
@@ -617,10 +630,10 @@ body.cz-inking .cz-ed-dock {
 
 /* ---------- Tablet (vertical y horizontal: ej. TCL NXTPAPER 14 / iPad) ---------- */
 @media (max-width: 1024px) {
-  #mode-editor .full-bleed-canvas { padding: 74px 14px 154px 78px !important; }
-  #mode-editor .score-folio.cz-ed-letter { width: calc(100vw - 92px); min-height: calc((100vw - 92px) * 11 / 8.5); }
+  #mode-editor .full-bleed-canvas { padding: 72px 12px 150px 72px !important; }
+  #mode-editor .score-folio.cz-ed-letter { --folio-base-w: calc(100vw - 84px); }
   .cz-ed-rail { left: 10px; }
-  .cz-ed-drawer { left: 74px; }
+  .cz-ed-drawer { left: 72px; }
   .cz-ed-entrybar { max-width: calc(100vw - 20px); }
 }
 
@@ -628,15 +641,22 @@ body.cz-inking .cz-ed-dock {
   .cz-ed-row2, .cz-ed-row3 { grid-template-columns: 1fr; }
 }
 
-/* ---------- Teléfono (≤ 640px): thumb-zone + píldora colapsada + bottom-sheet ---------- */
+/* ---------- Teléfono (≤ 640px): todo dentro de 100vw, thumb-zone + bottom-sheet ---------- */
 @media (max-width: 640px) {
+  #mode-editor .cz-ed-dock {
+    left: auto !important;
+    right: 58px !important;
+    transform: none !important;
+    height: 46px;
+    padding: 2px 4px !important;
+  }
+  #mode-editor .cz-ed-dock .cz-top-btn { width: 40px; height: 40px; }
   #mode-editor .full-bleed-canvas {
-    padding: 68px 8px 168px 8px !important;
+    padding: 66px 8px 164px 8px !important;
   }
   #mode-editor .score-folio.cz-ed-letter {
-    width: calc(100vw - 16px);
-    min-height: calc((100vw - 16px) * 11 / 8.5);
-    padding: 16px 12px 14px;
+    --folio-base-w: calc(100vw - 16px);
+    padding: 14px 10px 14px;
   }
   #mode-editor .folio-header {
     flex-direction: column;
