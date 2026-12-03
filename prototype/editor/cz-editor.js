@@ -2299,10 +2299,14 @@ const CzEditor = (() => {
         targetNoteId = res.noteId;
       }
     } else if (res.kind === "beam" && res.noteIds && res.noteIds.length >= 2) {
+      const NEXT_SMALLER = { q: "8", "8": "16", "16": "32", "32": "64", "64": "64" };
       const gid = "bg-" + M.genId();
       res.noteIds.forEach(nid => {
         const loc = findNote(nid);
         if (loc && !loc.note.rest) {
+          if (res.alreadyBeamed || loc.note.duration === "q") {
+            loc.note.duration = NEXT_SMALLER[loc.note.duration] || loc.note.duration;
+          }
           loc.note.beamGroup = gid;
           loc.note.beamBreak = false;
           loc.note.unbeamed = false;
@@ -2311,9 +2315,21 @@ const CzEditor = (() => {
       converted = true;
       targetNoteId = res.noteIds[0];
     } else if (res.kind === "unbeam" && res.noteIds && res.noteIds.length >= 2) {
+      const PREV_LARGER = { "64": "32", "32": "16", "16": "8" };
       const info = lastLayout.find(x => x.mi === res.mi);
       const locs = res.noteIds.map(nid => ({ nid, loc: findNote(nid), meta: info ? info.notes.find(n => n.id === nid) : null })).filter(x => x.loc);
-      if (locs.length === 2) {
+      const hasExtraBeams = locs.some(x => PREV_LARGER[x.loc.note.duration]);
+      if (hasExtraBeams) {
+        // Quita una línea de barra por cada corte vertical (64→32→16→8) manteniendo el grupo
+        locs.forEach(x => {
+          if (PREV_LARGER[x.loc.note.duration]) {
+            x.loc.note.duration = PREV_LARGER[x.loc.note.duration];
+          }
+        });
+        res.label = "Corte vertical → Quitar 1 línea de barra";
+        converted = true;
+        targetNoteId = locs[0].nid;
+      } else if (locs.length === 2) {
         locs.forEach(x => { x.loc.note.beamGroup = null; x.loc.note.beamBreak = true; x.loc.note.unbeamed = true; });
         converted = true;
         targetNoteId = locs[0].nid;

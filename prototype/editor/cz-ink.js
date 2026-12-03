@@ -304,14 +304,16 @@ const CzInk = (() => {
       }
     }
 
-    // 1d. Gesto LÍNEA DIAGONAL / HORIZONTAL uniendo 2+ plicas de corcheas/semicorcheas/fusas/semifusas → Agrupar
+    // 1d. Gesto LÍNEA DIAGONAL / HORIZONTAL uniendo 2+ plicas:
+    //     - Si estaban sueltas (corcheas/semicorcheas/fusas/semifusas o negras) → las agrupa
+    //     - Si ya estaban agrupadas por barra → añade otra línea de barra y subdivide (8→16→32→64)
     if (ms.length === 1 && layout) {
       const m = ms[0];
       const p0 = m.pts[0], p1 = m.pts[m.pts.length - 1];
       const dx = Math.abs(p1.x - p0.x), dy = Math.abs(p1.y - p0.y);
       const isBeamLine = dx >= sp * 1.7 && dy / (dx || 1) < 1.15 && m.xReversals <= 1 && m.yReversals <= 1;
       if (isBeamLine) {
-        const BEAMABLE = new Set(["8", "16", "32", "64"]);
+        const BEAMABLE = new Set(["q", "8", "16", "32", "64"]);
         const leftX = Math.min(p0.x, p1.x) - sp * 0.7;
         const rightX = Math.max(p0.x, p1.x) + sp * 0.7;
         for (let li = 0; li < layout.length; li++) {
@@ -330,13 +332,17 @@ const CzInk = (() => {
             const vi = matched[0].vi;
             const sameVoice = matched.filter(n => n.vi === vi).sort((a, b) => a.idx - b.idx);
             if (sameVoice.length >= 2) {
+              const alreadyBeamed = sameVoice.every(n => n.beamed);
               return {
                 kind: "beam",
                 mi: info.mi,
                 vi,
                 noteIds: sameVoice.map(n => n.id),
+                alreadyBeamed,
                 confidence: 0.95,
-                label: `Línea diagonal → Agrupar ${sameVoice.length} notas`,
+                label: alreadyBeamed
+                  ? `Barra adicional → Subdividir ${sameVoice.length} notas`
+                  : `Línea diagonal → Agrupar ${sameVoice.length} notas`,
                 box: gBox
               };
             }
