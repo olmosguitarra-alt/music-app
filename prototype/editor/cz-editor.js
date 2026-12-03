@@ -104,7 +104,7 @@ const CzEditor = (() => {
     metronome: false,     // Fase B: metrónomo en reproducción
     mutedVoices: [false, false, false, false],
     searchQuery: "",      // Fase B: Buscador Universal (Ctrl+K)
-    zoom: 1,              // Zoom exclusivo del lienzo blanco (menús siempre al 100%)
+    zoom: 1, panX: 0, panY: 0, // Motor de zoom focal + paneo (idéntico al Modo Estudio)
     expMenuOpen: false,
     libFilter: "all", libQuery: "", libSort: "modified"
   };
@@ -1665,32 +1665,42 @@ const CzEditor = (() => {
     if (style) Object.assign(el.style, style);
     return el;
   }
-  function applyFolioZoom(z) {
-    const clamped = Math.min(2.2, Math.max(0.65, z));
-    ui.zoom = Math.abs(clamped - 1) < 0.03 ? 1 : Number(clamped.toFixed(3));
-    const folio = $(".score-folio.cz-ed-letter");
+  const MIN_ZOOM = 1.0, MAX_ZOOM = 3.5;
+
+  function clampFolioPan() {
     const wrap = $("#czZoomWrap");
-    const scroller = $(".full-bleed-canvas");
-    if (folio && wrap) {
-      if (ui.zoom === 1) {
-        folio.style.transform = "";
-        wrap.style.width = "";
-        wrap.style.height = "";
-      } else {
-        const bw = folio.offsetWidth || 600;
-        const bh = folio.offsetHeight || 780;
-        folio.style.transform = `scale(${ui.zoom})`;
-        wrap.style.width = Math.round(bw * ui.zoom) + "px";
-        wrap.style.height = Math.round(bh * ui.zoom) + "px";
-      }
+    if (ui.zoom <= 1.01) {
+      ui.zoom = 1.0; ui.panX = 0; ui.panY = 0;
+      return;
     }
-    if (scroller) scroller.classList.toggle("is-zoomed", ui.zoom > 1);
+    if (!wrap) return;
+    const minPanX = wrap.clientWidth * (1 - ui.zoom);
+    const minPanY = wrap.clientHeight * (1 - ui.zoom);
+    ui.panX = Math.max(minPanX, Math.min(0, ui.panX));
+    ui.panY = Math.max(minPanY, Math.min(0, ui.panY));
+  }
+
+  function applyFolioTransform() {
+    const folio = $(".score-folio.cz-ed-letter");
+    const scroller = $(".full-bleed-canvas");
+    if (folio) {
+      folio.style.transform = ui.zoom <= 1.01
+        ? ""
+        : `translate3d(${ui.panX}px, ${ui.panY}px, 0) scale(${ui.zoom})`;
+    }
+    if (scroller) scroller.classList.toggle("is-zoomed", ui.zoom > 1.01);
     const pill = $("#czZoomPill");
     if (pill) {
       pill.textContent = `${Math.round(ui.zoom * 100)}% · 1:1`;
-      pill.classList.toggle("hidden", ui.zoom === 1);
+      pill.classList.toggle("hidden", ui.zoom <= 1.01);
     }
     if (ui.sel) renderContextPopover();
+  }
+
+  function applyFolioZoom(z) {
+    ui.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
+    clampFolioPan();
+    applyFolioTransform();
   }
 
   function svgPoint(svg, e) {
@@ -2366,59 +2376,132 @@ const CzEditor = (() => {
     on(document, "gesturestart", e => { if (visible()) e.preventDefault(); }, { passive: false });
     on(document, "gesturechange", e => { if (visible()) e.preventDefault(); }, { passive: false });
     on(document, "touchmove", e => {
-      if (visible() && e.touches.length === 2) e.preventDefault();
+      if (visible() && e.touches.length >= 2) e.preventDefault();
     }, { passive: false });
 
-    // Gestos táctiles sobre el lienzo: pinch-to-zoom SOLO en el folio blanco + 2 dedos Undo / 3 dedos Redo
+    // Motor de zoom táctil focal + paneo (idéntico al Modo Estudio de Cadenza: Pointer Events en capture)
     const canvasEl = $(".full-bleed-canvas");
     if (canvasEl) {
-      let mt = null;
-      let pinch = null;
-      on(canvasEl, "touchstart", e => {
-        if (e.touches.length === 2) {
-          // Indicar al navegador desde touchstart que JS maneja el pellizco (evita touchcancel en Chrome Android)
-          e.preventDefault();
-          const [t0, t1] = e.touches;
-          const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-          pinch = { d0: Math.max(10, dist), z0: ui.zoom, active: false };
-          mt = { count: Math.max(mt ? mt.count : 0, 2), startT: Date.now(), pts: [{ x: t0.clientX, y: t0.clientY }, { x: t1.clientX, y: t1.clientY }], moved: false };
-        } else if (e.touches.length === 3) {
-          pinch = null;
-          const pts = Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY }));
-          mt = { count: 3, startT: Date.now(), pts, moved: false };
-        }
-      }, { passive: false });
-      on(canvasEl, "touchmove", e => {
-        if (e.touches.length === 2 && pinch) {
-          e.preventDefault();
-          const [t0, t1] = e.touches;
-          const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-          if (pinch.active || Math.abs(dist - pinch.d0) > 5) {
-            pinch.active = true;
-            if (mt) mt.moved = true;
-            applyFolioZoom(pinch.z0 * (dist / pinch.d0));
+      const activeTouches = new Map();
+      let lastDist = 0;
+      let lastMid = null;
+      let singleLast = null;
+      let maxTouchCount = 0;
+      let touchStartT = 0;
+      let movedGesture = false;
+
+      on(canvasEl, "pointerdown", e => {
+        if (e.pointerType !== "touch") return;
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouches.size === 1) {
+          touchStartT = Date.now();
+          maxTouchCount = 1;
+          movedGesture = false;
+          singleLast = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        } else {
+          maxTouchCount = Math.max(maxTouchCount, activeTouches.size);
+          singleLast = null;
+          if (activeTouches.size >= 2) {
+            const pts = Array.from(activeTouches.values());
+            lastDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+            lastMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
           }
+        }
+      }, { capture: true });
+
+      on(canvasEl, "pointermove", e => {
+        if (e.pointerType !== "touch" || !activeTouches.has(e.pointerId)) return;
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activeTouches.size >= 2) {
+          e.preventDefault();
+          const pts = Array.from(activeTouches.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+
+          if (lastDist > 8 && lastMid) {
+            const wrap = $("#czZoomWrap") || canvasEl;
+            const r = wrap.getBoundingClientRect();
+            const rawFactor = dist / lastDist;
+            // Limitar saltos bruscos de hardware táctil (igual que Modo Estudio)
+            const factor = Math.max(0.82, Math.min(1.22, rawFactor));
+            const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, ui.zoom * factor));
+            const scaleRatio = nextScale / ui.zoom;
+
+            if (Math.abs(dist - lastDist) > 1.5 || Math.hypot(mid.x - lastMid.x, mid.y - lastMid.y) > 2) {
+              movedGesture = true;
+            }
+            const anchorX = mid.x - r.left;
+            const anchorY = mid.y - r.top;
+            ui.panX = anchorX - (anchorX - ui.panX) * scaleRatio + (mid.x - lastMid.x);
+            ui.panY = anchorY - (anchorY - ui.panY) * scaleRatio + (mid.y - lastMid.y);
+            ui.zoom = nextScale;
+            clampFolioPan();
+            applyFolioTransform();
+          }
+          lastDist = dist;
+          lastMid = mid;
           return;
         }
-        if (!mt) return;
-        for (let i = 0; i < Math.min(e.touches.length, mt.pts.length); i++) {
-          if (Math.hypot(e.touches[i].clientX - mt.pts[i].x, e.touches[i].clientY - mt.pts[i].y) > 18) mt.moved = true;
+
+        // 1 dedo: paneo suave cuando hay zoom activo; scroll vertical natural sobre pentagrama al 100%
+        if (activeTouches.size === 1 && singleLast && singleLast.id === e.pointerId) {
+          const dx = e.clientX - singleLast.x;
+          const dy = e.clientY - singleLast.y;
+          if (Math.hypot(dx, dy) > 4) movedGesture = true;
+          // No interferir si se está arrastrando verticalmente una nota ya seleccionada
+          const onSelNote = e.target && e.target.dataset && e.target.dataset.id === ui.sel;
+          if (!onSelNote && movedGesture) {
+            if (ui.zoom > 1.01) {
+              e.preventDefault();
+              ui.panX += dx;
+              ui.panY += dy;
+              clampFolioPan();
+              applyFolioTransform();
+            } else if (e.target && e.target.closest(".cz-ed-stage")) {
+              canvasEl.scrollTop -= dy;
+            }
+          }
+          singleLast.x = e.clientX;
+          singleLast.y = e.clientY;
         }
-      }, { passive: false });
-      on(canvasEl, "touchend", e => {
-        if (e.touches.length < 2) pinch = null;
-        if (!mt || e.touches.length > 0) return;
-        const dt = Date.now() - mt.startT;
-        const cnt = mt.count, moved = mt.moved;
-        mt = null;
-        if (moved || dt > 280) return;
-        if (cnt === 2) { undo(); toast("Deshacer (2 dedos)"); }
-        else if (cnt === 3) { redo(); toast("Rehacer (3 dedos)"); }
-      }, { passive: true });
+      }, { capture: true });
+
+      const endTouch = e => {
+        if (e.pointerType !== "touch") return;
+        activeTouches.delete(e.pointerId);
+        if (activeTouches.size < 2) {
+          lastDist = 0;
+          lastMid = null;
+        }
+        if (activeTouches.size === 0) {
+          const dt = Date.now() - touchStartT;
+          const cnt = maxTouchCount, moved = movedGesture;
+          singleLast = null; maxTouchCount = 0; movedGesture = false;
+          if (!moved && dt <= 280) {
+            if (cnt === 2) { undo(); toast("Deshacer (2 dedos)"); }
+            else if (cnt === 3) { redo(); toast("Rehacer (3 dedos)"); }
+          }
+        }
+      };
+      on(canvasEl, "pointerup", endTouch, { capture: true });
+      on(canvasEl, "pointercancel", endTouch, { capture: true });
+
       on(canvasEl, "wheel", e => {
         if (!e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
-        applyFolioZoom(ui.zoom * (e.deltaY < 0 ? 1.08 : 0.92));
+        const wrap = $("#czZoomWrap") || canvasEl;
+        const r = wrap.getBoundingClientRect();
+        const factor = e.deltaY < 0 ? 1.1 : 0.9;
+        const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, ui.zoom * factor));
+        const scaleRatio = nextScale / ui.zoom;
+        const anchorX = e.clientX - r.left;
+        const anchorY = e.clientY - r.top;
+        ui.panX = anchorX - (anchorX - ui.panX) * scaleRatio;
+        ui.panY = anchorY - (anchorY - ui.panY) * scaleRatio;
+        ui.zoom = nextScale;
+        clampFolioPan();
+        applyFolioTransform();
       }, { passive: false });
     }
 
@@ -2546,7 +2629,7 @@ const CzEditor = (() => {
     currentDocMeta = { category: "created", createdAt: Date.now() };
     ui.tool = "notes"; ui.drawer = null; ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 };
     ui.modal = null; ui.playing = false; ui.dots = 0; ui.tuplet = null; ui.chordMode = false;
-    ui.brush = null; ui.miniPop = null; ui.pitchStrip = false; ui.zoom = 1;
+    ui.brush = null; ui.miniPop = null; ui.pitchStrip = false; ui.zoom = 1; ui.panX = 0; ui.panY = 0;
     undoStack.length = 0; redoStack.length = 0;
     buildDOM();
     bindEvents();
