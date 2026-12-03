@@ -96,15 +96,8 @@ const CzEngrave = (() => {
     const usable = W - 20;
 
     const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
-    const H = systems * sysH + 34;
-    renderer.resize(W, H);
+    renderer.resize(W, systems * sysH + 34);
     const ctx = renderer.getContext();
-    const rootSvg = container.querySelector("svg");
-    if (rootSvg) {
-      rootSvg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-      rootSvg.style.width = "100%";
-      rootSvg.style.height = "auto";
-    }
     ctx.setFillStyle(view.ink); ctx.setStrokeStyle(view.ink);
     const textFont = score.settings.textFont;
 

@@ -104,7 +104,6 @@ const CzEditor = (() => {
     metronome: false,     // Fase B: metrónomo en reproducción
     mutedVoices: [false, false, false, false],
     searchQuery: "",      // Fase B: Buscador Universal (Ctrl+K)
-    zoom: 1,              // Zoom exclusivo del folio (no afecta barras flotantes)
     expMenuOpen: false,
     libFilter: "all", libQuery: "", libSort: "modified"
   };
@@ -802,7 +801,6 @@ const CzEditor = (() => {
       case "revertInk": return revertLastInk();
       case "bar": return actBarline(arg);
       case "barAt": return actBarlineAt(arg, +arg2);
-      case "resetZoom": return applyFolioZoom(1);
       case "addMeasure": closeMiniPop(); return actAddMeasure();
       case "pbSpeed": score.settings.playbackSpeed = +arg; closeMiniPop(); toast(`Velocidad de estudio: ${arg}%`); return render();
       case "pbMetro": ui.metronome = !ui.metronome; openMiniPop("playback", $("[data-act='play']")); return toast(ui.metronome ? "Metrónomo activado" : "Metrónomo desactivado");
@@ -1164,7 +1162,6 @@ const CzEditor = (() => {
       <div class="cz-ed-ctx cz-glass hidden" id="czCtx" role="toolbar" aria-label="Edición rápida de nota"></div>
       <div class="cz-mini-pop cz-glass hidden" id="czMiniPop"></div>
       <div class="cz-ink-pill cz-glass hidden" id="czInkPill"></div>
-      <button class="cz-zoom-pill cz-glass hidden" id="czZoomPill" data-act="resetZoom" title="Restablecer zoom al 100%" aria-label="Restablecer zoom"></button>
 
       <div class="cz-ed-backdrop hidden" id="czModNew">${buildNewScoreModal()}</div>
       <div class="cz-ed-backdrop hidden" id="czModLibrary">${buildLibraryModal()}</div>
@@ -1435,12 +1432,9 @@ const CzEditor = (() => {
     ctx.classList.remove("hidden");
 
     const sr = lastSvg.getBoundingClientRect(), cr = ctx.getBoundingClientRect();
-    const { bw, bh } = svgLogicalSize(lastSvg);
-    const scaleX = sr.width / (bw || sr.width || 1);
-    const scaleY = sr.height / (bh || sr.height || 1);
-    let left = sr.left + coords.x * scaleX - cr.width / 2;
-    let top = sr.top + coords.y * scaleY - cr.height - 26;
-    if (top < 64) top = sr.top + coords.y * scaleY + 28;
+    let left = sr.left + coords.x - cr.width / 2;
+    let top = sr.top + coords.y - cr.height - 26;
+    if (top < 64) top = sr.top + coords.y + 28;
     ctx.style.left = Math.round(Math.min(Math.max(10, left), window.innerWidth - cr.width - 10)) + "px";
     ctx.style.top = Math.round(Math.min(Math.max(64, top), window.innerHeight - cr.height - 12)) + "px";
   }
@@ -1664,36 +1658,9 @@ const CzEditor = (() => {
     if (style) Object.assign(el.style, style);
     return el;
   }
-  function svgLogicalSize(svg) {
-    if (!svg) return { bw: 1, bh: 1 };
-    const vb = svg.viewBox && svg.viewBox.baseVal;
-    const bw = (vb && vb.width) || parseFloat(svg.getAttribute("width")) || svg.clientWidth || 1;
-    const bh = (vb && vb.height) || parseFloat(svg.getAttribute("height")) || svg.clientHeight || 1;
-    return { bw, bh };
-  }
-
-  function applyFolioZoom(z) {
-    const clamped = Math.min(2.2, Math.max(0.65, z));
-    ui.zoom = Math.abs(clamped - 1) < 0.03 ? 1 : Number(clamped.toFixed(3));
-    const folio = $(".score-folio.cz-ed-letter");
-    if (folio) folio.style.setProperty("--cz-zoom", String(ui.zoom));
-    const pill = $("#czZoomPill");
-    if (pill) {
-      pill.textContent = `${Math.round(ui.zoom * 100)}% · 1:1`;
-      pill.classList.toggle("hidden", ui.zoom === 1);
-    }
-    if (ui.sel) renderContextPopover();
-  }
-
   function svgPoint(svg, e) {
     const r = svg.getBoundingClientRect();
-    const { bw, bh } = svgLogicalSize(svg);
-    return { x: (e.clientX - r.left) * (bw / (r.width || 1)), y: (e.clientY - r.top) * (bh / (r.height || 1)) };
-  }
-  function canvasPoint(canvas, e) {
-    const r = canvas.getBoundingClientRect();
-    const { bw, bh } = lastSvg ? svgLogicalSize(lastSvg) : { bw: r.width || 1, bh: r.height || 1 };
-    return { x: (e.clientX - r.left) * (bw / (r.width || 1)), y: (e.clientY - r.top) * (bh / (r.height || 1)) };
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
   function hitTestStaff(svgX, svgY) {
@@ -1798,12 +1765,13 @@ const CzEditor = (() => {
   function syncInkCanvas() {
     const canvas = $("#czInkCanvas");
     if (!canvas || !lastSvg) return;
-    const { bw: w, bh: h } = svgLogicalSize(lastSvg);
+    const w = lastSvg.clientWidth || lastSvg.getBoundingClientRect().width;
+    const h = lastSvg.clientHeight || lastSvg.getBoundingClientRect().height;
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
-    canvas.style.width = "100%";
-    canvas.style.height = "100%";
+    canvas.style.width = w + "px";
+    canvas.style.height = h + "px";
     canvas.classList.toggle("active-ink", ui.tool === "ink");
 
     const ctx = canvas.getContext("2d");
@@ -1845,8 +1813,8 @@ const CzEditor = (() => {
 
     function drawLiveBuffer() {
       liveRaf = 0;
-      if (!lastSvg) return;
-      const { bw: w, bh: h } = svgLogicalSize(lastSvg);
+      const w = canvas.clientWidth || parseFloat(canvas.style.width) || 0;
+      const h = canvas.clientHeight || parseFloat(canvas.style.height) || 0;
       if (!w || !h) return;
       const ctx = canvas.getContext("2d");
       const dpr = window.devicePixelRatio || 1;
@@ -1902,10 +1870,10 @@ const CzEditor = (() => {
       canvas.classList.add("inking-capture");
       document.body.classList.add("cz-inking");
       try { (e.currentTarget || canvas).setPointerCapture(e.pointerId); } catch (err) {}
-      const pt = canvasPoint(canvas, e);
+      const r = canvas.getBoundingClientRect();
       activePts = [{
-        x: pt.x,
-        y: pt.y,
+        x: e.clientX - r.left,
+        y: e.clientY - r.top,
         p: normPressure(e, 0.45),
         t: e.timeStamp || Date.now()
       }];
@@ -1922,15 +1890,17 @@ const CzEditor = (() => {
     on(window, "pointermove", e => {
       if (!activePts || e.pointerId !== activePenId) return;
       e.preventDefault();
+      const r = canvas.getBoundingClientRect();
       const coalesced = (typeof e.getCoalescedEvents === "function") ? e.getCoalescedEvents() : null;
       const evts = (coalesced && coalesced.length) ? coalesced : [e];
       for (let i = 0; i < evts.length; i++) {
         const ev = evts[i];
-        const pt = canvasPoint(canvas, ev);
+        const x = ev.clientX - r.left;
+        const y = ev.clientY - r.top;
         const prev = activePts[activePts.length - 1];
-        if (prev && Math.hypot(pt.x - prev.x, pt.y - prev.y) < 0.8) continue;
+        if (prev && Math.hypot(x - prev.x, y - prev.y) < 0.8) continue;
         activePts.push({
-          x: pt.x, y: pt.y,
+          x, y,
           p: normPressure(ev, prev ? prev.p : 0.45),
           t: ev.timeStamp || Date.now()
         });
@@ -2351,42 +2321,23 @@ const CzEditor = (() => {
       on(playBtn, "contextmenu", e => { e.preventDefault(); openMiniPop("playback", playBtn); });
     }
 
-    // Gestos táctiles sobre el lienzo: pinch-to-zoom SOLO en el folio + 2 dedos Undo / 3 dedos Redo
+    // Gestos táctiles globales sobre el lienzo: 2 dedos = Deshacer (Undo) · 3 dedos = Rehacer (Redo)
     const canvasEl = $(".full-bleed-canvas");
     if (canvasEl) {
       let mt = null;
-      let pinch = null;
       on(canvasEl, "touchstart", e => {
-        if (e.touches.length === 2) {
-          const [t0, t1] = e.touches;
-          const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-          pinch = { d0: Math.max(10, dist), z0: ui.zoom, active: false };
-          mt = { count: Math.max(mt ? mt.count : 0, 2), startT: Date.now(), pts: [{ x: t0.clientX, y: t0.clientY }, { x: t1.clientX, y: t1.clientY }], moved: false };
-        } else if (e.touches.length === 3) {
-          pinch = null;
+        if (e.touches.length === 2 || e.touches.length === 3) {
           const pts = Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY }));
-          mt = { count: 3, startT: Date.now(), pts, moved: false };
+          mt = { count: Math.max(mt ? mt.count : 0, e.touches.length), startT: Date.now(), pts, moved: false };
         }
       }, { passive: true });
       on(canvasEl, "touchmove", e => {
-        if (e.touches.length === 2 && pinch) {
-          const [t0, t1] = e.touches;
-          const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-          if (pinch.active || Math.abs(dist - pinch.d0) > 10) {
-            pinch.active = true;
-            if (mt) mt.moved = true;
-            e.preventDefault();
-            applyFolioZoom(pinch.z0 * (dist / pinch.d0));
-          }
-          return;
-        }
         if (!mt) return;
         for (let i = 0; i < Math.min(e.touches.length, mt.pts.length); i++) {
           if (Math.hypot(e.touches[i].clientX - mt.pts[i].x, e.touches[i].clientY - mt.pts[i].y) > 18) mt.moved = true;
         }
-      }, { passive: false });
+      }, { passive: true });
       on(canvasEl, "touchend", e => {
-        if (e.touches.length < 2) pinch = null;
         if (!mt || e.touches.length > 0) return;
         const dt = Date.now() - mt.startT;
         const cnt = mt.count, moved = mt.moved;
@@ -2395,12 +2346,6 @@ const CzEditor = (() => {
         if (cnt === 2) { undo(); toast("Deshacer (2 dedos)"); }
         else if (cnt === 3) { redo(); toast("Rehacer (3 dedos)"); }
       }, { passive: true });
-      on(canvasEl, "wheel", e => {
-        if (!e.ctrlKey && !e.metaKey) return;
-        e.preventDefault();
-        const factor = e.deltaY < 0 ? 1.08 : 0.92;
-        applyFolioZoom(ui.zoom * factor);
-      }, { passive: false });
     }
 
     on(document, "pointerdown", e => {
@@ -2527,7 +2472,7 @@ const CzEditor = (() => {
     currentDocMeta = { category: "created", createdAt: Date.now() };
     ui.tool = "notes"; ui.drawer = null; ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 };
     ui.modal = null; ui.playing = false; ui.dots = 0; ui.tuplet = null; ui.chordMode = false;
-    ui.brush = null; ui.miniPop = null; ui.pitchStrip = false; ui.zoom = 1;
+    ui.brush = null; ui.miniPop = null; ui.pitchStrip = false;
     undoStack.length = 0; redoStack.length = 0;
     buildDOM();
     bindEvents();
