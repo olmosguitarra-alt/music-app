@@ -62,8 +62,8 @@ const CzInk = (() => {
 
   function strokeMetrics(pts, sp = 10) {
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    let pathLen = 0, xReversals = 0, lastDxSign = 0;
-    const revStep = Math.max(2.6, sp * 0.30);
+    let pathLen = 0, xReversals = 0, yReversals = 0, lastDxSign = 0, lastDySign = 0;
+    const revStep = Math.max(2.2, sp * 0.24);
 
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
@@ -80,6 +80,11 @@ const CzInk = (() => {
           if (lastDxSign && s !== lastDxSign) xReversals++;
           lastDxSign = s;
         }
+        if (Math.abs(dy) > revStep) {
+          const sy = dy > 0 ? 1 : -1;
+          if (lastDySign && sy !== lastDySign) yReversals++;
+          lastDySign = sy;
+        }
       }
     }
     const w = maxX - minX, h = maxY - minY;
@@ -91,7 +96,7 @@ const CzInk = (() => {
     const isClosedOval = w >= sp * 0.75 && h >= sp * 0.55 && w < sp * 2.9 && h < sp * 2.3 && endDist < Math.max(w, h) * 0.68 && pathLen < (w + h) * 2.35;
     const isNoteheadLike = !isDot && !isVertical && (isClosedOval || (w >= sp * 0.6 && h >= sp * 0.5 && w <= sp * 2.8 && h <= sp * 2.4));
 
-    return { pts, minX, maxX, minY, maxY, w, h, cx, cy, pathLen, xReversals, isDot, isVertical, isClosedOval, isNoteheadLike };
+    return { pts, minX, maxX, minY, maxY, w, h, cx, cy, pathLen, xReversals, yReversals, isDot, isVertical, isClosedOval, isNoteheadLike };
   }
 
   function groupBox(ms) {
@@ -188,11 +193,14 @@ const CzInk = (() => {
     const gBox = groupBox(ms);
     const { nearestNote, nearestDist } = findNearestNote(gBox.cx, gBox.cy, layout);
 
-    // 1. Gesto TACHAR: exige zigzag amplio real (evita que rellenar una cabeza borre una nota)
-    const scratch = ms.find(m => m.xReversals >= 2 && m.pathLen > sp * 4.2 && (m.w > sp * 1.8 || m.h > sp * 1.8));
+    // 1. Gesto TACHAR: acepta zigzag horizontal o vertical sobre la nota o su plica
+    const scratch = ms.find(m =>
+      (m.xReversals >= 2 || m.yReversals >= 2 || (m.xReversals + m.yReversals >= 3)) &&
+      m.pathLen > sp * 2.8 && (m.w > sp * 1.0 || m.h > sp * 1.0)
+    );
     if (scratch) {
       const target = findNearestNote(scratch.cx, scratch.cy, layout);
-      if (target.nearestNote && target.nearestDist < sp * 2.8) {
+      if (target.nearestNote && target.nearestDist < sp * 4.5) {
         return { kind: "erase", noteId: target.nearestNote.id, confidence: 0.96, label: "Tachar → Borrar nota" };
       }
     }
@@ -287,9 +295,21 @@ const CzInk = (() => {
     return { kind: "raw", confidence: 0, label: "Trazo libre (conservado)" };
   }
 
+  // Divide una lista de trazos escritos con calma en grupos espaciales independientes (1 grupo = 1 símbolo)
+  function clusterStrokes(strokes, layout, hitTestFn) {
+    const groups = [];
+    (strokes || []).forEach(pts => {
+      if (!groups.length) { groups.push([pts]); return; }
+      const last = groups[groups.length - 1];
+      if (shouldGroupWithPending(last, pts, layout, hitTestFn)) last.push(pts);
+      else groups.push([pts]);
+    });
+    return groups;
+  }
+
   function analyzeStroke(pts, layout, hitTestFn) {
     return analyzeStrokeGroup([pts], layout, hitTestFn);
   }
 
-  return { drawSmoothStroke, shouldGroupWithPending, analyzeStroke, analyzeStrokeGroup };
+  return { drawSmoothStroke, shouldGroupWithPending, clusterStrokes, analyzeStroke, analyzeStrokeGroup };
 })();

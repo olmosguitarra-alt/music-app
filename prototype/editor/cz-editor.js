@@ -775,7 +775,7 @@ const CzEditor = (() => {
     p.innerHTML = `<span>${label}</span>${canRevert ? `<button data-act="revertInk">${ICO.undo}<span>Revertir trazo</span></button>` : ""}`;
     p.classList.remove("hidden");
     clearTimeout(inkPillTimer);
-    inkPillTimer = setTimeout(() => { inkPillActive = false; p.classList.add("hidden"); p.classList.remove("low-conf"); }, 4800);
+    inkPillTimer = setTimeout(() => { inkPillActive = false; p.classList.add("hidden"); p.classList.remove("low-conf"); }, 7500);
   }
   function revertLastInk() {
     if (!lastInkConversion) return;
@@ -1927,7 +1927,7 @@ const CzEditor = (() => {
     let pendingStrokes = [];
     let inkCommitTimer = null;
     let liveRaf = 0;
-    const DEBOUNCE_MS = 520;
+    const IDLE_COMMIT_MS = 1400; // Ritmo pausado: convierte tras 1.4 s sin nuevos trazos
 
     function normPressure(ev, fallback) {
       return (typeof ev.pressure === "number" && ev.pressure > 0 && ev.pressure <= 1) ? ev.pressure : fallback;
@@ -2039,65 +2039,83 @@ const CzEditor = (() => {
 
     function commitPendingGroup() {
       if (!pendingStrokes.length) return;
-      const groupPts = pendingStrokes.slice();
+      const allPts = pendingStrokes.slice();
       pendingStrokes = [];
 
       const before = snapshot();
-      const strokeObjs = groupPts.map(pts => ({ id: M.genId(), pts, page: ui.page, converted: false, targetNoteId: null }));
-      const strokeIds = strokeObjs.map(s => s.id);
-      const res = CzInk.analyzeStrokeGroup(groupPts, lastLayout, hitTestStaff);
-
+      const clusters = CzInk.clusterStrokes(allPts, lastLayout, hitTestStaff);
       score.inkStrokes = score.inkStrokes || [];
-      let converted = false;
-      let targetNoteId = null;
 
-      // Historial atómico (Hito 2B): una sola entrada en undoStack cubre nota + trazos vinculados
+      const allStrokeObjs = [];
+      let convertedCount = 0;
+      let anyLowConf = false;
+      let lastLabel = "";
+      let lastPct = 100;
+
+      // Una sola entrada atómica en undoStack cubre toda la frase escrita con calma
       pushHistory();
 
-      if (res.kind === "erase") {
-        const loc = findNote(res.noteId);
-        if (loc) {
-          notesOf(loc.m, loc.vi).splice(loc.i, 1);
-          ui.sel = null;
-          converted = true;
-          targetNoteId = res.noteId;
-        }
-      } else if (res.kind === "staccato") {
-        const loc = findNote(res.noteId);
-        if (loc && !loc.note.rest) {
-          loc.note.articulation = loc.note.articulation === "a." ? null : "a.";
-          converted = true;
-          targetNoteId = res.noteId;
-        }
-      } else if (res.kind === "barline") {
-        ensureMeasures(res.mi + 1);
-        measures()[res.mi].barline = measures()[res.mi].barline === "double" ? null : "double";
-        converted = true;
-      } else if (res.kind === "note") {
-        const stamped = stampAtStaff(res.hit, "stylus", {
-          duration: res.suggestedDur || ui.dur,
-          dots: res.dots || 0,
-          confidence: res.confidence,
-          strokeIds,
-          skipHistory: true,
-          skipRender: true
-        });
-        if (stamped) {
-          converted = true;
-          targetNoteId = typeof stamped === "string" ? stamped : null;
-        }
-      }
+      clusters.forEach(groupPts => {
+        const strokeObjs = groupPts.map(pts => ({ id: M.genId(), pts, page: ui.page, converted: false, targetNoteId: null }));
+        const strokeIds = strokeObjs.map(s => s.id);
+        const res = CzInk.analyzeStrokeGroup(groupPts, lastLayout, hitTestStaff);
+        let converted = false;
+        let targetNoteId = null;
 
-      strokeObjs.forEach(s => { s.converted = converted; s.targetNoteId = targetNoteId; score.inkStrokes.push(s); });
+        if (res.kind === "erase") {
+          const loc = findNote(res.noteId);
+          if (loc) {
+            notesOf(loc.m, loc.vi).splice(loc.i, 1);
+            ui.sel = null;
+            converted = true;
+            targetNoteId = res.noteId;
+          }
+        } else if (res.kind === "staccato") {
+          const loc = findNote(res.noteId);
+          if (loc && !loc.note.rest) {
+            loc.note.articulation = loc.note.articulation === "a." ? null : "a.";
+            converted = true;
+            targetNoteId = res.noteId;
+          }
+        } else if (res.kind === "barline") {
+          ensureMeasures(res.mi + 1);
+          measures()[res.mi].barline = measures()[res.mi].barline === "double" ? null : "double";
+          converted = true;
+        } else if (res.kind === "note") {
+          const stamped = stampAtStaff(res.hit, "stylus", {
+            duration: res.suggestedDur || ui.dur,
+            dots: res.dots || 0,
+            confidence: res.confidence,
+            strokeIds,
+            skipHistory: true,
+            skipRender: true
+          });
+          if (stamped) {
+            converted = true;
+            targetNoteId = typeof stamped === "string" ? stamped : null;
+          }
+        }
 
-      if (converted) {
-        const lowConf = res.confidence < 0.85;
-        lastInkConversion = { snapshotBefore: before, strokes: strokeObjs, page: ui.page, label: res.label };
-        const pct = Math.round(res.confidence * 100);
-        showInkPill(lowConf ? `${res.label} · Revisar (${pct}%)` : `${res.label} (${pct}%)`, true, lowConf);
+        strokeObjs.forEach(s => { s.converted = converted; s.targetNoteId = targetNoteId; score.inkStrokes.push(s); allStrokeObjs.push(s); });
+        if (converted) {
+          convertedCount++;
+          if (res.confidence < 0.85) anyLowConf = true;
+          lastLabel = res.label;
+          lastPct = Math.round(res.confidence * 100);
+        } else if (!lastLabel) {
+          lastLabel = res.label;
+        }
+      });
+
+      if (convertedCount > 0) {
+        const pillText = convertedCount === 1
+          ? (anyLowConf ? `${lastLabel} · Revisar (${lastPct}%)` : `${lastLabel} (${lastPct}%)`)
+          : `${convertedCount} elementos convertidos`;
+        lastInkConversion = { snapshotBefore: before, strokes: allStrokeObjs, page: ui.page, label: pillText };
+        showInkPill(pillText, true, anyLowConf);
       } else {
         lastInkConversion = null;
-        showInkPill(res.label, false, false);
+        showInkPill(lastLabel || "Trazo libre (conservado)", false, false);
       }
       render();
     }
@@ -2128,17 +2146,11 @@ const CzEditor = (() => {
         }
       }
 
-      // Agrupación espacio-temporal (Hito 2A): si el nuevo trazo pertenece a otra figura o compás,
-      // cerrar y convertir inmediatamente el grupo anterior sin fusionar notas consecutivas.
-      if (pendingStrokes.length && !CzInk.shouldGroupWithPending(pendingStrokes, pts, lastLayout, hitTestStaff)) {
-        clearTimeout(inkCommitTimer);
-        commitPendingGroup();
-      }
-
+      // Acumular con calma sin interrumpir la escritura; convertir tras 1.4 s sin nuevos trazos
       pendingStrokes.push(pts);
       drawLiveBuffer();
       clearTimeout(inkCommitTimer);
-      inkCommitTimer = setTimeout(commitPendingGroup, DEBOUNCE_MS);
+      inkCommitTimer = setTimeout(commitPendingGroup, IDLE_COMMIT_MS);
     }
 
     function cancelStroke(e) {
@@ -2511,10 +2523,12 @@ const CzEditor = (() => {
       if (visible() && e.touches.length >= 2) e.preventDefault();
     }, { passive: false });
 
-    // Motor de zoom táctil focal + paneo (idéntico al Modo Estudio de Cadenza: Pointer Events en capture)
+    // Motor de zoom táctil focal + paneo + gestos 2 dedos Undo / 3 dedos Redo
     const canvasEl = $(".full-bleed-canvas");
     if (canvasEl) {
       const activeTouches = new Map();
+      const touchOrigins = new Map();
+      let startPinchDist = 0;
       let lastDist = 0;
       let lastMid = null;
       let singleLast = null;
@@ -2525,10 +2539,12 @@ const CzEditor = (() => {
       on(canvasEl, "pointerdown", e => {
         if (e.pointerType !== "touch") return;
         activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        touchOrigins.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (activeTouches.size === 1) {
           touchStartT = Date.now();
           maxTouchCount = 1;
           movedGesture = false;
+          startPinchDist = 0;
           singleLast = { x: e.clientX, y: e.clientY, id: e.pointerId };
         } else {
           maxTouchCount = Math.max(maxTouchCount, activeTouches.size);
@@ -2536,6 +2552,7 @@ const CzEditor = (() => {
           if (activeTouches.size >= 2) {
             const pts = Array.from(activeTouches.values());
             lastDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+            if (!startPinchDist) startPinchDist = lastDist;
             lastMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
           }
         }
@@ -2544,25 +2561,24 @@ const CzEditor = (() => {
       on(canvasEl, "pointermove", e => {
         if (e.pointerType !== "touch" || !activeTouches.has(e.pointerId)) return;
         activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const orig = touchOrigins.get(e.pointerId);
+        if (orig && Math.hypot(e.clientX - orig.x, e.clientY - orig.y) > 22) movedGesture = true;
 
         if (activeTouches.size >= 2) {
           e.preventDefault();
           const pts = Array.from(activeTouches.values());
           const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
           const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+          if (startPinchDist && Math.abs(dist - startPinchDist) > 16) movedGesture = true;
 
-          if (lastDist > 8 && lastMid) {
+          if (lastDist > 8 && lastMid && (movedGesture || ui.zoom > 1.01)) {
             const wrap = $("#czZoomWrap") || canvasEl;
             const r = wrap.getBoundingClientRect();
             const rawFactor = dist / lastDist;
-            // Limitar saltos bruscos de hardware táctil (igual que Modo Estudio)
             const factor = Math.max(0.82, Math.min(1.22, rawFactor));
             const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, ui.zoom * factor));
             const scaleRatio = nextScale / ui.zoom;
 
-            if (Math.abs(dist - lastDist) > 1.5 || Math.hypot(mid.x - lastMid.x, mid.y - lastMid.y) > 2) {
-              movedGesture = true;
-            }
             const anchorX = mid.x - r.left;
             const anchorY = mid.y - r.top;
             ui.panX = anchorX - (anchorX - ui.panX) * scaleRatio + (mid.x - lastMid.x);
@@ -2576,23 +2592,17 @@ const CzEditor = (() => {
           return;
         }
 
-        // 1 dedo: paneo suave cuando hay zoom activo; scroll vertical natural sobre pentagrama al 100%
+        // 1 dedo: paneo suave solo cuando hay zoom activo
         if (activeTouches.size === 1 && singleLast && singleLast.id === e.pointerId) {
           const dx = e.clientX - singleLast.x;
           const dy = e.clientY - singleLast.y;
-          if (Math.hypot(dx, dy) > 4) movedGesture = true;
-          // No interferir si se está arrastrando verticalmente una nota ya seleccionada
           const onSelNote = e.target && e.target.dataset && e.target.dataset.id === ui.sel;
-          if (!onSelNote && movedGesture) {
-            if (ui.zoom > 1.01) {
-              e.preventDefault();
-              ui.panX += dx;
-              ui.panY += dy;
-              clampFolioPan();
-              applyFolioTransform();
-            } else if (e.target && e.target.closest(".cz-ed-stage")) {
-              canvasEl.scrollTop -= dy;
-            }
+          if (!onSelNote && movedGesture && ui.zoom > 1.01) {
+            e.preventDefault();
+            ui.panX += dx;
+            ui.panY += dy;
+            clampFolioPan();
+            applyFolioTransform();
           }
           singleLast.x = e.clientX;
           singleLast.y = e.clientY;
@@ -2602,6 +2612,7 @@ const CzEditor = (() => {
       const endTouch = e => {
         if (e.pointerType !== "touch") return;
         activeTouches.delete(e.pointerId);
+        touchOrigins.delete(e.pointerId);
         if (activeTouches.size < 2) {
           lastDist = 0;
           lastMid = null;
@@ -2609,8 +2620,8 @@ const CzEditor = (() => {
         if (activeTouches.size === 0) {
           const dt = Date.now() - touchStartT;
           const cnt = maxTouchCount, moved = movedGesture;
-          singleLast = null; maxTouchCount = 0; movedGesture = false;
-          if (!moved && dt <= 280) {
+          singleLast = null; maxTouchCount = 0; movedGesture = false; startPinchDist = 0;
+          if (!moved && dt <= 420) {
             if (cnt === 2) { undo(); toast("Deshacer (2 dedos)"); }
             else if (cnt === 3) { redo(); toast("Rehacer (3 dedos)"); }
           }

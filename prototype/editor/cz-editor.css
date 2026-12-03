@@ -546,7 +546,7 @@ body.cz-inking #mode-editor .cz-ed-staff {
 
 /* Píldora discreta de conversión reversible de trazo + brocha armada */
 .cz-ink-pill {
-  position: fixed; left: 50%; top: 72px; transform: translateX(-50%); z-index: 145;
+  position: fixed; left: 50%; top: 68px; transform: translateX(-50%); z-index: 165;
   border-radius: 999px; padding: 6px 8px 6px 14px; display: flex; align-items: center; gap: 10px;
   font-size: 12.5px; font-weight: 600; color: var(--text-primary);
   animation: czCtxIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
@@ -556,9 +556,9 @@ body.cz-inking #mode-editor .cz-ed-staff {
   box-shadow: 0 10px 28px rgba(217, 119, 6, 0.16);
 }
 .cz-ink-pill button {
-  min-height: 32px; padding: 0 12px; border-radius: 999px; border: none;
+  min-height: 36px; padding: 0 13px; border-radius: 999px; border: none;
   background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 5px;
+  display: inline-flex; align-items: center; gap: 5px; touch-action: manipulation;
 }
 .cz-ink-pill button .v-ico { width: 14px; height: 14px; }
 
