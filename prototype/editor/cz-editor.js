@@ -104,7 +104,7 @@ const CzEditor = (() => {
     metronome: false,     // Fase B: metrónomo en reproducción
     mutedVoices: [false, false, false, false],
     searchQuery: "",      // Fase B: Buscador Universal (Ctrl+K)
-    trainCat: "universal", trainSub: "u-3", trainSym: "note_q", trainTest: false,
+    trainScope: "essential", trainCat: "universal", trainSub: "u-3", trainSym: "note_q", trainTest: false,
     page: 0,              // Página actual (paginación automática tamaño Carta)
     zoom: 1, panX: 0, panY: 0, // Motor de zoom focal + paneo (idéntico al Modo Estudio)
     expMenuOpen: false,
@@ -913,12 +913,14 @@ const CzEditor = (() => {
       case "exportJson": ui.expMenuOpen = false; $("#czExpMenu")?.classList.add("hidden"); CzExport.downloadJSON(score); return toast("Respaldo JSON descargado");
       case "importJson": return triggerImportJson();
       case "trainSym": return selectTrainSymbol(arg);
+      case "trainScope": ui.trainScope = arg; trainStrokes = []; trainSamplesBuf = []; return renderTrainUI();
       case "trainClear": return clearTrainPad();
       case "trainRecord": return recordTrainSample();
       case "trainNext": return nextTrainSymbol();
       case "trainResetSym": return resetCurrentTrainSymbol();
+      case "trainResetAll": return resetAllTrainSymbols();
       case "trainToggleTest": ui.trainTest = !ui.trainTest; return renderTrainUI();
-      case "trainExport": if (typeof CzRecognizer !== "undefined") { CzRecognizer.exportLibraryJSON(); toast("Biblioteca de escritura exportada (.json)"); } return;
+      case "trainExport": if (typeof CzRecognizer !== "undefined") { CzRecognizer.exportLibraryJSON(); toast("Biblioteca de fábrica exportada (.json)"); } return;
       case "trainImport": { const inp = $("#czTrainImportFile"); if (inp) { inp.value = ""; inp.click(); } return; }
     }
   }
@@ -1056,6 +1058,10 @@ const CzEditor = (() => {
           <button class="cz-ico-close" data-act="modal:" aria-label="Cerrar">${ICO.close}</button>
         </div>
         <div class="cz-ed-modal-body cz-train-body">
+          <div class="glass-pill mode-segmented cz-ed-tabs cz-train-scope" role="tablist" aria-label="Filtro de símbolos">
+            <button class="seg-btn active" data-act="trainScope:essential" data-tscope="essential" role="tab">Esenciales 🟢</button>
+            <button class="seg-btn" data-act="trainScope:all" data-tscope="all" role="tab">Todos (139)</button>
+          </div>
           <div class="cz-train-selectors">
             <div class="cz-ed-field">
               <label for="czTrainCat">Categoría</label>
@@ -1109,19 +1115,29 @@ const CzEditor = (() => {
             <span class="cz-ed-hint" id="czTrainProgress">0 / 139 signos registrados</span>
           </div>
           <div class="cz-ed-foot-group">
-            <button class="cz-ed-btn ghost" data-act="trainResetSym">Restablecer signo</button>
+            <button class="cz-ed-btn ghost" data-act="trainResetSym">Restaurar signo</button>
+            <button class="cz-ed-btn ghost" data-act="trainResetAll">Restaurar todo de fábrica</button>
             <button class="cz-ed-btn ghost" data-act="trainImport">Importar</button>
-            <button class="cz-ed-btn" data-act="trainExport">Exportar biblioteca</button>
+            <button class="cz-ed-btn primary" data-act="trainExport">Exportar biblioteca de fábrica (JSON)</button>
             <input type="file" id="czTrainImportFile" accept="application/json,.json" style="display:none" />
           </div>
         </div>
       </div>`;
   }
 
-  function getTrainSubObj() {
-    if (typeof CzRecognizer === "undefined") return null;
+  function getVisibleTrainSubs() {
+    if (typeof CzRecognizer === "undefined") return [];
     const cat = CzRecognizer.CATALOG[ui.trainCat] || CzRecognizer.CATALOG.universal;
-    return cat.subs.find(s => s.id === ui.trainSub) || cat.subs[0];
+    const inst = (score && score.metadata && score.metadata.instrument) || "piano";
+    if (ui.trainScope !== "essential") return cat.subs;
+    return cat.subs
+      .map(s => ({ ...s, items: s.items.filter(it => CzRecognizer.isEssential(it.id, inst)) }))
+      .filter(s => s.items.length > 0);
+  }
+
+  function getTrainSubObj() {
+    const subs = getVisibleTrainSubs();
+    return subs.find(s => s.id === ui.trainSub) || subs[0] || null;
   }
 
   function redrawTrainCanvas() {
@@ -1179,7 +1195,8 @@ const CzEditor = (() => {
 
   async function recordTrainSample() {
     if (typeof CzRecognizer === "undefined") return;
-    if (!trainStrokes.length) return toast("Dibuja primero el signo en el lienzo derecho.");
+    const check = CzRecognizer.validateSample(trainStrokes, ui.trainSym);
+    if (!check.ok) return toast(check.reason);
     trainSamplesBuf.push(trainStrokes.map(s => s.map(p => ({ x: p.x, y: p.y, p: p.p }))));
     trainStrokes = [];
     redrawTrainCanvas();
@@ -1200,7 +1217,17 @@ const CzEditor = (() => {
     await CzRecognizer.resetSymbol(ui.trainSym);
     trainStrokes = [];
     trainSamplesBuf = [];
-    toast("Signo restablecido a valores de fábrica");
+    toast("Signo restaurado a valores de fábrica");
+    renderTrainUI();
+  }
+
+  async function resetAllTrainSymbols() {
+    if (typeof CzRecognizer === "undefined") return;
+    if (!window.confirm("¿Restaurar todos los signos a la biblioteca de fábrica? Se borrarán tus muestras personalizadas.")) return;
+    await CzRecognizer.resetAll();
+    trainStrokes = [];
+    trainSamplesBuf = [];
+    toast("Todos los signos restaurados a fábrica");
     renderTrainUI();
   }
 
@@ -1256,13 +1283,14 @@ const CzEditor = (() => {
 
   function renderTrainUI() {
     if (typeof CzRecognizer === "undefined") return;
+    $$("[data-tscope]").forEach(b => b.classList.toggle("active", b.dataset.tscope === ui.trainScope));
     const catSel = $("#czTrainCat"), subSel = $("#czTrainSub");
-    const cat = CzRecognizer.CATALOG[ui.trainCat] || CzRecognizer.CATALOG.universal;
+    const subs = getVisibleTrainSubs();
     if (catSel) catSel.value = ui.trainCat;
     if (subSel) {
-      subSel.innerHTML = cat.subs.map(s => `<option value="${s.id}"${s.id === ui.trainSub ? " selected" : ""}>${s.label} (${s.items.length})</option>`).join("");
-      if (!cat.subs.some(s => s.id === ui.trainSub)) {
-        ui.trainSub = cat.subs[0].id;
+      subSel.innerHTML = subs.map(s => `<option value="${s.id}"${s.id === ui.trainSub ? " selected" : ""}>${s.label} (${s.items.length})</option>`).join("");
+      if (subs.length && !subs.some(s => s.id === ui.trainSub)) {
+        ui.trainSub = subs[0].id;
         subSel.value = ui.trainSub;
       }
     }
@@ -2369,7 +2397,7 @@ const CzEditor = (() => {
       clusters.forEach(groupPts => {
         const strokeObjs = groupPts.map(pts => ({ id: M.genId(), pts, page: ui.page, converted: false, targetNoteId: null }));
         const strokeIds = strokeObjs.map(s => s.id);
-        const res = CzInk.analyzeStrokeGroup(groupPts, lastLayout, hitTestStaff);
+        const res = CzInk.analyzeStrokeGroup(groupPts, lastLayout, hitTestStaff, { instrument: score.metadata.instrument });
         let converted = false;
         let targetNoteId = null;
 
@@ -2381,16 +2409,52 @@ const CzEditor = (() => {
             converted = true;
             targetNoteId = res.noteId;
           }
-        } else if (res.kind === "staccato") {
+        } else if (res.kind === "staccato" || res.kind === "art") {
           const loc = findNote(res.noteId);
-          if (loc && !loc.note.rest) {
-            loc.note.articulation = loc.note.articulation === "a." ? null : "a.";
+          const code = res.kind === "staccato" ? "a." : res.value;
+          if (loc && !loc.note.rest && code) {
+            loc.note.articulation = loc.note.articulation === code ? null : code;
             converted = true;
             targetNoteId = res.noteId;
           }
+        } else if (res.kind === "acc") {
+          const loc = findNote(res.noteId);
+          if (loc && !loc.note.rest && res.value) {
+            const p = M.parseKey(loc.note.keys[0]);
+            const nextAcc = res.value === "#" ? 1 : res.value === "b" ? -1 : 0;
+            const nk = M.makeKey(p.step, nextAcc, p.oct);
+            loc.note.keys[0] = nk;
+            loc.note.accidental = M.accidentalOf(nk);
+            converted = true;
+            targetNoteId = res.noteId;
+          }
+        } else if (res.kind === "dyn") {
+          const loc = findNote(res.noteId);
+          if (loc && res.value) {
+            loc.note.dynamic = loc.note.dynamic === res.value ? null : res.value;
+            converted = true;
+            targetNoteId = res.noteId;
+          }
+        } else if (res.kind === "tech") {
+          const loc = findNote(res.noteId);
+          if (loc && !loc.note.rest && res.value) {
+            loc.note.technique = loc.note.technique === res.value ? null : res.value;
+            converted = true;
+            targetNoteId = res.noteId;
+          }
+        } else if (res.kind === "rest" && res.hit) {
+          ensureMeasures(res.hit.mi + 1);
+          ui.sel = null;
+          ui.caret = { m: res.hit.mi, i: readNotesOf(res.hit.mi, ui.voice).length };
+          const rNote = makeNoteObj({ rest: true, duration: res.duration || ui.dur, source: "stylus", confidence: res.confidence, strokeIds });
+          if (insertAtCaret(rNote, true)) {
+            converted = true;
+            targetNoteId = rNote.id;
+          }
         } else if (res.kind === "barline") {
           ensureMeasures(res.mi + 1);
-          measures()[res.mi].barline = measures()[res.mi].barline === "double" ? null : "double";
+          const bl = res.barline || "double";
+          measures()[res.mi].barline = measures()[res.mi].barline === bl ? null : bl;
           converted = true;
         } else if (res.kind === "note") {
           const stamped = stampAtStaff(res.hit, "stylus", {

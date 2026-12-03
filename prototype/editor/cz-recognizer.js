@@ -257,15 +257,77 @@ const CzRecognizer = (() => {
     }
   };
 
-  // Mapa plano id → metadatos del símbolo
+  // Mapa plano id → metadatos del símbolo + rol contextual
   const ITEM_BY_ID = {};
   Object.keys(CATALOG).forEach(catKey => {
     CATALOG[catKey].subs.forEach(sub => {
       sub.items.forEach(it => {
-        ITEM_BY_ID[it.id] = { ...it, catKey, subId: sub.id, subLabel: sub.label };
+        let role = "other";
+        if (it.dur) role = "note";
+        else if (it.rest) role = "rest";
+        else if (it.acc) role = "acc";
+        else if (it.art || it.id === "art_breath") role = "art";
+        else if (it.dyn || sub.id === "u-6") role = "dyn";
+        else if (it.barline || it.id === "bar_single") role = "barline";
+        else if (it.id === "mod_dot") role = "dot";
+        else if (sub.id === "u-8") role = "line";
+        else if (sub.id === "u-9") role = "orn";
+        else if (catKey === "instruments") role = "tech";
+        ITEM_BY_ID[it.id] = { ...it, catKey, subId: sub.id, subLabel: sub.label, role };
       });
     });
   });
+
+  // Subconjunto curado «Esenciales 🟢» (~30 símbolos más frecuentes en escritura libre)
+  const ESSENTIAL_UNIVERSAL_IDS = new Set([
+    "note_w", "note_h", "note_q", "note_8", "note_16",
+    "rest_w", "rest_h", "rest_q", "rest_8", "rest_16", "mod_dot",
+    "bar_double", "bar_end", "bar_rep_b", "bar_rep_e",
+    "acc_sharp", "acc_flat", "acc_nat",
+    "dyn_pp", "dyn_p", "dyn_mf", "dyn_f", "dyn_ff", "dyn_sfz",
+    "art_stacc", "art_ten", "art_acc", "art_ferm", "art_breath",
+    "line_tie", "line_slur"
+  ]);
+
+  function instrumentSubIdFor(inst) {
+    if (inst === "guitar") return "i-1";
+    if (inst === "piano") return "i-2";
+    if (["violin", "viola", "cello", "bass"].includes(inst)) return "i-3";
+    if (["flute", "clarinet"].includes(inst)) return "i-4";
+    if (["trumpet", "trombone"].includes(inst)) return "i-5";
+    return "i-4";
+  }
+
+  function essentialInstrumentIds(inst) {
+    if (inst === "guitar") return new Set(["ig_lh", "ig_rh", "ig_str", "ig_bar"]);
+    if (inst === "piano") return new Set(["ip_fing", "ip_ped", "ip_hand"]);
+    if (["violin", "viola", "cello", "bass"].includes(inst)) return new Set(["is_dn", "is_up", "is_pizz", "is_harm"]);
+    if (["trumpet", "trombone"].includes(inst)) return new Set(["ib_stop", "ib_open", "ib_sord_h"]);
+    return new Set(["iw_br_f"]);
+  }
+
+  function isEssential(id, instrument = "piano") {
+    return ESSENTIAL_UNIVERSAL_IDS.has(id) || essentialInstrumentIds(instrument).has(id);
+  }
+
+  function validateSample(strokes, symbolId) {
+    if (!strokes || !strokes.length) return { ok: false, reason: "Dibuja el signo en el lienzo derecho antes de guardar." };
+    let totalPts = 0, totalLen = 0;
+    strokes.forEach(s => {
+      if (!s || !s.length) return;
+      totalPts += s.length;
+      totalLen += pathLength(s);
+    });
+    const allowDot = symbolId === "mod_dot" || symbolId === "art_stacc";
+    if (allowDot) {
+      if (totalPts < 1) return { ok: false, reason: "Trazo vacío." };
+      return { ok: true };
+    }
+    if (totalPts < 3 || totalLen < 8) {
+      return { ok: false, reason: "Trazo demasiado corto (parece un toque accidental). Dibújalo con claridad." };
+    }
+    return { ok: true };
+  }
 
   // ========================================================================
   // Algoritmo $P Point-Cloud Multi-Stroke (Vatavu, Anthony & Wobbrock)
@@ -455,17 +517,34 @@ const CzRecognizer = (() => {
     return getSymbolStatus(symbolId);
   }
 
+  async function resetAll() {
+    userTemplates = {};
+    await persist();
+    return countTrained();
+  }
+
   function exportLibraryJSON() {
+    const active = getActiveTemplates();
+    // Exportación limpia lista para incrustar como biblioteca oficial de fábrica
+    const cleanTemplates = {};
+    Object.keys(active).forEach(id => {
+      if (active[id] && Array.isArray(active[id].samples) && active[id].samples.length >= 3) {
+        cleanTemplates[id] = {
+          samples: active[id].samples.map(s => ({ pts: s.pts, strokeCount: s.strokeCount, aspect: s.aspect })),
+          updatedAt: active[id].updatedAt || Date.now()
+        };
+      }
+    });
     const payload = {
-      schema: "cadenza-ink-library-v1",
+      schema: "cadenza-factory-ink-library-v1",
       exportedAt: new Date().toISOString(),
-      trainedSymbols: countTrained(),
-      templates: getActiveTemplates()
+      trainedSymbols: Object.keys(cleanTemplates).length,
+      templates: cleanTemplates
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "cadenza_escritura_entrenada.json";
+    a.download = "cadenza_biblioteca_fabrica.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   }
@@ -483,10 +562,30 @@ const CzRecognizer = (() => {
     return countTrained();
   }
 
-  // Reconoce un grupo de trazos contra todos los símbolos registrados (devuelve top candidatos)
-  function recognize(strokes, limit = 3) {
+  // Reconoce un grupo de trazos con filtrado contextual (near-note vs. free-space) y umbral de similitud
+  function recognize(strokes, optsOrLimit = 3) {
+    const opts = typeof optsOrLimit === "number" ? { limit: optsOrLimit } : (optsOrLimit || {});
+    const limit = opts.limit || 3;
+    const context = opts.context || "any"; // "near-note" | "free-space" | "any"
+    const instrument = opts.instrument || "piano";
+    const minConfidence = opts.minConfidence !== undefined ? opts.minConfidence : 0.56;
+
     const active = getActiveTemplates();
-    const ids = Object.keys(active).filter(id => active[id] && active[id].samples && active[id].samples.length >= 3);
+    const activeInstSub = instrumentSubIdFor(instrument);
+    const ids = Object.keys(active).filter(id => {
+      if (!active[id] || !active[id].samples || active[id].samples.length < 3) return false;
+      const meta = ITEM_BY_ID[id];
+      if (!meta) return false;
+      // Filtrado por instrumento activo: nunca comparar técnicas de instrumentos ajenos
+      if (meta.catKey === "instruments" && meta.subId !== activeInstSub && context !== "any") return false;
+      if (context === "near-note") {
+        return ["acc", "art", "orn", "dot", "tech"].includes(meta.role);
+      }
+      if (context === "free-space") {
+        return ["note", "rest", "dyn", "barline", "line"].includes(meta.role);
+      }
+      return true;
+    });
     if (!ids.length) return [];
 
     const query = normalizeCloud(strokes);
@@ -494,21 +593,26 @@ const CzRecognizer = (() => {
 
     const bestPerSymbol = [];
     ids.forEach(id => {
-      let bestDist = Infinity;
+      const dists = [];
       active[id].samples.forEach(sample => {
         if (!sample.pts || sample.pts.length !== query.pts.length) return;
         let d = greedyCloudMatch(query.pts, sample.pts);
-        // Penalización suave si difiere mucho el número de trazos o la relación de aspecto
         const strokeDiff = Math.abs((sample.strokeCount || 1) - query.strokeCount);
         const aspectRatio = Math.max(sample.aspect || 1, query.aspect) / Math.max(0.1, Math.min(sample.aspect || 1, query.aspect));
         d += strokeDiff * 0.45 + Math.max(0, aspectRatio - 1.6) * 0.35;
-        if (d < bestDist) bestDist = d;
+        dists.push(d);
       });
-      if (bestDist < Infinity) {
-        // Convertir distancia $P a confianza intuitiva [0..1]
-        const conf = Number(Math.max(0, Math.min(0.99, Math.exp(-bestDist / 5.5))).toFixed(2));
-        const meta = ITEM_BY_ID[id] || { id, name: id, glyph: "?" };
-        bestPerSymbol.push({ id, name: meta.name, glyph: meta.glyph, meta, dist: Number(bestDist.toFixed(3)), confidence: conf });
+      if (dists.length) {
+        dists.sort((a, b) => a - b);
+        const minD = dists[0];
+        const avgD = dists.reduce((s, v) => s + v, 0) / dists.length;
+        // Distancia combinada (mínima + promedio de las 3 muestras)
+        const blendedD = minD * 0.65 + avgD * 0.35;
+        const conf = Number(Math.max(0, Math.min(0.99, Math.exp(-blendedD / 5.4))).toFixed(2));
+        if (conf >= minConfidence) {
+          const meta = ITEM_BY_ID[id] || { id, name: id, glyph: "?" };
+          bestPerSymbol.push({ id, name: meta.name, glyph: meta.glyph, meta, dist: Number(blendedD.toFixed(3)), confidence: conf });
+        }
       }
     });
 
@@ -518,8 +622,8 @@ const CzRecognizer = (() => {
 
   return {
     CATALOG, ITEM_BY_ID,
-    init, getSymbolStatus, countTrained,
-    saveSymbolSamples, resetSymbol,
+    init, getSymbolStatus, countTrained, isEssential, validateSample,
+    saveSymbolSamples, resetSymbol, resetAll,
     exportLibraryJSON, importLibraryJSON,
     recognize
   };

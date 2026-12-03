@@ -185,8 +185,11 @@ const CzInk = (() => {
     return true;
   }
 
-  // Analiza un grupo de 1 o más trazos pertenecientes al mismo objeto musical
-  function analyzeStrokeGroup(strokes, layout, hitTestFn) {
+  // Analiza un grupo de 1 o más trazos con motor híbrido:
+  // 1) Gestos directos (tachar para borrar),
+  // 2) Plantillas entrenadas $P con filtrado contextual (near-note vs. free-space),
+  // 3) Geometría de pentagrama (altura Y exacta sobre las 5 líneas) + respaldo heurístico.
+  function analyzeStrokeGroup(strokes, layout, hitTestFn, opts = {}) {
     if (!strokes || !strokes.length) return { kind: "raw", confidence: 0, label: "Trazo libre" };
     const sp = getStaffSpacing(layout);
     const ms = strokes.map(pts => strokeMetrics(pts, sp));
@@ -202,6 +205,55 @@ const CzInk = (() => {
       const target = findNearestNote(scratch.cx, scratch.cy, layout);
       if (target.nearestNote && target.nearestDist < sp * 4.5) {
         return { kind: "erase", noteId: target.nearestNote.id, confidence: 0.96, label: "Tachar → Borrar nota" };
+      }
+    }
+
+    // 2. Motor híbrido $P contextual (solo si hay plantillas entrenadas/de fábrica)
+    if (typeof CzRecognizer !== "undefined") {
+      const isNearNote = !!(nearestNote && nearestDist < sp * 3.8);
+      const context = isNearNote ? "near-note" : "free-space";
+      const cands = CzRecognizer.recognize(strokes, {
+        limit: 3,
+        context,
+        instrument: opts.instrument || "piano",
+        minConfidence: 0.62
+      });
+      if (cands.length) {
+        const top = cands[0], meta = top.meta || {};
+        if (meta.role === "acc" && nearestNote) {
+          return { kind: "acc", noteId: nearestNote.id, value: meta.acc, confidence: top.confidence, label: `${meta.name} (${meta.glyph})`, candidates: cands };
+        }
+        if (meta.role === "art" && meta.art && nearestNote) {
+          return { kind: "art", noteId: nearestNote.id, value: meta.art, confidence: top.confidence, label: meta.name, candidates: cands };
+        }
+        if (meta.role === "tech" && nearestNote) {
+          return { kind: "tech", noteId: nearestNote.id, value: meta.glyph, confidence: top.confidence, label: meta.name, candidates: cands };
+        }
+        if (meta.role === "dyn" && meta.dyn && nearestNote) {
+          return { kind: "dyn", noteId: nearestNote.id, value: meta.dyn, confidence: top.confidence, label: `Dinámica ${meta.dyn}`, candidates: cands };
+        }
+        if (meta.role === "rest" && meta.rest) {
+          const hit = hitTestFn(gBox.cx, gBox.cy);
+          if (hit) return { kind: "rest", hit, duration: meta.rest, confidence: top.confidence, label: meta.name, candidates: cands };
+        }
+        if (meta.role === "barline" && meta.barline) {
+          const hit = hitTestFn(gBox.cx, gBox.cy);
+          if (hit) return { kind: "barline", mi: hit.mi, barline: meta.barline, confidence: top.confidence, label: meta.name, candidates: cands };
+        }
+        if (meta.role === "note" && meta.dur) {
+          // Regla híbrida: duración viene de $P, altura exacta viene de la posición Y de la cabeza sobre el pentagrama
+          const headSt = ms.find(m => m.isNoteheadLike) || ms[0];
+          let hx = headSt.cx, hy = headSt.cy;
+          if (ms.length === 1 && headSt.h > sp * 2.3 && headSt.w < headSt.h * 0.9) {
+            let topPts = 0, botPts = 0;
+            headSt.pts.forEach(p => { if (p.y < headSt.cy) topPts++; else botPts++; });
+            hy = botPts >= topPts ? headSt.maxY - sp * 0.5 : headSt.minY + sp * 0.5;
+          }
+          const hit = hitTestFn(hx, hy);
+          if (hit) {
+            return { kind: "note", hit, suggestedDur: meta.dur, dots: 0, confidence: top.confidence, label: `${meta.name} ${hit.label}`, candidates: cands };
+          }
+        }
       }
     }
 
