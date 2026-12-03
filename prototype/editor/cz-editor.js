@@ -307,7 +307,11 @@ const CzEditor = (() => {
       dots: opts.dots !== undefined ? opts.dots : ui.dots,
       rest: !!opts.rest,
       accidental: opts.rest ? null : M.accidentalOf(opts.key),
-      provenance: { source: opts.source || "keyboard", confidence: opts.confidence || 1.0 }
+      provenance: {
+        source: opts.source || "keyboard",
+        confidence: opts.confidence || 1.0,
+        ...(opts.strokeIds ? { strokeIds: opts.strokeIds } : {})
+      }
     };
     if (opts.tuplet) n.tuplet = opts.tuplet;
     if (opts.tieNext) n.tieNext = true;
@@ -315,13 +319,13 @@ const CzEditor = (() => {
   }
   const fits = (m, vi = ui.voice) => M.measureTicks(measures()[m], vi) <= capNow();
 
-  function insertAtCaret(note) {
+  function insertAtCaret(note, skipHistory = false) {
     let m = ui.caret.m, i = ui.caret.i, vi = ui.voice;
     ensureMeasures(m + 1);
     const cap = capNow(), used = M.measureTicks(measures()[m], vi), total = M.noteTicks(note);
 
     if (used + total <= cap) {
-      pushHistory();
+      if (!skipHistory) pushHistory();
       notesOf(m, vi).splice(i, 0, note);
       ui.caret.i = i + 1;
       if (used + total >= cap) { ensureMeasures(m + 2); ui.caret = { m: m + 1, i: 0 }; }
@@ -346,7 +350,7 @@ const CzEditor = (() => {
         space = cap;
       }
       if (chunks.length) {
-        pushHistory();
+        if (!skipHistory) pushHistory();
         const src = note.provenance ? note.provenance.source : "keyboard";
         const conf = note.provenance ? note.provenance.confidence : 1.0;
         const totalSegs = chunks.reduce((s, ch) => s + ch.parts.length, 0);
@@ -775,12 +779,13 @@ const CzEditor = (() => {
   }
   function revertLastInk() {
     if (!lastInkConversion) return;
-    const { snapshotBefore, strokes } = lastInkConversion;
+    const { snapshotBefore, strokes, page } = lastInkConversion;
     lastInkConversion = null;
     inkPillActive = false;
+    pushHistory();
     restore(snapshotBefore);
     score.inkStrokes = score.inkStrokes || [];
-    (strokes || []).forEach(st => score.inkStrokes.push({ ...st, converted: false }));
+    (strokes || []).forEach(st => score.inkStrokes.push({ ...st, converted: false, page: page ?? ui.page }));
     const p = $("#czInkPill");
     if (p) { p.classList.add("hidden"); p.classList.remove("low-conf"); }
     toast("Conversión revertida · Trazo manuscrito conservado");
@@ -1862,12 +1867,12 @@ const CzEditor = (() => {
     if (ui.chordMode && list.length && !list[list.length - 1].rest) {
       const target = list[list.length - 1];
       if (!target.keys.includes(hit.key)) {
-        pushHistory();
+        if (!opts.skipHistory) pushHistory();
         target.keys = M.sortKeys([...target.keys, hit.key]);
         ui.accArm = null;
         target.keys.forEach(k => previewTone(M.keyToMidi(k)));
-        render();
-        return true;
+        if (!opts.skipRender) render();
+        return target.id;
       }
       return false;
     }
@@ -1876,15 +1881,16 @@ const CzEditor = (() => {
     const note = makeNoteObj({
       key: hit.key, duration: opts.duration || ui.dur,
       dots: opts.dots !== undefined ? opts.dots : ui.dots,
-      tuplet: ui.tuplet, source, confidence: opts.confidence || 1.0
+      tuplet: ui.tuplet, source, confidence: opts.confidence || 1.0,
+      strokeIds: opts.strokeIds
     });
-    if (!insertAtCaret(note)) return false;
+    if (!insertAtCaret(note, !!opts.skipHistory)) return false;
     previewTone(M.keyToMidi(hit.key));
-    render();
-    return true;
+    if (!opts.skipRender) render();
+    return note.id;
   }
 
-  // ---- Renderizado de la capa de tinta manuscrita (Paso 3) ----
+  // ---- Renderizado de la capa de tinta manuscrita (Hito 2B: solo trazos sin convertir de la página actual) ----
   function syncInkCanvas() {
     const canvas = $("#czInkCanvas");
     if (!canvas || !lastSvg) return;
@@ -1902,9 +1908,10 @@ const CzEditor = (() => {
 
     if (ui.showRawInk && score.inkStrokes && score.inkStrokes.length && typeof CzInk !== "undefined") {
       const inkColor = css("--paper-ink") || "#1a1512";
-      const accent = css("--accent") || "#7a1c32";
       score.inkStrokes.forEach(st => {
-        CzInk.drawSmoothStroke(ctx, st.pts, st.converted ? accent : inkColor, st.converted ? 0.16 : 0.72);
+        if (st.converted) return;
+        if ((st.page || 0) !== ui.page) return;
+        CzInk.drawSmoothStroke(ctx, st.pts, inkColor, 0.78);
       });
     }
   }
@@ -1947,7 +1954,9 @@ const CzEditor = (() => {
       const accent = css("--accent") || "#7a1c32";
       if (ui.showRawInk && score.inkStrokes && score.inkStrokes.length) {
         score.inkStrokes.forEach(st => {
-          CzInk.drawSmoothStroke(ctx, st.pts, st.converted ? accent : inkColor, st.converted ? 0.16 : 0.72);
+          if (st.converted) return;
+          if ((st.page || 0) !== ui.page) return;
+          CzInk.drawSmoothStroke(ctx, st.pts, inkColor, 0.78);
         });
       }
       pendingStrokes.forEach(pts => CzInk.drawSmoothStroke(ctx, pts, accent, 0.82));
@@ -2034,45 +2043,56 @@ const CzEditor = (() => {
       pendingStrokes = [];
 
       const before = snapshot();
-      const strokeObjs = groupPts.map(pts => ({ id: M.genId(), pts, converted: false }));
+      const strokeObjs = groupPts.map(pts => ({ id: M.genId(), pts, page: ui.page, converted: false, targetNoteId: null }));
+      const strokeIds = strokeObjs.map(s => s.id);
       const res = CzInk.analyzeStrokeGroup(groupPts, lastLayout, hitTestStaff);
 
       score.inkStrokes = score.inkStrokes || [];
       let converted = false;
+      let targetNoteId = null;
+
+      // Historial atómico (Hito 2B): una sola entrada en undoStack cubre nota + trazos vinculados
+      pushHistory();
 
       if (res.kind === "erase") {
         const loc = findNote(res.noteId);
         if (loc) {
-          pushHistory();
           notesOf(loc.m, loc.vi).splice(loc.i, 1);
           ui.sel = null;
           converted = true;
+          targetNoteId = res.noteId;
         }
       } else if (res.kind === "staccato") {
         const loc = findNote(res.noteId);
         if (loc && !loc.note.rest) {
-          pushHistory();
           loc.note.articulation = loc.note.articulation === "a." ? null : "a.";
           converted = true;
+          targetNoteId = res.noteId;
         }
       } else if (res.kind === "barline") {
         ensureMeasures(res.mi + 1);
-        pushHistory();
         measures()[res.mi].barline = measures()[res.mi].barline === "double" ? null : "double";
         converted = true;
       } else if (res.kind === "note") {
-        converted = stampAtStaff(res.hit, "stylus", {
+        const stamped = stampAtStaff(res.hit, "stylus", {
           duration: res.suggestedDur || ui.dur,
           dots: res.dots || 0,
-          confidence: res.confidence
+          confidence: res.confidence,
+          strokeIds,
+          skipHistory: true,
+          skipRender: true
         });
+        if (stamped) {
+          converted = true;
+          targetNoteId = typeof stamped === "string" ? stamped : null;
+        }
       }
 
-      strokeObjs.forEach(s => { s.converted = converted; score.inkStrokes.push(s); });
+      strokeObjs.forEach(s => { s.converted = converted; s.targetNoteId = targetNoteId; score.inkStrokes.push(s); });
 
       if (converted) {
         const lowConf = res.confidence < 0.85;
-        lastInkConversion = { snapshotBefore: before, strokes: strokeObjs, label: res.label };
+        lastInkConversion = { snapshotBefore: before, strokes: strokeObjs, page: ui.page, label: res.label };
         const pct = Math.round(res.confidence * 100);
         showInkPill(lowConf ? `${res.label} · Revisar (${pct}%)` : `${res.label} (${pct}%)`, true, lowConf);
       } else {
@@ -2108,7 +2128,13 @@ const CzEditor = (() => {
         }
       }
 
-      // Acumular en la ventana de pausa inteligente (~520 ms)
+      // Agrupación espacio-temporal (Hito 2A): si el nuevo trazo pertenece a otra figura o compás,
+      // cerrar y convertir inmediatamente el grupo anterior sin fusionar notas consecutivas.
+      if (pendingStrokes.length && !CzInk.shouldGroupWithPending(pendingStrokes, pts, lastLayout, hitTestStaff)) {
+        clearTimeout(inkCommitTimer);
+        commitPendingGroup();
+      }
+
       pendingStrokes.push(pts);
       drawLiveBuffer();
       clearTimeout(inkCommitTimer);

@@ -1,18 +1,17 @@
 /* ==========================================================================
-   Cadenza Staff Editor — ESCRITURA MANUSCRITA ORGÁNICA (Fase C)
-   - Trazos Catmull-Rom suaves sensibles a presión (Pointer Events API).
-   - Regla inviolable: "El lápiz escribe; los dedos navegan" (rechazo de palma).
-   - Análisis de gestos simples y compuestos (ventana de pausa ~520 ms):
-     1) Tachar en zigzag sobre una nota → borrar nota
-     2) Punto pequeño encima/debajo de una nota → staccato (a.)
-     3) Línea vertical larga o doble trazo vertical → doble barra de compás
-     4) Gesto compuesto de nota (cabeza + plica + corchete/s + puntillo a la derecha)
-        → nota en la altura exacta del pentagrama con duración y confianza calibradas.
-   - Conversión contextual 100% reversible conservando los trazos originales.
+   Cadenza Staff Editor — ESCRITURA MANUSCRITA ORGÁNICA (Hito 2A + 2B)
+   - Trazos Catmull-Rom suaves sensibles a presión y velocidad.
+   - Umbrales 100% relativos al espacio entre líneas del pentagrama (sp).
+   - Agrupación espacio-temporal inteligente (shouldGroupWithPending):
+     · Frontera de compás (mi distinto cierra inmediatamente el grupo anterior).
+     · Afinidad geométrica (cabeza + plica + corchete + puntillo se agrupan;
+       una nueva cabeza desplazada cierra la nota anterior sin esperar 520 ms).
+   - Control estricto de falsos positivos:
+     · Una plica vertical aislada en medio del compás NUNCA dispara doble barra.
+     · Un relleno pequeño de cabeza NUNCA dispara borrado accidental.
    ========================================================================== */
 const CzInk = (() => {
 
-  // Dibuja un trazo suave interpolado con curvas Catmull-Rom y respuesta de presión
   function drawSmoothStroke(ctx, pts, color, opacity = 0.88) {
     if (!pts || pts.length === 0) return;
     if (pts.length === 1) {
@@ -54,9 +53,18 @@ const CzInk = (() => {
     ctx.restore();
   }
 
-  function strokeMetrics(pts) {
+  function getStaffSpacing(layout) {
+    if (layout && layout.length && layout[0].stave) {
+      return layout[0].stave.getSpacingBetweenLines() || 10;
+    }
+    return 10;
+  }
+
+  function strokeMetrics(pts, sp = 10) {
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     let pathLen = 0, xReversals = 0, lastDxSign = 0;
+    const revStep = Math.max(2.6, sp * 0.30);
+
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       if (p.x < minX) minX = p.x;
@@ -67,7 +75,7 @@ const CzInk = (() => {
         const dx = p.x - pts[i - 1].x;
         const dy = p.y - pts[i - 1].y;
         pathLen += Math.hypot(dx, dy);
-        if (Math.abs(dx) > 3.2) {
+        if (Math.abs(dx) > revStep) {
           const s = dx > 0 ? 1 : -1;
           if (lastDxSign && s !== lastDxSign) xReversals++;
           lastDxSign = s;
@@ -77,15 +85,36 @@ const CzInk = (() => {
     const w = maxX - minX, h = maxY - minY;
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
     const endDist = pts.length > 1 ? Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) : 0;
-    const isDot = w < 10 && h < 10 && pathLen < 22;
-    const isVertical = h > 22 && w < Math.max(15, h * 0.42) && pathLen < h * 1.48;
-    const isClosedOval = w >= 8 && h >= 6 && w < 30 && h < 24 && endDist < Math.max(w, h) * 0.68 && pathLen < (w + h) * 2.3;
-    return { pts, minX, maxX, minY, maxY, w, h, cx, cy, pathLen, xReversals, isDot, isVertical, isClosedOval };
+
+    const isDot = w < sp * 0.95 && h < sp * 0.95 && pathLen < sp * 2.2;
+    const isVertical = h > sp * 2.1 && w < Math.max(sp * 1.4, h * 0.40) && pathLen < h * 1.48;
+    const isClosedOval = w >= sp * 0.75 && h >= sp * 0.55 && w < sp * 2.9 && h < sp * 2.3 && endDist < Math.max(w, h) * 0.68 && pathLen < (w + h) * 2.35;
+    const isNoteheadLike = !isDot && !isVertical && (isClosedOval || (w >= sp * 0.6 && h >= sp * 0.5 && w <= sp * 2.8 && h <= sp * 2.4));
+
+    return { pts, minX, maxX, minY, maxY, w, h, cx, cy, pathLen, xReversals, isDot, isVertical, isClosedOval, isNoteheadLike };
+  }
+
+  function groupBox(ms) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    ms.forEach(m => {
+      if (m.minX < minX) minX = m.minX;
+      if (m.maxX > maxX) maxX = m.maxX;
+      if (m.minY < minY) minY = m.minY;
+      if (m.maxY > maxY) maxY = m.maxY;
+    });
+    return { minX, maxX, minY, maxY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w: maxX - minX, h: maxY - minY };
+  }
+
+  function boxGap(a, b) {
+    const dx = Math.max(0, b.minX - a.maxX, a.minX - b.maxX);
+    const dy = Math.max(0, b.minY - a.maxY, a.minY - b.maxY);
+    return { dx, dy };
   }
 
   function findNearestNote(cx, cy, layout) {
     let nearestNote = null, nearestDist = Infinity;
-    layout.forEach((info, mi) => {
+    layout.forEach((info, li) => {
+      const mi = info.mi !== undefined ? info.mi : li;
       info.notes.forEach(n => {
         const d = Math.hypot(n.x - cx, n.y - cy);
         if (d < nearestDist) { nearestDist = d; nearestNote = { ...n, mi }; }
@@ -94,44 +123,102 @@ const CzInk = (() => {
     return { nearestNote, nearestDist };
   }
 
-  // Analiza un grupo de 1 o más trazos dibujados dentro de la ventana de pausa inteligente
+  /**
+   * Decide si un nuevo trazo pertenece al grupo pendiente (mismo objeto musical)
+   * o si debe cerrar/convertir el grupo anterior de inmediato para iniciar una figura nueva.
+   */
+  function shouldGroupWithPending(pendingStrokes, nextPts, layout, hitTestFn) {
+    if (!pendingStrokes || !pendingStrokes.length) return true;
+    const sp = getStaffSpacing(layout);
+    const pMs = pendingStrokes.map(pts => strokeMetrics(pts, sp));
+    const nM = strokeMetrics(nextPts, sp);
+    const pBox = groupBox(pMs);
+
+    // 1. Frontera de compás: si cae en otro compás, cerrar grupo anterior de inmediato
+    const hitPrev = hitTestFn ? hitTestFn(pBox.cx, pBox.cy) : null;
+    const hitNext = hitTestFn ? hitTestFn(nM.cx, nM.cy) : null;
+    if (hitPrev && hitNext && hitPrev.mi !== hitNext.mi) return false;
+
+    const gap = boxGap(pBox, nM);
+
+    // 2. Si el grupo ya tiene una nota completa (cabeza + plica o trazo combinado)
+    //    y llega una nueva cabeza desplazada horizontalmente → nueva nota
+    const hasStem = pMs.some(m => m.isVertical || (m.h > sp * 2.3 && m.w < m.h * 0.9));
+    const hasHead = pMs.some(m => m.isNoteheadLike || (m.h > sp * 2.3 && m.w < m.h * 0.9));
+
+    if (hasHead && hasStem && nM.isNoteheadLike && Math.abs(nM.cx - pBox.cx) > sp * 2.0) {
+      return false;
+    }
+
+    // 3. Dos cabezas consecutivas sin plica desplazadas horizontalmente → notas separadas
+    if (hasHead && !hasStem && nM.isNoteheadLike && gap.dx > sp * 1.1) {
+      return false;
+    }
+
+    // 4. Plica vertical añadida cerca de una cabeza pendiente (sin plica previa)
+    if (hasHead && !hasStem && nM.isVertical && gap.dx <= sp * 1.6 && gap.dy <= sp * 1.6) {
+      return true;
+    }
+
+    // 5. Doble línea vertical para doble barra (dos verticales paralelas muy cercanas)
+    if (pMs.length === 1 && pMs[0].isVertical && nM.isVertical && Math.abs(nM.cx - pMs[0].cx) <= sp * 1.8) {
+      return true;
+    }
+
+    // 6. Puntillo pequeño a la derecha de la cabeza
+    if (hasHead && nM.isDot && nM.cx > pBox.cx && gap.dx <= sp * 2.1 && gap.dy <= sp * 1.2) {
+      return true;
+    }
+
+    // 7. Corchete corto tocando o muy cerca de la plica
+    if (hasStem && !nM.isDot && gap.dx <= sp * 1.6 && gap.dy <= sp * 1.6) {
+      return true;
+    }
+
+    // 8. Respaldo espacial general: trazos alejados no se fusionan
+    if (gap.dx > sp * 2.2 || gap.dy > sp * 2.6) return false;
+    return true;
+  }
+
+  // Analiza un grupo de 1 o más trazos pertenecientes al mismo objeto musical
   function analyzeStrokeGroup(strokes, layout, hitTestFn) {
     if (!strokes || !strokes.length) return { kind: "raw", confidence: 0, label: "Trazo libre" };
-    const ms = strokes.map(strokeMetrics);
+    const sp = getStaffSpacing(layout);
+    const ms = strokes.map(pts => strokeMetrics(pts, sp));
+    const gBox = groupBox(ms);
+    const { nearestNote, nearestDist } = findNearestNote(gBox.cx, gBox.cy, layout);
 
-    // Caja combinada del grupo
-    let gMinX = Infinity, gMaxX = -Infinity, gMinY = Infinity, gMaxY = -Infinity;
-    ms.forEach(m => {
-      if (m.minX < gMinX) gMinX = m.minX;
-      if (m.maxX > gMaxX) gMaxX = m.maxX;
-      if (m.minY < gMinY) gMinY = m.minY;
-      if (m.maxY > gMaxY) gMaxY = m.maxY;
-    });
-    const gCx = (gMinX + gMaxX) / 2, gCy = (gMinY + gMaxY) / 2;
-    const { nearestNote, nearestDist } = findNearestNote(gCx, gCy, layout);
-
-    // 1. Gesto TACHAR (zigzag ≥ 2 cambios horizontales sobre una nota)
-    const scratch = ms.find(m => m.xReversals >= 2 && m.pathLen > 36);
+    // 1. Gesto TACHAR: exige zigzag amplio real (evita que rellenar una cabeza borre una nota)
+    const scratch = ms.find(m => m.xReversals >= 2 && m.pathLen > sp * 4.2 && (m.w > sp * 1.8 || m.h > sp * 1.8));
     if (scratch) {
       const target = findNearestNote(scratch.cx, scratch.cy, layout);
-      if (target.nearestNote && target.nearestDist < 38) {
+      if (target.nearestNote && target.nearestDist < sp * 2.8) {
         return { kind: "erase", noteId: target.nearestNote.id, confidence: 0.96, label: "Tachar → Borrar nota" };
       }
     }
 
     // 2. Gesto PUNTO único cerca encima/debajo de una nota existente → Staccato
-    if (ms.length === 1 && ms[0].isDot && nearestNote && Math.abs(nearestNote.x - ms[0].cx) < 16 && nearestDist < 36) {
+    if (ms.length === 1 && ms[0].isDot && nearestNote && Math.abs(nearestNote.x - ms[0].cx) < sp * 1.6 && nearestDist < sp * 3.4) {
       return { kind: "staccato", noteId: nearestNote.id, confidence: 0.94, label: "Punto → Staccato" };
     }
 
-    // 3. Gesto BARRA DE COMPÁS (doble línea vertical o una línea vertical larga)
-    if (ms.length === 2 && ms[0].isVertical && ms[1].isVertical && Math.abs(ms[0].cx - ms[1].cx) < 22 && ms[0].h > 28 && ms[1].h > 28) {
-      const hit = hitTestFn(gCx, gCy);
+    // 3. Gesto BARRA DE COMPÁS (restringido para evitar que una plica aislada dispare doble barra):
+    //    a) Dos líneas verticales paralelas cercanas, o
+    //    b) Una línea vertical larga trazada específicamente cerca de la barra divisoria derecha
+    if (ms.length === 2 && ms[0].isVertical && ms[1].isVertical && Math.abs(ms[0].cx - ms[1].cx) < sp * 1.9 && ms[0].h > sp * 2.8 && ms[1].h > sp * 2.8) {
+      const hit = hitTestFn(gBox.cx, gBox.cy);
       if (hit) return { kind: "barline", mi: hit.mi, confidence: 0.95, label: "Doble trazo → Doble barra" };
     }
-    if (ms.length === 1 && ms[0].isVertical && ms[0].h > 36 && ms[0].w < 15) {
+    if (ms.length === 1 && ms[0].isVertical && ms[0].h > sp * 4.0) {
       const hit = hitTestFn(ms[0].cx, ms[0].cy);
-      if (hit) return { kind: "barline", mi: hit.mi, confidence: 0.91, label: "Línea vertical → Doble barra" };
+      if (hit && hit.st) {
+        const rightBarX = hit.st.getX() + hit.st.getWidth();
+        if (Math.abs(ms[0].cx - rightBarX) < sp * 2.2) {
+          return { kind: "barline", mi: hit.mi, confidence: 0.92, label: "Trazo sobre divisoria → Doble barra" };
+        }
+      }
+      // Una vertical aislada en medio del compás se conserva como trazo libre sin corromper barras
+      return { kind: "raw", confidence: 0, label: "Trazo vertical aislado (conservado)" };
     }
 
     // 4. Gesto COMPUESTO DE NOTA (cabeza + plica opcional + corchetes + puntillo a la derecha)
@@ -143,35 +230,30 @@ const CzInk = (() => {
     if (ms.length === 1) {
       headStroke = ms[0];
     } else {
-      // Separar trazos verticales (plica), puntos a la derecha (puntillo) y cabeza
-      stemStroke = ms.find(m => m.isVertical && m.h >= 22) || null;
+      stemStroke = ms.find(m => m.isVertical && m.h >= sp * 2.1) || null;
       const nonStem = ms.filter(m => m !== stemStroke);
-      // La cabeza suele ser el trazo más compacto cercano a un extremo de la plica (o el primero)
-      headStroke = nonStem.find(m => !m.isDot && (m.isClosedOval || (m.w >= 6 && m.h >= 5))) || nonStem[0] || ms[0];
+      headStroke = nonStem.find(m => m.isNoteheadLike) || nonStem[0] || ms[0];
 
       nonStem.forEach(m => {
         if (m === headStroke) return;
-        if (m.isDot && m.cx > headStroke.cx + 4 && Math.abs(m.cy - headStroke.cy) < 16) {
+        if (m.isDot && m.cx > headStroke.cx + sp * 0.4 && Math.abs(m.cy - headStroke.cy) < sp * 1.6) {
           hasDotRight = true;
         } else if (stemStroke && !m.isDot) {
-          // Trazo corto diagonal/curvo en el extremo libre de la plica → corchete
-          const nearTop = Math.abs(m.cy - stemStroke.minY) < 18;
-          const nearBot = Math.abs(m.cy - stemStroke.maxY) < 18;
+          const nearTop = Math.abs(m.cy - stemStroke.minY) < sp * 1.8;
+          const nearBot = Math.abs(m.cy - stemStroke.maxY) < sp * 1.8;
           if (nearTop || nearBot) flagCount++;
         }
       });
     }
 
-    // Estimar centro exacto de la cabeza de nota
     let headX = headStroke.cx, headY = headStroke.cy;
     let suggestedDur = null;
     let hasCombinedStem = false;
 
-    if (!stemStroke && headStroke.h > 24 && headStroke.w < headStroke.h * 0.9) {
-      // Trazo único que incluye cabeza y plica juntos
+    if (!stemStroke && headStroke.h > sp * 2.3 && headStroke.w < headStroke.h * 0.9) {
       let topPts = 0, botPts = 0;
       headStroke.pts.forEach(p => { if (p.y < headStroke.cy) topPts++; else botPts++; });
-      headY = botPts >= topPts ? headStroke.maxY - 5 : headStroke.minY + 5;
+      headY = botPts >= topPts ? headStroke.maxY - sp * 0.5 : headStroke.minY + sp * 0.5;
       hasCombinedStem = true;
       suggestedDur = "q";
     } else if (stemStroke) {
@@ -179,7 +261,7 @@ const CzInk = (() => {
       else if (flagCount === 1) suggestedDur = "8";
       else if (headStroke.isClosedOval) suggestedDur = "h";
       else suggestedDur = "q";
-    } else if (headStroke.isClosedOval && headStroke.w > 12 && headStroke.h > 9) {
+    } else if (headStroke.isClosedOval && headStroke.w > sp * 1.15 && headStroke.h > sp * 0.85) {
       suggestedDur = "h";
     }
 
@@ -187,9 +269,9 @@ const CzInk = (() => {
     if (hit) {
       let conf = 0.82;
       if (stemStroke || hasCombinedStem) conf += 0.10;
-      if (headStroke.pathLen > 14) conf += 0.04;
+      if (headStroke.pathLen > sp * 1.4) conf += 0.04;
       if (flagCount > 0 || hasDotRight) conf += 0.02;
-      if (headStroke.pathLen < 10 && ms.length === 1) conf = 0.78; // Trazo muy pequeño → halo ámbar de revisión
+      if (headStroke.pathLen < sp * 1.0 && ms.length === 1) conf = 0.78;
       conf = Number(Math.min(0.98, conf).toFixed(2));
       const dotTxt = hasDotRight ? " con puntillo" : "";
       return {
@@ -209,5 +291,5 @@ const CzInk = (() => {
     return analyzeStrokeGroup([pts], layout, hitTestFn);
   }
 
-  return { drawSmoothStroke, analyzeStroke, analyzeStrokeGroup };
+  return { drawSmoothStroke, shouldGroupWithPending, analyzeStroke, analyzeStrokeGroup };
 })();
