@@ -46,6 +46,8 @@ const CzRecognizer = (() => {
             { id: "note_q", glyph: "♩", name: "Negra", hint: "1 tiempo", dur: "q" },
             { id: "note_8", glyph: "♪", name: "Corchea", hint: "1/2 tiempo", dur: "8" },
             { id: "note_16", glyph: "𝅘𝅥𝅯", name: "Semicorchea", hint: "1/4 de tiempo", dur: "16" },
+            { id: "note_32", glyph: "𝅘𝅥𝅰", name: "Fusa", hint: "1/8 de tiempo", dur: "32" },
+            { id: "note_64", glyph: "𝅘𝅥𝅱", name: "Semifusa", hint: "1/16 de tiempo", dur: "64" },
             { id: "rest_w", glyph: "𝄻", name: "Silencio de redonda", hint: "Silencio de compás completo", rest: "w" },
             { id: "rest_h", glyph: "𝄼", name: "Silencio de blanca", hint: "Silencio de 2 tiempos", rest: "h" },
             { id: "rest_q", glyph: "𝄽", name: "Silencio de negra", hint: "Silencio de 1 tiempo", rest: "q" },
@@ -77,6 +79,8 @@ const CzRecognizer = (() => {
             { id: "acc_sharp", glyph: "♯", name: "Sostenido", hint: "Sube medio tono", acc: "#" },
             { id: "acc_flat", glyph: "♭", name: "Bemol", hint: "Baja medio tono", acc: "b" },
             { id: "acc_nat", glyph: "♮", name: "Becuadro", hint: "Cancela alteración", acc: "n" },
+            { id: "acc_dsharp", glyph: "𝄪", name: "Doble sostenido", hint: "Sube un tono completo", acc: "##" },
+            { id: "acc_dflat", glyph: "𝄫", name: "Doble bemol", hint: "Baja un tono completo", acc: "bb" },
             { id: "u_keysig", glyph: "♯/♭", name: "Armadura estándar", hint: "0 a 7 sostenidos o bemoles" }
           ]
         },
@@ -283,7 +287,7 @@ const CzRecognizer = (() => {
     "note_w", "note_h", "note_q", "note_8", "note_16",
     "rest_w", "rest_h", "rest_q", "rest_8", "rest_16", "mod_dot",
     "bar_double", "bar_end", "bar_rep_b", "bar_rep_e",
-    "acc_sharp", "acc_flat", "acc_nat",
+    "acc_sharp", "acc_flat", "acc_nat", "acc_dsharp", "acc_dflat",
     "dyn_pp", "dyn_p", "dyn_mf", "dyn_f", "dyn_ff", "dyn_sfz",
     "art_stacc", "art_ten", "art_acc", "art_ferm", "art_breath",
     "line_tie", "line_slur"

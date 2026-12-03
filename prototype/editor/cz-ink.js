@@ -192,8 +192,56 @@ const CzInk = (() => {
     return true;
   }
 
+  function segmentsIntersect(a1, a2, b1, b2) {
+    const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
+    return ccw(a1, b1, b2) !== ccw(a2, b1, b2) && ccw(a1, a2, b1) !== ccw(a1, a2, b2);
+  }
+
+  function candToResult(cand, ms, sp, gBox, nearestNote, hitTestFn) {
+    const meta = cand.meta || {};
+    const hitBox = hitTestFn(gBox.cx, gBox.cy);
+    if (meta.role === "acc" && nearestNote) {
+      return { kind: "acc", noteId: nearestNote.id, value: meta.acc, confidence: cand.confidence, label: `${meta.name} (${meta.glyph})`, glyph: meta.glyph, box: gBox };
+    }
+    if (meta.role === "art" && meta.art && nearestNote) {
+      return { kind: "art", noteId: nearestNote.id, value: meta.art, confidence: cand.confidence, label: meta.name, glyph: meta.glyph, box: gBox };
+    }
+    if (meta.role === "dot" && nearestNote) {
+      return { kind: "dot", noteId: nearestNote.id, confidence: cand.confidence, label: "Puntillo", glyph: "•", box: gBox };
+    }
+    if (meta.role === "dyn") {
+      if (meta.dyn) {
+        return { kind: "dyn", noteId: nearestNote ? nearestNote.id : null, hit: hitBox, value: meta.dyn, confidence: cand.confidence, label: `Dinámica ${meta.dyn}`, glyph: meta.dyn, box: gBox };
+      }
+      return { kind: "expr", noteId: nearestNote ? nearestNote.id : null, hit: hitBox, value: meta.glyph || meta.name, confidence: cand.confidence, label: meta.name, glyph: meta.glyph || meta.name, box: gBox };
+    }
+    if (meta.role === "tech" || meta.role === "orn" || meta.role === "other") {
+      return { kind: "expr", noteId: nearestNote ? nearestNote.id : null, hit: hitBox, value: meta.glyph || meta.name, confidence: cand.confidence, label: meta.name, glyph: meta.glyph || meta.name, box: gBox };
+    }
+    if (meta.role === "rest" && meta.rest && hitBox) {
+      return { kind: "rest", hit: hitBox, duration: meta.rest, confidence: cand.confidence, label: meta.name, glyph: meta.glyph, box: gBox };
+    }
+    if (meta.role === "barline" && meta.barline && hitBox) {
+      return { kind: "barline", mi: hitBox.mi, barline: meta.barline, confidence: cand.confidence, label: meta.name, glyph: meta.glyph, box: gBox };
+    }
+    if (meta.role === "note" && meta.dur) {
+      const headSt = ms.find(m => m.isNoteheadLike) || ms[0];
+      let hx = headSt.cx, hy = headSt.cy;
+      if (ms.length === 1 && headSt.h > sp * 2.3 && headSt.w < headSt.h * 0.9) {
+        let topPts = 0, botPts = 0;
+        headSt.pts.forEach(p => { if (p.y < headSt.cy) topPts++; else botPts++; });
+        hy = botPts >= topPts ? headSt.maxY - sp * 0.5 : headSt.minY + sp * 0.5;
+      }
+      const hit = hitTestFn(hx, hy);
+      if (hit) {
+        return { kind: "note", hit, suggestedDur: meta.dur, dots: 0, confidence: cand.confidence, label: `${meta.name} ${hit.label}`, glyph: meta.glyph, box: gBox };
+      }
+    }
+    return null;
+  }
+
   // Analiza un grupo de 1 o más trazos con motor híbrido:
-  // 1) Gestos directos (tachar para borrar),
+  // 1) Gestos directos (tachar / tache X para borrar, corte vertical y barrado diagonal),
   // 2) Plantillas entrenadas $P con filtrado contextual (near-note vs. free-space),
   // 3) Geometría de pentagrama (altura Y exacta sobre las 5 líneas) + respaldo heurístico.
   function analyzeStrokeGroup(strokes, layout, hitTestFn, opts = {}) {
@@ -203,7 +251,7 @@ const CzInk = (() => {
     const gBox = groupBox(ms);
     const { nearestNote, nearestDist } = findNearestNote(gBox.cx, gBox.cy, layout);
 
-    // 1. Gesto TACHAR: acepta zigzag horizontal o vertical sobre la nota o su plica
+    // 1a. Gesto TACHAR (zigzag horizontal o vertical sobre la nota o su plica)
     const scratch = ms.find(m =>
       (m.xReversals >= 2 || m.yReversals >= 2 || (m.xReversals + m.yReversals >= 3)) &&
       m.pathLen > sp * 2.8 && (m.w > sp * 1.0 || m.h > sp * 1.0)
@@ -211,7 +259,89 @@ const CzInk = (() => {
     if (scratch) {
       const target = findNearestNote(scratch.cx, scratch.cy, layout);
       if (target.nearestNote && target.nearestDist < sp * 4.5) {
-        return { kind: "erase", noteId: target.nearestNote.id, confidence: 0.96, label: "Tachar → Borrar nota" };
+        return { kind: "erase", noteId: target.nearestNote.id, confidence: 0.96, label: "Tachar → Borrar nota", box: gBox };
+      }
+    }
+
+    // 1b. Gesto TACHE (X): dos trazos diagonales cruzados sobre una nota existente → Borrar
+    if (ms.length === 2 && nearestNote && nearestDist < sp * 3.8) {
+      const a = ms[0], b = ms[1];
+      const a0 = a.pts[0], a1 = a.pts[a.pts.length - 1];
+      const b0 = b.pts[0], b1 = b.pts[b.pts.length - 1];
+      const aDiag = a.w > sp * 0.65 && a.h > sp * 0.65 && a.xReversals <= 1 && a.yReversals <= 1;
+      const bDiag = b.w > sp * 0.65 && b.h > sp * 0.65 && b.xReversals <= 1 && b.yReversals <= 1;
+      if (aDiag && bDiag && segmentsIntersect(a0, a1, b0, b1)) {
+        const sA = (a1.y - a0.y) / (a1.x - a0.x || 0.001);
+        const sB = (b1.y - b0.y) / (b1.x - b0.x || 0.001);
+        if (sA * sB < 0) {
+          return { kind: "erase", noteId: nearestNote.id, confidence: 0.96, label: "Tache (X) → Borrar nota", box: gBox };
+        }
+      }
+    }
+
+    // 1c. Gesto CORTE VERTICAL sobre barra de unión (beam) → Desagrupar notas individuales
+    if (ms.length === 1 && ms[0].isVertical && ms[0].h >= sp * 0.75 && ms[0].h <= sp * 4.5 && layout) {
+      const m = ms[0];
+      const p0 = { x: m.cx, y: m.minY - sp * 0.35 };
+      const p1 = { x: m.cx, y: m.maxY + sp * 0.35 };
+      for (let li = 0; li < layout.length; li++) {
+        const beams = layout[li].beams || [];
+        for (let bi = 0; bi < beams.length; bi++) {
+          const b = beams[bi];
+          if (segmentsIntersect(p0, p1, { x: b.x1, y: b.y1 }, { x: b.x2, y: b.y2 })) {
+            return {
+              kind: "unbeam",
+              mi: b.mi,
+              vi: b.vi,
+              noteIds: b.noteIds,
+              cutX: m.cx,
+              confidence: 0.96,
+              label: "Corte vertical → Desagrupar notas",
+              box: gBox
+            };
+          }
+        }
+      }
+    }
+
+    // 1d. Gesto LÍNEA DIAGONAL / HORIZONTAL uniendo 2+ plicas de corcheas/semicorcheas/fusas/semifusas → Agrupar
+    if (ms.length === 1 && layout) {
+      const m = ms[0];
+      const p0 = m.pts[0], p1 = m.pts[m.pts.length - 1];
+      const dx = Math.abs(p1.x - p0.x), dy = Math.abs(p1.y - p0.y);
+      const isBeamLine = dx >= sp * 1.7 && dy / (dx || 1) < 1.15 && m.xReversals <= 1 && m.yReversals <= 1;
+      if (isBeamLine) {
+        const BEAMABLE = new Set(["8", "16", "32", "64"]);
+        const leftX = Math.min(p0.x, p1.x) - sp * 0.7;
+        const rightX = Math.max(p0.x, p1.x) + sp * 0.7;
+        for (let li = 0; li < layout.length; li++) {
+          const info = layout[li];
+          const matched = info.notes.filter(n => {
+            if (n.rest || !BEAMABLE.has(n.dur)) return false;
+            const sx = n.stemX !== undefined ? n.stemX : n.x;
+            if (sx < leftX || sx > rightX) return false;
+            const t = (sx - p0.x) / ((p1.x - p0.x) || 1);
+            const lineY = p0.y + Math.max(0, Math.min(1, t)) * (p1.y - p0.y);
+            const yTop = n.stemYTop !== undefined ? n.stemYTop : (n.y - sp * 3.5);
+            const yBot = n.stemYBot !== undefined ? n.stemYBot : (n.y + sp * 3.5);
+            return lineY >= yTop - sp * 1.4 && lineY <= yBot + sp * 1.4;
+          });
+          if (matched.length >= 2) {
+            const vi = matched[0].vi;
+            const sameVoice = matched.filter(n => n.vi === vi).sort((a, b) => a.idx - b.idx);
+            if (sameVoice.length >= 2) {
+              return {
+                kind: "beam",
+                mi: info.mi,
+                vi,
+                noteIds: sameVoice.map(n => n.id),
+                confidence: 0.95,
+                label: `Línea diagonal → Agrupar ${sameVoice.length} notas`,
+                box: gBox
+              };
+            }
+          }
+        }
       }
     }
 
@@ -232,49 +362,16 @@ const CzInk = (() => {
         limit: 3,
         context,
         instrument: opts.instrument || "piano",
-        minConfidence: 0.68,
-        minMargin: 0.22
+        minConfidence: 0.52
       });
       if (cands.length) {
-        const top = cands[0], meta = top.meta || {};
-        const hitBox = hitTestFn(gBox.cx, gBox.cy);
-        if (meta.role === "acc" && nearestNote) {
-          return { kind: "acc", noteId: nearestNote.id, value: meta.acc, confidence: top.confidence, label: `${meta.name} (${meta.glyph})`, candidates: cands };
-        }
-        if (meta.role === "art" && meta.art && nearestNote) {
-          return { kind: "art", noteId: nearestNote.id, value: meta.art, confidence: top.confidence, label: meta.name, candidates: cands };
-        }
-        if (meta.role === "dot" && nearestNote) {
-          return { kind: "dot", noteId: nearestNote.id, confidence: top.confidence, label: "Puntillo", candidates: cands };
-        }
-        if (meta.role === "dyn") {
-          if (meta.dyn) {
-            return { kind: "dyn", noteId: nearestNote ? nearestNote.id : null, hit: hitBox, value: meta.dyn, confidence: top.confidence, label: `Dinámica ${meta.dyn}`, candidates: cands };
-          }
-          return { kind: "expr", noteId: nearestNote ? nearestNote.id : null, hit: hitBox, value: meta.glyph || meta.name, confidence: top.confidence, label: meta.name, candidates: cands };
-        }
-        if (meta.role === "tech" || meta.role === "orn" || meta.role === "other") {
-          return { kind: "expr", noteId: nearestNote ? nearestNote.id : null, hit: hitBox, value: meta.glyph || meta.name, confidence: top.confidence, label: meta.name, candidates: cands };
-        }
-        if (meta.role === "rest" && meta.rest) {
-          if (hitBox) return { kind: "rest", hit: hitBox, duration: meta.rest, confidence: top.confidence, label: meta.name, candidates: cands };
-        }
-        if (meta.role === "barline" && meta.barline) {
-          if (hitBox) return { kind: "barline", mi: hitBox.mi, barline: meta.barline, confidence: top.confidence, label: meta.name, candidates: cands };
-        }
-        if (meta.role === "note" && meta.dur) {
-          // Regla híbrida: duración viene de $P, altura exacta viene de la posición Y de la cabeza sobre el pentagrama
-          const headSt = ms.find(m => m.isNoteheadLike) || ms[0];
-          let hx = headSt.cx, hy = headSt.cy;
-          if (ms.length === 1 && headSt.h > sp * 2.3 && headSt.w < headSt.h * 0.9) {
-            let topPts = 0, botPts = 0;
-            headSt.pts.forEach(p => { if (p.y < headSt.cy) topPts++; else botPts++; });
-            hy = botPts >= topPts ? headSt.maxY - sp * 0.5 : headSt.minY + sp * 0.5;
-          }
-          const hit = hitTestFn(hx, hy);
-          if (hit) {
-            return { kind: "note", hit, suggestedDur: meta.dur, dots: 0, confidence: top.confidence, label: `${meta.name} ${hit.label}`, candidates: cands };
-          }
+        const mapped = cands
+          .map(c => candToResult(c, ms, sp, gBox, nearestNote, hitTestFn))
+          .filter(Boolean);
+        if (mapped.length) {
+          const top = mapped[0];
+          top.choices = mapped.slice(0, 3);
+          return top;
         }
       }
     }
@@ -365,17 +462,32 @@ const CzInk = (() => {
       if (headStroke.pathLen < sp * 1.0 && ms.length === 1) conf = 0.78;
       conf = Number(Math.min(0.98, conf).toFixed(2));
       const dotTxt = hasDotRight ? " con puntillo" : "";
+      const primaryDur = suggestedDur || "q";
+      const altDurs = primaryDur === "h" ? ["h", "q", "w"] : primaryDur === "8" ? ["8", "q", "16"] : ["q", "h", "8"];
+      const durLabels = { w: "Redonda", h: "Blanca", q: "Negra", "8": "Corchea", "16": "Semicorchea" };
+      const choices = altDurs.map((d, idx) => ({
+        kind: "note",
+        hit,
+        suggestedDur: d,
+        dots: hasDotRight ? 1 : 0,
+        confidence: idx === 0 ? conf : Number(Math.max(0.55, conf - 0.08 * idx).toFixed(2)),
+        label: `${durLabels[d] || d} ${hit.label}`,
+        glyph: d,
+        box: gBox
+      }));
       return {
         kind: "note",
         hit,
         suggestedDur,
         dots: hasDotRight ? 1 : 0,
         confidence: conf,
-        label: `Trazo → Nota ${hit.label}${dotTxt}`
+        label: `Trazo → Nota ${hit.label}${dotTxt}`,
+        box: gBox,
+        choices
       };
     }
 
-    return { kind: "raw", confidence: 0, label: "Trazo libre (conservado)" };
+    return { kind: "raw", confidence: 0, label: "Trazo libre (conservado)", box: gBox };
   }
 
   // Divide una lista de trazos escritos con calma en grupos espaciales independientes (1 grupo = 1 símbolo)

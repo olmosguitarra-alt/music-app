@@ -10,9 +10,9 @@ const CzModel = (() => {
 
   // 384 ticks = redonda (96 = negra)
   const QUARTER_TICKS = 96;
-  const DUR_TICKS = { "w": 384, "h": 192, "q": 96, "8": 48, "16": 24, "32": 12 };
+  const DUR_TICKS = { "w": 384, "h": 192, "q": 96, "8": 48, "16": 24, "32": 12, "64": 6 };
   const DUR_ORDER = ["w", "h", "q", "8", "16", "32"];
-  const DUR_NAME = { "w": "Redonda", "h": "Blanca", "q": "Negra", "8": "Corchea", "16": "Semicorchea", "32": "Fusa" };
+  const DUR_NAME = { "w": "Redonda", "h": "Blanca", "q": "Negra", "8": "Corchea", "16": "Semicorchea", "32": "Fusa", "64": "Semifusa" };
   const ACC_SYM = { "#": "♯", "b": "♭", "n": "♮", "##": "𝄪", "bb": "𝄫" };
   const REST_KEY = { treble: "b/4", bass: "d/3", alto: "c/4", tenor: "a/3" };
   const CLEF_REF = { treble: "b/4", bass: "d/3", alto: "c/4", tenor: "a/3" };

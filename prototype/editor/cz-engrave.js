@@ -135,7 +135,7 @@ const CzEngrave = (() => {
           ctx.save(); ctx.setFont(textFont, 12, "italic"); ctx.fillText(String(mi + 1), x + 2, y - 6); ctx.restore();
         }
 
-        const info = { mi, stave, notes: [], voiceXs: {}, over: 0 };
+        const info = { mi, stave, notes: [], beams: [], voiceXs: {}, over: 0 };
         const active = [];
         measure.voices.forEach((v, vi) => {
           if (v && v.notes && v.notes.length) active.push({ vi, notes: v.notes });
@@ -194,10 +194,67 @@ const CzEngrave = (() => {
               beamOpts.stem_direction = VOICE_META[vi].stem;
               beamOpts.maintain_stem_directions = true;
             }
-            const beams = VF.Beam.generateBeams(vfNotes, beamOpts);
+            const BEAMABLE = new Set(["8", "16", "32", "64"]);
+            const hasCustomBeam = notes.some(n => n.beamGroup || n.beamBreak || n.unbeamed);
+            let beams = [];
+            const noteBeamIdx = new Map();
+            if (!hasCustomBeam) {
+              beams = VF.Beam.generateBeams(vfNotes, beamOpts);
+            } else {
+              // Construye grupos manuales (beamGroup), respeta cortes (beamBreak / unbeamed)
+              // y aplica auto-barrado solo a los tramos restantes sin marcas manuales
+              let k = 0;
+              while (k < notes.length) {
+                const n = notes[k];
+                if (n.rest || !BEAMABLE.has(n.duration) || n.unbeamed) { k++; continue; }
+                if (n.beamGroup) {
+                  const gid = n.beamGroup;
+                  const segVf = [];
+                  while (k < notes.length && notes[k].beamGroup === gid && !notes[k].rest && BEAMABLE.has(notes[k].duration)) {
+                    segVf.push(vfNotes[k]);
+                    k++;
+                  }
+                  if (segVf.length >= 2) {
+                    try { beams.push(new VF.Beam(segVf, true)); } catch (_) {}
+                  }
+                  continue;
+                }
+                const segVf = [vfNotes[k]];
+                k++;
+                while (k < notes.length && !notes[k].beamGroup && !notes[k].beamBreak && !notes[k].unbeamed && !notes[k].rest && BEAMABLE.has(notes[k].duration)) {
+                  segVf.push(vfNotes[k]);
+                  k++;
+                }
+                if (segVf.length >= 2) {
+                  beams.push(...VF.Beam.generateBeams(segVf, beamOpts));
+                }
+              }
+            }
             if (vColor) beams.forEach(b => b.setStyle({ fillStyle: vColor, strokeStyle: vColor }));
             voice.draw(ctx, stave);
-            beams.forEach(b => b.setContext(ctx).draw());
+            beams.forEach((b, bIdx) => {
+              b.setContext(ctx).draw();
+              const bNotes = b.getNotes ? b.getNotes() : (b.notes || []);
+              const bIds = [];
+              bNotes.forEach(bn => {
+                const idx = vfNotes.indexOf(bn);
+                if (idx >= 0) {
+                  noteBeamIdx.set(idx, bIdx);
+                  bIds.push(notes[idx].id);
+                }
+              });
+              if (bNotes.length >= 2) {
+                const first = bNotes[0], last = bNotes[bNotes.length - 1];
+                const dir = first.getStemDirection ? first.getStemDirection() : 1;
+                const s1 = first.getStemExtents ? first.getStemExtents() : null;
+                const s2 = last.getStemExtents ? last.getStemExtents() : null;
+                const x1 = first.getStemX ? first.getStemX() : first.getAbsoluteX();
+                const x2 = last.getStemX ? last.getStemX() : last.getAbsoluteX();
+                const y1 = s1 ? (dir > 0 ? s1.topY : s1.baseY) : stave.getYForLine(dir > 0 ? 0 : 4);
+                const y2 = s2 ? (dir > 0 ? s2.topY : s2.baseY) : stave.getYForLine(dir > 0 ? 0 : 4);
+                info.beams.push({ vi, mi, noteIds: bIds, x1, y1, x2, y2 });
+              }
+            });
             tuplets.forEach(tp => tp.setContext(ctx).draw());
 
             // Ligadura entrante desde el compás anterior
@@ -240,9 +297,20 @@ const CzEngrave = (() => {
               const nx = vn.getAbsoluteX();
               const ys = vn.getYs ? vn.getYs() : null;
               const ny = ys && ys.length ? ys[0] : stave.getYForLine(2);
+              const sExt = !notes[k].rest && vn.getStemExtents ? vn.getStemExtents() : null;
+              const stemX = !notes[k].rest && vn.getStemX ? vn.getStemX() : nx;
+              const stemYTop = sExt ? Math.min(sExt.topY, sExt.baseY) : ny - 32;
+              const stemYBot = sExt ? Math.max(sExt.topY, sExt.baseY) : ny + 32;
               xs.push(nx);
               const conf = notes[k].provenance && typeof notes[k].provenance.confidence === "number" ? notes[k].provenance.confidence : 1.0;
-              info.notes.push({ id: notes[k].id, vi, x: nx, y: ny, confidence: conf });
+              info.notes.push({
+                id: notes[k].id, vi, mi, idx: k,
+                x: nx, y: ny,
+                dur: notes[k].duration, rest: !!notes[k].rest,
+                stemX, stemYTop, stemYBot,
+                beamed: noteBeamIdx.has(k),
+                confidence: conf
+              });
             });
             info.voiceXs[vi] = xs;
           });

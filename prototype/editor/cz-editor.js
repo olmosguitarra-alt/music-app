@@ -922,6 +922,9 @@ const CzEditor = (() => {
       case "trainToggleTest": ui.trainTest = !ui.trainTest; return renderTrainUI();
       case "trainExport": if (typeof CzRecognizer !== "undefined") { CzRecognizer.exportLibraryJSON(); toast("Biblioteca de fábrica exportada (.json)"); } return;
       case "trainImport": { const inp = $("#czTrainImportFile"); if (inp) { inp.value = ""; inp.click(); } return; }
+      case "inkPick": return resolveInkChoice(+arg);
+      case "inkPickClose": return closeInkPicker(false);
+      case "inkPickErase": return closeInkPicker(true);
     }
   }
 
@@ -1564,6 +1567,7 @@ const CzEditor = (() => {
       <div class="cz-ed-ctx cz-glass hidden" id="czCtx" role="toolbar" aria-label="Edición rápida de nota"></div>
       <div class="cz-mini-pop cz-glass hidden" id="czMiniPop"></div>
       <div class="cz-ink-pill cz-glass hidden" id="czInkPill"></div>
+      <div class="cz-ink-picker cz-glass hidden" id="czInkPicker" role="dialog" aria-label="Elegir símbolo detectado"></div>
       <button class="cz-zoom-pill cz-glass hidden" id="czZoomPill" data-act="resetZoom" title="Restablecer zoom al 100%" aria-label="Restablecer zoom"></button>
 
       <div class="cz-ed-backdrop hidden" id="czModNew">${buildNewScoreModal()}</div>
@@ -2230,14 +2234,212 @@ const CzEditor = (() => {
     return note.id;
   }
 
-  // ---- Renderizado de la capa de tinta manuscrita (Hito 2B: solo trazos sin convertir de la página actual) ----
+  let pendingChoice = null; // { strokes, choices, box, page, snapshotBefore }
+  let livePendingRef = () => [];
+
+  function closeInkPicker(eraseStrokes = false) {
+    const el = $("#czInkPicker");
+    if (el) el.classList.add("hidden");
+    if (eraseStrokes && pendingChoice && score.inkStrokes) {
+      const ids = new Set(pendingChoice.strokes.map(s => s.id));
+      score.inkStrokes = score.inkStrokes.filter(s => !ids.has(s.id));
+      syncInkCanvas();
+    }
+    pendingChoice = null;
+  }
+
+  function openInkPicker(choiceData) {
+    const el = $("#czInkPicker");
+    if (!el || !lastSvg) return;
+    pendingChoice = choiceData;
+    const iconFor = c => {
+      if (c.kind === "note" && NOTE_SVG[c.suggestedDur]) return NOTE_SVG[c.suggestedDur];
+      if (c.kind === "rest") return NOTE_SVG.rest;
+      if (c.kind === "acc") {
+        if (c.value === "#") return NOTE_SVG.sharp;
+        if (c.value === "b") return NOTE_SVG.flat;
+        if (c.value === "n") return NOTE_SVG.natural;
+      }
+      return `<span class="cz-ink-pick-g">${c.glyph || "♩"}</span>`;
+    };
+    const btns = choiceData.choices.slice(0, 3).map((c, idx) => `
+      <button class="cz-ink-pick-btn" data-act="inkPick:${idx}" title="${c.label}">
+        ${iconFor(c)}
+        <span>${c.label.replace(/^Trazo → /, "")}</span>
+        <span class="cz-ink-pick-pct">${Math.round((c.confidence || 0.7) * 100)}%</span>
+      </button>`).join("");
+    el.innerHTML = `${btns}
+      <button class="cz-ink-pick-x" data-act="inkPickErase" title="Borrar trazo" aria-label="Borrar trazo">${ICO.trash}</button>
+      <button class="cz-ink-pick-x" data-act="inkPickClose" title="Conservar trazo libre" aria-label="Cerrar">${ICO.close}</button>`;
+    el.classList.remove("hidden");
+
+    const sr = lastSvg.getBoundingClientRect();
+    const { bw, bh } = svgLogicalSize(lastSvg);
+    const sx = sr.width / (bw || sr.width || 1);
+    const sy = sr.height / (bh || sr.height || 1);
+    const box = choiceData.box || { cx: bw / 2, minY: bh / 2, maxY: bh / 2 };
+    const pr = el.getBoundingClientRect();
+    const cx = sr.left + box.cx * sx;
+    let left = cx - pr.width / 2;
+    let top = sr.top + box.minY * sy - pr.height - 12;
+    if (top < 64) top = sr.top + box.maxY * sy + 12;
+    el.style.left = Math.round(Math.min(Math.max(10, left), window.innerWidth - pr.width - 10)) + "px";
+    el.style.top = Math.round(Math.min(Math.max(64, top), window.innerHeight - pr.height - 14)) + "px";
+  }
+
+  function applyInkResult(res, strokeIds) {
+    let converted = false;
+    let targetNoteId = null;
+    if (res.kind === "erase") {
+      const loc = findNote(res.noteId);
+      if (loc) {
+        notesOf(loc.m, loc.vi).splice(loc.i, 1);
+        ui.sel = null;
+        converted = true;
+        targetNoteId = res.noteId;
+      }
+    } else if (res.kind === "beam" && res.noteIds && res.noteIds.length >= 2) {
+      const gid = "bg-" + M.genId();
+      res.noteIds.forEach(nid => {
+        const loc = findNote(nid);
+        if (loc && !loc.note.rest) {
+          loc.note.beamGroup = gid;
+          loc.note.beamBreak = false;
+          loc.note.unbeamed = false;
+        }
+      });
+      converted = true;
+      targetNoteId = res.noteIds[0];
+    } else if (res.kind === "unbeam" && res.noteIds && res.noteIds.length >= 2) {
+      const info = lastLayout.find(x => x.mi === res.mi);
+      const locs = res.noteIds.map(nid => ({ nid, loc: findNote(nid), meta: info ? info.notes.find(n => n.id === nid) : null })).filter(x => x.loc);
+      if (locs.length === 2) {
+        locs.forEach(x => { x.loc.note.beamGroup = null; x.loc.note.beamBreak = true; x.loc.note.unbeamed = true; });
+        converted = true;
+        targetNoteId = locs[0].nid;
+      } else if (locs.length >= 3) {
+        let splitIdx = locs.findIndex(x => x.meta && x.meta.x >= res.cutX);
+        if (splitIdx <= 0) splitIdx = Math.ceil(locs.length / 2);
+        locs.forEach((x, idx) => {
+          x.loc.note.beamGroup = null;
+          if (idx === splitIdx) x.loc.note.beamBreak = true;
+        });
+        if (splitIdx === 1) locs[0].loc.note.unbeamed = true;
+        if (locs.length - splitIdx === 1) locs[locs.length - 1].loc.note.unbeamed = true;
+        converted = true;
+        targetNoteId = locs[splitIdx] ? locs[splitIdx].nid : locs[0].nid;
+      }
+    } else if (res.kind === "staccato" || res.kind === "art") {
+      const loc = findNote(res.noteId);
+      const code = res.kind === "staccato" ? "a." : res.value;
+      if (loc && !loc.note.rest && code) {
+        loc.note.articulation = loc.note.articulation === code ? null : code;
+        converted = true;
+        targetNoteId = res.noteId;
+      }
+    } else if (res.kind === "acc") {
+      const loc = findNote(res.noteId);
+      if (loc && !loc.note.rest && res.value) {
+        const p = M.parseKey(loc.note.keys[0]);
+        const nextAcc = res.value === "##" ? 2 : res.value === "#" ? 1 : res.value === "bb" ? -2 : res.value === "b" ? -1 : 0;
+        const nk = M.makeKey(p.step, nextAcc, p.oct);
+        loc.note.keys[0] = nk;
+        loc.note.accidental = M.accidentalOf(nk);
+        converted = true;
+        targetNoteId = res.noteId;
+      }
+    } else if (res.kind === "dot") {
+      const loc = findNote(res.noteId);
+      if (loc) {
+        loc.note.dots = ((loc.note.dots || 0) + 1) % 3;
+        converted = true;
+        targetNoteId = res.noteId;
+      }
+    } else if (res.kind === "dyn") {
+      let loc = res.noteId ? findNote(res.noteId) : null;
+      if (!loc && res.hit) {
+        const arr = readNotesOf(res.hit.mi, ui.voice);
+        if (arr.length) loc = findNote(arr[arr.length - 1].id);
+      }
+      if (loc && res.value) {
+        loc.note.dynamic = loc.note.dynamic === res.value ? null : res.value;
+        converted = true;
+        targetNoteId = loc.note.id;
+      }
+    } else if (res.kind === "tech" || res.kind === "expr") {
+      let loc = res.noteId ? findNote(res.noteId) : null;
+      if (!loc && res.hit) {
+        const arr = readNotesOf(res.hit.mi, ui.voice);
+        if (arr.length) loc = findNote(arr[arr.length - 1].id);
+      }
+      if (loc && res.value) {
+        loc.note.technique = loc.note.technique === res.value ? null : res.value;
+        converted = true;
+        targetNoteId = loc.note.id;
+      }
+    } else if (res.kind === "rest" && res.hit) {
+      ensureMeasures(res.hit.mi + 1);
+      ui.sel = null;
+      ui.caret = { m: res.hit.mi, i: readNotesOf(res.hit.mi, ui.voice).length };
+      const rNote = makeNoteObj({ rest: true, duration: res.duration || ui.dur, source: "stylus", confidence: res.confidence, strokeIds });
+      if (insertAtCaret(rNote, true)) {
+        converted = true;
+        targetNoteId = rNote.id;
+      }
+    } else if (res.kind === "barline") {
+      ensureMeasures(res.mi + 1);
+      const bl = res.barline || "double";
+      measures()[res.mi].barline = measures()[res.mi].barline === bl ? null : bl;
+      converted = true;
+    } else if (res.kind === "note") {
+      const stamped = stampAtStaff(res.hit, "stylus", {
+        duration: res.suggestedDur || ui.dur,
+        dots: res.dots || 0,
+        confidence: res.confidence,
+        strokeIds,
+        skipHistory: true,
+        skipRender: true
+      });
+      if (stamped) {
+        converted = true;
+        targetNoteId = typeof stamped === "string" ? stamped : null;
+      }
+    }
+    return { converted, targetNoteId };
+  }
+
+  function resolveInkChoice(idx) {
+    if (!pendingChoice) return;
+    const choice = pendingChoice.choices[idx];
+    const strokes = pendingChoice.strokes || [];
+    const before = pendingChoice.snapshotBefore || snapshot();
+    const page = pendingChoice.page;
+    closeInkPicker(false);
+    if (!choice) return;
+    pushHistory();
+    const strokeIds = strokes.map(s => s.id);
+    const { converted, targetNoteId } = applyInkResult(choice, strokeIds);
+    if (converted) {
+      const idSet = new Set(strokeIds);
+      (score.inkStrokes || []).forEach(s => {
+        if (idSet.has(s.id)) { s.converted = true; s.targetNoteId = targetNoteId; }
+      });
+      lastInkConversion = { snapshotBefore: before, strokes, page, label: choice.label };
+      showInkPill(`${choice.label} · Aplicado`, true, false);
+    }
+    render();
+  }
+
+  // ---- Renderizado de la capa de tinta manuscrita (sin intermitencias: evita redimensionar el canvas si el tamaño no cambió) ----
   function syncInkCanvas() {
     const canvas = $("#czInkCanvas");
     if (!canvas || !lastSvg) return;
     const { bw: w, bh: h } = svgLogicalSize(lastSvg);
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.max(1, Math.round(w * dpr));
-    canvas.height = Math.max(1, Math.round(h * dpr));
+    const targetW = Math.max(1, Math.round(w * dpr));
+    const targetH = Math.max(1, Math.round(h * dpr));
+    if (canvas.width !== targetW) canvas.width = targetW;
+    if (canvas.height !== targetH) canvas.height = targetH;
     canvas.style.width = "100%";
     canvas.style.height = "100%";
     canvas.classList.toggle("active-ink", ui.tool === "ink");
@@ -2246,13 +2448,19 @@ const CzEditor = (() => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    if (ui.showRawInk && score.inkStrokes && score.inkStrokes.length && typeof CzInk !== "undefined") {
-      const inkColor = css("--paper-ink") || "#1a1512";
+    if (typeof CzInk === "undefined") return;
+    const inkColor = css("--paper-ink") || "#1a1512";
+    const accent = css("--accent") || "#7a1c32";
+    if (ui.showRawInk && score.inkStrokes && score.inkStrokes.length) {
       score.inkStrokes.forEach(st => {
         if (st.converted) return;
         if ((st.page || 0) !== ui.page) return;
-        CzInk.drawSmoothStroke(ctx, st.pts, inkColor, 0.78);
+        CzInk.drawSmoothStroke(ctx, st.pts, inkColor, 0.80);
       });
+    }
+    const pend = livePendingRef();
+    if (pend && pend.length) {
+      pend.forEach(pts => CzInk.drawSmoothStroke(ctx, pts, accent, 0.85));
     }
   }
 
@@ -2265,8 +2473,10 @@ const CzEditor = (() => {
     let activePts = null;
     let activePenId = null;
     let pendingStrokes = [];
+    livePendingRef = () => pendingStrokes;
     let inkCommitTimer = null;
     let liveRaf = 0;
+    let canvasDrag = null;
     const IDLE_COMMIT_MS = 1400; // Ritmo pausado: convierte tras 1.4 s sin nuevos trazos
 
     function normPressure(ev, fallback) {
@@ -2354,11 +2564,44 @@ const CzEditor = (() => {
 
     on(canvas, "pointerdown", e => {
       if (ui.tool !== "ink") return;
+      // Arrastre vertical directo sobre el cuerpo de una nota (dedo o ratón) para cambiar su altura
+      if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button === 0)) {
+        const pt = canvasPoint(canvas, e);
+        let hitN = null, bestD = 15;
+        lastLayout.forEach(info => info.notes.forEach(n => {
+          if (n.rest) return;
+          const d = Math.hypot(n.x - pt.x, n.y - pt.y);
+          if (d < bestD) { bestD = d; hitN = n; }
+        }));
+        if (hitN) {
+          const loc = findNote(hitN.id);
+          if (loc && !loc.note.rest) {
+            closeInkPicker(false);
+            e.preventDefault();
+            canvasDrag = { id: hitN.id, x: hitN.x, startY: e.clientY, lastKey: loc.note.keys[0], pid: e.pointerId };
+            try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+            return;
+          }
+        }
+      }
+      closeInkPicker(false);
       beginStroke(e);
     });
 
     // Seguimiento en window por pointerId: nunca pierde pointermove/pointerup aunque setPointerCapture no capture
     on(window, "pointermove", e => {
+      if (canvasDrag && e.pointerId === canvasDrag.pid) {
+        e.preventDefault();
+        const pt = canvasPoint(canvas, e);
+        const hit = hitTestStaff(canvasDrag.x, pt.y);
+        const ghost = lastSvg ? lastSvg.querySelector(".cz-ghost-layer") : null;
+        if (hit && hit.key !== canvasDrag.lastKey) {
+          canvasDrag.lastKey = hit.key;
+          if (ghost) renderGhost(ghost, { ...hit, snapX: canvasDrag.x });
+          previewTone(M.keyToMidi(hit.key));
+        }
+        return;
+      }
       if (!activePts || e.pointerId !== activePenId) return;
       e.preventDefault();
       const coalesced = (typeof e.getCoalescedEvents === "function") ? e.getCoalescedEvents() : null;
@@ -2388,9 +2631,9 @@ const CzEditor = (() => {
 
       const allStrokeObjs = [];
       let convertedCount = 0;
-      let anyLowConf = false;
       let lastLabel = "";
       let lastPct = 100;
+      let pickerData = null;
 
       // Una sola entrada atómica en undoStack cubre toda la frase escrita con calma
       pushHistory();
@@ -2402,95 +2645,23 @@ const CzEditor = (() => {
         let converted = false;
         let targetNoteId = null;
 
-        if (res.kind === "erase") {
-          const loc = findNote(res.noteId);
-          if (loc) {
-            notesOf(loc.m, loc.vi).splice(loc.i, 1);
-            ui.sel = null;
-            converted = true;
-            targetNoteId = res.noteId;
-          }
-        } else if (res.kind === "staccato" || res.kind === "art") {
-          const loc = findNote(res.noteId);
-          const code = res.kind === "staccato" ? "a." : res.value;
-          if (loc && !loc.note.rest && code) {
-            loc.note.articulation = loc.note.articulation === code ? null : code;
-            converted = true;
-            targetNoteId = res.noteId;
-          }
-        } else if (res.kind === "acc") {
-          const loc = findNote(res.noteId);
-          if (loc && !loc.note.rest && res.value) {
-            const p = M.parseKey(loc.note.keys[0]);
-            const nextAcc = res.value === "#" ? 1 : res.value === "b" ? -1 : 0;
-            const nk = M.makeKey(p.step, nextAcc, p.oct);
-            loc.note.keys[0] = nk;
-            loc.note.accidental = M.accidentalOf(nk);
-            converted = true;
-            targetNoteId = res.noteId;
-          }
-        } else if (res.kind === "dot") {
-          const loc = findNote(res.noteId);
-          if (loc) {
-            loc.note.dots = ((loc.note.dots || 0) + 1) % 3;
-            converted = true;
-            targetNoteId = res.noteId;
-          }
-        } else if (res.kind === "dyn") {
-          let loc = res.noteId ? findNote(res.noteId) : null;
-          if (!loc && res.hit) {
-            const arr = readNotesOf(res.hit.mi, ui.voice);
-            if (arr.length) loc = findNote(arr[arr.length - 1].id);
-          }
-          if (loc && res.value) {
-            loc.note.dynamic = loc.note.dynamic === res.value ? null : res.value;
-            converted = true;
-            targetNoteId = loc.note.id;
-          }
-        } else if (res.kind === "tech" || res.kind === "expr") {
-          let loc = res.noteId ? findNote(res.noteId) : null;
-          if (!loc && res.hit) {
-            const arr = readNotesOf(res.hit.mi, ui.voice);
-            if (arr.length) loc = findNote(arr[arr.length - 1].id);
-          }
-          if (loc && res.value) {
-            loc.note.technique = loc.note.technique === res.value ? null : res.value;
-            converted = true;
-            targetNoteId = loc.note.id;
-          }
-        } else if (res.kind === "rest" && res.hit) {
-          ensureMeasures(res.hit.mi + 1);
-          ui.sel = null;
-          ui.caret = { m: res.hit.mi, i: readNotesOf(res.hit.mi, ui.voice).length };
-          const rNote = makeNoteObj({ rest: true, duration: res.duration || ui.dur, source: "stylus", confidence: res.confidence, strokeIds });
-          if (insertAtCaret(rNote, true)) {
-            converted = true;
-            targetNoteId = rNote.id;
-          }
-        } else if (res.kind === "barline") {
-          ensureMeasures(res.mi + 1);
-          const bl = res.barline || "double";
-          measures()[res.mi].barline = measures()[res.mi].barline === bl ? null : bl;
-          converted = true;
-        } else if (res.kind === "note") {
-          const stamped = stampAtStaff(res.hit, "stylus", {
-            duration: res.suggestedDur || ui.dur,
-            dots: res.dots || 0,
-            confidence: res.confidence,
-            strokeIds,
-            skipHistory: true,
-            skipRender: true
-          });
-          if (stamped) {
-            converted = true;
-            targetNoteId = typeof stamped === "string" ? stamped : null;
-          }
+        // Efectividad < 85%: conservar trazo visible y ofrecer 1–3 opciones en ventana flotante discreta
+        if (res.kind !== "raw" && res.confidence < 0.85 && res.choices && res.choices.length) {
+          strokeObjs.forEach(s => { s.converted = false; s.targetNoteId = null; score.inkStrokes.push(s); allStrokeObjs.push(s); });
+          pickerData = { strokes: strokeObjs, choices: res.choices.slice(0, 3), box: res.box, page: ui.page, snapshotBefore: before };
+          if (!lastLabel) lastLabel = "Elige el símbolo detectado";
+          return;
+        }
+
+        if (res.kind !== "raw") {
+          const applied = applyInkResult(res, strokeIds);
+          converted = applied.converted;
+          targetNoteId = applied.targetNoteId;
         }
 
         strokeObjs.forEach(s => { s.converted = converted; s.targetNoteId = targetNoteId; score.inkStrokes.push(s); allStrokeObjs.push(s); });
         if (converted) {
           convertedCount++;
-          if (res.confidence < 0.85) anyLowConf = true;
           lastLabel = res.label;
           lastPct = Math.round(res.confidence * 100);
         } else if (!lastLabel) {
@@ -2500,18 +2671,38 @@ const CzEditor = (() => {
 
       if (convertedCount > 0) {
         const pillText = convertedCount === 1
-          ? (anyLowConf ? `${lastLabel} · Revisar (${lastPct}%)` : `${lastLabel} (${lastPct}%)`)
+          ? `${lastLabel} (${lastPct}%)`
           : `${convertedCount} elementos convertidos`;
         lastInkConversion = { snapshotBefore: before, strokes: allStrokeObjs, page: ui.page, label: pillText };
-        showInkPill(pillText, true, anyLowConf);
-      } else {
+        showInkPill(pillText, true, false);
+      } else if (!pickerData) {
         lastInkConversion = null;
         showInkPill(lastLabel || "Trazo libre (conservado)", false, false);
       }
       render();
+      if (pickerData) openInkPicker(pickerData);
     }
 
     function finishStroke(e) {
+      if (canvasDrag && (!e || e.pointerId === canvasDrag.pid)) {
+        const dn = canvasDrag;
+        canvasDrag = null;
+        const ghost = lastSvg ? lastSvg.querySelector(".cz-ghost-layer") : null;
+        if (ghost) ghost.innerHTML = "";
+        if (e && Math.abs(e.clientY - dn.startY) > 6 && dn.lastKey) {
+          const loc = findNote(dn.id);
+          if (loc && !loc.note.rest && loc.note.keys[0] !== dn.lastKey) {
+            pushHistory();
+            loc.note.keys = [dn.lastKey];
+            loc.note.accidental = M.accidentalOf(dn.lastKey);
+            previewTone(M.keyToMidi(dn.lastKey));
+            return render();
+          }
+        } else {
+          return select(dn.id);
+        }
+        return;
+      }
       if (e && activePenId !== null && e.pointerId !== activePenId) return;
       endInkingState();
       if (!activePts) return;
@@ -2696,14 +2887,14 @@ const CzEditor = (() => {
         return;
       }
 
-      // Arrastre vertical de una nota ya seleccionada (ratón, lápiz o dedo) con audición en vivo
-      if (targetId && targetId === ui.sel) {
+      // Arrastre vertical directo sobre el cuerpo de cualquier nota (sin obligar a pre-seleccionarla)
+      if (targetId && !ui.chordMode) {
         const loc = findNote(targetId);
         if (loc && !loc.note.rest) {
           const pt = svgPoint(svg, e);
           dragNote = { id: targetId, x: pt.x, startY: e.clientY, lastKey: loc.note.keys[0] };
           e.preventDefault();
-          svg.setPointerCapture(e.pointerId);
+          try { svg.setPointerCapture(e.pointerId); } catch (_) {}
           return;
         }
       }
@@ -2756,6 +2947,8 @@ const CzEditor = (() => {
             previewTone(M.keyToMidi(dn.lastKey));
             return render();
           }
+        } else {
+          return select(dn.id);
         }
         return;
       }
