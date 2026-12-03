@@ -5,13 +5,21 @@
    ========================================================================== */
 
 /* ---------- Lienzo y hoja proporción Carta (8.5 × 11, estilo PDF en Estudio) ---------- */
+#mode-editor { touch-action: pan-x pan-y; }
 #mode-editor .full-bleed-canvas {
   padding: 68px 16px 140px 84px !important;
   align-items: flex-start !important;
   justify-content: center !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
+  overflow: auto !important;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+#mode-editor .full-bleed-canvas.is-zoomed {
+  justify-content: flex-start !important;
+}
+#mode-editor .cz-zoom-wrap {
+  flex-shrink: 0;
+  margin: 0 auto;
 }
 
 #mode-editor .score-folio.cz-ed-letter {
@@ -22,6 +30,7 @@
   max-width: none;
   padding: clamp(20px, 3vw, 40px) clamp(18px, 3.2vw, 42px) clamp(16px, 2vw, 28px);
   flex-shrink: 0;
+  transform-origin: 0 0;
 }
 
 #mode-editor .cz-ed-staff {
@@ -33,7 +42,7 @@
 }
 #mode-editor .cz-ed-stage { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
 #mode-editor .cz-ed-svgwrap { width: 100%; position: relative; }
-#mode-editor .cz-ed-svgwrap svg { display: block; touch-action: pan-x pan-y pinch-zoom; }
+#mode-editor .cz-ed-svgwrap svg { display: block; touch-action: pan-x pan-y; }
 
 /* Tinta de imprenta: el negro por defecto de VexFlow adopta --paper-ink según la paleta */
 #mode-editor .cz-ed-svgwrap svg [fill="#000000"],
@@ -58,7 +67,13 @@
 /* Capa de tinta manuscrita Catmull-Rom (Hito 1: captura fiable de stylus + navegación libre con dedo) */
 .cz-ink-canvas {
   position: absolute; inset: 0; width: 100%; height: 100%;
-  pointer-events: none; z-index: 12; touch-action: pan-x pan-y pinch-zoom;
+  pointer-events: none; z-index: 12; touch-action: pan-x pan-y;
+}
+.cz-zoom-pill {
+  position: fixed; right: 16px; top: 72px; z-index: 120;
+  border-radius: 999px; padding: 6px 12px; border: none;
+  color: var(--text-primary); font-size: 12px; font-weight: 700; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; touch-action: manipulation;
 }
 .cz-ink-canvas.active-ink { pointer-events: auto; cursor: crosshair; }
 .cz-ink-canvas.inking-capture { pointer-events: auto; touch-action: none; }
