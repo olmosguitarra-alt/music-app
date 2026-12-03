@@ -104,6 +104,7 @@ const CzEditor = (() => {
     metronome: false,     // Fase B: metrónomo en reproducción
     mutedVoices: [false, false, false, false],
     searchQuery: "",      // Fase B: Buscador Universal (Ctrl+K)
+    trainCat: "universal", trainSub: "u-3", trainSym: "note_q", trainTest: false,
     page: 0,              // Página actual (paginación automática tamaño Carta)
     zoom: 1, panX: 0, panY: 0, // Motor de zoom focal + paneo (idéntico al Modo Estudio)
     expMenuOpen: false,
@@ -911,6 +912,14 @@ const CzEditor = (() => {
       case "exportPdf": ui.expMenuOpen = false; $("#czExpMenu")?.classList.add("hidden"); CzExport.exportVectorPDF(score); return toast("Preparando PDF vectorial tamaño Carta…");
       case "exportJson": ui.expMenuOpen = false; $("#czExpMenu")?.classList.add("hidden"); CzExport.downloadJSON(score); return toast("Respaldo JSON descargado");
       case "importJson": return triggerImportJson();
+      case "trainSym": return selectTrainSymbol(arg);
+      case "trainClear": return clearTrainPad();
+      case "trainRecord": return recordTrainSample();
+      case "trainNext": return nextTrainSymbol();
+      case "trainResetSym": return resetCurrentTrainSymbol();
+      case "trainToggleTest": ui.trainTest = !ui.trainTest; return renderTrainUI();
+      case "trainExport": if (typeof CzRecognizer !== "undefined") { CzRecognizer.exportLibraryJSON(); toast("Biblioteca de escritura exportada (.json)"); } return;
+      case "trainImport": { const inp = $("#czTrainImportFile"); if (inp) { inp.value = ""; inp.click(); } return; }
     }
   }
 
@@ -1021,6 +1030,297 @@ const CzEditor = (() => {
     return `<div class="cz-ed-field"><label for="cz-s-${key}">${label}</label><input id="cz-s-${key}" data-set="${key}" type="${type}" ${extra} /></div>`;
   }
 
+  // ======================================================================
+  // Estudio «Entrenar mi escritura» (Modal flotante con lienzo dividido)
+  // ======================================================================
+  const TRAIN_SVG_REF = {
+    note_w: NOTE_SVG.w, note_h: NOTE_SVG.h, note_q: NOTE_SVG.q, note_8: NOTE_SVG["8"], note_16: NOTE_SVG["16"],
+    rest_q: NOTE_SVG.rest, mod_dot: NOTE_SVG.dot,
+    acc_sharp: NOTE_SVG.sharp, acc_flat: NOTE_SVG.flat, acc_nat: NOTE_SVG.natural,
+    bar_double: NOTE_SVG.barDbl, bar_rep_b: NOTE_SVG.barRepB, bar_rep_e: NOTE_SVG.barRepE, bar_end: NOTE_SVG.barEnd,
+    line_tie: NOTE_SVG.tie
+  };
+  let trainStrokes = [];      // Trazos del intento actual sobre el lienzo derecho
+  let trainSamplesBuf = [];   // Hasta 3 maneras registradas del símbolo actual antes de consolidar
+  let trainTestResult = "";
+  let trainPadBound = false;
+
+  function buildTrainModal() {
+    return `
+      <div class="cz-ed-modal cz-train-modal" role="dialog" aria-modal="true" aria-label="Entrenar mi escritura">
+        <div class="cz-ed-modal-head">
+          <div>
+            <div class="cz-ed-modal-title">Entrenar mi escritura</div>
+            <div class="cz-ed-modal-sub">Registra 3 maneras de trazar cada signo para calibrar el motor a tu mano</div>
+          </div>
+          <button class="cz-ico-close" data-act="modal:" aria-label="Cerrar">${ICO.close}</button>
+        </div>
+        <div class="cz-ed-modal-body cz-train-body">
+          <div class="cz-train-selectors">
+            <div class="cz-ed-field">
+              <label for="czTrainCat">Categoría</label>
+              <select id="czTrainCat">
+                <option value="universal">Notación musical universal</option>
+                <option value="instruments">Indicaciones por instrumento</option>
+              </select>
+            </div>
+            <div class="cz-ed-field">
+              <label for="czTrainSub">Subcategoría</label>
+              <select id="czTrainSub"></select>
+            </div>
+          </div>
+
+          <div class="cz-train-symgrid" id="czTrainSymGrid" role="listbox" aria-label="Símbolos de la subcategoría"></div>
+
+          <div class="cz-train-split">
+            <div class="cz-train-ref" id="czTrainRef">
+              <span class="cz-train-tag">Notación estándar</span>
+              <div class="cz-train-ref-glyph" id="czTrainRefGlyph"></div>
+              <div class="cz-train-ref-name" id="czTrainRefName"></div>
+              <div class="cz-train-ref-hint" id="czTrainRefHint"></div>
+              <div class="cz-train-ok hidden" id="czTrainOk">
+                <svg viewBox="0 0 24 24" class="v-ico"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Signo registrado</span>
+              </div>
+            </div>
+            <div class="cz-train-pad-wrap">
+              <div class="cz-train-pad-top">
+                <span class="cz-train-tag" id="czTrainPadTag">Traza libremente aquí</span>
+                <div class="cz-train-steps" id="czTrainSteps">
+                  <span class="cz-tstep" data-st="0">1</span>
+                  <span class="cz-tstep" data-st="1">2</span>
+                  <span class="cz-tstep" data-st="2">3</span>
+                </div>
+              </div>
+              <canvas class="cz-train-canvas" id="czTrainCanvas"></canvas>
+              <div class="cz-train-test-out hidden" id="czTrainTestOut"></div>
+            </div>
+          </div>
+
+          <div class="cz-train-actions">
+            <button class="cz-ed-btn ghost" data-act="trainClear">Limpiar trazo</button>
+            <button class="cz-ed-btn primary" id="czTrainRecordBtn" data-act="trainRecord">Guardar muestra (1/3)</button>
+            <button class="cz-ed-btn" id="czTrainNextBtn" data-act="trainNext">Siguiente signo →</button>
+            <button class="cz-ed-btn ghost" id="czTrainTestBtn" data-act="trainToggleTest">Probar motor</button>
+          </div>
+        </div>
+        <div class="cz-ed-modal-foot">
+          <div class="cz-ed-foot-group">
+            <span class="cz-ed-hint" id="czTrainProgress">0 / 139 signos registrados</span>
+          </div>
+          <div class="cz-ed-foot-group">
+            <button class="cz-ed-btn ghost" data-act="trainResetSym">Restablecer signo</button>
+            <button class="cz-ed-btn ghost" data-act="trainImport">Importar</button>
+            <button class="cz-ed-btn" data-act="trainExport">Exportar biblioteca</button>
+            <input type="file" id="czTrainImportFile" accept="application/json,.json" style="display:none" />
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function getTrainSubObj() {
+    if (typeof CzRecognizer === "undefined") return null;
+    const cat = CzRecognizer.CATALOG[ui.trainCat] || CzRecognizer.CATALOG.universal;
+    return cat.subs.find(s => s.id === ui.trainSub) || cat.subs[0];
+  }
+
+  function redrawTrainCanvas() {
+    const c = $("#czTrainCanvas");
+    if (!c) return;
+    const w = c.clientWidth || 300, h = c.clientHeight || 220;
+    const dpr = window.devicePixelRatio || 1;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+      c.width = Math.max(1, Math.round(w * dpr));
+      c.height = Math.max(1, Math.round(h * dpr));
+    }
+    const ctx = c.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // Guías sutiles de pentagrama en el lienzo derecho
+    ctx.save();
+    ctx.strokeStyle = "rgba(40, 32, 26, 0.10)";
+    ctx.lineWidth = 1;
+    const midY = h * 0.5, gap = 14;
+    for (let k = -2; k <= 2; k++) {
+      ctx.beginPath(); ctx.moveTo(16, midY + k * gap); ctx.lineTo(w - 16, midY + k * gap); ctx.stroke();
+    }
+    ctx.restore();
+
+    const color = css("--accent") || "#6b172b";
+    trainStrokes.forEach(pts => {
+      if (typeof CzInk !== "undefined") CzInk.drawSmoothStroke(ctx, pts, color, 0.92);
+    });
+  }
+
+  function clearTrainPad() {
+    trainStrokes = [];
+    trainTestResult = "";
+    const out = $("#czTrainTestOut");
+    if (out) { out.textContent = ""; out.classList.add("hidden"); }
+    redrawTrainCanvas();
+  }
+
+  function selectTrainSymbol(symId) {
+    ui.trainSym = symId;
+    trainStrokes = [];
+    trainSamplesBuf = [];
+    trainTestResult = "";
+    renderTrainUI();
+  }
+
+  function nextTrainSymbol() {
+    const sub = getTrainSubObj();
+    if (!sub || !sub.items.length) return;
+    const idx = sub.items.findIndex(it => it.id === ui.trainSym);
+    const nextIdx = (idx + 1) % sub.items.length;
+    selectTrainSymbol(sub.items[nextIdx].id);
+  }
+
+  async function recordTrainSample() {
+    if (typeof CzRecognizer === "undefined") return;
+    if (!trainStrokes.length) return toast("Dibuja primero el signo en el lienzo derecho.");
+    trainSamplesBuf.push(trainStrokes.map(s => s.map(p => ({ x: p.x, y: p.y, p: p.p }))));
+    trainStrokes = [];
+    redrawTrainCanvas();
+
+    if (trainSamplesBuf.length >= 3) {
+      await CzRecognizer.saveSymbolSamples(ui.trainSym, trainSamplesBuf);
+      trainSamplesBuf = [];
+      const meta = CzRecognizer.ITEM_BY_ID[ui.trainSym];
+      toast(`✓ ${meta ? meta.name : "Signo"} registrado (3/3)`);
+    } else {
+      toast(`Muestra ${trainSamplesBuf.length} de 3 guardada · Traza una variante más`);
+    }
+    renderTrainUI();
+  }
+
+  async function resetCurrentTrainSymbol() {
+    if (typeof CzRecognizer === "undefined") return;
+    await CzRecognizer.resetSymbol(ui.trainSym);
+    trainStrokes = [];
+    trainSamplesBuf = [];
+    toast("Signo restablecido a valores de fábrica");
+    renderTrainUI();
+  }
+
+  function bindTrainPad() {
+    if (trainPadBound) return;
+    const c = $("#czTrainCanvas");
+    if (!c) return;
+    trainPadBound = true;
+    let cur = null, pid = null;
+
+    on(c, "pointerdown", e => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      e.preventDefault();
+      pid = e.pointerId;
+      try { c.setPointerCapture(e.pointerId); } catch (_) {}
+      const r = c.getBoundingClientRect();
+      cur = [{ x: e.clientX - r.left, y: e.clientY - r.top, p: (e.pressure > 0 ? e.pressure : 0.5) }];
+      trainStrokes.push(cur);
+      redrawTrainCanvas();
+    });
+    on(c, "pointermove", e => {
+      if (!cur || e.pointerId !== pid) return;
+      e.preventDefault();
+      const r = c.getBoundingClientRect();
+      const coalesced = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
+      const list = coalesced && coalesced.length ? coalesced : [e];
+      for (let i = 0; i < list.length; i++) {
+        const ev = list[i];
+        const x = ev.clientX - r.left, y = ev.clientY - r.top;
+        const prev = cur[cur.length - 1];
+        if (prev && Math.hypot(x - prev.x, y - prev.y) < 0.8) continue;
+        cur.push({ x, y, p: (ev.pressure > 0 ? ev.pressure : (prev ? prev.p : 0.5)) });
+      }
+      redrawTrainCanvas();
+    });
+    const endDraw = e => {
+      if (!cur || (e && e.pointerId !== pid)) return;
+      cur = null; pid = null;
+      if (ui.trainTest && typeof CzRecognizer !== "undefined") {
+        const cands = CzRecognizer.recognize(trainStrokes, 3);
+        const out = $("#czTrainTestOut");
+        if (out) {
+          out.classList.remove("hidden");
+          out.innerHTML = cands.length
+            ? cands.map((x, idx) => `<span class="${idx === 0 ? "best" : ""}">${x.glyph} ${x.name} (${Math.round(x.confidence * 100)}%)</span>`).join("")
+            : "<span>Aún no hay signos registrados (registra al menos 1 con 3 trazos)</span>";
+        }
+      }
+    };
+    on(c, "pointerup", endDraw);
+    on(c, "pointercancel", endDraw);
+  }
+
+  function renderTrainUI() {
+    if (typeof CzRecognizer === "undefined") return;
+    const catSel = $("#czTrainCat"), subSel = $("#czTrainSub");
+    const cat = CzRecognizer.CATALOG[ui.trainCat] || CzRecognizer.CATALOG.universal;
+    if (catSel) catSel.value = ui.trainCat;
+    if (subSel) {
+      subSel.innerHTML = cat.subs.map(s => `<option value="${s.id}"${s.id === ui.trainSub ? " selected" : ""}>${s.label} (${s.items.length})</option>`).join("");
+      if (!cat.subs.some(s => s.id === ui.trainSub)) {
+        ui.trainSub = cat.subs[0].id;
+        subSel.value = ui.trainSub;
+      }
+    }
+    const sub = getTrainSubObj();
+    if (!sub) return;
+    if (!sub.items.some(it => it.id === ui.trainSym)) ui.trainSym = sub.items[0].id;
+
+    const grid = $("#czTrainSymGrid");
+    if (grid) {
+      grid.innerHTML = sub.items.map(it => {
+        const st = CzRecognizer.getSymbolStatus(it.id);
+        return `<button class="cz-tsym-btn${it.id === ui.trainSym ? " active" : ""}${st.registered ? " done" : ""}" data-act="trainSym:${it.id}" title="${it.name}">
+          <span class="cz-tsym-g">${it.glyph}</span>
+          <span class="cz-tsym-n">${it.name}</span>
+          ${st.registered ? '<span class="cz-tsym-chk" aria-label="Registrado">✓</span>' : ""}
+        </button>`;
+      }).join("");
+    }
+
+    const item = CzRecognizer.ITEM_BY_ID[ui.trainSym] || sub.items[0];
+    const st = CzRecognizer.getSymbolStatus(item.id);
+    const glyphEl = $("#czTrainRefGlyph");
+    if (glyphEl) {
+      glyphEl.innerHTML = TRAIN_SVG_REF[item.id] ? TRAIN_SVG_REF[item.id] : `<span>${item.glyph}</span>`;
+    }
+    const nameEl = $("#czTrainRefName"), hintEl = $("#czTrainRefHint"), okEl = $("#czTrainOk");
+    if (nameEl) nameEl.textContent = item.name;
+    if (hintEl) hintEl.textContent = item.hint || "";
+    if (okEl) okEl.classList.toggle("hidden", !st.registered);
+
+    const stepCount = trainSamplesBuf.length;
+    $$("#czTrainSteps .cz-tstep").forEach((el, idx) => {
+      const done = st.registered && stepCount === 0 ? true : idx < stepCount;
+      const cur = !done && idx === stepCount;
+      el.classList.toggle("done", done);
+      el.classList.toggle("cur", cur);
+    });
+
+    const recBtn = $("#czTrainRecordBtn"), testBtn = $("#czTrainTestBtn"), padTag = $("#czTrainPadTag");
+    if (recBtn) {
+      recBtn.classList.toggle("hidden", ui.trainTest);
+      recBtn.textContent = stepCount < 3
+        ? `Guardar muestra (${stepCount + 1}/3)`
+        : "Guardar muestra (3/3)";
+    }
+    if (testBtn) {
+      testBtn.classList.toggle("active", ui.trainTest);
+      testBtn.textContent = ui.trainTest ? "Volver a entrenar" : "Probar motor";
+    }
+    if (padTag) padTag.textContent = ui.trainTest ? "Modo prueba: dibuja cualquier signo registrado" : "Dibuja el signo con tu trazo natural (3 variantes)";
+
+    const prog = $("#czTrainProgress");
+    if (prog) prog.textContent = `${CzRecognizer.countTrained()} / ${Object.keys(CzRecognizer.ITEM_BY_ID).length} signos registrados`;
+
+    bindTrainPad();
+    setTimeout(redrawTrainCanvas, 20);
+  }
+
   function buildNewScoreModal() {
     const instOpts = Object.keys(INSTRUMENTS).map(k => opt(k, INSTRUMENTS[k].name)).join("");
     const clefOpts = M.CLEFS.map(([v, l]) => opt(v, l)).join("");
@@ -1079,7 +1379,10 @@ const CzEditor = (() => {
           </div>
         </div>
         <div class="cz-ed-modal-foot">
-          <div class="cz-ed-foot-group"><button class="cz-ed-btn ghost" data-act="modal:json">Modelo JSON</button></div>
+          <div class="cz-ed-foot-group">
+            <button class="cz-ed-btn" data-act="modal:train">${ICO.pen}<span>Entrenar mi escritura</span></button>
+            <button class="cz-ed-btn ghost" data-act="modal:json">Modelo JSON</button>
+          </div>
           <div class="cz-ed-foot-group">
             <button class="cz-ed-btn primary" id="czBtnApply" data-act="modal:">Listo</button>
             <button class="cz-ed-btn primary hidden" id="czBtnCreate" data-act="createNew">Crear partitura nueva</button>
@@ -1246,6 +1549,7 @@ const CzEditor = (() => {
           <div class="cz-ed-modal-body"><div class="cz-ed-json" id="czJson"></div></div>
         </div>
       </div>
+      <div class="cz-ed-backdrop hidden" id="czModTrain">${buildTrainModal()}</div>
       <div class="cz-ed-backdrop hidden" id="czModSearch">
         <div class="cz-ed-modal cz-search-modal" role="dialog" aria-modal="true" aria-label="Buscador universal">
           <div class="cz-search-top">
@@ -1517,11 +1821,12 @@ const CzEditor = (() => {
   // ======================================================================
   // Modales (Mejoras #7 y #10)
   // ======================================================================
-  const MOD_IDS = { new: "czModNew", library: "czModLibrary", json: "czModJson", search: "czModSearch" };
+  const MOD_IDS = { new: "czModNew", library: "czModLibrary", json: "czModJson", search: "czModSearch", train: "czModTrain" };
   function getSearchCatalog() {
     const inst = score.metadata.instrument || "piano";
     const instName = (INSTRUMENTS[inst] && INSTRUMENTS[inst].name) || "Piano";
     const list = [
+      { label: "Entrenar mi escritura (gestos manuscritos)", cat: "Stylus", act: "modal:train" },
       ...M.techniquesFor(inst).map(t => ({ label: `${t.sym} · ${t.label}`, cat: `Técnica (${instName})`, act: `tech:${t.sym}` })),
       ...ARTICULATIONS.map(a => ({ label: `${a.label} (${a.sym})`, cat: "Articulación", act: `art:${a.code}` })),
       ...DYNAMICS.map(d => ({ label: `Dinámica ${d}`, cat: "Dinámica", act: `dyn:${d}` })),
@@ -1597,6 +1902,12 @@ const CzEditor = (() => {
       const inp = $("#czSearchInput");
       if (inp) { inp.value = ""; setTimeout(() => inp.focus(), 30); }
       renderSearchResults();
+    }
+    if (name === "train") {
+      ui.trainTest = false;
+      trainStrokes = [];
+      trainSamplesBuf = [];
+      renderTrainUI();
     }
   }
 
@@ -2662,6 +2973,30 @@ const CzEditor = (() => {
 
     on(root, "change", e => {
       if (e.target.id === "czImportFile") { handleImportJsonFile(e.target.files[0]); return; }
+      if (e.target.id === "czTrainImportFile") {
+        const f = e.target.files[0];
+        if (f && typeof CzRecognizer !== "undefined") {
+          f.text().then(txt => CzRecognizer.importLibraryJSON(txt)).then(n => {
+            toast(`Biblioteca importada (${n} signos registrados)`);
+            renderTrainUI();
+          }).catch(() => toast("No se pudo importar la biblioteca JSON."));
+        }
+        return;
+      }
+      if (e.target.id === "czTrainCat") {
+        ui.trainCat = e.target.value;
+        const cat = CzRecognizer.CATALOG[ui.trainCat];
+        ui.trainSub = cat && cat.subs[0] ? cat.subs[0].id : "u-1";
+        trainStrokes = []; trainSamplesBuf = [];
+        renderTrainUI();
+        return;
+      }
+      if (e.target.id === "czTrainSub") {
+        ui.trainSub = e.target.value;
+        trainStrokes = []; trainSamplesBuf = [];
+        renderTrainUI();
+        return;
+      }
       if (e.target.id === "czLibSort") { ui.libSort = e.target.value; renderLibraryGrid(); return; }
       const el = e.target.closest("[data-set]");
       if (!el) return;
@@ -2774,11 +3109,13 @@ const CzEditor = (() => {
     ui.tool = "notes"; ui.drawer = null; ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 };
     ui.modal = null; ui.playing = false; ui.dots = 0; ui.tuplet = null; ui.chordMode = false;
     ui.brush = null; ui.miniPop = null; ui.pitchStrip = false; ui.page = 0; ui.zoom = 1; ui.panX = 0; ui.panY = 0;
+    trainPadBound = false;
     undoStack.length = 0; redoStack.length = 0;
     buildDOM();
     bindEvents();
     syncWritingFocus();
     render();
+    if (typeof CzRecognizer !== "undefined") CzRecognizer.init().catch(() => {});
     if (typeof CzStorage !== "undefined") {
       CzStorage.init().then(({ records, active }) => {
         savedRecords = records;
