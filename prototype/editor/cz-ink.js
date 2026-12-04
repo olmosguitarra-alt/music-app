@@ -91,10 +91,10 @@ const CzInk = (() => {
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
     const endDist = pts.length > 1 ? Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) : 0;
 
-    const isDot = w < sp * 0.95 && h < sp * 0.95 && pathLen < sp * 2.2;
+    const isDot = w < sp * 0.55 && h < sp * 0.55 && pathLen < sp * 1.4;
     const isVertical = h > sp * 2.1 && w < Math.max(sp * 1.4, h * 0.40) && pathLen < h * 1.48;
-    const isClosedOval = w >= sp * 0.75 && h >= sp * 0.55 && w < sp * 2.9 && h < sp * 2.3 && endDist < Math.max(w, h) * 0.68 && pathLen < (w + h) * 2.35;
-    const isNoteheadLike = !isDot && !isVertical && (isClosedOval || (w >= sp * 0.6 && h >= sp * 0.5 && w <= sp * 2.8 && h <= sp * 2.4));
+    const isClosedOval = !isDot && w >= sp * 0.55 && h >= sp * 0.45 && w < sp * 2.9 && h < sp * 2.3 && endDist < Math.max(w, h) * 0.72 && pathLen < (w + h) * 2.4;
+    const isNoteheadLike = !isDot && !isVertical && (isClosedOval || ((w >= sp * 0.45 || h >= sp * 0.45) && w <= sp * 2.6 && h <= sp * 2.3));
 
     return { pts, minX, maxX, minY, maxY, w, h, cx, cy, pathLen, xReversals, yReversals, isDot, isVertical, isClosedOval, isNoteheadLike };
   }
@@ -146,54 +146,46 @@ const CzInk = (() => {
 
     const gap = boxGap(pBox, nM);
 
-    // 2. Si el grupo ya tiene una nota completa (cabeza + plica o trazo combinado)
-    //    y llega una nueva cabeza desplazada horizontalmente → nueva nota
     const hasStem = pMs.some(m => m.isVertical || (m.h > sp * 2.3 && m.w < m.h * 0.9));
     const hasHead = pMs.some(m => m.isNoteheadLike || (m.h > sp * 2.3 && m.w < m.h * 0.9));
+    const nIsCombined = nM.h > sp * 2.3 && nM.w < nM.h * 0.9 && !nM.isVertical;
+    const dxCenters = Math.abs(nM.cx - pBox.cx);
 
-    if (hasHead && hasStem && nM.isNoteheadLike && Math.abs(nM.cx - pBox.cx) > sp * 2.0) {
-      return false;
-    }
-
-    // 3. Dos cabezas consecutivas sin plica desplazadas horizontalmente → notas separadas
-    //    (solo si están bien separadas; trazos cortos pegados como letras de palabras sí se agrupan)
-    if (hasHead && !hasStem && nM.isNoteheadLike && gap.dx > sp * 1.45 && pMs.length === 1) {
-      return false;
-    }
-
-    // 3b. Acordes: cabezas apiladas verticalmente en la misma columna X (comparten plica)
-    if (hasHead && nM.isNoteheadLike && Math.abs(nM.cx - pBox.cx) <= sp * 1.25 && gap.dy <= sp * 3.8) {
+    // 2. Acordes: nueva cabeza apilada verticalmente en la misma columna X → MISMO grupo (acorde)
+    if (hasHead && nM.isNoteheadLike && dxCenters <= sp * 1.35 && gap.dy <= sp * 4.2) {
       return true;
     }
 
-    // 4. Plica vertical añadida cerca de una cabeza pendiente (sin plica previa)
-    if (hasHead && !hasStem && nM.isVertical && gap.dx <= sp * 1.6 && gap.dy <= sp * 1.6) {
+    // 3. Nueva cabeza o nota combinada desplazada horizontalmente → SIEMPRE nueva nota (nunca se fusiona)
+    if (hasHead && (nM.isNoteheadLike || nIsCombined) && dxCenters > sp * 1.35) {
+      return false;
+    }
+
+    // 4. Plica vertical añadida tocando o pegada a una cabeza pendiente (sin plica previa)
+    if (hasHead && !hasStem && nM.isVertical && gap.dx <= sp * 1.25 && gap.dy <= sp * 1.8) {
       return true;
+    }
+    if (hasStem && nM.isVertical && dxCenters > sp * 1.3) {
+      return false;
     }
 
     // 5. Doble línea vertical para doble barra (dos verticales paralelas muy cercanas)
-    if (pMs.length === 1 && pMs[0].isVertical && nM.isVertical && Math.abs(nM.cx - pMs[0].cx) <= sp * 1.8) {
+    if (pMs.length === 1 && pMs[0].isVertical && nM.isVertical && dxCenters <= sp * 1.6) {
       return true;
     }
 
     // 6. Puntillo pequeño a la derecha de la cabeza
-    if (hasHead && nM.isDot && nM.cx > pBox.cx && gap.dx <= sp * 2.1 && gap.dy <= sp * 1.2) {
+    if (hasHead && nM.isDot && nM.cx > pBox.cx && gap.dx <= sp * 1.8 && gap.dy <= sp * 1.2) {
       return true;
     }
 
-    // 7. Corchete corto tocando o muy cerca de la plica
-    if (hasStem && !nM.isDot && gap.dx <= sp * 1.6 && gap.dy <= sp * 1.6) {
+    // 7. Corchete corto tocando el extremo de la plica (nunca si es una cabeza separada)
+    if (hasStem && !nM.isDot && !nM.isNoteheadLike && gap.dx <= sp * 1.2 && gap.dy <= sp * 1.4) {
       return true;
     }
 
-    // 7b. Palabras / dinámicas multi-letra (ej. mf, pp, sfz, pizz., rit., cresc.)
-    //     Trazos cortos contiguos en horizontal sin plica larga se mantienen juntos
-    if (!hasStem && !nM.isVertical && gap.dx <= sp * 1.6 && gap.dy <= sp * 1.3 && nM.h <= sp * 2.6) {
-      return true;
-    }
-
-    // 8. Respaldo espacial general: trazos alejados no se fusionan
-    if (gap.dx > sp * 2.2 || gap.dy > sp * 2.6) return false;
+    // 8. Respaldo espacial general: trazos que se solapan o tocan muy de cerca (ej. tache X, sostenido #, letras juntas)
+    if (gap.dx > sp * 1.1 || gap.dy > sp * 1.8) return false;
     return true;
   }
 
@@ -514,6 +506,27 @@ const CzInk = (() => {
     }
     const hit = primaryHit || hitTestFn(headX, headY);
     if (hit) {
+      // Si el usuario dibuja una cabeza nueva directamente encima o debajo de una nota ya escrita → apilar acorde
+      if (
+        chordKeys.length < 2 &&
+        !stemStroke &&
+        !hasCombinedStem &&
+        nearestNote &&
+        !nearestNote.rest &&
+        Math.abs(headX - nearestNote.x) <= sp * 1.15 &&
+        Math.abs(headY - nearestNote.y) >= sp * 0.65 &&
+        Math.abs(headY - nearestNote.y) <= sp * 4.5
+      ) {
+        return {
+          kind: "chord-add",
+          noteId: nearestNote.id,
+          key: hit.key,
+          confidence: 0.92,
+          label: `Acorde + ${hit.label}`,
+          box: gBox
+        };
+      }
+
       let conf = 0.82 + rhythmBoost;
       if (stemStroke || hasCombinedStem) conf += 0.10;
       if (chordKeys.length >= 2) conf += 0.05;
@@ -554,15 +567,33 @@ const CzInk = (() => {
   }
 
   // Divide una lista de trazos escritos con calma en grupos espaciales independientes (1 grupo = 1 símbolo)
+  // Busca el grupo compatible más cercano (soporta escribir cabezas primero y plicas/acordes después)
+  // y ordena los grupos de izquierda a derecha dentro de cada compás.
   function clusterStrokes(strokes, layout, hitTestFn) {
+    const sp = getStaffSpacing(layout);
     const groups = [];
     (strokes || []).forEach(pts => {
       if (!groups.length) { groups.push([pts]); return; }
-      const last = groups[groups.length - 1];
-      if (shouldGroupWithPending(last, pts, layout, hitTestFn)) last.push(pts);
+      const nM = strokeMetrics(pts, sp);
+      let bestIdx = -1, bestDist = Infinity;
+      for (let i = 0; i < groups.length; i++) {
+        if (!shouldGroupWithPending(groups[i], pts, layout, hitTestFn)) continue;
+        const gBox = groupBox(groups[i].map(p => strokeMetrics(p, sp)));
+        const d = Math.hypot(nM.cx - gBox.cx, nM.cy - gBox.cy);
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      }
+      if (bestIdx >= 0) groups[bestIdx].push(pts);
       else groups.push([pts]);
     });
-    return groups;
+
+    // Ordenar de izquierda a derecha por compás y posición X
+    const decorated = groups.map(g => {
+      const box = groupBox(g.map(p => strokeMetrics(p, sp)));
+      const h = hitTestFn ? hitTestFn(box.cx, box.cy) : null;
+      return { g, mi: h ? h.mi : 0, cx: box.cx };
+    });
+    decorated.sort((a, b) => (a.mi - b.mi) || (a.cx - b.cx));
+    return decorated.map(d => d.g);
   }
 
   function analyzeStroke(pts, layout, hitTestFn) {

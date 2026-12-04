@@ -2134,6 +2134,19 @@ const CzEditor = (() => {
     return { x: (e.clientX - r.left) * (bw / (r.width || 1)), y: (e.clientY - r.top) * (bh / (r.height || 1)) };
   }
 
+  function measureAtPoint(svgX, svgY) {
+    for (let li = 0; li < lastLayout.length; li++) {
+      const info = lastLayout[li], st = info.stave;
+      const mi = info.mi !== undefined ? info.mi : li;
+      const sx = st.getX(), sw = st.getWidth();
+      if (svgX < sx - 4 || svgX > sx + sw + 4) continue;
+      const y0 = st.getYForLine(0), y4 = st.getYForLine(4);
+      if (svgY < y0 - 70 || svgY > y4 + 70) continue;
+      return mi;
+    }
+    return null;
+  }
+
   function hitTestStaff(svgX, svgY) {
     const clef = staff().clef, topDia = CLEF_TOP_DIA[clef] ?? 38;
     for (let li = 0; li < lastLayout.length; li++) {
@@ -2411,6 +2424,16 @@ const CzEditor = (() => {
       const bl = res.barline || "double";
       measures()[res.mi].barline = measures()[res.mi].barline === bl ? null : bl;
       converted = true;
+    } else if (res.kind === "chord-add" && res.noteId && res.key) {
+      const loc = findNote(res.noteId);
+      if (loc && !loc.note.rest) {
+        if (!loc.note.keys.includes(res.key)) {
+          loc.note.keys = M.sortKeys([...loc.note.keys, res.key]);
+          loc.note.keys.forEach(k => previewTone(M.keyToMidi(k)));
+        }
+        converted = true;
+        targetNoteId = loc.note.id;
+      }
     } else if (res.kind === "note") {
       const stamped = stampAtStaff(res.hit, "stylus", {
         duration: res.suggestedDur || ui.dur,
@@ -2571,11 +2594,11 @@ const CzEditor = (() => {
       e.preventDefault();
       const pt = canvasPoint(canvas, e);
       // Modo compás (StaffPad): al comenzar a escribir en otro compás, convierte de inmediato el compás anterior
-      const hitStart = hitTestStaff(pt.x, pt.y);
-      if (pendingStrokes.length && activeInkMeasure !== null && hitStart && hitStart.mi !== activeInkMeasure) {
+      const nextMi = measureAtPoint(pt.x, pt.y);
+      if (pendingStrokes.length && activeInkMeasure !== null && nextMi !== null && nextMi !== activeInkMeasure) {
         commitPendingGroup();
       }
-      if (hitStart) activeInkMeasure = hitStart.mi;
+      if (nextMi !== null) activeInkMeasure = nextMi;
 
       activePenId = e.pointerId;
       canvas.classList.add("inking-capture");
@@ -2591,17 +2614,21 @@ const CzEditor = (() => {
     }
     startPenInk = beginStroke;
 
+    // Tocar en cualquier lugar fuera del compás activo (margen blanco, otro compás o lienzo) convierte el compás pendiente
+    on(document, "pointerdown", e => {
+      if (!pendingStrokes.length || activeInkMeasure === null) return;
+      if (e.target && e.target.closest && e.target.closest("#czInkPicker, .cz-ed-modal, .cz-ed-dock, .cz-ed-entrybar")) return;
+      const pt = canvasPoint(canvas, e);
+      const tapMi = measureAtPoint(pt.x, pt.y);
+      if (tapMi === null || tapMi !== activeInkMeasure) {
+        clearTimeout(inkCommitTimer);
+        commitPendingGroup();
+      }
+    }, { capture: true });
+
     on(canvas, "pointerdown", e => {
       if (ui.tool !== "ink") return;
       const pt = canvasPoint(canvas, e);
-      // Tocar fuera del compás activo con dedo o ratón convierte el compás pendiente al instante
-      if (pendingStrokes.length && activeInkMeasure !== null && (e.pointerType === "touch" || e.pointerType === "mouse")) {
-        const hitTap = hitTestStaff(pt.x, pt.y);
-        if (!hitTap || hitTap.mi !== activeInkMeasure) {
-          clearTimeout(inkCommitTimer);
-          commitPendingGroup();
-        }
-      }
       // Arrastre vertical directo sobre el cuerpo de una nota (dedo o ratón) para cambiar su altura
       if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button === 0)) {
         let hitN = null, bestD = 15;
@@ -2699,8 +2726,9 @@ const CzEditor = (() => {
         let converted = false;
         let targetNoteId = null;
 
-        // Efectividad < 85%: conservar trazo visible y ofrecer 1–3 opciones en ventana flotante discreta
-        if (res.kind !== "raw" && res.confidence < 0.85 && res.choices && res.choices.length) {
+        // Efectividad < 85% en trazo individual: conservar trazo visible y ofrecer 1–3 opciones en ventana flotante discreta.
+        // En frases/compases completos (2+ grupos) convertimos todos los grupos para no perder ninguna nota del compás.
+        if (clusters.length === 1 && res.kind !== "raw" && res.confidence < 0.85 && res.choices && res.choices.length) {
           strokeObjs.forEach(s => { s.converted = false; s.targetNoteId = null; score.inkStrokes.push(s); allStrokeObjs.push(s); });
           pickerData = { strokes: strokeObjs, choices: res.choices.slice(0, 3), box: res.box, page: ui.page, snapshotBefore: before };
           if (!lastLabel) lastLabel = "Elige el símbolo detectado";
