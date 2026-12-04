@@ -25,9 +25,9 @@
     <tbody id="rows"></tbody>
   </table>
 
-  <script src="cz-model.js?v=20261203m"></script>
-  <script src="cz-recognizer.js?v=20261203m"></script>
-  <script src="cz-ink.js?v=20261203m"></script>
+  <script src="cz-model.js?v=20261203n"></script>
+  <script src="cz-recognizer.js?v=20261203n"></script>
+  <script src="cz-ink.js?v=20261203n"></script>
   <script>
     (function runSuite() {
       const sp = 10, y0 = 60, y4 = 100;
@@ -65,6 +65,25 @@
           { x: sx + 5, y: ty + 3, p: 0.5 },
           { x: sx + 10, y: ty + 8, p: 0.5 },
           { x: sx + 8, y: ty + 14, p: 0.5 }
+        ];
+      }
+      function arcPts(x1, y1, x2, y2, sag = -10, n = 14) {
+        const pts = [];
+        for (let i = 0; i <= n; i++) {
+          const t = i / n;
+          const x = x1 + (x2 - x1) * t;
+          const y = y1 + (y2 - y1) * t + Math.sin(t * Math.PI) * sag;
+          pts.push({ x, y, p: 0.5 });
+        }
+        return pts;
+      }
+      function digit3Pts(cx, cy) {
+        return [
+          { x: cx - 5, y: cy - 8, p: 0.5 }, { x: cx + 2, y: cy - 9, p: 0.5 },
+          { x: cx + 6, y: cy - 5, p: 0.5 }, { x: cx + 1, y: cy - 1, p: 0.5 },
+          { x: cx - 2, y: cy, p: 0.5 },     { x: cx + 3, y: cy + 2, p: 0.5 },
+          { x: cx + 6, y: cy + 6, p: 0.5 }, { x: cx + 1, y: cy + 9, p: 0.5 },
+          { x: cx - 5, y: cy + 8, p: 0.5 }
         ];
       }
       function scribbleHead(cx, cy) {
@@ -288,6 +307,87 @@
             const ok = bare.length === 1 && bare[0].suggestedDur === "8" &&
               lateStem.length === 1 && lateStem[0].kind === "note-edit" && lateStem[0].setDuration === "h";
             return { ok, detail: `bare→${bare[0]?.suggestedDur}, lateStem→${lateStem[0]?.kind}:${lateStem[0]?.setDuration}` };
+          }
+        },
+        {
+          name: "Paquete A.1: Arco entre 2 notas de igual altura → Ligadura de prolongación (Tie)",
+          run: () => {
+            const strokes = [slash(70, 80), line(75, 80, 75, 50), slash(115, 80), line(120, 80, 120, 50), arcPts(72, 86, 114, 86, 9)];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const notes = acts.filter(a => a.kind === "note");
+            const lay2 = [{ mi: 0, stave: mockStave, notes: [{ id: "t1", vi: 0, idx: 0, x: 70, y: 80, keys: ["b/4"], dur: "q", rest: false }, { id: "t2", vi: 0, idx: 1, x: 115, y: 80, keys: ["b/4"], dur: "q", rest: false }], beams: [] }];
+            const exActs = CzInk.parseMeasureStrokes([arcPts(72, 86, 114, 86, 9)], lay2, hitTest);
+            const ok = notes.length === 2 && notes[0].tieNext === true && !notes[0].slurStart && exActs.length === 1 && exActs[0].kind === "tie";
+            return { ok, detail: `nuevo→tieNext:${notes[0]?.tieNext}, existente→${exActs[0]?.kind}` };
+          }
+        },
+        {
+          name: "Paquete A.1: Arco entre 2 notas de distinta altura → Ligadura de fraseo (Slur)",
+          run: () => {
+            const strokes = [slash(70, 80), line(75, 80, 75, 50), slash(115, 70), line(120, 70, 120, 40), arcPts(72, 86, 114, 78, 10)];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const notes = acts.filter(a => a.kind === "note");
+            const ok = notes.length === 2 && notes[0].slurStart === true && notes[1].slurEnd === true && !notes[0].tieNext;
+            return { ok, detail: `slurStart:${notes[0]?.slurStart} → slurEnd:${notes[1]?.slurEnd}` };
+          }
+        },
+        {
+          name: "Paquete A.2: Galopa (♪ ♬) con barra primaria sobre 3 y secundaria sobre 2.ª y 3.ª",
+          run: () => {
+            const strokes = [
+              slash(65, 80), line(70, 80, 70, 48),
+              slash(95, 75), line(100, 75, 100, 46),
+              slash(125, 75), line(130, 75, 130, 46),
+              line(68, 48, 132, 46),
+              line(98, 52, 132, 51)
+            ];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const notes = acts.filter(a => a.kind === "note");
+            const durs = notes.map(n => n.suggestedDur).join(",");
+            const sameBg = notes.length === 3 && notes.every(n => n.beamGroup && n.beamGroup === notes[0].beamGroup);
+            const ok = durs === "8,16,16" && sameBg;
+            return { ok, detail: `durs=[${durs}], sameBeam=${sameBg}` };
+          }
+        },
+        {
+          name: "Paquete A.2: Puntillo largo-corto (♪. 𝅘𝅥𝅯) con puntillo + barra primaria + gancho izquierdo",
+          run: () => {
+            const dotPt = [{ x: 76, y: 79, p: 0.6 }, { x: 77, y: 80, p: 0.6 }];
+            const leftStub = line(103, 52, 115, 52, 6);
+            const strokes = [
+              slash(68, 80), line(73, 80, 73, 47), dotPt,
+              slash(110, 80), line(115, 80, 115, 47),
+              line(71, 47, 117, 47),
+              leftStub
+            ];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const notes = acts.filter(a => a.kind === "note");
+            const t1 = notes[0] ? CzModel.noteTicks({ duration: notes[0].suggestedDur, dots: notes[0].dots }) : 0;
+            const t2 = notes[1] ? CzModel.noteTicks({ duration: notes[1].suggestedDur, dots: notes[1].dots }) : 0;
+            const ok = notes.length === 2 && notes[0].suggestedDur === "8" && notes[0].dots === 1 &&
+              notes[1].suggestedDur === "16" && t1 + t2 === 96 && notes[0].beamGroup === notes[1].beamGroup;
+            return { ok, detail: `${notes[0]?.suggestedDur}(dots:${notes[0]?.dots}) + ${notes[1]?.suggestedDur} = ${t1 + t2} ticks` };
+          }
+        },
+        {
+          name: "Paquete A.3: Tresillo 3:2 dibujando «3» encima (regular ♪♪♪ y mixto ♩♪ = 96 ticks)",
+          run: () => {
+            const strokes = [
+              slash(65, 80), line(70, 80, 70, 48),
+              slash(95, 75), line(100, 75, 100, 46),
+              slash(125, 80), line(130, 80, 130, 48),
+              line(68, 48, 132, 48),
+              digit3Pts(100, 34)
+            ];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const notes = acts.filter(a => a.kind === "note");
+            const regTicks = notes.reduce((s, n) => s + CzModel.noteTicks({ duration: n.suggestedDur, dots: 0, tuplet: n.tuplet }), 0);
+            const layMix = [{ mi: 0, stave: mockStave, notes: [{ id: "m1", vi: 0, idx: 0, x: 75, y: 80, dur: "q", rest: false }, { id: "m2", vi: 0, idx: 1, x: 115, y: 75, dur: "8", rest: false }], beams: [] }];
+            const mixActs = CzInk.parseMeasureStrokes([digit3Pts(95, 36)], layMix, hitTest);
+            const mixTicks = CzModel.noteTicks({ duration: "q", tuplet: 3 }) + CzModel.noteTicks({ duration: "8", tuplet: 3 });
+            const ok = notes.length === 3 && notes.every(n => n.tuplet === 3 && n.tupletId === notes[0].tupletId) &&
+              regTicks === 96 && mixActs.length === 1 && mixActs[0].kind === "tuplet" && mixTicks === 96;
+            return { ok, detail: `♪♪♪→${regTicks}t (${notes[0]?.tupletId ? "grouped" : "no"}), ♩♪→${mixActs[0]?.kind}(${mixTicks}t)` };
           }
         }
       ];

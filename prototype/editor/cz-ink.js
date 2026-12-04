@@ -159,26 +159,55 @@ const CzInk = (() => {
       }
     }
 
-    // 4. Línea horizontal/diagonal recta (barra de unión / beam)
+    // 4. Desviación perpendicular máxima respecto a la cuerda p0→pLast (separa RECTA de barra vs ARCO de ligadura)
     const dxEnd = Math.abs(pLast.x - p0.x), dyEnd = Math.abs(pLast.y - p0.y);
-    const isBeamLine = !isDot && !isVertical && !isFlaggedStem && dxEnd >= sp * 1.65 && (dyEnd / (dxEnd || 1)) < 1.1 &&
+    const chordLen = Math.hypot(pLast.x - p0.x, pLast.y - p0.y);
+    let maxArch = 0, posSide = 0, negSide = 0;
+    if (pts.length >= 4 && chordLen > 1) {
+      const ux = (pLast.x - p0.x) / chordLen, uy = (pLast.y - p0.y) / chordLen;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const signed = (pts[i].x - p0.x) * (-uy) + (pts[i].y - p0.y) * ux;
+        const absD = Math.abs(signed);
+        if (absD > maxArch) maxArch = absD;
+        if (signed > 0.6) posSide++;
+        else if (signed < -0.6) negSide++;
+      }
+    }
+    const innerCount = Math.max(1, posSide + negSide);
+    const sameSideRatio = Math.max(posSide, negSide) / innerCount;
+
+    // 4a. Arco curvo limpio (⌒ o ⌣) para ligadura de prolongación (tie) o fraseo (slur)
+    const isArc = !isDot && !isVertical && !isFlaggedStem && !isScratch &&
+      dxEnd >= sp * 1.85 && w >= sp * 1.85 && h >= sp * 0.42 && h <= sp * 4.5 &&
+      maxArch >= sp * 0.45 && (maxArch / Math.max(1, dxEnd)) >= 0.13 &&
+      sameSideRatio >= 0.78 && xReversals === 0 && yReversals <= 1;
+
+    // 4b. Línea horizontal/diagonal RECTA (barra de unión / beam — nunca un arco curvo)
+    const isBeamLine = !isDot && !isVertical && !isFlaggedStem && !isArc &&
+      dxEnd >= sp * 1.65 && (dyEnd / (dxEnd || 1)) < 1.1 &&
+      (maxArch / Math.max(1, dxEnd)) < 0.14 &&
       straightness > 0.78 && xReversals <= 1 && yReversals <= 1;
+
+    // 4c. Dígito «3» manuscrito para tresillo (dos lóbulos hacia la derecha, inicio arriba y fin abajo separados)
+    const isDigitThree = !isDot && !isVertical && !isFlaggedStem && !isScratch && !isArc && !isBeamLine &&
+      h >= sp * 1.05 && h <= sp * 3.8 && w >= sp * 0.48 && w <= h * 1.2 &&
+      xReversals >= 2 && xReversals <= 4 && endDist >= h * 0.45 && (pLast.y - p0.y) >= h * 0.35;
 
     // 5. Convención StaffPad para cabezas (usando hollowRatio invariante al punto de inicio):
     //    - Óvalo hueco ○ (centro vacío hollowRatio >= 0.40, bucle cerrado) → Blanca / Redonda
     //    - Trazo diagonal corto / o cabeza rellena ● (centro ocupado hollowRatio < 0.40) → Negra / Corchea
-    const isClosedOval = !isDot && !isVertical && !isFlaggedStem && !isBeamLine && !isScratch &&
+    const isClosedOval = !isDot && !isVertical && !isFlaggedStem && !isBeamLine && !isArc && !isDigitThree && !isScratch &&
       w >= sp * 0.58 && h >= sp * 0.45 && w <= sp * 2.7 && h <= sp * 2.25 &&
       hollowRatio >= 0.40 && endDist < Math.max(w, h) * 0.62 && fillRatio >= 0.58 && fillRatio <= 1.15 &&
       xReversals <= 2 && yReversals <= 2;
 
-    const isFilledHead = !isDot && !isVertical && !isFlaggedStem && !isBeamLine && !isScratch && !isClosedOval &&
+    const isFilledHead = !isDot && !isVertical && !isFlaggedStem && !isBeamLine && !isArc && !isDigitThree && !isScratch && !isClosedOval &&
       (w >= sp * 0.40 || h >= sp * 0.40) && w <= sp * 2.5 && h <= sp * 2.15;
 
     const isNoteheadLike = isClosedOval || isFilledHead;
 
     // 6. Nota combinada en 1 solo trazo continuo (cabeza + plica)
-    const isCombinedNote = !isDot && !isVertical && !isFlaggedStem && !isBeamLine && !isScratch && !isNoteheadLike &&
+    const isCombinedNote = !isDot && !isVertical && !isFlaggedStem && !isBeamLine && !isArc && !isDigitThree && !isScratch && !isNoteheadLike &&
       h >= sp * 2.3 && w <= h * 0.88 && w >= sp * 0.45 && xReversals <= 3;
 
     let combinedHead = null;
@@ -201,15 +230,17 @@ const CzInk = (() => {
     else if (isScratch) prim = "SCRATCH";
     else if (isVertical) prim = "STEM";
     else if (isFlaggedStem) prim = "FLAGGED_STEM";
+    else if (isArc) prim = "ARC";
     else if (isBeamLine) prim = "BEAM";
+    else if (isDigitThree) prim = "TUPLET_3";
     else if (isClosedOval) prim = "HOLLOW_HEAD";
     else if (isFilledHead) prim = "FILLED_HEAD";
     else if (isCombinedNote) prim = "COMBINED_NOTE";
 
     return {
       pts, minX, maxX, minY, maxY, w, h, cx, cy, meanX, meanY,
-      pathLen, endDist, straightness, fillRatio, hollowRatio, xReversals, yReversals,
-      isDot, isScratch, isVertical, isFlaggedStem, isBeamLine, isClosedOval, isFilledHead,
+      pathLen, endDist, straightness, fillRatio, hollowRatio, maxArch, xReversals, yReversals,
+      isDot, isScratch, isVertical, isFlaggedStem, isArc, isBeamLine, isDigitThree, isClosedOval, isFilledHead,
       isNoteheadLike, isCombinedNote, combinedHead, prim
     };
   }
@@ -477,7 +508,7 @@ const CzInk = (() => {
       (Math.abs(m.cy - st.m.minY) <= sp * 2.4 || Math.abs(m.cy - st.m.maxY) <= sp * 2.4)
     );
     const outZoneItems = items.filter(it => {
-      if (it.used || it.m.isVertical || it.m.isFlaggedStem || it.m.isBeamLine) return false;
+      if (it.used || it.m.isVertical || it.m.isFlaggedStem || it.m.isBeamLine || it.m.isArc || it.m.isDigitThree) return false;
       if (nearAnyStemTip(it.m)) return false;
       const z = staffZoneAt(it.m.cx, it.m.cy, layout, sp).zone;
       return z === "above" || z === "below";
@@ -544,6 +575,7 @@ const CzInk = (() => {
     //     ANTES de clasificar cabezas, para que un corchete NUNCA sea robado como cabeza de acorde.
     const stemItems = items.filter(it => !it.used && (it.m.isVertical || it.m.isFlaggedStem));
     const stemFlagsMap = new Map(); // stem.idx -> [flagItem, ...]
+    const stemStubsMap = new Map(); // stem.idx -> [stubItem, ...] (barras parciales internas ej. ♪. 𝅘𝅥𝅯)
     const flagUsedSet = new Set();
 
     stemItems.forEach(sIt => {
@@ -578,24 +610,35 @@ const CzInk = (() => {
       const tipY = stemUp ? st.minY : st.maxY;
       const headEndY = stemUp ? st.maxY : st.minY;
 
-      // Buscar todos los corchetes (flags) en el extremo libre (tipY) extendiéndose a la DERECHA de la plica
-      const flags = [];
+      // Buscar todos los corchetes (flags) en el extremo libre (tipY) extendiéndose a la DERECHA de la plica,
+      // y ganchos/barras parciales internas (stubs) extendiéndose a la IZQUIERDA en el extremo libre (ej. ♪. 𝅘𝅥𝅯)
+      const flags = [], stubs = [];
       items.forEach(it => {
         if (it.used || it === sIt || flagUsedSet.has(it.idx)) return;
         const m = it.m;
-        if (m.isVertical || m.isFlaggedStem || m.isDot || m.isBeamLine || m.isScratch || m.isClosedOval) return;
+        if (m.isVertical || m.isFlaggedStem || m.isDot || m.isBeamLine || m.isArc || m.isDigitThree || m.isScratch || m.isClosedOval) return;
         if (m.w > sp * 2.5 || m.h > sp * 2.6) return;
-        const startsNearStem = m.minX >= stemX - sp * 0.9 && m.minX <= stemX + sp * 1.1;
-        const extendsRight = m.maxX > stemX + sp * 0.35;
         const inFlagZone = stemUp
           ? (m.cy >= tipY - sp * 0.9 && m.cy <= tipY + sp * 3.2 && m.cy < headEndY - sp * 0.9)
           : (m.cy <= tipY + sp * 0.9 && m.cy >= tipY - sp * 3.2 && m.cy > headEndY + sp * 0.9);
-        if (startsNearStem && extendsRight && inFlagZone) {
+        if (!inFlagZone) return;
+        const startsNearStem = m.minX >= stemX - sp * 0.9 && m.minX <= stemX + sp * 1.1;
+        const extendsRight = m.maxX > stemX + sp * 0.35;
+        if (startsNearStem && extendsRight) {
           flags.push(it);
+          flagUsedSet.add(it.idx);
+          return;
+        }
+        // Gancho/barra parcial hacia la izquierda en la punta libre de la plica (recto y horizontal/inclinado)
+        const endsNearStem = m.maxX >= stemX - sp * 0.6 && m.maxX <= stemX + sp * 0.6;
+        const extendsLeft = m.minX < stemX - sp * 0.35;
+        if (endsNearStem && extendsLeft && m.w >= sp * 0.5 && m.h <= sp * 1.1 && m.straightness > 0.75) {
+          stubs.push(it);
           flagUsedSet.add(it.idx);
         }
       });
       if (flags.length) stemFlagsMap.set(sIt.idx, flags);
+      if (stubs.length) stemStubsMap.set(sIt.idx, stubs);
     });
 
     // Ahora sí: recolectar cabezas (excluyendo los corchetes ya reservados) y barras
@@ -675,10 +718,16 @@ const CzInk = (() => {
           stem: null,
           hasCombinedStem: c.items.some(i => i.m.isCombinedNote),
           flags: 0,
+          stubs: 0,
           dots: 0,
           beamCount: 0,
           beamGroup: null,
           accidental: null,
+          tieNext: false,
+          slurStart: false,
+          slurEnd: false,
+          tuplet: null,
+          tupletId: null,
           extraStrokeIdxs: []
         });
       }
@@ -708,6 +757,12 @@ const CzInk = (() => {
           bestNode.flags += 1;
           bestNode.extraStrokeIdxs.push(fIt.idx);
           fIt.used = true;
+        });
+        const preStubs = stemStubsMap.get(sIt.idx) || [];
+        preStubs.forEach(stIt => {
+          bestNode.stubs += 1;
+          bestNode.extraStrokeIdxs.push(stIt.idx);
+          stIt.used = true;
         });
       }
     });
@@ -833,6 +888,194 @@ const CzInk = (() => {
                 ? `Barra adicional → Subdividir ${sameVoice.length} notas`
                 : `Línea diagonal → Agrupar ${sameVoice.length} notas`,
               box: groupBox([m])
+            });
+            return;
+          }
+        }
+      }
+    });
+
+    // 4F-bis. Consolidar barras parciales/mixtas (galopas ♪♬, puntillo ♪.𝅘𝅥𝅯, lombardo 𝅘𝅥𝅯♪., siciliana ♪.𝅘𝅥𝅯♪):
+    //         En nodos que ya recibieron una barra primaria (beamGroup), cualquier stub izquierdo o flag derecho
+    //         se suma a beamCount solo en esa nota (subdividiéndola a 16/32/64 dentro del mismo grupo barrado).
+    noteNodes.forEach(nd => {
+      if (nd.beamGroup) {
+        if (nd.stubs > 0) { nd.beamCount += nd.stubs; nd.stubs = 0; }
+        if (nd.flags > 0) { nd.beamCount += nd.flags; nd.flags = 0; }
+      }
+    });
+
+    // También soportar dibujar un gancho/barra parcial corta sobre 1 sola nota ya barrada en el layout
+    items.forEach(it => {
+      if (it.used || it.m.isDot || it.m.isVertical || it.m.isArc || it.m.isDigitThree || it.m.isScratch || it.m.isClosedOval) return;
+      const m = it.m;
+      if (m.w < sp * 0.55 || m.w > sp * 2.1 || m.h > sp * 1.2 || m.straightness < 0.72) return;
+      for (let li = 0; li < (layout || []).length; li++) {
+        const hitN = (layout[li].notes || []).find(n => {
+          if (n.rest || !n.beamed) return false;
+          const sx = n.stemX !== undefined ? n.stemX : n.x;
+          const tipY = Math.abs((n.stemYBot || 0) - n.y) < Math.abs((n.stemYTop || 0) - n.y) ? n.stemYTop : n.stemYBot;
+          return m.minX <= sx + sp * 1.1 && m.maxX >= sx - sp * 1.1 && Math.abs(m.cy - tipY) <= sp * 1.8 && Math.abs(m.cy - n.y) >= sp * 1.2;
+        });
+        if (hitN) {
+          it.used = true;
+          actions.push({
+            strokeIdxs: [it.idx],
+            kind: "beam",
+            mi: layout[li].mi,
+            vi: hitN.vi,
+            noteIds: [hitN.id],
+            alreadyBeamed: true,
+            partial: true,
+            confidence: 0.94,
+            label: "Barra parcial → Subdividir nota",
+            box: groupBox([m])
+          });
+          return;
+        }
+      }
+    });
+
+    // 4G. ARCOS CURVOS (⌒ / ⌣) → Ligadura de prolongación (Tie, misma altura) o de fraseo (Slur, distinta altura)
+    const sortedNewNodes = noteNodes.slice().sort((a, b) => (a.mi - b.mi) || (a.x - b.x));
+    const allExistingNotes = [];
+    (layout || []).forEach(info => (info.notes || []).forEach(n => { if (!n.rest) allExistingNotes.push({ ...n, mi: info.mi }); }));
+    allExistingNotes.sort((a, b) => (a.mi - b.mi) || (a.idx - b.idx));
+
+    items.forEach(it => {
+      if (it.used || !it.m.isArc) return;
+      const m = it.m;
+      const pFirst = m.pts[0], pLast = m.pts[m.pts.length - 1];
+      const leftPt = pFirst.x <= pLast.x ? pFirst : pLast;
+      const rightPt = pFirst.x <= pLast.x ? pLast : pFirst;
+
+      // (i) Conectar dos nodos recién escritos en este mismo compás
+      if (sortedNewNodes.length >= 2) {
+        let nA = null, dA = sp * 2.8, nB = null, dB = sp * 2.8;
+        sortedNewNodes.forEach(nd => {
+          const hy = nd.heads[0].y;
+          const da = Math.hypot(nd.x - leftPt.x, (hy - leftPt.y) * 0.55);
+          const db = Math.hypot(nd.x - rightPt.x, (hy - rightPt.y) * 0.55);
+          if (da < dA) { dA = da; nA = nd; }
+          if (db < dB) { dB = db; nB = nd; }
+        });
+        if (nA && nB && nA !== nB && nA.x < nB.x) {
+          const idxA = sortedNewNodes.indexOf(nA), idxB = sortedNewNodes.indexOf(nB);
+          const samePitch = nA.heads.some(h1 => nB.heads.some(h2 => h1.hit.key === h2.hit.key));
+          if (idxB === idxA + 1 && samePitch) {
+            nA.tieNext = true;
+          } else {
+            nA.slurStart = true;
+            nB.slurEnd = true;
+          }
+          nA.extraStrokeIdxs.push(it.idx);
+          it.used = true;
+          return;
+        }
+      }
+
+      // (ii) Conectar dos notas ya grabadas en layout
+      if (allExistingNotes.length >= 2) {
+        let eA = null, dA = sp * 3.4, eB = null, dB = sp * 3.4;
+        allExistingNotes.forEach(n => {
+          const da = Math.hypot(n.x - leftPt.x, (n.y - leftPt.y) * 0.55);
+          const db = Math.hypot(n.x - rightPt.x, (n.y - rightPt.y) * 0.55);
+          if (da < dA) { dA = da; eA = n; }
+          if (db < dB) { dB = db; eB = n; }
+        });
+        if (eA && eB && eA.id !== eB.id && eA.vi === eB.vi) {
+          const idxA = allExistingNotes.indexOf(eA), idxB = allExistingNotes.indexOf(eB);
+          const first = idxA < idxB ? eA : eB, second = idxA < idxB ? eB : eA;
+          const sameVoiceList = allExistingNotes.filter(n => n.vi === first.vi);
+          const isAdj = sameVoiceList.indexOf(second) === sameVoiceList.indexOf(first) + 1;
+          const samePitch = (first.keys || []).some(k => (second.keys || []).includes(k));
+          it.used = true;
+          if (isAdj && samePitch) {
+            actions.push({
+              strokeIdxs: [it.idx],
+              kind: "tie",
+              noteId: first.id,
+              confidence: 0.94,
+              label: "Arco → Ligadura de prolongación (Tie)",
+              box: groupBox([m])
+            });
+          } else {
+            actions.push({
+              strokeIdxs: [it.idx],
+              kind: "slur",
+              startNoteId: first.id,
+              endNoteId: second.id,
+              confidence: 0.94,
+              label: "Arco → Ligadura de fraseo (Slur)",
+              box: groupBox([m])
+            });
+          }
+        }
+      }
+    });
+
+    // 4H. TRESILLOS EN TRAZO LIBRE (Dígito «3» arriba o abajo de un grupo de 2 o 3 notas/silencios)
+    items.forEach(it => {
+      if (it.used) return;
+      let isThree = it.m.isDigitThree;
+      if (!isThree && typeof CzRecognizer !== "undefined" && !it.m.isVertical && !it.m.isBeamLine && !it.m.isDot && !it.m.isClosedOval) {
+        const z = staffZoneAt(it.m.cx, it.m.cy, layout, sp).zone;
+        if (z === "above" || z === "below") {
+          const c = CzRecognizer.recognize([it.pts], { limit: 1, context: "near-note", minConfidence: 0.72 });
+          if (c.length && c[0].meta && c[0].meta.role === "tuplet") isThree = true;
+        }
+      }
+      if (!isThree) return;
+
+      const cx = it.m.cx;
+      const tid = "tup-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      const consumedIdxs = [it.idx];
+      // Consumir corchete horizontal opcional de tresillo dibujado junto al «3»
+      items.forEach(br => {
+        if (br.used || br === it) return;
+        if (br.m.w >= sp * 1.8 && br.m.h <= sp * 1.8 && Math.abs(br.m.cy - it.m.cy) <= sp * 1.8 && Math.abs(br.m.cx - cx) <= sp * 3.5) {
+          br.used = true;
+          consumedIdxs.push(br.idx);
+        }
+      });
+
+      // (i) Aplicar a 2 o 3 nodos recién escritos en este mismo compás cercanos horizontalmente al «3»
+      const nearNew = sortedNewNodes
+        .filter(nd => Math.abs(nd.x - cx) <= sp * 5.8)
+        .sort((a, b) => Math.abs(a.x - cx) - Math.abs(b.x - cx))
+        .slice(0, 3)
+        .sort((a, b) => a.x - b.x);
+      if (nearNew.length >= 2) {
+        const bg = nearNew.find(n => n.beamGroup)?.beamGroup;
+        const tupNodes = bg ? sortedNewNodes.filter(n => n.beamGroup === bg) : nearNew;
+        if (tupNodes.length >= 2) {
+          tupNodes.forEach(nd => { nd.tuplet = 3; nd.tupletId = tid; });
+          tupNodes[0].extraStrokeIdxs.push(...consumedIdxs);
+          it.used = true;
+          return;
+        }
+      }
+
+      // (ii) Aplicar a 2 o 3 notas/silencios ya existentes en layout bajo/sobre el «3»
+      for (let li = 0; li < (layout || []).length; li++) {
+        const info = layout[li];
+        const cands = (info.notes || []).filter(n => Math.abs(n.x - cx) <= sp * 5.8);
+        if (cands.length >= 2) {
+          const vi = cands[0].vi;
+          const sameV = cands.filter(n => n.vi === vi).sort((a, b) => Math.abs(a.x - cx) - Math.abs(b.x - cx)).slice(0, 3).sort((a, b) => a.idx - b.idx);
+          if (sameV.length >= 2) {
+            it.used = true;
+            actions.push({
+              strokeIdxs: consumedIdxs,
+              kind: "tuplet",
+              mi: info.mi,
+              vi,
+              noteIds: sameV.map(n => n.id),
+              tuplet: 3,
+              tupletId: tid,
+              confidence: 0.94,
+              label: "Tresillo 3:2",
+              box: groupBox([it.m])
             });
             return;
           }
@@ -1051,6 +1294,11 @@ const CzInk = (() => {
         suggestedDur: dur,
         dots: nd.dots,
         beamGroup: nd.beamGroup,
+        tieNext: !!nd.tieNext,
+        slurStart: !!nd.slurStart,
+        slurEnd: !!nd.slurEnd,
+        tuplet: nd.tuplet || null,
+        tupletId: nd.tupletId || null,
         confidence: Number(conf.toFixed(2)),
         bareHead,
         hollow: anyHollow,

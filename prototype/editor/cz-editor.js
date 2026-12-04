@@ -2286,9 +2286,14 @@ const CzEditor = (() => {
     const note = makeNoteObj({
       key: hit.key, duration: opts.duration || ui.dur,
       dots: opts.dots !== undefined ? opts.dots : ui.dots,
-      tuplet: ui.tuplet, source, confidence: opts.confidence || 1.0,
+      tuplet: opts.tuplet !== undefined ? opts.tuplet : ui.tuplet,
+      tieNext: !!opts.tieNext,
+      source, confidence: opts.confidence || 1.0,
       strokeIds: opts.strokeIds
     });
+    if (opts.tupletId) note.tupletId = opts.tupletId;
+    if (opts.slurStart) note.slurStart = true;
+    if (opts.slurEnd) note.slurEnd = true;
     if (opts.chordKeys && opts.chordKeys.length >= 2) {
       note.keys = M.sortKeys(opts.chordKeys);
       note.accidental = M.accidentalOf(note.keys[0]);
@@ -2368,13 +2373,24 @@ const CzEditor = (() => {
         converted = true;
         targetNoteId = res.noteId;
       }
-    } else if (res.kind === "beam" && res.noteIds && res.noteIds.length >= 2) {
+    } else if (res.kind === "beam" && res.noteIds && res.noteIds.length >= 1) {
       const NEXT_SMALLER = { q: "8", "8": "16", "16": "32", "32": "64", "64": "64" };
-      const gid = "bg-" + M.genId();
+      // Si es una barra parcial sobre un subconjunto de un grupo ya barrado (galopa ♪♬, puntillo ♪.𝅘𝅥𝅯, siciliana),
+      // preserva el beamGroup externo en todo el grupo y subdivide ÚNICAMENTE las notas tocadas por la barra nueva.
+      const info = lastLayout.find(x => x.mi === res.mi);
+      const parentBeam = info && (info.beams || []).find(b => res.noteIds.some(id => b.noteIds.includes(id)));
+      const existingLoc = findNote(res.noteIds[0]);
+      const gid = (existingLoc && existingLoc.note.beamGroup) || ("bg-" + M.genId());
+      if (parentBeam && parentBeam.noteIds.length > res.noteIds.length) {
+        parentBeam.noteIds.forEach(nid => {
+          const l = findNote(nid);
+          if (l && !l.note.rest) { l.note.beamGroup = gid; l.note.beamBreak = false; l.note.unbeamed = false; }
+        });
+      }
       res.noteIds.forEach(nid => {
         const loc = findNote(nid);
         if (loc && !loc.note.rest) {
-          if (res.alreadyBeamed || loc.note.duration === "q") {
+          if (res.alreadyBeamed || res.partial || loc.note.duration === "q") {
             loc.note.duration = NEXT_SMALLER[loc.note.duration] || loc.note.duration;
           }
           loc.note.beamGroup = gid;
@@ -2382,6 +2398,7 @@ const CzEditor = (() => {
           loc.note.unbeamed = false;
         }
       });
+      if (existingLoc) reflowMeasure(existingLoc.m, existingLoc.vi);
       converted = true;
       targetNoteId = res.noteIds[0];
     } else if (res.kind === "unbeam" && res.noteIds && res.noteIds.length >= 2) {
@@ -2503,6 +2520,35 @@ const CzEditor = (() => {
         converted = true;
         targetNoteId = res.noteId;
       }
+    } else if (res.kind === "tie" && res.noteId) {
+      const loc = findNote(res.noteId);
+      if (loc && !loc.note.rest) {
+        loc.note.tieNext = !loc.note.tieNext;
+        converted = true;
+        targetNoteId = res.noteId;
+      }
+    } else if (res.kind === "slur" && res.startNoteId && res.endNoteId) {
+      const sLoc = findNote(res.startNoteId), eLoc = findNote(res.endNoteId);
+      if (sLoc && eLoc && !sLoc.note.rest && !eLoc.note.rest) {
+        sLoc.note.slurStart = true;
+        eLoc.note.slurEnd = true;
+        converted = true;
+        targetNoteId = res.startNoteId;
+      }
+    } else if (res.kind === "tuplet" && res.noteIds && res.noteIds.length >= 2) {
+      const tid = res.tupletId || ("tup-" + M.genId());
+      let firstLoc = null;
+      res.noteIds.forEach(nid => {
+        const loc = findNote(nid);
+        if (loc) {
+          if (!firstLoc) firstLoc = loc;
+          loc.note.tuplet = res.tuplet || 3;
+          loc.note.tupletId = tid;
+        }
+      });
+      if (firstLoc) reflowMeasure(firstLoc.m, firstLoc.vi);
+      converted = true;
+      targetNoteId = res.noteIds[0];
     } else if (res.kind === "note") {
       const stamped = stampAtStaff(res.hit, "stylus", {
         duration: res.suggestedDur || ui.dur,
@@ -2510,6 +2556,11 @@ const CzEditor = (() => {
         chordKeys: res.chordKeys || null,
         rawX: res.rawX,
         beamGroup: res.beamGroup || null,
+        tieNext: !!res.tieNext,
+        slurStart: !!res.slurStart,
+        slurEnd: !!res.slurEnd,
+        tuplet: res.tuplet || undefined,
+        tupletId: res.tupletId || null,
         bareHead: res.bareHead,
         hollow: res.hollow,
         stemmed: res.stemmed,

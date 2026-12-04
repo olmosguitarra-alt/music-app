@@ -154,22 +154,33 @@ const CzEngrave = (() => {
               return buildVexNote(n, clef, vi, isPoly, color);
             });
 
-            // Agrupar tresillos consecutivos (tuplet: 3)
+            // Agrupar tresillos (soporta tresillos regulares ♪♪♪, mixtos ♩♪ con tupletId y con silencios 𝄾♪♪)
             const tuplets = [];
-            let tGroup = [];
-            notes.forEach((n, idx) => {
+            let tIdx = 0;
+            while (tIdx < notes.length) {
+              const n = notes[tIdx];
               if (n.tuplet === 3) {
-                tGroup.push(vfNotes[idx]);
-                if (tGroup.length === 3) {
-                  tuplets.push(new VF.Tuplet(tGroup, { num_notes: 3, notes_occupied: 2 }));
-                  tGroup = [];
+                const tid = n.tupletId || null;
+                const tGroup = [vfNotes[tIdx]];
+                tIdx++;
+                if (tid) {
+                  while (tIdx < notes.length && notes[tIdx].tuplet === 3 && notes[tIdx].tupletId === tid) {
+                    tGroup.push(vfNotes[tIdx]);
+                    tIdx++;
+                  }
+                } else {
+                  while (tIdx < notes.length && notes[tIdx].tuplet === 3 && !notes[tIdx].tupletId && tGroup.length < 3) {
+                    tGroup.push(vfNotes[tIdx]);
+                    tIdx++;
+                  }
+                }
+                if (tGroup.length >= 2) {
+                  try { tuplets.push(new VF.Tuplet(tGroup, { num_notes: 3, notes_occupied: 2 })); } catch (_) {}
                 }
               } else {
-                if (tGroup.length >= 2) tuplets.push(new VF.Tuplet(tGroup, { num_notes: 3, notes_occupied: 2 }));
-                tGroup = [];
+                tIdx++;
               }
-            });
-            if (tGroup.length >= 2) tuplets.push(new VF.Tuplet(tGroup, { num_notes: 3, notes_occupied: 2 }));
+            }
 
             const voice = new VF.Voice({ num_beats: tsN, beat_value: tsD }).setMode(VF.Voice.Mode.SOFT);
             voice.addTickables(vfNotes);
@@ -306,9 +317,11 @@ const CzEngrave = (() => {
               info.notes.push({
                 id: notes[k].id, vi, mi, idx: k,
                 x: nx, y: ny,
+                keys: notes[k].keys ? notes[k].keys.slice() : [],
                 dur: notes[k].duration, rest: !!notes[k].rest,
                 stemX, stemYTop, stemYBot,
                 beamed: noteBeamIdx.has(k),
+                beamGroup: notes[k].beamGroup || null,
                 confidence: conf
               });
             });

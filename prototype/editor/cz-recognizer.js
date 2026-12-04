@@ -54,7 +54,8 @@ const CzRecognizer = (() => {
             { id: "rest_8", glyph: "𝄾", name: "Silencio de corchea", hint: "Silencio de 1/2 tiempo", rest: "8" },
             { id: "rest_16", glyph: "𝄿", name: "Silencio de semicorchea", hint: "Silencio de 1/4 tiempo", rest: "16" },
             { id: "mod_dot", glyph: "•", name: "Puntillo simple", hint: "Aumenta la mitad del valor" },
-            { id: "mod_beam", glyph: "♫", name: "Barras de unión (Beams)", hint: "Agrupa corcheas/semicorcheas" }
+            { id: "mod_beam", glyph: "♫", name: "Barras de unión (Beams)", hint: "Agrupa corcheas/semicorcheas" },
+            { id: "tup_3", glyph: "3", name: "Tresillo (3:2)", hint: "3 figuras en el tiempo de 2", tuplet: 3 }
           ]
         },
         {
@@ -274,6 +275,7 @@ const CzRecognizer = (() => {
         else if (it.dyn || sub.id === "u-6") role = "dyn";
         else if (it.barline || it.id === "bar_single") role = "barline";
         else if (it.id === "mod_dot") role = "dot";
+        else if (it.tuplet) role = "tuplet";
         else if (sub.id === "u-8") role = "line";
         else if (sub.id === "u-9") role = "orn";
         else if (catKey === "instruments") role = "tech";
@@ -285,7 +287,7 @@ const CzRecognizer = (() => {
   // Subconjunto curado «Esenciales 🟢» (~30 símbolos más frecuentes en escritura libre)
   const ESSENTIAL_UNIVERSAL_IDS = new Set([
     "note_w", "note_h", "note_q", "note_8", "note_16",
-    "rest_w", "rest_h", "rest_q", "rest_8", "rest_16", "mod_dot",
+    "rest_w", "rest_h", "rest_q", "rest_8", "rest_16", "mod_dot", "tup_3",
     "bar_double", "bar_end", "bar_rep_b", "bar_rep_e",
     "acc_sharp", "acc_flat", "acc_nat", "acc_dsharp", "acc_dflat",
     "dyn_pp", "dyn_p", "dyn_mf", "dyn_f", "dyn_ff", "dyn_sfz",
@@ -529,6 +531,12 @@ const CzRecognizer = (() => {
       [poly([[15, 70], [50, 24], [85, 70]]), poly([[49, 64], [51, 66]])],
       [poly([[10, 74], [32, 30], [68, 30], [90, 74]]), poly([[48, 68], [52, 68]])]
     ]);
+    // Tresillo (dígito 3 de dos lóbulos a la derecha)
+    seedFactory("tup_3", [
+      [poly([[25, 18], [58, 14], [72, 28], [56, 46], [38, 50], [62, 54], [76, 72], [58, 88], [24, 84]])],
+      [poly([[28, 20], [62, 16], [70, 32], [44, 50], [72, 68], [58, 86], [26, 82]])],
+      [poly([[22, 16], [60, 16], [68, 34], [42, 48], [70, 66], [60, 86], [22, 84]])]
+    ]);
   }
   seedFactoryTemplates();
 
@@ -674,10 +682,10 @@ const CzRecognizer = (() => {
       // Filtrado por instrumento activo: nunca comparar técnicas de instrumentos ajenos
       if (meta.catKey === "instruments" && meta.subId !== activeInstSub && context !== "any") return false;
       if (context === "near-note") {
-        return ["acc", "art", "orn", "dot", "dyn", "tech", "other"].includes(meta.role);
+        return ["acc", "art", "orn", "dot", "dyn", "tech", "tuplet", "other"].includes(meta.role);
       }
       if (context === "free-space") {
-        return ["note", "rest", "dyn", "barline", "line", "orn", "tech", "other"].includes(meta.role);
+        return ["note", "rest", "dyn", "barline", "line", "orn", "tech", "tuplet", "other"].includes(meta.role);
       }
       return true;
     });
