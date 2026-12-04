@@ -25,9 +25,9 @@
     <tbody id="rows"></tbody>
   </table>
 
-  <script src="cz-model.js?v=20261203i"></script>
-  <script src="cz-recognizer.js?v=20261203i"></script>
-  <script src="cz-ink.js?v=20261203i"></script>
+  <script src="cz-model.js?v=20261203j"></script>
+  <script src="cz-recognizer.js?v=20261203j"></script>
+  <script src="cz-ink.js?v=20261203j"></script>
   <script>
     (function runSuite() {
       const sp = 10, y0 = 60, y4 = 100;
@@ -51,13 +51,21 @@
         return pts;
       }
       function slash(cx, cy) { return line(cx - 4, cy + 3, cx + 4, cy - 3, 8); }
-      function oval(cx, cy, rx = 5, ry = 4, n = 18) {
+      function oval(cx, cy, rx = 5, ry = 4, n = 18, startAngle = 0) {
         const pts = [];
         for (let i = 0; i <= n; i++) {
-          const a = (i / n) * Math.PI * 2;
+          const a = startAngle + (i / n) * Math.PI * 2;
           pts.push({ x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry, p: 0.5 });
         }
         return pts;
+      }
+      function flagCurve(sx, ty) {
+        return [
+          { x: sx, y: ty, p: 0.5 },
+          { x: sx + 5, y: ty + 3, p: 0.5 },
+          { x: sx + 10, y: ty + 8, p: 0.5 },
+          { x: sx + 8, y: ty + 14, p: 0.5 }
+        ];
       }
       function scribbleHead(cx, cy) {
         return [
@@ -94,11 +102,57 @@
           }
         },
         {
-          name: "Óvalo hueco ○ + plica → Blanca (h)",
+          name: "Redonda: óvalo hueco ○ sin plica → w",
           run: () => {
-            const strokes = [oval(80, 80), line(86, 80, 86, 50)];
+            const strokes = [oval(80, 80, 6, 4.5, 18, 0)];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const ok = acts.length === 1 && acts[0].kind === "note" && acts[0].suggestedDur === "w";
+            return { ok, detail: JSON.stringify(acts.map(a => `${a.kind}:${a.suggestedDur}`)) };
+          }
+        },
+        {
+          name: "Blanca: óvalo hueco ○ (empezando arriba) + plica → h",
+          run: () => {
+            const strokes = [oval(80, 80, 5.5, 4.2, 18, -Math.PI / 2), line(86, 80, 86, 50)];
             const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
             const ok = acts.length === 1 && acts[0].kind === "note" && acts[0].suggestedDur === "h";
+            return { ok, detail: JSON.stringify(acts.map(a => `${a.kind}:${a.suggestedDur}`)) };
+          }
+        },
+        {
+          name: "Corchea suelta: cabeza + plica + 1 corchete separado → 8",
+          run: () => {
+            const strokes = [slash(80, 80), line(85, 80, 85, 48), flagCurve(85, 48)];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const ok = acts.length === 1 && acts[0].kind === "note" && acts[0].suggestedDur === "8";
+            return { ok, detail: JSON.stringify(acts.map(a => `${a.kind}:${a.suggestedDur}`)) };
+          }
+        },
+        {
+          name: "Corchea continua: cabeza + plica con corchete en 1 trazo → 8",
+          run: () => {
+            const stemHook = [...line(85, 80, 85, 48, 8), { x: 90, y: 51, p: 0.5 }, { x: 94, y: 56, p: 0.5 }, { x: 92, y: 61, p: 0.5 }];
+            const strokes = [slash(80, 80), stemHook];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const ok = acts.length === 1 && acts[0].kind === "note" && acts[0].suggestedDur === "8";
+            return { ok, detail: JSON.stringify(acts.map(a => `${a.kind}:${a.suggestedDur}`)) };
+          }
+        },
+        {
+          name: "Semicorchea suelta: cabeza + plica + 2 corchetes → 16",
+          run: () => {
+            const strokes = [slash(80, 80), line(85, 80, 85, 44), flagCurve(85, 44), flagCurve(85, 51)];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const ok = acts.length === 1 && acts[0].kind === "note" && acts[0].suggestedDur === "16";
+            return { ok, detail: JSON.stringify(acts.map(a => `${a.kind}:${a.suggestedDur}`)) };
+          }
+        },
+        {
+          name: "Fusa suelta: cabeza + plica + 3 corchetes → 32",
+          run: () => {
+            const strokes = [slash(80, 80), line(85, 80, 85, 40), flagCurve(85, 40), flagCurve(85, 46), flagCurve(85, 52)];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const ok = acts.length === 1 && acts[0].kind === "note" && acts[0].suggestedDur === "32";
             return { ok, detail: JSON.stringify(acts.map(a => `${a.kind}:${a.suggestedDur}`)) };
           }
         },

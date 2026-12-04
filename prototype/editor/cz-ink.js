@@ -108,6 +108,17 @@ const CzInk = (() => {
     const perim = Math.max(1, 2 * (w + h));
     const fillRatio = pathLen / perim;
 
+    // Invariante topológico de centro hueco: distingue 100% un óvalo hueco ○ (blanca/redonda)
+    // de una cabeza rellena ● o diagonal / (negra/corchea), sin importar dónde empezó el trazo.
+    let minR = Infinity, sumR = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const r = Math.hypot(pts[i].x - meanX, pts[i].y - meanY);
+      if (r < minR) minR = r;
+      sumR += r;
+    }
+    const meanR = pts.length ? (sumR / pts.length) : 0;
+    const hollowRatio = meanR > 0.5 ? (minR / meanR) : 0;
+
     // 1. Punto real (staccato o puntillo)
     const isDot = w < sp * 0.55 && h < sp * 0.55 && pathLen < sp * 1.4;
 
@@ -118,27 +129,49 @@ const CzInk = (() => {
     // 3. Plica vertical limpia
     const isVertical = !isDot && h >= sp * 1.9 && w <= Math.max(sp * 1.2, h * 0.36) && pathLen < h * 1.42 && xReversals <= 1;
 
+    // 3b. Plica con corchete integrado en 1 solo trazo (forma de gancho ⌠ / 7):
+    //     Segmento vertical largo a la izquierda + cola curva hacia la derecha en un extremo
+    let isFlaggedStem = false;
+    if (!isDot && !isVertical && !isScratch && h >= sp * 2.0 && w >= sp * 0.55 && w <= Math.max(sp * 2.2, h * 0.72)) {
+      let leftBandPts = 0, rightExtTop = 0, rightExtBot = 0;
+      const midY = (minY + maxY) / 2;
+      const leftLimit = minX + Math.max(sp * 0.55, w * 0.42);
+      const rightStart = minX + w * 0.55;
+      pts.forEach(p => {
+        if (p.x <= leftLimit) leftBandPts++;
+        if (p.x >= rightStart) {
+          if (p.y < midY) rightExtTop++;
+          else rightExtBot++;
+        }
+      });
+      const mostlyStem = leftBandPts / Math.max(1, pts.length) >= 0.48;
+      const hookAtOneEnd = (rightExtTop >= 2 && rightExtBot === 0) || (rightExtBot >= 2 && rightExtTop === 0);
+      if (mostlyStem && hookAtOneEnd && endDist > h * 0.42) {
+        isFlaggedStem = true;
+      }
+    }
+
     // 4. Línea horizontal/diagonal recta (barra de unión / beam)
     const dxEnd = Math.abs(pLast.x - p0.x), dyEnd = Math.abs(pLast.y - p0.y);
-    const isBeamLine = !isDot && !isVertical && dxEnd >= sp * 1.65 && (dyEnd / (dxEnd || 1)) < 1.1 &&
+    const isBeamLine = !isDot && !isVertical && !isFlaggedStem && dxEnd >= sp * 1.65 && (dyEnd / (dxEnd || 1)) < 1.1 &&
       straightness > 0.78 && xReversals <= 1 && yReversals <= 1;
 
-    // 5. Convención StaffPad para cabezas:
-    //    - Óvalo hueco ○ (1 bucle cerrado limpio, sin zig-zag interior) → Blanca / Redonda
-    //    - Trazo diagonal corto / o cabeza rellena ● → Negra / Corchea
-    const isClosedOval = !isDot && !isVertical && !isBeamLine && !isScratch &&
-      w >= sp * 0.62 && h >= sp * 0.48 && w <= sp * 2.6 && h <= sp * 2.15 &&
-      endDist < Math.max(w, h) * 0.52 && fillRatio >= 0.65 && fillRatio <= 1.22 &&
-      xReversals <= 1 && yReversals <= 1;
+    // 5. Convención StaffPad para cabezas (usando hollowRatio invariante al punto de inicio):
+    //    - Óvalo hueco ○ (centro vacío hollowRatio >= 0.40, bucle cerrado) → Blanca / Redonda
+    //    - Trazo diagonal corto / o cabeza rellena ● (centro ocupado hollowRatio < 0.40) → Negra / Corchea
+    const isClosedOval = !isDot && !isVertical && !isFlaggedStem && !isBeamLine && !isScratch &&
+      w >= sp * 0.58 && h >= sp * 0.45 && w <= sp * 2.7 && h <= sp * 2.25 &&
+      hollowRatio >= 0.40 && endDist < Math.max(w, h) * 0.62 && fillRatio >= 0.58 && fillRatio <= 1.38 &&
+      xReversals <= 2 && yReversals <= 2;
 
-    const isFilledHead = !isDot && !isVertical && !isBeamLine && !isScratch && !isClosedOval &&
-      (w >= sp * 0.42 || h >= sp * 0.42) && w <= sp * 2.5 && h <= sp * 2.15 &&
-      (straightness > 0.68 || fillRatio > 1.15 || (xReversals <= 3 && yReversals <= 3));
+    const isFilledHead = !isDot && !isVertical && !isFlaggedStem && !isBeamLine && !isScratch && !isClosedOval &&
+      (w >= sp * 0.40 || h >= sp * 0.40) && w <= sp * 2.5 && h <= sp * 2.15 &&
+      (straightness > 0.65 || hollowRatio < 0.40 || fillRatio > 1.18);
 
     const isNoteheadLike = isClosedOval || isFilledHead;
 
     // 6. Nota combinada en 1 solo trazo continuo (cabeza + plica)
-    const isCombinedNote = !isDot && !isVertical && !isBeamLine && !isScratch && !isNoteheadLike &&
+    const isCombinedNote = !isDot && !isVertical && !isFlaggedStem && !isBeamLine && !isScratch && !isNoteheadLike &&
       h >= sp * 2.3 && w <= h * 0.88 && w >= sp * 0.45 && xReversals <= 3;
 
     let combinedHead = null;
@@ -152,7 +185,7 @@ const CzInk = (() => {
       combinedHead = {
         x: atBottom ? (botX / Math.max(1, botPts)) : (topX / Math.max(1, topPts)),
         y: atBottom ? (maxY - sp * 0.48) : (minY + sp * 0.48),
-        hollow: endDist < Math.max(w, h) * 0.35 && fillRatio < 1.1
+        hollow: hollowRatio >= 0.40 && endDist < Math.max(w, h) * 0.45
       };
     }
 
@@ -160,6 +193,7 @@ const CzInk = (() => {
     if (isDot) prim = "DOT";
     else if (isScratch) prim = "SCRATCH";
     else if (isVertical) prim = "STEM";
+    else if (isFlaggedStem) prim = "FLAGGED_STEM";
     else if (isBeamLine) prim = "BEAM";
     else if (isClosedOval) prim = "HOLLOW_HEAD";
     else if (isFilledHead) prim = "FILLED_HEAD";
@@ -167,8 +201,8 @@ const CzInk = (() => {
 
     return {
       pts, minX, maxX, minY, maxY, w, h, cx, cy, meanX, meanY,
-      pathLen, endDist, straightness, fillRatio, xReversals, yReversals,
-      isDot, isScratch, isVertical, isBeamLine, isClosedOval, isFilledHead,
+      pathLen, endDist, straightness, fillRatio, hollowRatio, xReversals, yReversals,
+      isDot, isScratch, isVertical, isFlaggedStem, isBeamLine, isClosedOval, isFilledHead,
       isNoteheadLike, isCombinedNote, combinedHead, prim
     };
   }
@@ -350,9 +384,15 @@ const CzInk = (() => {
     });
 
     // ---- PASADA 3: RECONOCIMIENTO $P EN ZONA ARRIBA/ABAJO DEL PENTAGRAMA (Dinámicas, técnicas, articulaciones) ----
-    // Separar primero trazos que caen claramente arriba o abajo del pentagrama para que NUNCA se vuelvan notas
+    // Excluir trazos pegados al extremo de una plica (corchetes de notas agudas/graves pertenecen a la nota, no a dinámica)
+    const allStemsPre = items.filter(it => !it.used && (it.m.isVertical || it.m.isFlaggedStem));
+    const nearAnyStemTip = m => allStemsPre.some(st =>
+      m.minX <= st.m.maxX + sp * 1.2 && m.maxX >= st.m.minX - sp * 0.8 &&
+      (Math.abs(m.cy - st.m.minY) <= sp * 2.4 || Math.abs(m.cy - st.m.maxY) <= sp * 2.4)
+    );
     const outZoneItems = items.filter(it => {
-      if (it.used || it.m.isVertical || it.m.isBeamLine) return false;
+      if (it.used || it.m.isVertical || it.m.isFlaggedStem || it.m.isBeamLine) return false;
+      if (nearAnyStemTip(it.m)) return false;
       const z = staffZoneAt(it.m.cx, it.m.cy, layout, sp).zone;
       return z === "above" || z === "below";
     });
@@ -414,10 +454,58 @@ const CzInk = (() => {
     }
 
     // ---- PASADA 4: ENSAMBLAJE 2D DE NOTAS, ACORDES, PLICAS, CORCHETES Y BARRAS DEL MISMO COMPÁS ----
-    // 4A. Recolectar cabezas y plicas disponibles dentro del pentagrama
-    const stemItems = items.filter(it => !it.used && it.m.isVertical);
-    const headItems = items.filter(it => !it.used && (it.m.isNoteheadLike || it.m.isCombinedNote));
-    const beamItems = items.filter(it => !it.used && it.m.isBeamLine);
+    // 4A. Identificar primero plicas (verticales y plicas con corchete integrado) y sus CORCHETES
+    //     ANTES de clasificar cabezas, para que un corchete NUNCA sea robado como cabeza de acorde.
+    const stemItems = items.filter(it => !it.used && (it.m.isVertical || it.m.isFlaggedStem));
+    const stemFlagsMap = new Map(); // stem.idx -> [flagItem, ...]
+    const flagUsedSet = new Set();
+
+    stemItems.forEach(sIt => {
+      const st = sIt.m;
+      const stemX = st.isFlaggedStem ? (st.minX + sp * 0.25) : st.cx;
+      // Determinar qué extremo de la plica tiene la cabeza (abajo = plica arriba; arriba = plica abajo)
+      const nearHeadCand = items.filter(it =>
+        !it.used && it !== sIt && !it.m.isVertical && !it.m.isFlaggedStem && !it.m.isDot && !it.m.isBeamLine &&
+        (it.m.isNoteheadLike || it.m.isCombinedNote) &&
+        Math.abs(it.m.cx - stemX) <= sp * 1.65 &&
+        it.m.maxY >= st.minY - sp * 1.4 && it.m.minY <= st.maxY + sp * 1.4
+      );
+      if (!nearHeadCand.length) return;
+      // La cabeza real es la más cercana a uno de los extremos de la plica (preferentemente a la izquierda o centrada en la plica)
+      let botScore = 0, topScore = 0;
+      nearHeadCand.forEach(h => {
+        const dBot = Math.abs(h.m.cy - st.maxY);
+        const dTop = Math.abs(h.m.cy - st.minY);
+        if (dBot <= dTop) botScore += (h.m.cx <= stemX + sp * 0.35 ? 2 : 1);
+        else topScore += (h.m.cx <= stemX + sp * 0.35 ? 2 : 1);
+      });
+      const stemUp = botScore >= topScore;
+      const tipY = stemUp ? st.minY : st.maxY;
+      const headEndY = stemUp ? st.maxY : st.minY;
+
+      // Buscar todos los corchetes (flags) en el extremo libre (tipY) extendiéndose a la DERECHA de la plica
+      const flags = [];
+      items.forEach(it => {
+        if (it.used || it === sIt || flagUsedSet.has(it.idx)) return;
+        const m = it.m;
+        if (m.isVertical || m.isFlaggedStem || m.isDot || m.isBeamLine || m.isScratch || m.isClosedOval) return;
+        if (m.w > sp * 2.5 || m.h > sp * 2.6) return;
+        const startsNearStem = m.minX >= stemX - sp * 0.9 && m.minX <= stemX + sp * 1.1;
+        const extendsRight = m.maxX > stemX + sp * 0.35;
+        const inFlagZone = stemUp
+          ? (m.cy >= tipY - sp * 0.9 && m.cy <= tipY + sp * 2.6 && m.cy < headEndY - sp * 0.9)
+          : (m.cy <= tipY + sp * 0.9 && m.cy >= tipY - sp * 2.6 && m.cy > headEndY + sp * 0.9);
+        if (startsNearStem && extendsRight && inFlagZone) {
+          flags.push(it);
+          flagUsedSet.add(it.idx);
+        }
+      });
+      if (flags.length) stemFlagsMap.set(sIt.idx, flags);
+    });
+
+    // Ahora sí: recolectar cabezas (excluyendo los corchetes ya reservados) y barras
+    const headItems = items.filter(it => !it.used && !flagUsedSet.has(it.idx) && (it.m.isNoteheadLike || it.m.isCombinedNote));
+    const beamItems = items.filter(it => !it.used && !flagUsedSet.has(it.idx) && it.m.isBeamLine);
 
     // 4B. Formar nodos de nota/acorde:
     //     Primero creamos un nodo por cada cabeza (o nota combinada), luego fusionamos las cabezas
@@ -471,14 +559,15 @@ const CzInk = (() => {
       }
     });
 
-    // 4C. Vincular cada plica (STEM) al nodo de nota más cercano horizontalmente (cabeza primero O plica primero)
+    // 4C. Vincular cada plica (STEM o FLAGGED_STEM) al nodo de nota más cercano horizontalmente (cabeza primero O plica primero)
     stemItems.forEach(sIt => {
-      let bestNode = null, bestDx = sp * 1.65;
+      const stemX = sIt.m.isFlaggedStem ? (sIt.m.minX + sp * 0.25) : sIt.m.cx;
+      let bestNode = null, bestDx = sp * 1.75;
       noteNodes.forEach(nd => {
         if (nd.stem) return;
         const minHeadY = Math.min(...nd.heads.map(h => h.y));
         const maxHeadY = Math.max(...nd.heads.map(h => h.y));
-        const dx = Math.abs(sIt.m.cx - nd.x);
+        const dx = Math.abs(stemX - nd.x);
         const yOverlap = sIt.m.maxY >= minHeadY - sp * 1.6 && sIt.m.minY <= maxHeadY + sp * 1.6;
         if (dx < bestDx && yOverlap) {
           bestDx = dx;
@@ -488,6 +577,13 @@ const CzInk = (() => {
       if (bestNode) {
         bestNode.stem = sIt;
         sIt.used = true;
+        if (sIt.m.isFlaggedStem) bestNode.flags += 1;
+        const preFlags = stemFlagsMap.get(sIt.idx) || [];
+        preFlags.forEach(fIt => {
+          bestNode.flags += 1;
+          bestNode.extraStrokeIdxs.push(fIt.idx);
+          fIt.used = true;
+        });
       }
     });
 
@@ -751,9 +847,9 @@ const CzInk = (() => {
         }
       }
 
-      // Duración por primitivas (Convención StaffPad):
+      // Duración por primitivas (Convención StaffPad — respeta exactamente lo que dibujó el músico):
       // - Con barras en este mismo compás: 1 barra=8, 2=16, 3=32, 4=64
-      // - Con corchetes en plica: 1=8, 2=16, 3=32
+      // - Con corchetes en plica: 1=8, 2=16, 3=32, 4=64
       // - Óvalo hueco ○ sin plica = redonda (w); con plica = blanca (h)
       // - Cabeza rellena / o ● = negra (q)
       let dur = "q";
@@ -762,25 +858,22 @@ const CzInk = (() => {
       else if (nd.beamCount === 3) { dur = "32"; conf = 0.95; }
       else if (nd.beamCount === 2) { dur = "16"; conf = 0.95; }
       else if (nd.beamCount === 1) { dur = "8"; conf = 0.95; }
-      else if (nd.flags >= 3) { dur = "32"; conf = 0.93; }
+      else if (nd.flags >= 4) { dur = "64"; conf = 0.93; }
+      else if (nd.flags === 3) { dur = "32"; conf = 0.93; }
       else if (nd.flags === 2) { dur = "16"; conf = 0.93; }
       else if (nd.flags === 1) { dur = "8"; conf = 0.93; }
       else if (anyHollow) {
         dur = hasStem ? "h" : "w";
-        conf = hasStem ? 0.94 : 0.86;
+        conf = hasStem ? 0.94 : 0.91;
       } else {
         dur = "q";
-        conf = hasStem ? 0.95 : 0.87;
+        conf = hasStem ? 0.95 : 0.88;
       }
 
-      // Desempate rítmico («Cerebro de teoría musical») solo si la figura no tenía barra/corchete explícito
+      // Validación rítmica (refuerza confianza cuando cuadra con el pulso del compás, sin alterar la figura explícita)
       const rem = remByMeasure[nd.mi] !== undefined ? remByMeasure[nd.mi] : defaultCap;
-      if (rem > 0 && nd.beamCount === 0 && nd.flags === 0) {
-        if (dur === "w" && rem < 384 && rem >= 192) dur = "h";
-        else if (dur === "h" && rem < 192 && rem >= 96 && !hasStem) dur = "q";
-        if (DUR_T[dur] && (rem === DUR_T[dur] || rem % DUR_T[dur] === 0)) {
-          conf = Math.min(0.98, conf + 0.03);
-        }
+      if (rem > 0 && DUR_T[dur] && (rem === DUR_T[dur] || rem % DUR_T[dur] === 0)) {
+        conf = Math.min(0.98, conf + 0.03);
       }
       if (remByMeasure[nd.mi] !== undefined) {
         remByMeasure[nd.mi] = Math.max(0, remByMeasure[nd.mi] - (DUR_T[dur] || 96));
