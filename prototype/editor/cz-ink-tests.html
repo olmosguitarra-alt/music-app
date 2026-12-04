@@ -25,9 +25,9 @@
     <tbody id="rows"></tbody>
   </table>
 
-  <script src="cz-model.js?v=20261203h"></script>
-  <script src="cz-recognizer.js?v=20261203h"></script>
-  <script src="cz-ink.js?v=20261203h"></script>
+  <script src="cz-model.js?v=20261203i"></script>
+  <script src="cz-recognizer.js?v=20261203i"></script>
+  <script src="cz-ink.js?v=20261203i"></script>
   <script>
     (function runSuite() {
       const sp = 10, y0 = 60, y4 = 100;
@@ -142,12 +142,12 @@
           }
         },
         {
-          name: "Cabeza rellena garabateada cerca de nota → NO borra la anterior",
+          name: "Cabeza rellena garabateada cerca de nota → Negra (q) y NO borra la anterior",
           run: () => {
             const lay = [{ mi: 0, stave: mockStave, notes: [{ id: "n1", vi: 0, x: 80, y: 80, dur: "q", rest: false }], beams: [] }];
             const strokes = [scribbleHead(105, 80), line(110, 80, 110, 50)];
             const acts = CzInk.parseMeasureStrokes(strokes, lay, hitTest);
-            const ok = acts.length === 1 && acts[0].kind === "note";
+            const ok = acts.length === 1 && acts[0].kind === "note" && acts[0].suggestedDur === "q";
             return { ok, detail: JSON.stringify(acts.map(a => `${a.kind}:${a.suggestedDur}`)) };
           }
         },

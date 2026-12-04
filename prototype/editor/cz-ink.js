@@ -124,11 +124,12 @@ const CzInk = (() => {
       straightness > 0.78 && xReversals <= 1 && yReversals <= 1;
 
     // 5. Convención StaffPad para cabezas:
-    //    - Óvalo hueco ○ (1 bucle cerrado limpio, sin relleno interior) → Blanca / Redonda
+    //    - Óvalo hueco ○ (1 bucle cerrado limpio, sin zig-zag interior) → Blanca / Redonda
     //    - Trazo diagonal corto / o cabeza rellena ● → Negra / Corchea
     const isClosedOval = !isDot && !isVertical && !isBeamLine && !isScratch &&
       w >= sp * 0.62 && h >= sp * 0.48 && w <= sp * 2.6 && h <= sp * 2.15 &&
-      endDist < Math.max(w, h) * 0.52 && fillRatio >= 0.65 && fillRatio <= 1.22;
+      endDist < Math.max(w, h) * 0.52 && fillRatio >= 0.65 && fillRatio <= 1.22 &&
+      xReversals <= 1 && yReversals <= 1;
 
     const isFilledHead = !isDot && !isVertical && !isBeamLine && !isScratch && !isClosedOval &&
       (w >= sp * 0.42 || h >= sp * 0.42) && w <= sp * 2.5 && h <= sp * 2.15 &&
