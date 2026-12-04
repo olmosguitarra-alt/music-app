@@ -437,9 +437,100 @@ const CzRecognizer = (() => {
   // ========================================================================
   // Plantillas de fábrica + Personalización por símbolo (IndexedDB / localStorage)
   // ========================================================================
-  const FACTORY_TEMPLATES = {}; // Se puede poblar con JSON exportado del entrenamiento base
+  const FACTORY_TEMPLATES = {}; // Se puebla al arrancar con prototipos vectoriales limpios (reemplazables por el usuario)
   let userTemplates = {};       // { [symbolId]: { samples: [ { pts, strokeCount, aspect, raw } ], updatedAt } }
   let initialized = false;
+
+  function poly(pairs) { return pairs.map(([x, y]) => ({ x, y })); }
+  function seedFactory(id, variants) {
+    FACTORY_TEMPLATES[id] = {
+      samples: variants.map(strokes => normalizeCloud(strokes)),
+      updatedAt: 0,
+      factory: true
+    };
+  }
+  function seedFactoryTemplates() {
+    if (Object.keys(FACTORY_TEMPLATES).length) return;
+    // Sostenido (#): 2 verticales + 2 horizontales ligeramente inclinadas
+    seedFactory("acc_sharp", [
+      [poly([[30, 10], [30, 90]]), poly([[65, 10], [65, 90]]), poly([[15, 38], [85, 30]]), poly([[15, 68], [85, 60]])],
+      [poly([[35, 12], [28, 88]]), poly([[70, 12], [63, 88]]), poly([[12, 36], [86, 32]]), poly([[12, 66], [86, 62]])],
+      [poly([[15, 38], [85, 32]]), poly([[15, 66], [85, 60]]), poly([[32, 10], [32, 90]]), poly([[68, 10], [68, 90]])]
+    ]);
+    // Bemol (b): tallo vertical + barriga inferior derecha
+    seedFactory("acc_flat", [
+      [poly([[25, 10], [25, 90], [45, 78], [58, 62], [45, 52], [25, 60]])],
+      [poly([[28, 10], [28, 88]]), poly([[28, 58], [52, 52], [62, 64], [48, 78], [28, 88]])],
+      [poly([[26, 8], [26, 92], [50, 80], [56, 64], [42, 55], [26, 62]])]
+    ]);
+    // Becuadro (♮): L izquierda + ┐ derecha
+    seedFactory("acc_nat", [
+      [poly([[25, 10], [25, 65], [65, 58]]), poly([[25, 38], [65, 32], [65, 90]])],
+      [poly([[28, 12], [28, 68], [66, 62]]), poly([[28, 40], [66, 34], [66, 88]])],
+      [poly([[24, 10], [24, 66], [64, 60]]), poly([[26, 36], [64, 30], [64, 92]])]
+    ]);
+    // Doble sostenido (x): aspa pequeña compacta
+    seedFactory("acc_dsharp", [
+      [poly([[20, 20], [80, 80]]), poly([[80, 20], [20, 80]])],
+      [poly([[22, 24], [78, 78]]), poly([[76, 22], [22, 78]])],
+      [poly([[18, 22], [82, 82]]), poly([[82, 18], [18, 82]])]
+    ]);
+    // Doble bemol (bb)
+    seedFactory("acc_dflat", [
+      [poly([[15, 10], [15, 88], [34, 76], [40, 62], [28, 54], [15, 60]]), poly([[52, 10], [52, 88], [72, 76], [78, 62], [66, 54], [52, 60]])],
+      [poly([[18, 12], [18, 86], [36, 74], [38, 60], [18, 58]]), poly([[54, 12], [54, 86], [72, 74], [74, 60], [54, 58]])],
+      [poly([[15, 10], [15, 88]]), poly([[15, 58], [38, 62], [15, 86]]), poly([[55, 10], [55, 88]]), poly([[55, 58], [78, 62], [55, 86]])]
+    ]);
+    // Silencio de negra (zigzag Z + curva C inferior)
+    seedFactory("rest_q", [
+      [poly([[35, 10], [62, 32], [35, 54], [62, 74], [42, 84], [50, 94]])],
+      [poly([[38, 8], [66, 30], [34, 52], [64, 72], [38, 88]])],
+      [poly([[32, 12], [60, 34], [36, 56], [58, 76], [40, 90]])]
+    ]);
+    // Silencio de corchea (7 curvo)
+    seedFactory("rest_8", [
+      [poly([[28, 26], [42, 34], [64, 24], [44, 88]])],
+      [poly([[26, 28], [44, 36], [66, 22], [42, 90]])],
+      [poly([[30, 24], [46, 32], [62, 24], [46, 86]])]
+    ]);
+    // Dinámica p (piano)
+    seedFactory("dyn_p", [
+      [poly([[32, 92], [44, 24], [66, 26], [70, 48], [46, 58]])],
+      [poly([[36, 20], [28, 92]]), poly([[36, 26], [64, 28], [66, 48], [34, 56]])],
+      [poly([[34, 90], [42, 22], [68, 28], [64, 50], [40, 56]])]
+    ]);
+    // Dinámica f (forte)
+    seedFactory("dyn_f", [
+      [poly([[72, 14], [54, 12], [46, 48], [36, 86], [22, 88]]), poly([[28, 48], [66, 46]])],
+      [poly([[70, 16], [52, 14], [44, 50], [34, 88]]), poly([[26, 50], [64, 48]])],
+      [poly([[68, 12], [50, 16], [44, 86], [26, 90]]), poly([[30, 46], [66, 44]])]
+    ]);
+    // Acento (>)
+    seedFactory("art_acc", [
+      [poly([[15, 25], [85, 50], [15, 75]])],
+      [poly([[18, 28], [82, 50], [18, 72]])],
+      [poly([[12, 22], [88, 52], [12, 78]])]
+    ]);
+    // Marcato (^)
+    seedFactory("art_marc", [
+      [poly([[20, 80], [50, 20], [80, 80]])],
+      [poly([[24, 78], [50, 22], [76, 78]])],
+      [poly([[18, 82], [50, 18], [82, 82]])]
+    ]);
+    // Tenuto (-)
+    seedFactory("art_ten", [
+      [poly([[15, 50], [85, 50]])],
+      [poly([[18, 52], [82, 48]])],
+      [poly([[12, 48], [88, 52]])]
+    ]);
+    // Calderón (fermata: arco + punto)
+    seedFactory("art_ferm", [
+      [poly([[12, 72], [30, 32], [50, 22], [70, 32], [88, 72]]), poly([[48, 66], [52, 68]])],
+      [poly([[15, 70], [50, 24], [85, 70]]), poly([[49, 64], [51, 66]])],
+      [poly([[10, 74], [32, 30], [68, 30], [90, 74]]), poly([[48, 68], [52, 68]])]
+    ]);
+  }
+  seedFactoryTemplates();
 
   function openDb() {
     return new Promise((resolve, reject) => {

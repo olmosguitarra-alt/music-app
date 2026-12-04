@@ -320,21 +320,23 @@ const CzEditor = (() => {
   }
   const fits = (m, vi = ui.voice) => M.measureTicks(measures()[m], vi) <= capNow();
 
-  function insertAtCaret(note, skipHistory = false) {
+  function insertAtCaret(note, skipHistory = false, allowOverflow = false) {
     let m = ui.caret.m, i = ui.caret.i, vi = ui.voice;
     ensureMeasures(m + 1);
     const cap = capNow(), used = M.measureTicks(measures()[m], vi), total = M.noteTicks(note);
 
-    if (used + total <= cap) {
+    // En modo stylus (allowOverflow = true), nunca descartamos notas escritas en un compás:
+    // se insertan y el compás se marca visualmente como «Compás pendiente» (estilo StaffPad).
+    if (used + total <= cap || allowOverflow) {
       if (!skipHistory) pushHistory();
       notesOf(m, vi).splice(i, 0, note);
       ui.caret.i = i + 1;
-      if (used + total >= cap) { ensureMeasures(m + 2); ui.caret = { m: m + 1, i: 0 }; }
+      if (!allowOverflow && used + total >= cap) { ensureMeasures(m + 2); ui.caret = { m: m + 1, i: 0 }; }
       ui.accArm = null;
       return true;
     }
 
-    // B6: División automática multi-compás (soporta 2, 3 o más compases en compases cortos como 2/4)
+    // B6: División automática multi-compás (soporta 2, 3 o más compases y acordes completos)
     const remFirst = cap - used;
     if (remFirst > 0 && i === readNotesOf(m, vi).length && !note.tuplet) {
       let left = total;
@@ -361,10 +363,12 @@ const CzEditor = (() => {
           const list = notesOf(ch.m, vi);
           ch.parts.forEach(p => {
             segIdx++;
-            list.push(makeNoteObj({
+            const seg = makeNoteObj({
               key: note.keys[0], rest: note.rest, duration: p.duration, dots: p.dots,
               tieNext: !note.rest && segIdx < totalSegs, source: src, confidence: conf
-            }));
+            });
+            if (!note.rest && note.keys.length > 1) seg.keys = note.keys.slice();
+            list.push(seg);
           });
         });
         const lastCh = chunks[chunks.length - 1];
@@ -2234,7 +2238,20 @@ const CzEditor = (() => {
       return false;
     }
     ui.sel = null;
-    ui.caret = { m: hit.mi, i: list.length };
+    // Inserción real por coordenada X: si el músico escribe entre dos notas existentes, se inserta en su posición horizontal
+    let insertIdx = list.length;
+    if (typeof opts.rawX === "number" && list.length) {
+      const info = lastLayout.find(x => x.mi === hit.mi);
+      const xs = info && info.voiceXs && info.voiceXs[vi];
+      if (xs && xs.length) {
+        insertIdx = xs.length;
+        for (let k = 0; k < xs.length; k++) {
+          if (opts.rawX < xs[k] - 6) { insertIdx = k; break; }
+        }
+        insertIdx = Math.min(insertIdx, list.length);
+      }
+    }
+    ui.caret = { m: hit.mi, i: insertIdx };
     const note = makeNoteObj({
       key: hit.key, duration: opts.duration || ui.dur,
       dots: opts.dots !== undefined ? opts.dots : ui.dots,
@@ -2245,7 +2262,8 @@ const CzEditor = (() => {
       note.keys = M.sortKeys(opts.chordKeys);
       note.accidental = M.accidentalOf(note.keys[0]);
     }
-    if (!insertAtCaret(note, !!opts.skipHistory)) return false;
+    if (opts.beamGroup) note.beamGroup = opts.beamGroup;
+    if (!insertAtCaret(note, !!opts.skipHistory, source === "stylus")) return false;
     note.keys.forEach(k => previewTone(M.keyToMidi(k)));
     if (!opts.skipRender) render();
     return note.id;
@@ -2415,7 +2433,7 @@ const CzEditor = (() => {
       ui.sel = null;
       ui.caret = { m: res.hit.mi, i: readNotesOf(res.hit.mi, ui.voice).length };
       const rNote = makeNoteObj({ rest: true, duration: res.duration || ui.dur, source: "stylus", confidence: res.confidence, strokeIds });
-      if (insertAtCaret(rNote, true)) {
+      if (insertAtCaret(rNote, true, true)) {
         converted = true;
         targetNoteId = rNote.id;
       }
@@ -2439,6 +2457,8 @@ const CzEditor = (() => {
         duration: res.suggestedDur || ui.dur,
         dots: res.dots || 0,
         chordKeys: res.chordKeys || null,
+        rawX: res.rawX,
+        beamGroup: res.beamGroup || null,
         confidence: res.confidence,
         strokeIds,
         skipHistory: true,
@@ -2614,8 +2634,10 @@ const CzEditor = (() => {
     }
     startPenInk = beginStroke;
 
-    // Tocar en cualquier lugar fuera del compás activo (margen blanco, otro compás o lienzo) convierte el compás pendiente
+    // Tocar con dedo o ratón en cualquier lugar fuera del compás activo convierte el compás pendiente al instante.
+    // (El stylus gestiona el cambio de compás dentro de beginStroke para nunca destruir el SVG a mitad del trazo.)
     on(document, "pointerdown", e => {
+      if (e.pointerType === "pen") return;
       if (!pendingStrokes.length || activeInkMeasure === null) return;
       if (e.target && e.target.closest && e.target.closest("#czInkPicker, .cz-ed-modal, .cz-ed-dock, .cz-ed-entrybar")) return;
       const pt = canvasPoint(canvas, e);
@@ -2691,46 +2713,45 @@ const CzEditor = (() => {
       activeInkMeasure = null;
 
       const before = snapshot();
-      const clusters = CzInk.clusterStrokes(allPts, lastLayout, hitTestStaff);
       score.inkStrokes = score.inkStrokes || [];
+      const measureCap = capNow();
+
+      // Mapa de tiempos restantes por compás visible para el cerebro rítmico del Parser 2D
+      const remainingByMeasure = {};
+      lastLayout.forEach(info => {
+        const used = readNotesOf(info.mi, ui.voice).reduce((s, n) => s + M.noteTicks(n), 0);
+        remainingByMeasure[info.mi] = Math.max(0, measureCap - used);
+      });
+
+      const strokeObjsByIdx = allPts.map(pts => ({ id: M.genId(), pts, page: ui.page, converted: false, targetNoteId: null }));
+      const actions = CzInk.parseMeasureStrokes(allPts, lastLayout, hitTestStaff, {
+        instrument: score.metadata.instrument,
+        remainingByMeasure,
+        measureCapacity: measureCap,
+        timeSignature: score.metadata.timeSignature
+      });
 
       const allStrokeObjs = [];
       let convertedCount = 0;
       let lastLabel = "";
       let lastPct = 100;
       let pickerData = null;
-      const measureCap = capNow();
 
       // Una sola entrada atómica en undoStack cubre todo el compás escrito con calma
       pushHistory();
 
-      clusters.forEach(groupPts => {
-        const strokeObjs = groupPts.map(pts => ({ id: M.genId(), pts, page: ui.page, converted: false, targetNoteId: null }));
-        const strokeIds = strokeObjs.map(s => s.id);
-        // Calcular tiempos restantes del compás donde cae este grupo para el desempate rítmico
-        let remainingTicks = measureCap;
-        const p0 = groupPts[0] && groupPts[0][0];
-        if (p0) {
-          const h0 = hitTestStaff(p0.x, p0.y);
-          if (h0) {
-            const used = readNotesOf(h0.mi, ui.voice).reduce((s, n) => s + M.noteTicks(n), 0);
-            remainingTicks = Math.max(0, measureCap - used);
-          }
-        }
-        const res = CzInk.analyzeStrokeGroup(groupPts, lastLayout, hitTestStaff, {
-          instrument: score.metadata.instrument,
-          remainingTicks,
-          measureCapacity: measureCap,
-          timeSignature: score.metadata.timeSignature
-        });
+      const nonRawCount = actions.filter(a => a.kind !== "raw").length;
+      actions.forEach(res => {
+        const sObjs = (res.strokeIdxs || []).map(i => strokeObjsByIdx[i]).filter(Boolean);
+        const strokeIds = sObjs.map(s => s.id);
         let converted = false;
         let targetNoteId = null;
 
         // Efectividad < 85% en trazo individual: conservar trazo visible y ofrecer 1–3 opciones en ventana flotante discreta.
-        // En frases/compases completos (2+ grupos) convertimos todos los grupos para no perder ninguna nota del compás.
-        if (clusters.length === 1 && res.kind !== "raw" && res.confidence < 0.85 && res.choices && res.choices.length) {
-          strokeObjs.forEach(s => { s.converted = false; s.targetNoteId = null; score.inkStrokes.push(s); allStrokeObjs.push(s); });
-          pickerData = { strokes: strokeObjs, choices: res.choices.slice(0, 3), box: res.box, page: ui.page, snapshotBefore: before };
+        // En compases completos (2+ acciones) convertimos todas las acciones para no perder ninguna nota.
+        if (nonRawCount === 1 && res.kind !== "raw" && res.confidence < 0.85 && res.choices && res.choices.length) {
+          sObjs.forEach(s => { s.converted = false; s.targetNoteId = null; score.inkStrokes.push(s); allStrokeObjs.push(s); });
+          pickerData = { strokes: sObjs, choices: res.choices.slice(0, 3), box: res.box, page: ui.page, snapshotBefore: before };
           if (!lastLabel) lastLabel = "Elige el símbolo detectado";
           return;
         }
@@ -2741,11 +2762,11 @@ const CzEditor = (() => {
           targetNoteId = applied.targetNoteId;
         }
 
-        strokeObjs.forEach(s => { s.converted = converted; s.targetNoteId = targetNoteId; score.inkStrokes.push(s); allStrokeObjs.push(s); });
+        sObjs.forEach(s => { s.converted = converted; s.targetNoteId = targetNoteId; score.inkStrokes.push(s); allStrokeObjs.push(s); });
         if (converted) {
           convertedCount++;
           lastLabel = res.label;
-          lastPct = Math.round(res.confidence * 100);
+          lastPct = Math.round((res.confidence || 0.9) * 100);
         } else if (!lastLabel) {
           lastLabel = res.label;
         }
