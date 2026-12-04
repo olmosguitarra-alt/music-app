@@ -25,9 +25,9 @@
     <tbody id="rows"></tbody>
   </table>
 
-  <script src="cz-model.js?v=20261203k"></script>
-  <script src="cz-recognizer.js?v=20261203k"></script>
-  <script src="cz-ink.js?v=20261203k"></script>
+  <script src="cz-model.js?v=20261203m"></script>
+  <script src="cz-recognizer.js?v=20261203m"></script>
+  <script src="cz-ink.js?v=20261203m"></script>
   <script>
     (function runSuite() {
       const sp = 10, y0 = 60, y4 = 100;
@@ -224,6 +224,70 @@
             const acts = CzInk.parseMeasureStrokes(strokes, lay, hitTest);
             const ok = acts.length === 1 && acts[0].kind === "unbeam";
             return { ok, detail: JSON.stringify(acts.map(a => a.kind)) };
+          }
+        },
+        {
+          name: "Guardián Caso 1: 4 negras en 4/4 + 5.ª negra pasa limpia al compás 2",
+          run: () => {
+            const sc = CzModel.createEmptyScore();
+            const cap = CzModel.capacity(sc.metadata.timeSignature); // 384
+            const strokes = [
+              slash(55, 80), line(60, 80, 60, 50),
+              slash(85, 75), line(90, 75, 90, 45),
+              slash(115, 70), line(120, 70, 120, 40),
+              slash(145, 85), line(150, 85, 150, 55),
+              slash(175, 80), line(180, 80, 180, 50)
+            ];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            let curM = 0;
+            acts.filter(a => a.kind === "note").forEach(a => {
+              const nObj = { id: CzModel.genId(), keys: [a.hit.key], duration: a.suggestedDur, dots: a.dots || 0, rest: false };
+              const used = CzModel.usedTicks(sc.staves[0].measures[curM], 0);
+              const plan = CzModel.planInsertion(used, cap, CzModel.noteTicks(nObj));
+              if (plan.kind === "next") curM++;
+              sc.staves[0].measures[curM].voices[0].notes.push(nObj);
+            });
+            const m1 = sc.staves[0].measures[0].voices[0].notes;
+            const m2 = sc.staves[0].measures[1].voices[0].notes;
+            const ok = m1.length === 4 && CzModel.usedTicks(sc.staves[0].measures[0], 0) === 384 &&
+              m2.length === 1 && m2[0].duration === "q" && CzModel.usedTicks(sc.staves[0].measures[1], 0) === 96;
+            return { ok, detail: `C1: ${m1.length} notas (${CzModel.usedTicks(sc.staves[0].measures[0], 0)} ticks) | C2: ${m2.length} nota (${m2[0]?.duration})` };
+          }
+        },
+        {
+          name: "Guardián Caso 2: Blanca en tiempo 4 de 4/4 → negra + ligadura + negra en compás 2",
+          run: () => {
+            const halfActs = CzInk.parseMeasureStrokes([oval(160, 80, 5.5, 4.2, 18, 0), line(166, 80, 166, 50)], baseLayout, hitTest);
+            const dur = halfActs[0]?.suggestedDur;
+            const ticks = CzModel.noteTicks({ duration: dur, dots: 0 });
+            const plan = CzModel.planInsertion(288, 384, ticks); // 3 negras ya usadas (288/384)
+            const ok = dur === "h" && plan.kind === "split" && plan.segments.length === 2 &&
+              plan.segments[0].measureOffset === 0 && plan.segments[0].duration === "q" && plan.segments[0].tieNext === true &&
+              plan.segments[1].measureOffset === 1 && plan.segments[1].duration === "q" && plan.segments[1].tieNext === false;
+            return { ok, detail: `${dur} → ${JSON.stringify(plan.segments)}` };
+          }
+        },
+        {
+          name: "Guardián Caso 3: Contorno ○ + garabato de relleno + plica → exactamente 1 negra (ni blanca ni 2 notas)",
+          run: () => {
+            const strokes = [oval(80, 80, 5.5, 4.2, 18, 0), scribbleHead(80, 80), line(86, 80, 86, 48)];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const ok = acts.length === 1 && acts[0].kind === "note" && acts[0].suggestedDur === "q" && !acts[0].chordKeys;
+            return { ok, detail: `${acts.length} acción: ${JSON.stringify(acts.map(a => `${a.kind}:${a.suggestedDur}`))}` };
+          }
+        },
+        {
+          name: "Respaldo Keypad en cabeza sin plica + edición de plica tardía sin duplicar",
+          run: () => {
+            const bare = CzInk.parseMeasureStrokes([slash(80, 80)], baseLayout, hitTest, { defaultDur: "8" });
+            const layRecent = [{ mi: 0, stave: mockStave, notes: [{ id: "r1", vi: 0, x: 80, y: 80, dur: "q", rest: false }], beams: [] }];
+            const lateStem = CzInk.parseMeasureStrokes([line(85, 80, 85, 48)], layRecent, hitTest, {
+              defaultDur: "q",
+              recentNote: { id: "r1", mi: 0, bareHead: true, hollow: true, stemmed: false }
+            });
+            const ok = bare.length === 1 && bare[0].suggestedDur === "8" &&
+              lateStem.length === 1 && lateStem[0].kind === "note-edit" && lateStem[0].setDuration === "h";
+            return { ok, detail: `bare→${bare[0]?.suggestedDur}, lateStem→${lateStem[0]?.kind}:${lateStem[0]?.setDuration}` };
           }
         }
       ];

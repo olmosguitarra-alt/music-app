@@ -169,7 +169,7 @@ const CzInk = (() => {
     //    - Trazo diagonal corto / o cabeza rellena ● (centro ocupado hollowRatio < 0.40) → Negra / Corchea
     const isClosedOval = !isDot && !isVertical && !isFlaggedStem && !isBeamLine && !isScratch &&
       w >= sp * 0.58 && h >= sp * 0.45 && w <= sp * 2.7 && h <= sp * 2.25 &&
-      hollowRatio >= 0.40 && endDist < Math.max(w, h) * 0.62 && fillRatio >= 0.58 && fillRatio <= 1.38 &&
+      hollowRatio >= 0.40 && endDist < Math.max(w, h) * 0.62 && fillRatio >= 0.58 && fillRatio <= 1.15 &&
       xReversals <= 2 && yReversals <= 2;
 
     const isFilledHead = !isDot && !isVertical && !isFlaggedStem && !isBeamLine && !isScratch && !isClosedOval &&
@@ -298,6 +298,26 @@ const CzInk = (() => {
     return null;
   }
 
+  // Razón de centro hueco de la UNIÓN de varios trazos (contorno + relleno): 0 = tinta cruza el centro (rellena), ~1 = hueca.
+  function unionHollowRatio(ms, cx, cy) {
+    let minR = Infinity, sumR = 0, n = 0;
+    ms.forEach(m => {
+      const pts = m.pts;
+      for (let i = 0; i < pts.length; i++) {
+        const r = Math.hypot(pts[i].x - cx, pts[i].y - cy);
+        if (r < minR) minR = r;
+        sumR += r; n++;
+        if (i > 0) {
+          const rm = Math.hypot((pts[i - 1].x + pts[i].x) * 0.5 - cx, (pts[i - 1].y + pts[i].y) * 0.5 - cy);
+          if (rm < minR) minR = rm;
+          sumR += rm; n++;
+        }
+      }
+    });
+    const meanR = n ? sumR / n : 0;
+    return meanR > 0.5 ? minR / meanR : 0;
+  }
+
   // ========================================================================
   // PARSER DE GRAFO 2D POR COMPÁS (núcleo StaffPad)
   // Recibe todos los trazos pendientes del compás/frase y devuelve una lista
@@ -389,6 +409,65 @@ const CzInk = (() => {
         }
       }
     });
+
+    // ---- PASADA 2D: EDICIÓN DE LA NOTA RECIÉN CONVERTIDA (evita notas duplicadas) ----
+    // Una plica, corchete o relleno dibujado justo después de convertir una cabeza EDITA esa misma nota;
+    // nunca crea una segunda nota.
+    const rc = opts.recentNote;
+    if (rc && rc.id) {
+      let rn = null;
+      (layout || []).forEach(info => (info.notes || []).forEach(n => { if (n.id === rc.id) rn = { ...n, mi: info.mi }; }));
+      if (rn && !rn.rest) {
+        const kpDur = opts.defaultDur && DUR_T[opts.defaultDur] ? opts.defaultDur : "q";
+        const filledDur = (kpDur === "w" || kpDur === "h") ? "q" : kpDur;
+        const hasNewHeadNear = cx => items.some(o => !o.used && (o.m.isNoteheadLike || o.m.isCombinedNote) &&
+          Math.abs(o.m.meanX - cx) <= sp * 1.8 && Math.abs(o.m.meanY - rn.y) > sp * 1.4);
+        const pushEdit = (it, extra) => {
+          it.used = true;
+          actions.push({ strokeIdxs: [it.idx], kind: "note-edit", noteId: rn.id, confidence: 0.95, box: groupBox([it.m]), ...extra });
+        };
+
+        // (a) Relleno o re-trazo sobre la cabeza recién convertida
+        items.forEach(it => {
+          if (it.used) return;
+          const m = it.m;
+          if (!(m.isNoteheadLike || m.isFilledHead) || m.isVertical) return;
+          if (Math.abs(m.meanX - rn.x) <= sp * 1.3 && Math.abs(m.meanY - rn.y) <= sp * 0.9) {
+            if (rc.bareHead && rc.hollow) pushEdit(it, { setDuration: filledDur, label: "Relleno → cabeza rellena", fillEdit: true });
+            else pushEdit(it, { noop: true, label: "Trazo absorbido (misma nota)" });
+          }
+        });
+
+        // (b) Plica dibujada tras la cabeza (con o sin corchete integrado en el mismo trazo)
+        items.forEach(it => {
+          if (it.used || !rc.bareHead) return;
+          const m = it.m;
+          if (!(m.isVertical || m.isFlaggedStem)) return;
+          if (Math.abs(m.cx - rn.x) > sp * 2.0) return;
+          if (!(m.maxY >= rn.y - sp * 1.2 && m.minY <= rn.y + sp * 1.2)) return;
+          if (hasNewHeadNear(m.cx)) return;
+          let d = rc.hollow ? "h" : (["q", "8", "16", "32", "64"].includes(rn.dur) ? rn.dur : "q");
+          if (m.isFlaggedStem && !rc.hollow) d = "8";
+          pushEdit(it, { setDuration: d, label: m.isFlaggedStem ? "Plica con corchete → Corchea" : "Plica → " + (rc.hollow ? "Blanca" : "Negra"), stemEdit: true });
+        });
+
+        // (c) Corchete adicional pegado al extremo libre de la plica de la nota reciente
+        if ((rc.stemmed || actions.some(a => a.stemEdit)) && ["q", "8", "16", "32"].includes(rn.dur) && rn.stemX !== undefined) {
+          const stemUp = Math.abs((rn.stemYBot || 0) - rn.y) < Math.abs((rn.stemYTop || 0) - rn.y);
+          const tipY = stemUp ? rn.stemYTop : rn.stemYBot;
+          items.forEach(it => {
+            if (it.used) return;
+            const m = it.m;
+            if (m.isVertical || m.isFlaggedStem || m.isDot || m.isBeamLine || m.isScratch || m.isClosedOval) return;
+            if (m.w > sp * 2.5 || m.h > sp * 2.6) return;
+            if (m.minX >= rn.stemX - sp * 0.9 && m.minX <= rn.stemX + sp * 1.1 && m.maxX > rn.stemX + sp * 0.35 &&
+                Math.abs(m.cy - tipY) <= sp * 3.2) {
+              pushEdit(it, { addFlag: true, label: "Corchete → subdividir figura" });
+            }
+          });
+        }
+      }
+    }
 
     // ---- PASADA 3: RECONOCIMIENTO $P EN ZONA ARRIBA/ABAJO DEL PENTAGRAMA (Dinámicas, técnicas, articulaciones) ----
     // Excluir trazos pegados al extremo de una plica (corchetes de notas agudas/graves pertenecen a la nota, no a dinámica)
@@ -520,20 +599,53 @@ const CzInk = (() => {
     });
 
     // Ahora sí: recolectar cabezas (excluyendo los corchetes ya reservados) y barras
-    const headItems = items.filter(it => !it.used && !flagUsedSet.has(it.idx) && (it.m.isNoteheadLike || it.m.isCombinedNote));
+    const rawHeadItems = items.filter(it => !it.used && !flagUsedSet.has(it.idx) && (it.m.isNoteheadLike || it.m.isCombinedNote));
     const beamItems = items.filter(it => !it.used && !flagUsedSet.has(it.idx) && it.m.isBeamLine);
 
-    // 4B. Formar nodos de nota/acorde:
-    //     Primero creamos un nodo por cada cabeza (o nota combinada), luego fusionamos las cabezas
-    //     que comparten plica o columna vertical (acordes) — funciona sin importar el orden del trazo!
-    const noteNodes = [];
-    const headToNode = new Map();
+    // 4A'. FUSIÓN DE TRAZOS DE UNA MISMA CABEZA: contorno ○ + relleno (o cabeza dibujada en 2 gestos) = 1 sola cabeza.
+    //      Si el interior queda cruzado por tinta → cabeza RELLENA (negra); si queda vacío → HUECA (blanca/redonda).
+    const headClusters = [];
+    rawHeadItems.forEach(it => {
+      const m = it.m;
+      const px = m.combinedHead ? m.combinedHead.x : m.meanX;
+      const py = m.combinedHead ? m.combinedHead.y : m.meanY;
+      let target = null;
+      for (let k = 0; k < headClusters.length && !target; k++) {
+        const c = headClusters[k];
+        const inside = px >= c.minX - sp * 0.2 && px <= c.maxX + sp * 0.2 && py >= c.minY - sp * 0.2 && py <= c.maxY + sp * 0.2;
+        if ((Math.abs(px - c.x) <= sp * 0.75 && Math.abs(py - c.y) <= sp * 0.65) || inside) target = c;
+      }
+      if (target) {
+        target.items.push(it);
+        target.minX = Math.min(target.minX, m.minX); target.maxX = Math.max(target.maxX, m.maxX);
+        target.minY = Math.min(target.minY, m.minY); target.maxY = Math.max(target.maxY, m.maxY);
+        if (!m.combinedHead) { target.x = (target.minX + target.maxX) / 2; target.y = (target.minY + target.maxY) / 2; }
+      } else {
+        headClusters.push({
+          items: [it], minX: m.minX, maxX: m.maxX, minY: m.minY, maxY: m.maxY,
+          x: m.combinedHead ? m.combinedHead.x : m.meanX, y: m.combinedHead ? m.combinedHead.y : m.meanY
+        });
+      }
+    });
+    headClusters.forEach(c => {
+      if (c.items.length === 1) {
+        const m = c.items[0].m;
+        c.hollow = m.combinedHead ? m.combinedHead.hollow : m.isClosedOval;
+        c.hollowRatio = m.hollowRatio;
+      } else {
+        c.hollowRatio = unionHollowRatio(c.items.map(i => i.m), c.x, c.y);
+        c.hollow = c.hollowRatio >= 0.40;
+      }
+    });
 
-    // Agrupar cabezas en nodos por proximidad de columna X (acordes)
-    headItems.forEach(hIt => {
-      const hx = hIt.m.combinedHead ? hIt.m.combinedHead.x : hIt.m.meanX;
-      const hy = hIt.m.combinedHead ? hIt.m.combinedHead.y : hIt.m.meanY;
-      const hollow = hIt.m.combinedHead ? hIt.m.combinedHead.hollow : hIt.m.isClosedOval;
+    // 4B. Formar nodos de nota/acorde:
+    //     Un nodo por cada cabeza fusionada; las cabezas apiladas (≥ 0.8·sp de separación vertical)
+    //     en la misma columna forman un acorde — funciona sin importar el orden del trazo.
+    const noteNodes = [];
+
+    headClusters.forEach(c => {
+      const hx = c.x, hy = c.y;
+      const hollow = c.hollow;
       const hit = hitTestFn(hx, hy);
       if (!hit) return;
 
@@ -545,33 +657,30 @@ const CzInk = (() => {
         const dx = Math.abs(hx - nd.x);
         const dyMin = Math.min(...nd.heads.map(h => Math.abs(hy - h.y)));
         const dyMax = Math.max(...nd.heads.map(h => Math.abs(hy - h.y)));
-        if (dx <= sp * 1.45 && dyMin >= sp * 0.45 && dyMax <= sp * 5.0) {
+        if (dx <= sp * 1.45 && dyMin >= sp * 0.8 && dyMax <= sp * 5.0) {
           targetNode = nd;
           break;
         }
       }
-      const headObj = { it: hIt, x: hx, y: hy, hollow, hit };
+      const headObj = { it: c.items[0], its: c.items, x: hx, y: hy, hollow, hollowRatio: c.hollowRatio, hit };
       if (targetNode) {
         targetNode.heads.push(headObj);
         targetNode.x = targetNode.heads.reduce((s, h) => s + h.x, 0) / targetNode.heads.length;
-        if (hIt.m.isCombinedNote) targetNode.hasCombinedStem = true;
-        headToNode.set(hIt.idx, targetNode);
+        if (c.items.some(i => i.m.isCombinedNote)) targetNode.hasCombinedStem = true;
       } else {
-        const nd = {
+        noteNodes.push({
           mi: hit.mi,
           x: hx,
           heads: [headObj],
           stem: null,
-          hasCombinedStem: !!hIt.m.isCombinedNote,
+          hasCombinedStem: c.items.some(i => i.m.isCombinedNote),
           flags: 0,
           dots: 0,
           beamCount: 0,
           beamGroup: null,
           accidental: null,
           extraStrokeIdxs: []
-        };
-        noteNodes.push(nd);
-        headToNode.set(hIt.idx, nd);
+        });
       }
     });
 
@@ -604,7 +713,7 @@ const CzInk = (() => {
     });
 
     // Marcar todas las cabezas ya incorporadas a noteNodes como usadas
-    noteNodes.forEach(nd => nd.heads.forEach(h => { h.it.used = true; }));
+    noteNodes.forEach(nd => nd.heads.forEach(h => h.its.forEach(i => { i.used = true; })));
 
     // 4D. Vincular puntillos (DOT) a la derecha de cada nodo de nota (y staccato encima/debajo)
     items.forEach(it => {
@@ -828,12 +937,12 @@ const CzInk = (() => {
 
     noteNodes.forEach(nd => {
       const strokeIdxs = [
-        ...nd.heads.map(h => h.it.idx),
+        ...nd.heads.flatMap(h => h.its.map(i => i.idx)),
         ...(nd.stem ? [nd.stem.idx] : []),
         ...nd.extraStrokeIdxs
       ];
       const allMs = [
-        ...nd.heads.map(h => h.it.m),
+        ...nd.heads.flatMap(h => h.its.map(i => i.m)),
         ...(nd.stem ? [nd.stem.m] : [])
       ];
       const box = groupBox(allMs);
@@ -847,7 +956,7 @@ const CzInk = (() => {
         if (
           nearestNote && !nearestNote.rest &&
           Math.abs(primaryHead.x - nearestNote.x) <= sp * 1.15 &&
-          Math.abs(primaryHead.y - nearestNote.y) >= sp * 0.65 &&
+          Math.abs(primaryHead.y - nearestNote.y) >= sp * 0.8 &&
           Math.abs(primaryHead.y - nearestNote.y) <= sp * 4.5
         ) {
           actions.push({
@@ -866,10 +975,13 @@ const CzInk = (() => {
       // Duración por primitivas (Convención StaffPad — respeta exactamente lo que dibujó el músico):
       // - Con barras en este mismo compás: 1 barra=8, 2=16, 3=32, 4=64
       // - Con corchetes en plica: 1=8, 2=16, 3=32, 4=64
-      // - Óvalo hueco ○ sin plica = redonda (w); con plica = blanca (h)
-      // - Cabeza rellena / o ● = negra (q)
+      // - Cabeza con plica: hueca ○ = blanca (h); rellena = negra (q)
+      // - Cabeza SIN plica/corchete/barra = duración ambigua → se usa la figura elegida en el Keypad
+      //   (solo un óvalo claramente hueco, hollowRatio ≥ 0.55, se interpreta como redonda w)
       let dur = "q";
       let conf = 0.88;
+      let bareHead = false;
+      const strongHollow = nd.heads.some(h => h.hollow && (h.hollowRatio || 0) >= 0.55);
       if (nd.beamCount >= 4) { dur = "64"; conf = 0.95; }
       else if (nd.beamCount === 3) { dur = "32"; conf = 0.95; }
       else if (nd.beamCount === 2) { dur = "16"; conf = 0.95; }
@@ -878,12 +990,17 @@ const CzInk = (() => {
       else if (nd.flags === 3) { dur = "32"; conf = 0.93; }
       else if (nd.flags === 2) { dur = "16"; conf = 0.93; }
       else if (nd.flags === 1) { dur = "8"; conf = 0.93; }
-      else if (anyHollow) {
-        dur = hasStem ? "h" : "w";
-        conf = hasStem ? 0.94 : 0.91;
+      else if (hasStem) {
+        dur = anyHollow ? "h" : "q";
+        conf = anyHollow ? 0.94 : 0.95;
       } else {
-        dur = "q";
-        conf = hasStem ? 0.95 : 0.88;
+        bareHead = true;
+        if (strongHollow) { dur = "w"; conf = 0.91; }
+        else {
+          const kp = opts.defaultDur;
+          dur = (kp && DUR_T[kp]) ? kp : "q";
+          conf = 0.86;
+        }
       }
 
       // Validación rítmica (refuerza confianza cuando cuadra con el pulso del compás, sin alterar la figura explícita)
@@ -935,6 +1052,9 @@ const CzInk = (() => {
         dots: nd.dots,
         beamGroup: nd.beamGroup,
         confidence: Number(conf.toFixed(2)),
+        bareHead,
+        hollow: anyHollow,
+        stemmed: hasStem || nd.flags > 0 || nd.beamCount > 0,
         label: isChord ? `Acorde (${rawKeys.length} notas)${dotTxt}` : `${durLabels[dur] || "Nota"} ${primaryHead.hit.label}${dotTxt}`,
         box,
         choices

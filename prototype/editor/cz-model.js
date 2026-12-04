@@ -199,6 +199,11 @@ const CzModel = (() => {
   function measureTicks(m, vi = 0) { return voiceNotes(m, vi).reduce((s, n) => s + noteTicks(n), 0); }
   function measureHasAnyNotes(m) { return m.voices.some(v => v.notes.length > 0); }
 
+  // Ticks realmente ocupados: los silencios automáticos de relleno (autoFill) NO bloquean, se reemplazan.
+  function usedTicks(m, vi = 0) {
+    return voiceNotes(m, vi).reduce((s, n) => s + (n.autoFill ? 0 : noteTicks(n)), 0);
+  }
+
   // Descompone una duración en ticks en figuras válidas (para división con ligadura sobre barra)
   function splitTicksToDurations(ticks) {
     const out = [];
@@ -217,6 +222,36 @@ const CzModel = (() => {
       rem -= found.ticks;
     }
     return out;
+  }
+
+  /**
+   * GUARDIÁN MATEMÁTICO ÚNICO DE COMPÁS (teclado, toque y stylus pasan por aquí).
+   * Ningún compás puede superar jamás su capacidad. Devuelve un plan de inserción:
+   *  - { kind: "fit" }                       Caso A: cabe completo → compás actual.
+   *  - { kind: "next" }                      Caso B: compás lleno → inicio del compás siguiente.
+   *  - { kind: "split", segments: [...] }    Caso C: excede parcialmente → partes ligadas (tie) que
+   *                                          llenan exactamente `remaining` y el resto pasa a los compases siguientes.
+   * Cada segmento: { measureOffset, duration, dots, tieNext } (measureOffset 0 = compás actual).
+   */
+  function planInsertion(usedTicksNow, capTicks, noteTotalTicks) {
+    const used = Math.round(usedTicksNow), cap = Math.round(capTicks), total = Math.round(noteTotalTicks);
+    const remaining = cap - used;
+    if (total <= remaining) return { kind: "fit", remaining };
+    if (remaining <= 0) return { kind: "next", remaining: 0 };
+
+    const segments = [];
+    let left = total, space = remaining, offset = 0;
+    while (left >= 6) {
+      const take = Math.min(left, space);
+      const parts = splitTicksToDurations(take);
+      if (!parts.length) break;
+      parts.forEach(p => segments.push({ measureOffset: offset, duration: p.duration, dots: p.dots, tieNext: true }));
+      left -= take;
+      offset++;
+      space = cap;
+    }
+    if (segments.length) segments[segments.length - 1].tieNext = false;
+    return { kind: "split", remaining, segments };
   }
 
   // ---- Fábricas ----
@@ -304,7 +339,7 @@ const CzModel = (() => {
     ARTICULATIONS, DYNAMICS, INSTRUMENT_TECHNIQUES, techniquesFor, SHORTCUT_PRESETS,
     INSTRUMENTS, CLEFS, TIME_SIGNATURES, TITLE_FONTS, TEXT_FONTS, KEY_FIFTHS, MAX_VOICES, VOICE_META,
     keyLabel, keySigAccidentals, parseKey, makeKey, keyToMidi, diatonic, midiToKey, accidentalOf, sortKeys, enharmonicFlip,
-    noteTicks, capacity, ensureVoice, voiceNotes, measureTicks, measureHasAnyNotes, splitTicksToDurations,
+    noteTicks, capacity, ensureVoice, voiceNotes, measureTicks, usedTicks, measureHasAnyNotes, splitTicksToDurations, planInsertion,
     genId, emptyMeasure, createEmptyScore, migrateLegacy, exampleScore
   };
 })();

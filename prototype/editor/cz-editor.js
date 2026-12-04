@@ -319,73 +319,104 @@ const CzEditor = (() => {
     return n;
   }
   const fits = (m, vi = ui.voice) => M.measureTicks(measures()[m], vi) <= capNow();
+  // Última nota convertida desde tinta: permite que una plica/corchete dibujado después EDITE esa nota (no cree otra)
+  let recentNote = null;
+  const RECENT_NOTE_MS = 4000;
 
-  function insertAtCaret(note, skipHistory = false, allowOverflow = false) {
-    let m = ui.caret.m, i = ui.caret.i, vi = ui.voice;
+  // Reacomoda un compás desbordado: las notas sobrantes (siempre enteras) pasan al inicio del siguiente compás.
+  function reflowMeasure(m, vi, depth = 0) {
+    if (depth > 64) return;
+    const cap = capNow();
+    const list = notesOf(m, vi);
+    let moved = false;
+    while (list.length > 1 && list.reduce((s, n) => s + M.noteTicks(n), 0) > cap) {
+      ensureMeasures(m + 2);
+      notesOf(m + 1, vi).unshift(list.pop());
+      moved = true;
+    }
+    if (moved) reflowMeasure(m + 1, vi, depth + 1);
+  }
+
+  /**
+   * ÚNICA puerta de inserción de notas (teclado, toque y stylus). Delega la matemática de compás en
+   * CzModel.planInsertion y garantiza que ningún compás supere jamás su capacidad:
+   *  A) Cabe completo → compás actual.   B) Compás lleno → inicio del compás siguiente.
+   *  C) Excede parcialmente → partes ligadas (tie), sin avisos bloqueantes.
+   * Los silencios automáticos de relleno (autoFill) no bloquean: se reemplazan por la nota nueva.
+   */
+  function insertAtCaret(note, skipHistory = false) {
+    const m = ui.caret.m, vi = ui.voice;
+    let i = ui.caret.i;
     ensureMeasures(m + 1);
-    const cap = capNow(), used = M.measureTicks(measures()[m], vi), total = M.noteTicks(note);
+    const cap = capNow();
+    const list = notesOf(m, vi);
+    for (let k = list.length - 1; k >= 0; k--) {
+      if (list[k].autoFill) { list.splice(k, 1); if (k < i) i--; }
+    }
+    i = Math.max(0, Math.min(i, list.length));
+    const used = M.usedTicks(measures()[m], vi), total = M.noteTicks(note);
+    const isAppend = i >= list.length;
+    const plan = M.planInsertion(used, cap, total);
 
-    // En modo stylus (allowOverflow = true), nunca descartamos notas escritas en un compás:
-    // se insertan y el compás se marca visualmente como «Compás pendiente» (estilo StaffPad).
-    if (used + total <= cap || allowOverflow) {
+    // Caso A — cabe completo
+    if (plan.kind === "fit") {
       if (!skipHistory) pushHistory();
-      notesOf(m, vi).splice(i, 0, note);
-      ui.caret.i = i + 1;
-      if (!allowOverflow && used + total >= cap) { ensureMeasures(m + 2); ui.caret = { m: m + 1, i: 0 }; }
+      list.splice(i, 0, note);
+      ui.caret = { m, i: i + 1 };
+      if (used + total >= cap) { ensureMeasures(m + 2); ui.caret = { m: m + 1, i: 0 }; }
       ui.accArm = null;
       return true;
     }
 
-    // B6: División automática multi-compás (soporta 2, 3 o más compases y acordes completos)
-    const remFirst = cap - used;
-    if (remFirst > 0 && i === readNotesOf(m, vi).length && !note.tuplet) {
-      let left = total;
-      const chunks = [];
-      let curM = m;
-      let space = remFirst;
-      while (left >= 12) {
-        const take = Math.min(left, space);
-        const parts = M.splitTicksToDurations(take);
-        if (!parts.length) break;
-        chunks.push({ m: curM, parts });
-        left -= take;
-        curM++;
-        space = cap;
-      }
-      if (chunks.length) {
-        if (!skipHistory) pushHistory();
-        const src = note.provenance ? note.provenance.source : "keyboard";
-        const conf = note.provenance ? note.provenance.confidence : 1.0;
-        const totalSegs = chunks.reduce((s, ch) => s + ch.parts.length, 0);
-        let segIdx = 0;
-        chunks.forEach(ch => {
-          ensureMeasures(ch.m + 1);
-          const list = notesOf(ch.m, vi);
-          ch.parts.forEach(p => {
-            segIdx++;
-            const seg = makeNoteObj({
-              key: note.keys[0], rest: note.rest, duration: p.duration, dots: p.dots,
-              tieNext: !note.rest && segIdx < totalSegs, source: src, confidence: conf
-            });
-            if (!note.rest && note.keys.length > 1) seg.keys = note.keys.slice();
-            list.push(seg);
-          });
-        });
-        const lastCh = chunks[chunks.length - 1];
-        const lastList = notesOf(lastCh.m, vi);
-        if (M.measureTicks(measures()[lastCh.m], vi) >= cap) {
-          ensureMeasures(lastCh.m + 2);
-          ui.caret = { m: lastCh.m + 1, i: 0 };
-        } else {
-          ui.caret = { m: lastCh.m, i: lastList.length };
-        }
-        ui.accArm = null;
-        if (!note.rest) toast("Nota dividida con ligadura sobre barra");
-        return true;
-      }
+    // Inserción en medio de un compás sin espacio: la nota entra completa y la cola pasa al siguiente compás
+    if (!isAppend) {
+      if (!skipHistory) pushHistory();
+      list.splice(i, 0, note);
+      reflowMeasure(m, vi);
+      ui.caret = { m, i: Math.min(i + 1, notesOf(m, vi).length) };
+      ui.accArm = null;
+      return true;
     }
-    toast(`No cabe en ${VOICE_META[vi].label} del compás ${m + 1}.`);
-    return false;
+
+    // Caso B — compás lleno (o tresillo que no cabe): se inserta al inicio del compás siguiente
+    if (plan.kind === "next" || (note.tuplet && used > 0)) {
+      if (!skipHistory) pushHistory();
+      ensureMeasures(m + 2);
+      ui.caret = { m: m + 1, i: 0 };
+      return insertAtCaret(note, true);
+    }
+
+    // Caso C — excede parcialmente: división automática con ligaduras (regla Dorico)
+    if (!skipHistory) pushHistory();
+    const src = note.provenance ? note.provenance.source : "keyboard";
+    const conf = note.provenance ? note.provenance.confidence : 1.0;
+    const maxOffset = plan.segments.reduce((mx, s) => Math.max(mx, s.measureOffset), 0);
+    ensureMeasures(m + maxOffset + 2);
+    const startIdx = {};
+    plan.segments.forEach((s, n) => {
+      const seg = makeNoteObj({
+        key: note.keys[0], rest: note.rest, duration: s.duration, dots: s.dots,
+        tieNext: !note.rest && (s.tieNext || (n === plan.segments.length - 1 && !!note.tieNext)),
+        source: src, confidence: conf
+      });
+      if (!note.rest && note.keys.length > 1) seg.keys = note.keys.slice();
+      if (n === 0) ["articulation", "technique", "dynamic", "slurStart"].forEach(k => { if (note[k]) seg[k] = note[k]; });
+      if (n === plan.segments.length - 1 && note.slurEnd) seg.slurEnd = note.slurEnd;
+      const target = notesOf(m + s.measureOffset, vi);
+      if (s.measureOffset === 0) target.push(seg);
+      else { startIdx[s.measureOffset] = startIdx[s.measureOffset] || 0; target.splice(startIdx[s.measureOffset]++, 0, seg); }
+    });
+    for (let off = 1; off <= maxOffset; off++) reflowMeasure(m + off, vi);
+    const lastM = m + maxOffset;
+    if (M.usedTicks(measures()[lastM], vi) >= cap) {
+      ensureMeasures(lastM + 2);
+      ui.caret = { m: lastM + 1, i: 0 };
+    } else {
+      ui.caret = { m: lastM, i: startIdx[maxOffset] || notesOf(lastM, vi).length };
+    }
+    ui.accArm = null;
+    if (!note.rest) toast("Nota dividida con ligadura sobre barra");
+    return true;
   }
 
   function stampPitch(step) {
@@ -2263,7 +2294,11 @@ const CzEditor = (() => {
       note.accidental = M.accidentalOf(note.keys[0]);
     }
     if (opts.beamGroup) note.beamGroup = opts.beamGroup;
-    if (!insertAtCaret(note, !!opts.skipHistory, source === "stylus")) return false;
+    if (!insertAtCaret(note, !!opts.skipHistory)) return false;
+    recentNote = {
+      id: note.id, mi: hit.mi, t: Date.now(),
+      bareHead: !!opts.bareHead, hollow: !!opts.hollow, stemmed: opts.stemmed !== undefined ? !!opts.stemmed : !opts.bareHead
+    };
     note.keys.forEach(k => previewTone(M.keyToMidi(k)));
     if (!opts.skipRender) render();
     return note.id;
@@ -2433,7 +2468,7 @@ const CzEditor = (() => {
       ui.sel = null;
       ui.caret = { m: res.hit.mi, i: readNotesOf(res.hit.mi, ui.voice).length };
       const rNote = makeNoteObj({ rest: true, duration: res.duration || ui.dur, source: "stylus", confidence: res.confidence, strokeIds });
-      if (insertAtCaret(rNote, true, true)) {
+      if (insertAtCaret(rNote, true)) {
         converted = true;
         targetNoteId = rNote.id;
       }
@@ -2452,6 +2487,22 @@ const CzEditor = (() => {
         converted = true;
         targetNoteId = loc.note.id;
       }
+    } else if (res.kind === "note-edit" && res.noteId) {
+      // Edición de la nota recién convertida: plica / corchete / relleno (nunca crea una nota nueva)
+      const loc = findNote(res.noteId);
+      if (loc && !loc.note.rest) {
+        const NEXT = { q: "8", "8": "16", "16": "32", "32": "64", "64": "64" };
+        if (res.setDuration) loc.note.duration = res.setDuration;
+        if (res.addFlag) loc.note.duration = NEXT[loc.note.duration] || loc.note.duration;
+        if (recentNote && recentNote.id === res.noteId) {
+          if (res.stemEdit || res.addFlag) { recentNote.bareHead = false; recentNote.stemmed = true; }
+          if (res.fillEdit) { recentNote.hollow = false; }
+          recentNote.t = Date.now();
+        }
+        reflowMeasure(loc.m, loc.vi);
+        converted = true;
+        targetNoteId = res.noteId;
+      }
     } else if (res.kind === "note") {
       const stamped = stampAtStaff(res.hit, "stylus", {
         duration: res.suggestedDur || ui.dur,
@@ -2459,6 +2510,9 @@ const CzEditor = (() => {
         chordKeys: res.chordKeys || null,
         rawX: res.rawX,
         beamGroup: res.beamGroup || null,
+        bareHead: res.bareHead,
+        hollow: res.hollow,
+        stemmed: res.stemmed,
         confidence: res.confidence,
         strokeIds,
         skipHistory: true,
@@ -2537,6 +2591,7 @@ const CzEditor = (() => {
     let activePts = null;
     let activePenId = null;
     let pendingStrokes = [];
+    let pendingStartedAt = 0; // instante del primer trazo del grupo pendiente (ventana de «nota reciente»)
     livePendingRef = () => pendingStrokes;
     let activeInkMeasure = null;
     let inkCommitTimer = null;
@@ -2618,6 +2673,7 @@ const CzEditor = (() => {
       if (pendingStrokes.length && activeInkMeasure !== null && nextMi !== null && nextMi !== activeInkMeasure) {
         commitPendingGroup();
       }
+      if (!pendingStrokes.length) pendingStartedAt = Date.now();
       if (nextMi !== null) activeInkMeasure = nextMi;
 
       activePenId = e.pointerId;
@@ -2724,11 +2780,14 @@ const CzEditor = (() => {
       });
 
       const strokeObjsByIdx = allPts.map(pts => ({ id: M.genId(), pts, page: ui.page, converted: false, targetNoteId: null }));
+      const freshRecent = (recentNote && pendingStartedAt >= recentNote.t - 60 && (pendingStartedAt - recentNote.t) <= RECENT_NOTE_MS) ? recentNote : null;
       const actions = CzInk.parseMeasureStrokes(allPts, lastLayout, hitTestStaff, {
         instrument: score.metadata.instrument,
         remainingByMeasure,
         measureCapacity: measureCap,
-        timeSignature: score.metadata.timeSignature
+        timeSignature: score.metadata.timeSignature,
+        defaultDur: ui.dur,
+        recentNote: freshRecent
       });
 
       const allStrokeObjs = [];
