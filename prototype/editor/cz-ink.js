@@ -629,10 +629,11 @@ const CzInk = (() => {
           flagUsedSet.add(it.idx);
           return;
         }
-        // Gancho/barra parcial hacia la izquierda en la punta libre de la plica (recto y horizontal/inclinado)
+        // Gancho/barra parcial hacia la izquierda SOLO en la punta misma de la plica y casi horizontal (nunca cabezas / de acorde)
+        const nearExactTip = Math.abs(m.cy - tipY) <= sp * 0.85;
         const endsNearStem = m.maxX >= stemX - sp * 0.6 && m.maxX <= stemX + sp * 0.6;
         const extendsLeft = m.minX < stemX - sp * 0.35;
-        if (endsNearStem && extendsLeft && m.w >= sp * 0.5 && m.h <= sp * 1.1 && m.straightness > 0.75) {
+        if (nearExactTip && endsNearStem && extendsLeft && m.w >= sp * 0.5 && m.h <= m.w * 0.48 && m.straightness > 0.78) {
           stubs.push(it);
           flagUsedSet.add(it.idx);
         }
@@ -804,9 +805,9 @@ const CzInk = (() => {
       }
     });
 
-    // 4E. Vincular corchetes cortos (flags) pegados al extremo libre de una plica
+    // 4E. Vincular corchetes cortos (flags) pegados al extremo libre de una plica (excluyendo «3» de tresillo y arcos)
     items.forEach(it => {
-      if (it.used || it.m.isDot || it.m.isVertical || it.m.isBeamLine || it.m.isScratch) return;
+      if (it.used || it.m.isDot || it.m.isVertical || it.m.isFlaggedStem || it.m.isBeamLine || it.m.isArc || it.m.isDigitThree || it.m.isClosedOval || it.m.isScratch) return;
       if (it.m.w > sp * 2.2 || it.m.h > sp * 2.4) return;
       for (let k = 0; k < noteNodes.length; k++) {
         const nd = noteNodes[k];
