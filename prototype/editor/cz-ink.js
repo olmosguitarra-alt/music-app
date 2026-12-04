@@ -108,15 +108,23 @@ const CzInk = (() => {
     const perim = Math.max(1, 2 * (w + h));
     const fillRatio = pathLen / perim;
 
-    // Invariante topológico de centro hueco: distingue 100% un óvalo hueco ○ (blanca/redonda)
-    // de una cabeza rellena ● o diagonal / (negra/corchea), sin importar dónde empezó el trazo.
-    let minR = Infinity, sumR = 0;
+    // Invariante topológico de centro hueco (evaluando vértices Y puntos medios de cada segmento):
+    // distingue 100% un óvalo hueco ○ (blanca/redonda) de una cabeza rellena ● o garabato (negra/corchea),
+    // sin importar dónde empezó el trazo ni cuán dispersos sean los puntos.
+    let minR = Infinity, sumR = 0, rCount = 0;
     for (let i = 0; i < pts.length; i++) {
       const r = Math.hypot(pts[i].x - meanX, pts[i].y - meanY);
       if (r < minR) minR = r;
-      sumR += r;
+      sumR += r; rCount++;
+      if (i > 0) {
+        const mx = (pts[i - 1].x + pts[i].x) * 0.5;
+        const my = (pts[i - 1].y + pts[i].y) * 0.5;
+        const rm = Math.hypot(mx - meanX, my - meanY);
+        if (rm < minR) minR = rm;
+        sumR += rm; rCount++;
+      }
     }
-    const meanR = pts.length ? (sumR / pts.length) : 0;
+    const meanR = rCount ? (sumR / rCount) : 0;
     const hollowRatio = meanR > 0.5 ? (minR / meanR) : 0;
 
     // 1. Punto real (staccato o puntillo)
@@ -165,8 +173,7 @@ const CzInk = (() => {
       xReversals <= 2 && yReversals <= 2;
 
     const isFilledHead = !isDot && !isVertical && !isFlaggedStem && !isBeamLine && !isScratch && !isClosedOval &&
-      (w >= sp * 0.40 || h >= sp * 0.40) && w <= sp * 2.5 && h <= sp * 2.15 &&
-      (straightness > 0.65 || hollowRatio < 0.40 || fillRatio > 1.18);
+      (w >= sp * 0.40 || h >= sp * 0.40) && w <= sp * 2.5 && h <= sp * 2.15;
 
     const isNoteheadLike = isClosedOval || isFilledHead;
 
@@ -471,13 +478,22 @@ const CzInk = (() => {
         it.m.maxY >= st.minY - sp * 1.4 && it.m.minY <= st.maxY + sp * 1.4
       );
       if (!nearHeadCand.length) return;
-      // La cabeza real es la más cercana a uno de los extremos de la plica (preferentemente a la izquierda o centrada en la plica)
+      // La cabeza real se distingue de los corchetes:
+      // - Plica arriba: cabeza abajo a la IZQUIERDA (o centrada) en la plica; corchetes arriba a la DERECHA.
+      // - Plica abajo: cabeza arriba a la DERECHA (o centrada) en la plica; corchetes abajo a la DERECHA.
+      // Además, los trazos dentro del pentagrama pesan mucho más que corchetes fuera de las 5 líneas.
       let botScore = 0, topScore = 0;
       nearHeadCand.forEach(h => {
         const dBot = Math.abs(h.m.cy - st.maxY);
         const dTop = Math.abs(h.m.cy - st.minY);
-        if (dBot <= dTop) botScore += (h.m.cx <= stemX + sp * 0.35 ? 2 : 1);
-        else topScore += (h.m.cx <= stemX + sp * 0.35 ? 2 : 1);
+        const inStaff = staffZoneAt(h.m.cx, h.m.cy, layout, sp).zone === "in-staff";
+        const isRightFlagLike = h.m.minX >= stemX - sp * 0.4 && h.m.cx > stemX + sp * 0.25 && !h.m.isClosedOval;
+        const wStaff = inStaff ? 3 : 1;
+        if (dBot <= dTop) {
+          botScore += wStaff * (h.m.cx <= stemX + sp * 0.25 ? 4 : (isRightFlagLike ? 0.5 : 1));
+        } else {
+          topScore += wStaff * (isRightFlagLike ? 0.5 : 2);
+        }
       });
       const stemUp = botScore >= topScore;
       const tipY = stemUp ? st.minY : st.maxY;
@@ -493,8 +509,8 @@ const CzInk = (() => {
         const startsNearStem = m.minX >= stemX - sp * 0.9 && m.minX <= stemX + sp * 1.1;
         const extendsRight = m.maxX > stemX + sp * 0.35;
         const inFlagZone = stemUp
-          ? (m.cy >= tipY - sp * 0.9 && m.cy <= tipY + sp * 2.6 && m.cy < headEndY - sp * 0.9)
-          : (m.cy <= tipY + sp * 0.9 && m.cy >= tipY - sp * 2.6 && m.cy > headEndY + sp * 0.9);
+          ? (m.cy >= tipY - sp * 0.9 && m.cy <= tipY + sp * 3.2 && m.cy < headEndY - sp * 0.9)
+          : (m.cy <= tipY + sp * 0.9 && m.cy >= tipY - sp * 3.2 && m.cy > headEndY + sp * 0.9);
         if (startsNearStem && extendsRight && inFlagZone) {
           flags.push(it);
           flagUsedSet.add(it.idx);
