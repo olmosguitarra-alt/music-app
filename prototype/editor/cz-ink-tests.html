@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Cadenza — Banco de Pruebas del Motor 2D (cz-ink.js)</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 820px; margin: 28px auto; padding: 0 16px; background: #faf8f5; color: #1a1512; }
+    h1 { font-size: 20px; margin-bottom: 6px; }
+    .summary { padding: 10px 14px; border-radius: 10px; font-weight: 700; margin-bottom: 16px; }
+    .summary.ok { background: #dcfce7; color: #14532d; }
+    .summary.fail { background: #fee2e2; color: #7f1d1d; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #ece7df; font-size: 13px; }
+    th { background: #f3eee7; font-weight: 700; }
+    .pass { color: #15803d; font-weight: 700; }
+    .fail { color: #b91c1c; font-weight: 700; }
+    code { font-size: 12px; background: #f3eee7; padding: 2px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Cadenza Staff Editor — Banco de Pruebas del Motor 2D</h1>
+  <div id="summary" class="summary">Ejecutando 10 escenarios…</div>
+  <table>
+    <thead><tr><th>#</th><th>Escenario</th><th>Estado</th><th>Resultado</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <script src="cz-model.js?v=20261203h"></script>
+  <script src="cz-recognizer.js?v=20261203h"></script>
+  <script src="cz-ink.js?v=20261203h"></script>
+  <script>
+    (function runSuite() {
+      const sp = 10, y0 = 60, y4 = 100;
+      const mockStave = {
+        getX: () => 40,
+        getWidth: () => 180,
+        getYForLine: i => y0 + i * sp,
+        getSpacingBetweenLines: () => sp
+      };
+      const baseLayout = [{ mi: 0, stave: mockStave, notes: [], beams: [] }];
+      const STEPS = ["f/5", "e/5", "d/5", "c/5", "b/4", "a/4", "g/4", "f/4", "e/4", "d/4", "c/4"];
+      function hitTest(x, y) {
+        if (x < 36 || x > 224 || y < y0 - 45 || y > y4 + 45) return null;
+        const half = Math.max(0, Math.min(STEPS.length - 1, Math.round((y - y0) / (sp / 2))));
+        const key = STEPS[half];
+        return { mi: 0, st: mockStave, sp, y0, half, key, label: key.toUpperCase() };
+      }
+      function line(x1, y1, x2, y2, n = 10) {
+        const pts = [];
+        for (let i = 0; i <= n; i++) pts.push({ x: x1 + (x2 - x1) * (i / n), y: y1 + (y2 - y1) * (i / n), p: 0.5 });
+        return pts;
+      }
+      function slash(cx, cy) { return line(cx - 4, cy + 3, cx + 4, cy - 3, 8); }
+      function oval(cx, cy, rx = 5, ry = 4, n = 18) {
+        const pts = [];
+        for (let i = 0; i <= n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          pts.push({ x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry, p: 0.5 });
+        }
+        return pts;
+      }
+      function scribbleHead(cx, cy) {
+        return [
+          { x: cx - 4, y: cy + 2, p: 0.6 }, { x: cx + 4, y: cy - 2, p: 0.6 },
+          { x: cx - 3, y: cy - 2, p: 0.6 }, { x: cx + 3, y: cy + 2, p: 0.6 },
+          { x: cx - 2, y: cy + 3, p: 0.6 }
+        ];
+      }
+
+      const tests = [
+        {
+          name: "Compás de 4 negras (cabeza / + plica)",
+          run: () => {
+            const strokes = [
+              slash(60, 80), line(65, 80, 65, 50),
+              slash(95, 75), line(100, 75, 100, 45),
+              slash(130, 70), line(135, 70, 135, 40),
+              slash(165, 85), line(170, 85, 170, 55)
+            ];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const notes = acts.filter(a => a.kind === "note");
+            const ok = notes.length === 4 && notes.every(n => n.suggestedDur === "q") &&
+              notes[0].rawX < notes[1].rawX && notes[1].rawX < notes[2].rawX && notes[2].rawX < notes[3].rawX;
+            return { ok, detail: `${notes.length} notas: ${notes.map(n => n.suggestedDur + "@" + n.hit.key).join(", ")}` };
+          }
+        },
+        {
+          name: "Orden inverso: plica primero, cabeza después",
+          run: () => {
+            const strokes = [line(78, 50, 78, 80), slash(73, 80)];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const ok = acts.length === 1 && acts[0].kind === "note" && acts[0].suggestedDur === "q";
+            return { ok, detail: JSON.stringify(acts.map(a => `${a.kind}:${a.suggestedDur}`)) };
+          }
+        },
+        {
+          name: "Óvalo hueco ○ + plica → Blanca (h)",
+          run: () => {
+            const strokes = [oval(80, 80), line(86, 80, 86, 50)];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const ok = acts.length === 1 && acts[0].kind === "note" && acts[0].suggestedDur === "h";
+            return { ok, detail: JSON.stringify(acts.map(a => `${a.kind}:${a.suggestedDur}`)) };
+          }
+        },
+        {
+          name: "Acorde de 3 notas apiladas + 1 plica",
+          run: () => {
+            const strokes = [slash(90, 65), slash(90, 75), slash(90, 85), line(96, 85, 96, 48)];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const ok = acts.length === 1 && acts[0].kind === "note" && Array.isArray(acts[0].chordKeys) && acts[0].chordKeys.length === 3;
+            return { ok, detail: acts[0] && acts[0].chordKeys ? acts[0].chordKeys.join(" + ") : JSON.stringify(acts) };
+          }
+        },
+        {
+          name: "2 notas + 1 barra diagonal en el mismo compás → Corcheas agrupadas",
+          run: () => {
+            const strokes = [slash(70, 80), line(75, 80, 75, 50), slash(110, 75), line(115, 75, 115, 45), line(73, 50, 117, 45)];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const notes = acts.filter(a => a.kind === "note");
+            const ok = notes.length === 2 && notes.every(n => n.suggestedDur === "8") && notes[0].beamGroup && notes[0].beamGroup === notes[1].beamGroup;
+            return { ok, detail: notes.map(n => `${n.suggestedDur}(${n.beamGroup ? "beamed" : "solo"})`).join(", ") };
+          }
+        },
+        {
+          name: "2 notas + 2 barras paralelas en el mismo compás → Semicorcheas",
+          run: () => {
+            const strokes = [slash(70, 80), line(75, 80, 75, 50), slash(110, 75), line(115, 75, 115, 45), line(73, 50, 117, 45), line(73, 55, 117, 50)];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const notes = acts.filter(a => a.kind === "note");
+            const ok = notes.length === 2 && notes.every(n => n.suggestedDur === "16") && notes[0].beamGroup === notes[1].beamGroup;
+            return { ok, detail: notes.map(n => `${n.suggestedDur}`).join(", ") };
+          }
+        },
+        {
+          name: "Tache (X) sobre nota existente → Borrar",
+          run: () => {
+            const lay = [{ mi: 0, stave: mockStave, notes: [{ id: "n1", vi: 0, x: 80, y: 80, dur: "q", rest: false }], beams: [] }];
+            const strokes = [line(72, 72, 88, 88), line(88, 72, 72, 88)];
+            const acts = CzInk.parseMeasureStrokes(strokes, lay, hitTest);
+            const ok = acts.length === 1 && acts[0].kind === "erase" && acts[0].noteId === "n1";
+            return { ok, detail: JSON.stringify(acts.map(a => `${a.kind}:${a.noteId}`)) };
+          }
+        },
+        {
+          name: "Cabeza rellena garabateada cerca de nota → NO borra la anterior",
+          run: () => {
+            const lay = [{ mi: 0, stave: mockStave, notes: [{ id: "n1", vi: 0, x: 80, y: 80, dur: "q", rest: false }], beams: [] }];
+            const strokes = [scribbleHead(105, 80), line(110, 80, 110, 50)];
+            const acts = CzInk.parseMeasureStrokes(strokes, lay, hitTest);
+            const ok = acts.length === 1 && acts[0].kind === "note";
+            return { ok, detail: JSON.stringify(acts.map(a => `${a.kind}:${a.suggestedDur}`)) };
+          }
+        },
+        {
+          name: "Plantillas de fábrica $P (sin entrenamiento manual): ♯, ♭ y >",
+          run: () => {
+            const sharp = CzRecognizer.recognize([line(30,10,30,90), line(65,10,65,90), line(15,38,85,30), line(15,68,85,60)], { context: "near-note", minConfidence: 0.5 });
+            const flat = CzRecognizer.recognize([[{x:25,y:10},{x:25,y:90},{x:46,y:78},{x:56,y:62},{x:44,y:52},{x:25,y:60}]], { context: "near-note", minConfidence: 0.5 });
+            const acc = CzRecognizer.recognize([[{x:15,y:25},{x:85,y:50},{x:15,y:75}]], { context: "near-note", minConfidence: 0.5 });
+            const s1 = sharp[0]?.id, s2 = flat[0]?.id, s3 = acc[0]?.id;
+            const ok = s1 === "acc_sharp" && s2 === "acc_flat" && s3 === "art_acc";
+            return { ok, detail: `♯→${s1}(${sharp[0]?.confidence}), ♭→${s2}(${flat[0]?.confidence}), >→${s3}(${acc[0]?.confidence})` };
+          }
+        },
+        {
+          name: "Corte vertical sobre barra existente → Quitar barra / Desagrupar",
+          run: () => {
+            const lay = [{ mi: 0, stave: mockStave, notes: [], beams: [{ mi: 0, vi: 0, noteIds: ["n1", "n2"], x1: 80, y1: 50, x2: 120, y2: 50 }] }];
+            const strokes = [line(100, 40, 100, 62)];
+            const acts = CzInk.parseMeasureStrokes(strokes, lay, hitTest);
+            const ok = acts.length === 1 && acts[0].kind === "unbeam";
+            return { ok, detail: JSON.stringify(acts.map(a => a.kind)) };
+          }
+        }
+      ];
+
+      let passed = 0;
+      const tbody = document.getElementById("rows");
+      tests.forEach((t, idx) => {
+        let res;
+        try { res = t.run(); } catch (e) { res = { ok: false, detail: "ERROR: " + e.message }; }
+        if (res.ok) passed++;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${idx + 1}</td><td>${t.name}</td><td class="${res.ok ? "pass" : "fail"}">${res.ok ? "PASS" : "FAIL"}</td><td><code>${res.detail}</code></td>`;
+        tbody.appendChild(tr);
+      });
+      const sum = document.getElementById("summary");
+      sum.textContent = `Resultado: ${passed} / ${tests.length} escenarios aprobados (${Math.round((passed / tests.length) * 100)}%)`;
+      sum.className = "summary " + (passed === tests.length ? "ok" : "fail");
+    })();
+  </script>
+</body>
+</html>
