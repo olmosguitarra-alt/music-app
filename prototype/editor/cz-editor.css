@@ -9,7 +9,7 @@
 #mode-editor .full-bleed-canvas {
   width: 100%;
   height: 100%;
-  padding: 66px 18px 118px 76px !important;
+  padding: max(76px, calc(env(safe-area-inset-top) + 68px)) 24px max(126px, calc(env(safe-area-inset-bottom) + 116px)) 86px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -24,7 +24,8 @@
   flex-shrink: 0;
   margin: 0 auto;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: 10px;
+  box-shadow: 0 14px 40px rgba(24, 18, 14, 0.12), 0 1px 3px rgba(24, 18, 14, 0.08);
   display: flex;
   align-items: stretch;
   justify-content: center;
@@ -35,7 +36,7 @@
   height: 100%;
   min-height: 0;
   max-width: none;
-  padding: clamp(12px, 2vh, 26px) clamp(14px, 2.2vw, 32px) clamp(10px, 1.4vh, 18px);
+  padding: clamp(16px, 2.4vh, 30px) clamp(18px, 2.6vw, 36px) clamp(12px, 1.8vh, 22px);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -145,24 +146,24 @@ body.cz-inking #mode-editor .cz-ed-staff {
   box-shadow: 0 12px 32px rgba(24, 18, 14, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
-/* ---------- Barra superior unificada (6 iconos lineales con aire y proporción) ---------- */
+/* ---------- Barra superior unificada (6 iconos lineales con aire y proporción — Tablet principal) ---------- */
 #mode-editor .cz-ed-dock {
   position: fixed !important;
-  top: max(10px, env(safe-area-inset-top)) !important;
+  top: max(12px, env(safe-area-inset-top)) !important;
   bottom: auto !important;
   left: 50% !important;
   right: auto !important;
   transform: translateX(-50%) !important;
   width: fit-content !important;
-  height: 50px;
-  padding: 4px 10px !important;
-  gap: 6px !important;
+  height: 52px;
+  padding: 5px 12px !important;
+  gap: 8px !important;
   align-items: center;
   justify-content: center !important;
   z-index: 70;
 }
 #mode-editor .cz-ed-dock .cz-top-btn {
-  width: 40px; height: 40px; border-radius: 50%; border: none;
+  width: 42px; height: 42px; border-radius: 50%; border: none;
   background: transparent; color: var(--text-primary);
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; flex-shrink: 0; touch-action: manipulation;
@@ -230,19 +231,19 @@ body.cz-inking #mode-editor .cz-ed-staff {
 .cz-drawer-btn .dyn { font-family: "Georgia", serif; font-style: italic; font-weight: 700; font-size: 15px; }
 .cz-drawer-btn .l { font-size: 10px; font-weight: 600; opacity: 0.85; text-align: center; }
 
-/* ---------- 2. Barra de Entrada vertical en el margen lateral izquierdo ---------- */
+/* ---------- 2. Barra de Entrada vertical en el margen lateral izquierdo (Tablet principal) ---------- */
 .cz-ed-entrybar {
   --eb-s: 1;
   position: fixed;
-  left: 12px;
+  left: 16px;
   top: 50%;
   bottom: auto;
   transform: translateY(-50%);
   z-index: 55;
-  width: 52px;
-  max-height: calc(100dvh - 156px);
-  border-radius: 26px;
-  padding: 6px 4px;
+  width: 54px;
+  max-height: calc(100dvh - 196px);
+  border-radius: 27px;
+  padding: 8px 5px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -866,52 +867,72 @@ body.cz-inking .cz-ed-dock {
 }
 .cz-ed-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-/* ---------- Tablet (vertical y horizontal: ej. TCL NXTPAPER 14 / iPad) ---------- */
+/* ---------- Tablet (vertical y horizontal: ej. TCL NXTPAPER 14 / iPad — versión principal) ---------- */
 @media (max-width: 1024px) {
-  #mode-editor .full-bleed-canvas { padding: 66px 14px 116px 70px !important; }
-  .cz-ed-entrybar { left: 10px; }
+  #mode-editor .full-bleed-canvas {
+    padding: max(74px, calc(env(safe-area-inset-top) + 66px)) 20px max(124px, calc(env(safe-area-inset-bottom) + 114px)) 80px !important;
+  }
+  .cz-ed-entrybar { left: 14px; }
 }
 
 @media (max-width: 900px) {
   .cz-ed-row2, .cz-ed-row3 { grid-template-columns: 1fr; }
 }
 
-/* ---------- Teléfono (≤ 640px): hoja limpia + barra lateral izquierda + barra superior compacta ---------- */
+/* ---------- Teléfono (≤ 640px): misma anatomía y proporción que Tablet, aire optimizado ---------- */
 @media (max-width: 640px) {
+  /* En móvil se conserva el emblema C a la izquierda y ⚙ a la derecha para dar aire simétrico a la barra superior */
+  .cadenza-brand-text { display: none !important; }
+  .bachgpt-fab .bach-fab-label,
+  .bachgpt-fab .bach-fab-sparkle { display: none !important; }
+  .bachgpt-fab { padding: 0 12px !important; }
+
   #mode-editor .cz-ed-dock {
+    top: max(10px, env(safe-area-inset-top)) !important;
     height: 44px;
-    padding: 3px 6px !important;
-    gap: 2px !important;
+    padding: 3px 8px !important;
+    gap: 3px !important;
   }
-  #mode-editor .cz-ed-dock .cz-top-btn { width: 34px; height: 34px; }
+  #mode-editor .cz-ed-dock .cz-top-btn { width: 36px; height: 36px; }
   #mode-editor .cz-ed-dock .cz-top-btn .v-ico { width: 16px; height: 16px; }
 
   #mode-editor .full-bleed-canvas {
-    padding: 60px 8px 110px 56px !important;
+    padding: max(64px, calc(env(safe-area-inset-top) + 56px)) 10px max(118px, calc(env(safe-area-inset-bottom) + 110px)) 58px !important;
   }
   #mode-editor .cz-zoom-wrap {
     width: 100%;
     height: auto;
     max-height: 100%;
+    border-radius: 8px;
+  }
+  #mode-editor .score-folio.cz-ed-letter {
+    padding: 10px 10px 8px;
   }
   #mode-editor .folio-header {
     flex-direction: column;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     text-align: center;
+    margin-bottom: 4px;
   }
+  #mode-editor .folio-title h2 { font-size: 16px; line-height: 1.2; }
+  #mode-editor .folio-meta { font-size: 10.5px; }
+
   .cz-ed-entrybar {
-    left: 6px;
-    width: 44px;
-    padding: 4px 2px;
-    max-height: calc(100dvh - 150px);
+    left: 8px;
+    width: 42px;
+    padding: 5px 3px;
+    gap: 2px;
+    border-radius: 22px;
+    max-height: calc(100dvh - 178px);
   }
-  .cz-eb-btn { width: 38px; min-width: 38px; height: 36px; }
+  .cz-eb-btn { width: 36px; min-width: 36px; height: 34px; border-radius: 10px; }
   .cz-page-scrubber {
-    width: calc(100vw - 100px);
-    bottom: max(66px, calc(env(safe-area-inset-bottom) + 60px));
-    padding: 0 8px;
-    gap: 5px;
+    width: min(320px, calc(100vw - 84px));
+    height: 34px;
+    bottom: max(68px, calc(env(safe-area-inset-bottom) + 62px));
+    padding: 0 10px;
+    gap: 6px;
   }
 
   /* Paneles plegables y mini-popovers convertidos en bottom-sheet deslizable */
