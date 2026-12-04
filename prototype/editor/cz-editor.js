@@ -2228,8 +2228,12 @@ const CzEditor = (() => {
       tuplet: ui.tuplet, source, confidence: opts.confidence || 1.0,
       strokeIds: opts.strokeIds
     });
+    if (opts.chordKeys && opts.chordKeys.length >= 2) {
+      note.keys = M.sortKeys(opts.chordKeys);
+      note.accidental = M.accidentalOf(note.keys[0]);
+    }
     if (!insertAtCaret(note, !!opts.skipHistory)) return false;
-    previewTone(M.keyToMidi(hit.key));
+    note.keys.forEach(k => previewTone(M.keyToMidi(k)));
     if (!opts.skipRender) render();
     return note.id;
   }
@@ -2411,6 +2415,7 @@ const CzEditor = (() => {
       const stamped = stampAtStaff(res.hit, "stylus", {
         duration: res.suggestedDur || ui.dur,
         dots: res.dots || 0,
+        chordKeys: res.chordKeys || null,
         confidence: res.confidence,
         strokeIds,
         skipHistory: true,
@@ -2490,10 +2495,11 @@ const CzEditor = (() => {
     let activePenId = null;
     let pendingStrokes = [];
     livePendingRef = () => pendingStrokes;
+    let activeInkMeasure = null;
     let inkCommitTimer = null;
     let liveRaf = 0;
     let canvasDrag = null;
-    const IDLE_COMMIT_MS = 1400; // Ritmo pausado: convierte tras 1.4 s sin nuevos trazos
+    const IDLE_COMMIT_MS = 2600; // Modo compás: convierte al cambiar de compás, tocar fuera o tras 2.6 s de pausa
 
     function normPressure(ev, fallback) {
       return (typeof ev.pressure === "number" && ev.pressure > 0 && ev.pressure <= 1) ? ev.pressure : fallback;
@@ -2563,11 +2569,18 @@ const CzEditor = (() => {
       }
       clearTimeout(inkCommitTimer);
       e.preventDefault();
+      const pt = canvasPoint(canvas, e);
+      // Modo compás (StaffPad): al comenzar a escribir en otro compás, convierte de inmediato el compás anterior
+      const hitStart = hitTestStaff(pt.x, pt.y);
+      if (pendingStrokes.length && activeInkMeasure !== null && hitStart && hitStart.mi !== activeInkMeasure) {
+        commitPendingGroup();
+      }
+      if (hitStart) activeInkMeasure = hitStart.mi;
+
       activePenId = e.pointerId;
       canvas.classList.add("inking-capture");
       document.body.classList.add("cz-inking");
       try { (e.currentTarget || canvas).setPointerCapture(e.pointerId); } catch (err) {}
-      const pt = canvasPoint(canvas, e);
       activePts = [{
         x: pt.x,
         y: pt.y,
@@ -2580,9 +2593,17 @@ const CzEditor = (() => {
 
     on(canvas, "pointerdown", e => {
       if (ui.tool !== "ink") return;
+      const pt = canvasPoint(canvas, e);
+      // Tocar fuera del compás activo con dedo o ratón convierte el compás pendiente al instante
+      if (pendingStrokes.length && activeInkMeasure !== null && (e.pointerType === "touch" || e.pointerType === "mouse")) {
+        const hitTap = hitTestStaff(pt.x, pt.y);
+        if (!hitTap || hitTap.mi !== activeInkMeasure) {
+          clearTimeout(inkCommitTimer);
+          commitPendingGroup();
+        }
+      }
       // Arrastre vertical directo sobre el cuerpo de una nota (dedo o ratón) para cambiar su altura
       if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button === 0)) {
-        const pt = canvasPoint(canvas, e);
         let hitN = null, bestD = 15;
         lastLayout.forEach(info => info.notes.forEach(n => {
           if (n.rest) return;
@@ -2640,6 +2661,7 @@ const CzEditor = (() => {
       if (!pendingStrokes.length) return;
       const allPts = pendingStrokes.slice();
       pendingStrokes = [];
+      activeInkMeasure = null;
 
       const before = snapshot();
       const clusters = CzInk.clusterStrokes(allPts, lastLayout, hitTestStaff);
@@ -2650,14 +2672,30 @@ const CzEditor = (() => {
       let lastLabel = "";
       let lastPct = 100;
       let pickerData = null;
+      const measureCap = capNow();
 
-      // Una sola entrada atómica en undoStack cubre toda la frase escrita con calma
+      // Una sola entrada atómica en undoStack cubre todo el compás escrito con calma
       pushHistory();
 
       clusters.forEach(groupPts => {
         const strokeObjs = groupPts.map(pts => ({ id: M.genId(), pts, page: ui.page, converted: false, targetNoteId: null }));
         const strokeIds = strokeObjs.map(s => s.id);
-        const res = CzInk.analyzeStrokeGroup(groupPts, lastLayout, hitTestStaff, { instrument: score.metadata.instrument });
+        // Calcular tiempos restantes del compás donde cae este grupo para el desempate rítmico
+        let remainingTicks = measureCap;
+        const p0 = groupPts[0] && groupPts[0][0];
+        if (p0) {
+          const h0 = hitTestStaff(p0.x, p0.y);
+          if (h0) {
+            const used = readNotesOf(h0.mi, ui.voice).reduce((s, n) => s + M.noteTicks(n), 0);
+            remainingTicks = Math.max(0, measureCap - used);
+          }
+        }
+        const res = CzInk.analyzeStrokeGroup(groupPts, lastLayout, hitTestStaff, {
+          instrument: score.metadata.instrument,
+          remainingTicks,
+          measureCapacity: measureCap,
+          timeSignature: score.metadata.timeSignature
+        });
         let converted = false;
         let targetNoteId = null;
 
@@ -2812,9 +2850,32 @@ const CzEditor = (() => {
     });
     lastSvg = svg; lastLayout = layout;
 
+    const measureCap = capNow();
     layout.forEach((info, li) => {
       const mi = info.mi !== undefined ? info.mi : (pInfo.startMeasure + li);
       const st = info.stave;
+      // Indicador editorial sutil de «Compás pendiente» (tiempos incompletos o excedidos respecto a la métrica)
+      const vNotes = readNotesOf(mi, ui.voice);
+      if (vNotes.length) {
+        const usedTicks = vNotes.reduce((s, n) => s + M.noteTicks(n), 0);
+        if (usedTicks !== measureCap) {
+          const isOver = usedTicks > measureCap;
+          const barY = st.getYForLine(4) + 14;
+          svg.appendChild(svgEl("line", {
+            x1: st.getX() + 6,
+            x2: st.getX() + st.getWidth() - 6,
+            y1: barY,
+            y2: barY,
+            "stroke-width": isOver ? 2.2 : 1.6,
+            "stroke-dasharray": isOver ? "none" : "4 3",
+            "stroke-linecap": "round"
+          }, {
+            stroke: isOver ? "#b45309" : accent,
+            opacity: isOver ? 0.65 : 0.38,
+            "pointer-events": "none"
+          }));
+        }
+      }
       const top = st.getYForLine(0) - 36, h = st.getYForLine(4) - st.getYForLine(0) + 72;
       svg.appendChild(svgEl("rect", { x: st.getX(), y: top, width: st.getWidth(), height: h, fill: "transparent", "data-m": mi }, { cursor: ui.tool === "notes" ? "crosshair" : "default" }));
       // Hitbox táctil sobre la barra de compás derecha (popover in-place Fase B)

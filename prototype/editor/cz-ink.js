@@ -161,6 +161,11 @@ const CzInk = (() => {
       return false;
     }
 
+    // 3b. Acordes: cabezas apiladas verticalmente en la misma columna X (comparten plica)
+    if (hasHead && nM.isNoteheadLike && Math.abs(nM.cx - pBox.cx) <= sp * 1.25 && gap.dy <= sp * 3.8) {
+      return true;
+    }
+
     // 4. Plica vertical añadida cerca de una cabeza pendiente (sin plica previa)
     if (hasHead && !hasStem && nM.isVertical && gap.dx <= sp * 1.6 && gap.dy <= sp * 1.6) {
       return true;
@@ -411,16 +416,29 @@ const CzInk = (() => {
     let stemStroke = null;
     let flagCount = 0;
     let hasDotRight = false;
+    let chordHeads = [];
 
     if (ms.length === 1) {
       headStroke = ms[0];
     } else {
       stemStroke = ms.find(m => m.isVertical && m.h >= sp * 2.1) || null;
       const nonStem = ms.filter(m => m !== stemStroke);
-      headStroke = nonStem.find(m => m.isNoteheadLike) || nonStem[0] || ms[0];
+      const headLikes = nonStem.filter(m => m.isNoteheadLike && !m.isDot);
+      headStroke = headLikes[0] || nonStem[0] || ms[0];
+
+      // Detectar acordes: 2 o más cabezas apiladas verticalmente en la misma columna X
+      if (headLikes.length >= 2) {
+        const xs = headLikes.map(m => m.cx);
+        const ys = headLikes.map(m => m.cy);
+        const xSpread = Math.max(...xs) - Math.min(...xs);
+        const ySpread = Math.max(...ys) - Math.min(...ys);
+        if (xSpread <= sp * 1.45 && ySpread >= sp * 0.65) {
+          chordHeads = headLikes;
+        }
+      }
 
       nonStem.forEach(m => {
-        if (m === headStroke) return;
+        if (m === headStroke || chordHeads.includes(m)) return;
         if (m.isDot && m.cx > headStroke.cx + sp * 0.4 && Math.abs(m.cy - headStroke.cy) < sp * 1.6) {
           hasDotRight = true;
         } else if (stemStroke && !m.isDot) {
@@ -431,13 +449,13 @@ const CzInk = (() => {
       });
     }
 
-    // Guardia anti-falsos positivos: palabras escritas a mano (3+ trazos anchos sin plica)
+    // Guardia anti-falsos positivos: palabras escritas a mano (3+ trazos anchos sin plica y sin acorde)
     // o trazos horizontales muy largos (ligaduras/reguladores) NO se convierten en notas
-    if (ms.length >= 3 && !stemStroke && gBox.w > sp * 2.5) {
-      return { kind: "raw", confidence: 0, label: "Palabra/signo no reconocido (trazo conservado)" };
+    if (ms.length >= 3 && !stemStroke && !chordHeads.length && gBox.w > sp * 2.5) {
+      return { kind: "raw", confidence: 0, label: "Palabra/signo no reconocido (trazo conservado)", box: gBox };
     }
     if (ms.length === 1 && headStroke.w > sp * 3.0 && headStroke.h < sp * 1.4) {
-      return { kind: "raw", confidence: 0, label: "Trazo horizontal libre (conservado)" };
+      return { kind: "raw", confidence: 0, label: "Trazo horizontal libre (conservado)", box: gBox };
     }
 
     let headX = headStroke.cx, headY = headStroke.cy;
@@ -459,10 +477,46 @@ const CzInk = (() => {
       suggestedDur = "h";
     }
 
-    const hit = hitTestFn(headX, headY);
+    // Desempate rítmico («Cerebro de teoría musical»): usa los tiempos restantes del compás
+    const DUR_T = { w: 384, h: 192, q: 96, "8": 48, "16": 24, "32": 12, "64": 6 };
+    const rem = typeof opts.remainingTicks === "number" ? opts.remainingTicks : null;
+    let rhythmBoost = 0;
+    if (rem !== null && rem > 0) {
+      if (!suggestedDur) {
+        if (headStroke.isClosedOval && rem >= 384 && !stemStroke) suggestedDur = "w";
+        else if (headStroke.isClosedOval && rem >= 192) suggestedDur = "h";
+        else if (rem >= 96) suggestedDur = "q";
+        else if (rem >= 48) suggestedDur = "8";
+        else suggestedDur = "16";
+      } else if (DUR_T[suggestedDur] > rem && flagCount === 0) {
+        // Si la duración tentativa excede el compás y no había corchetes explícitos, ajustar a la mayor figura que cabe
+        if (rem >= 192 && headStroke.isClosedOval) suggestedDur = "h";
+        else if (rem >= 96) suggestedDur = "q";
+        else if (rem >= 48) suggestedDur = "8";
+        else if (rem >= 24) suggestedDur = "16";
+      }
+      if (suggestedDur && DUR_T[suggestedDur] && (rem === DUR_T[suggestedDur] || rem % DUR_T[suggestedDur] === 0)) {
+        rhythmBoost = 0.05;
+      }
+    }
+
+    // Construir hit(s) de acorde o nota simple
+    const chordKeys = [];
+    let primaryHit = null;
+    if (chordHeads.length >= 2) {
+      chordHeads.forEach(ch => {
+        const h = hitTestFn(ch.cx, ch.cy);
+        if (h) {
+          if (!primaryHit) primaryHit = h;
+          if (!chordKeys.includes(h.key)) chordKeys.push(h.key);
+        }
+      });
+    }
+    const hit = primaryHit || hitTestFn(headX, headY);
     if (hit) {
-      let conf = 0.82;
+      let conf = 0.82 + rhythmBoost;
       if (stemStroke || hasCombinedStem) conf += 0.10;
+      if (chordKeys.length >= 2) conf += 0.05;
       if (headStroke.pathLen > sp * 1.4) conf += 0.04;
       if (flagCount > 0 || hasDotRight) conf += 0.02;
       if (headStroke.pathLen < sp * 1.0 && ms.length === 1) conf = 0.78;
@@ -471,23 +525,26 @@ const CzInk = (() => {
       const primaryDur = suggestedDur || "q";
       const altDurs = primaryDur === "h" ? ["h", "q", "w"] : primaryDur === "8" ? ["8", "q", "16"] : ["q", "h", "8"];
       const durLabels = { w: "Redonda", h: "Blanca", q: "Negra", "8": "Corchea", "16": "Semicorchea" };
+      const isChord = chordKeys.length >= 2;
       const choices = altDurs.map((d, idx) => ({
         kind: "note",
         hit,
+        chordKeys: isChord ? chordKeys : null,
         suggestedDur: d,
         dots: hasDotRight ? 1 : 0,
         confidence: idx === 0 ? conf : Number(Math.max(0.55, conf - 0.08 * idx).toFixed(2)),
-        label: `${durLabels[d] || d} ${hit.label}`,
+        label: isChord ? `Acorde (${durLabels[d] || d})` : `${durLabels[d] || d} ${hit.label}`,
         glyph: d,
         box: gBox
       }));
       return {
         kind: "note",
         hit,
+        chordKeys: isChord ? chordKeys : null,
         suggestedDur,
         dots: hasDotRight ? 1 : 0,
         confidence: conf,
-        label: `Trazo → Nota ${hit.label}${dotTxt}`,
+        label: isChord ? `Acorde (${chordKeys.length} notas)${dotTxt}` : `Trazo → Nota ${hit.label}${dotTxt}`,
         box: gBox,
         choices
       };
