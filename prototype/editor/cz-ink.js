@@ -182,9 +182,10 @@ const CzInk = (() => {
       maxArch >= sp * 0.45 && (maxArch / Math.max(1, dxEnd)) >= 0.13 &&
       sameSideRatio >= 0.78 && xReversals === 0 && yReversals <= 1;
 
-    // 4b. Línea horizontal/diagonal RECTA (barra de unión / beam — nunca un arco curvo)
+    // 4b. Línea horizontal/diagonal RECTA (barra de unión primaria o secundaria corta sobre 2 semicorcheas cercanas)
     const isBeamLine = !isDot && !isVertical && !isFlaggedStem && !isArc &&
-      dxEnd >= sp * 1.65 && (dyEnd / (dxEnd || 1)) < 1.1 &&
+      ((dxEnd >= sp * 1.65 && (dyEnd / (dxEnd || 1)) < 1.1) ||
+       (dxEnd >= sp * 1.15 && (dyEnd / (dxEnd || 1)) <= 0.45 && straightness > 0.82)) &&
       (maxArch / Math.max(1, dxEnd)) < 0.14 &&
       straightness > 0.78 && xReversals <= 1 && yReversals <= 1;
 
@@ -316,6 +317,15 @@ const CzInk = (() => {
     }
     if (meta.role === "barline" && meta.barline && hitBox) {
       return { kind: "barline", mi: hitBox.mi, barline: meta.barline, confidence: cand.confidence, label: meta.name, glyph: meta.glyph, box: gBox };
+    }
+    if (meta.role === "rcell" && Array.isArray(meta.cell) && meta.cell.length) {
+      const refSt = ms.find(m => m.isNoteheadLike) || ms[0];
+      const hx = refSt.combinedHead ? refSt.combinedHead.x : refSt.meanX;
+      const hy = refSt.combinedHead ? refSt.combinedHead.y : refSt.meanY;
+      const hit = hitTestFn(hx, hy) || hitBox;
+      if (hit) {
+        return { kind: "rcell", hit, rawX: hx, cell: meta.cell, confidence: cand.confidence, label: `${meta.name} (${hit.label})`, glyph: meta.glyph, box: gBox };
+      }
     }
     if (meta.role === "note" && meta.dur) {
       const headSt = ms.find(m => m.isNoteheadLike) || ms[0];
@@ -570,6 +580,38 @@ const CzInk = (() => {
       });
     }
 
+    // ---- PASADA 3B: CÉLULAS RÍTMICAS ENTRENADAS POR EL USUARIO (Subcategoría 3b) ----
+    // Si el músico entrenó un trazo abreviado o célula rítmica en una misma altura, se reconoce directo.
+    // (Cuando dibuja varias cabezas en distintas alturas melódicas, la Pasada 4 conserva cada altura exacta.)
+    const preRcellItems = items.filter(it => !it.used);
+    if (preRcellItems.length && typeof CzRecognizer !== "undefined") {
+      const headLike = preRcellItems.filter(it => it.m.isNoteheadLike || it.m.isCombinedNote);
+      const stemCnt = preRcellItems.filter(it => it.m.isVertical || it.m.isFlaggedStem).length;
+      const headYs = headLike.map(it => it.m.combinedHead ? it.m.combinedHead.y : it.m.meanY);
+      const ySpread = headYs.length >= 2 ? (Math.max(...headYs) - Math.min(...headYs)) : 0;
+      const isMelodicPhrase = stemCnt >= 2 && headYs.length >= 2 && ySpread > sp * 0.85;
+      if (!isMelodicPhrase) {
+        const rcCands = CzRecognizer.recognize(preRcellItems.map(x => x.pts), {
+          limit: 3,
+          context: "rcell-only",
+          instrument: inst,
+          minConfidence: 0.82
+        });
+        if (rcCands.length) {
+          const ms = preRcellItems.map(x => x.m);
+          const box = groupBox(ms);
+          const mapped = rcCands.map(c => candToResult(c, ms, sp, box, null, hitTestFn)).filter(Boolean);
+          if (mapped.length) {
+            preRcellItems.forEach(x => { x.used = true; });
+            const top = mapped[0];
+            top.choices = mapped.slice(0, 3);
+            top.strokeIdxs = preRcellItems.map(x => x.idx);
+            actions.push(top);
+          }
+        }
+      }
+    }
+
     // ---- PASADA 4: ENSAMBLAJE 2D DE NOTAS, ACORDES, PLICAS, CORCHETES Y BARRAS DEL MISMO COMPÁS ----
     // 4A. Identificar primero plicas (verticales y plicas con corchete integrado) y sus CORCHETES
     //     ANTES de clasificar cabezas, para que un corchete NUNCA sea robado como cabeza de acorde.
@@ -629,11 +671,11 @@ const CzInk = (() => {
           flagUsedSet.add(it.idx);
           return;
         }
-        // Gancho/barra parcial hacia la izquierda SOLO en la punta misma de la plica y casi horizontal (nunca cabezas / de acorde)
-        const nearExactTip = Math.abs(m.cy - tipY) <= sp * 0.85;
-        const endsNearStem = m.maxX >= stemX - sp * 0.6 && m.maxX <= stemX + sp * 0.6;
+        // Gancho/barra parcial hacia la izquierda cerca del extremo libre de la plica (ej. ♪. 𝅘𝅥𝅯 o 𝅘𝅥𝅯 ♪ 𝅘𝅥𝅯, nunca cabezas / de acorde)
+        const nearTipStub = Math.abs(m.cy - tipY) <= sp * 1.95 && Math.abs(m.cy - headEndY) >= sp * 1.15;
+        const endsNearStem = m.maxX >= stemX - sp * 0.95 && m.maxX <= stemX + sp * 0.95;
         const extendsLeft = m.minX < stemX - sp * 0.35;
-        if (nearExactTip && endsNearStem && extendsLeft && m.w >= sp * 0.5 && m.h <= m.w * 0.48 && m.straightness > 0.78) {
+        if (nearTipStub && endsNearStem && extendsLeft && m.w >= sp * 0.48 && m.h <= m.w * 0.52 && m.straightness > 0.76) {
           stubs.push(it);
           flagUsedSet.add(it.idx);
         }
@@ -825,25 +867,28 @@ const CzInk = (() => {
       }
     });
 
-    // 4F. Vincular BARRAS DE UNIÓN (BEAM_LINE) sobre:
+    // 4F. Vincular BARRAS DE UNIÓN (BEAM_LINE) ordenadas de más larga (primaria) a más corta (secundaria/stub) sobre:
     //     (i) notas recién escritas en este MISMO compás (noteNodes), o
-    //     (ii) notas ya grabadas en el layout (con subdivisión progresiva 8→16→32→64)
-    beamItems.forEach(bIt => {
+    //     (ii) notas ya grabadas en el layout (con subdivisión progresiva 8→16→32→64 en el mismo lote o tras pausa)
+    const newlyBeamedNoteIds = new Set();
+    const sortedBeamItems = beamItems.slice().sort((a, b) => b.m.w - a.m.w);
+    sortedBeamItems.forEach(bIt => {
       if (bIt.used) return;
       const m = bIt.m;
       const p0 = m.pts[0], p1 = m.pts[m.pts.length - 1];
-      const leftX = Math.min(p0.x, p1.x) - sp * 0.8;
-      const rightX = Math.max(p0.x, p1.x) + sp * 0.8;
+      const padX = m.w < sp * 2.0 ? sp * 0.45 : sp * 0.78;
+      const leftX = Math.min(p0.x, p1.x) - padX;
+      const rightX = Math.max(p0.x, p1.x) + padX;
 
       // (i) Buscar nodos nuevos en este mismo compás atravesados por la barra
       const spannedNew = noteNodes.filter(nd => {
-        const sx = nd.stem ? nd.stem.m.cx : nd.x;
+        const sx = nd.stem ? (nd.stem.m.isFlaggedStem ? nd.stem.m.minX + sp * 0.25 : nd.stem.m.cx) : nd.x;
         if (sx < leftX || sx > rightX) return false;
         const t = (sx - p0.x) / ((p1.x - p0.x) || 1);
         const lineY = p0.y + Math.max(0, Math.min(1, t)) * (p1.y - p0.y);
         const yTop = nd.stem ? nd.stem.m.minY : (Math.min(...nd.heads.map(h => h.y)) - sp * 3.5);
         const yBot = nd.stem ? nd.stem.m.maxY : (Math.max(...nd.heads.map(h => h.y)) + sp * 3.5);
-        return lineY >= yTop - sp * 1.5 && lineY <= yBot + sp * 1.5;
+        return lineY >= yTop - sp * 1.65 && lineY <= yBot + sp * 1.65;
       }).sort((a, b) => a.x - b.x);
 
       if (spannedNew.length >= 2) {
@@ -852,6 +897,13 @@ const CzInk = (() => {
           nd.beamCount++;
           nd.beamGroup = gid;
         });
+        spannedNew[0].extraStrokeIdxs.push(bIt.idx);
+        bIt.used = true;
+        return;
+      }
+      if (spannedNew.length === 1 && m.w <= sp * 1.85) {
+        // Barra parcial horizontal (1.15–1.85·sp) tocando una sola plica (ej. ♪. 𝅘𝅥𝅯 o síncopa 𝅘𝅥𝅯 ♪ 𝅘𝅥𝅯)
+        spannedNew[0].stubs++;
         spannedNew[0].extraStrokeIdxs.push(bIt.idx);
         bIt.used = true;
         return;
@@ -869,13 +921,14 @@ const CzInk = (() => {
           const lineY = p0.y + Math.max(0, Math.min(1, t)) * (p1.y - p0.y);
           const yTop = n.stemYTop !== undefined ? n.stemYTop : (n.y - sp * 3.5);
           const yBot = n.stemYBot !== undefined ? n.stemYBot : (n.y + sp * 3.5);
-          return lineY >= yTop - sp * 1.5 && lineY <= yBot + sp * 1.5;
+          return lineY >= yTop - sp * 1.65 && lineY <= yBot + sp * 1.65;
         });
         if (matched.length >= 2) {
           const vi = matched[0].vi;
           const sameVoice = matched.filter(n => n.vi === vi).sort((a, b) => a.idx - b.idx);
           if (sameVoice.length >= 2) {
-            const alreadyBeamed = sameVoice.every(n => n.beamed);
+            const alreadyBeamed = sameVoice.every(n => n.beamed || newlyBeamedNoteIds.has(n.id));
+            sameVoice.forEach(n => newlyBeamedNoteIds.add(n.id));
             bIt.used = true;
             actions.push({
               strokeIdxs: [bIt.idx],
@@ -896,27 +949,30 @@ const CzInk = (() => {
       }
     });
 
-    // 4F-bis. Consolidar barras parciales/mixtas (galopas ♪♬, puntillo ♪.𝅘𝅥𝅯, lombardo 𝅘𝅥𝅯♪., siciliana ♪.𝅘𝅥𝅯♪):
+    // 4F-bis. Consolidar barras parciales/mixtas (galopas ♪♬, síncopa 𝅘𝅥𝅯♪𝅘𝅥𝅯, puntillo ♪.𝅘𝅥𝅯, lombardo 𝅘𝅥𝅯♪., siciliana ♪.𝅘𝅥𝅯♪):
     //         En nodos que ya recibieron una barra primaria (beamGroup), cualquier stub izquierdo o flag derecho
     //         se suma a beamCount solo en esa nota (subdividiéndola a 16/32/64 dentro del mismo grupo barrado).
     noteNodes.forEach(nd => {
       if (nd.beamGroup) {
         if (nd.stubs > 0) { nd.beamCount += nd.stubs; nd.stubs = 0; }
         if (nd.flags > 0) { nd.beamCount += nd.flags; nd.flags = 0; }
+      } else if (nd.stubs > 0) {
+        nd.flags += nd.stubs;
+        nd.stubs = 0;
       }
     });
 
-    // También soportar dibujar un gancho/barra parcial corta sobre 1 sola nota ya barrada en el layout
+    // También soportar dibujar un gancho/barra parcial corta sobre 1 sola nota ya barrada (o recién barrada en este lote)
     items.forEach(it => {
       if (it.used || it.m.isDot || it.m.isVertical || it.m.isArc || it.m.isDigitThree || it.m.isScratch || it.m.isClosedOval) return;
       const m = it.m;
-      if (m.w < sp * 0.55 || m.w > sp * 2.1 || m.h > sp * 1.2 || m.straightness < 0.72) return;
+      if (m.w < sp * 0.48 || m.w > sp * 2.1 || m.h > sp * 1.3 || m.straightness < 0.72) return;
       for (let li = 0; li < (layout || []).length; li++) {
         const hitN = (layout[li].notes || []).find(n => {
-          if (n.rest || !n.beamed) return false;
+          if (n.rest || !(n.beamed || newlyBeamedNoteIds.has(n.id))) return false;
           const sx = n.stemX !== undefined ? n.stemX : n.x;
           const tipY = Math.abs((n.stemYBot || 0) - n.y) < Math.abs((n.stemYTop || 0) - n.y) ? n.stemYTop : n.stemYBot;
-          return m.minX <= sx + sp * 1.1 && m.maxX >= sx - sp * 1.1 && Math.abs(m.cy - tipY) <= sp * 1.8 && Math.abs(m.cy - n.y) >= sp * 1.2;
+          return m.minX <= sx + sp * 1.15 && m.maxX >= sx - sp * 1.15 && Math.abs(m.cy - tipY) <= sp * 1.95 && Math.abs(m.cy - n.y) >= sp * 1.15;
         });
         if (hitN) {
           it.used = true;

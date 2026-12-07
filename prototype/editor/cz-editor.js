@@ -50,7 +50,9 @@ const CzEditor = (() => {
     note:    '<svg viewBox="0 0 24 24" class="v-ico"><ellipse cx="9" cy="17.5" rx="3.2" ry="2.4" transform="rotate(-18 9 17.5)"/><path d="M12 16.8V5c2.2 1.1 4.4 2.2 5 4.8"/></svg>',
     expr:    '<svg viewBox="0 0 24 24" class="v-ico"><path d="M4 14.5c4-6.5 12-6.5 16 0"/><circle cx="12" cy="16.8" r="1.4"/></svg>',
     more:    '<svg viewBox="0 0 24 24" class="v-ico"><circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/></svg>',
-    grip:    '<svg viewBox="0 0 12 24" width="10" height="18" fill="currentColor"><circle cx="3.5" cy="6" r="1.2"/><circle cx="8.5" cy="6" r="1.2"/><circle cx="3.5" cy="12" r="1.2"/><circle cx="8.5" cy="12" r="1.2"/><circle cx="3.5" cy="18" r="1.2"/><circle cx="8.5" cy="18" r="1.2"/></svg>',
+    grip:    '<svg viewBox="0 0 24 24" class="v-ico"><circle cx="9" cy="6" r="1.15"/><circle cx="15" cy="6" r="1.15"/><circle cx="9" cy="12" r="1.15"/><circle cx="15" cy="12" r="1.15"/><circle cx="9" cy="18" r="1.15"/><circle cx="15" cy="18" r="1.15"/></svg>',
+    layout:  '<svg viewBox="0 0 24 24" class="v-ico"><rect x="3.5" y="4" width="7" height="7" rx="1.6"/><rect x="13.5" y="4" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="6.5" rx="1.6"/></svg>',
+    chevR:   '<svg viewBox="0 0 24 24" class="v-ico v-ico-xs cz-acc-chev"><path d="m9 6 6 6-6 6"/></svg>',
     close:   '<svg viewBox="0 0 24 24" class="v-ico"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>',
     trash:   '<svg viewBox="0 0 24 24" class="v-ico"><path d="M3 6h18"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6"/><path d="M19 6v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>',
     up:      '<svg viewBox="0 0 24 24" class="v-ico"><path d="m18 15-6-6-6 6"/></svg>',
@@ -86,10 +88,24 @@ const CzEditor = (() => {
   let lastInkConversion = null;
   let inkPillActive = false;    // B4: mantiene visible la píldora de trazo libre tras render()
   let inkPillTimer = null;
+  let sharedActivePenId = null; // Estado global de lápiz activo para blindar rechazo de palma
+  let lastPenActivityAt = 0;    // Marca temporal de actividad del stylus (hover/trazo)
+  let cancelTouchZoom = () => {};
+
+  const EB_LAYOUT_ORDER = ["sibelius", "sibelius-h", "col2", "row2", "col1"];
+  const EB_LAYOUT_LABELS = {
+    "sibelius": "Menú tipo Sibelius",
+    "sibelius-h": "Menú Sibelius acostado",
+    "col2": "Doble lista",
+    "row2": "Doble lista acostada",
+    "col1": "Lista sencilla original"
+  };
 
   const ui = {
-    tool: "notes",        // select | ink | notes
+    tool: "ink",          // Modo Universal unificado (Stylus escribe tinta; Dedo/Ratón selecciona, arrastra, barras y zoom)
     drawer: null,         // expr | struct | null
+    exprOpen: { tech: true, art: false, dyn: false, slur: false, bar: false, ink: false },
+    ebLayout: "col1",     // col1 | sibelius | sibelius-h | col2 | row2
     dur: "q", dots: 0, accArm: null, tuplet: null, chordMode: false,
     pitchStrip: false,    // Mejora #2: oculta por defecto
     touchWrite: false,
@@ -871,9 +887,41 @@ const CzEditor = (() => {
   function dispatch(act, triggerEl) {
     const [name, arg, arg2] = act.split(":");
     switch (name) {
+      case "exprSec":
+        if (ui.exprOpen && arg in ui.exprOpen) ui.exprOpen[arg] = !ui.exprOpen[arg];
+        return renderRailAndDrawer();
+      case "ebCycleLayout": {
+        const curIdx = EB_LAYOUT_ORDER.indexOf(ui.ebLayout || "col1");
+        const nextLayout = EB_LAYOUT_ORDER[(curIdx + 1) % EB_LAYOUT_ORDER.length];
+        ui.ebLayout = nextLayout;
+        const eb = $("#czEntryBar");
+        if (eb) {
+          eb.dataset.layout = nextLayout;
+          eb.style.width = "";
+          if (eb.classList.contains("free-pos")) {
+            requestAnimationFrame(() => {
+              const rr = eb.getBoundingClientRect();
+              eb.style.left = Math.min(Math.max(8, rr.left), Math.max(8, window.innerWidth - rr.width - 8)) + "px";
+              eb.style.top = Math.min(Math.max(58, rr.top), Math.max(58, window.innerHeight - rr.height - 8)) + "px";
+            });
+          }
+        }
+        toast(`Disposición: ${EB_LAYOUT_LABELS[nextLayout]}`);
+        return;
+      }
+      case "ebResetOrigin": {
+        ui.ebLayout = "col1";
+        const eb = $("#czEntryBar");
+        if (eb) {
+          eb.dataset.layout = "col1";
+          eb.classList.remove("free-pos", "resizing");
+          eb.style.left = ""; eb.style.top = ""; eb.style.bottom = ""; eb.style.width = "";
+        }
+        toast("Barra restaurada a su posición y forma original");
+        return;
+      }
       case "tool":
-        ui.tool = arg; ui.drawer = null; ui.brush = null; closeMiniPop();
-        if (arg === "select") ui.chordMode = false;
+        ui.tool = "ink"; ui.drawer = null; ui.brush = null; closeMiniPop();
         syncWritingFocus();
         return render();
       case "drawer": ui.drawer = ui.drawer === arg ? null : arg; closeMiniPop(); return renderRailAndDrawer();
@@ -1504,7 +1552,7 @@ const CzEditor = (() => {
       </div>`;
   }
 
-  // Barra de Entrada vertical dispuesta en el margen lateral izquierdo (100% SVG vectorial)
+  // Barra de Entrada flotante con botón superior de arrastre (doble clic restaura) y botón inferior de 5 disposiciones
   function buildEntryBar() {
     const durBtns = DUR_ORDER.map(d =>
       `<button class="cz-eb-btn" data-act="dur:${d}" title="${DUR_NAME[d]}" aria-label="${DUR_NAME[d]}">${NOTE_SVG[d]}</button>`
@@ -1513,7 +1561,8 @@ const CzEditor = (() => {
       `<button class="cz-eb-btn" data-act="pitch:${s}" aria-label="Nota ${s.toUpperCase()}"><span class="p">${s.toUpperCase()}</span></button>`
     ).join("");
     return `
-      <div class="cz-eb-row">
+      <button class="cz-eb-ctrl cz-eb-grip" id="czEbGrip" type="button" title="Arrastrar menú libremente · Doble clic para regresar a posición y forma original" aria-label="Mover menú">${ICO.grip}</button>
+      <div class="cz-eb-row cz-eb-main">
         ${durBtns}
         <button class="cz-eb-btn" data-act="dot" id="czDotBtn" title="Puntillo / Doble puntillo (.)" aria-label="Puntillo">${NOTE_SVG.dot}</button>
         <div class="cz-eb-div"></div>
@@ -1538,7 +1587,8 @@ const CzEditor = (() => {
         <button class="cz-eb-btn" data-act="oct:-1" title="Bajar octava" aria-label="Bajar octava"><span class="t">−8</span></button>
         <button class="cz-eb-btn danger" data-act="delete" title="Borrar" aria-label="Borrar">${ICO.trash}</button>
         <span class="cz-eb-status" id="czEbStatus"></span>
-      </div>`;
+      </div>
+      <button class="cz-eb-ctrl cz-eb-layout" id="czEbLayoutBtn" type="button" data-act="ebCycleLayout" title="Cambiar forma del menú (Sibelius · Acostado · Doble lista · Doble acostada · Lista original)" aria-label="Cambiar forma del menú">${ICO.layout}</button>`;
   }
 
   function buildDOM() {
@@ -1548,7 +1598,7 @@ const CzEditor = (() => {
         <button class="cz-top-btn" data-act="modal:library" data-modal-btn="library" title="Biblioteca del editor" aria-label="Biblioteca del editor">${ICO.library}</button>
         <button class="cz-top-btn play" data-act="play" title="Escuchar partitura (mantén pulsado para estudio)" aria-label="Escuchar partitura">${ICO.play}</button>
         <div class="rail-divider-v"></div>
-        <button class="cz-top-btn active" data-act="mini:modes" id="czModeBtn" title="Modo de entrada (Tinta · Notas · Selección)" aria-label="Modo de entrada">${ICO.note}</button>
+        <button class="cz-top-btn active" data-act="mini:modes" id="czModeBtn" title="Modo Universal (Stylus escribe · Dedo selecciona y navega)" aria-label="Modo Universal">${ICO.pen}</button>
         <button class="cz-top-btn" data-act="drawer:expr" data-rail-dr="expr" title="Expresión y técnica instrumental" aria-label="Expresión y técnica">${ICO.expr}</button>
         <button class="cz-top-btn" data-act="modal:search" data-modal-btn="search" id="czSearchBtn" title="Buscador universal (Ctrl+K)" aria-label="Buscador universal">${ICO.search}</button>
       </div>
@@ -1576,7 +1626,7 @@ const CzEditor = (() => {
               <span id="czRunTitle"></span>
               <span id="czRunPage"></span>
             </div>
-            <div class="folio-staff-area staffpad-grid-bg cz-ed-staff" id="czStaff">
+            <div class="folio-staff-area cz-ed-staff" id="czStaff">
               <div class="cz-ed-stage">
                 <div class="cz-ed-svgwrap" id="czSvgWrap"></div>
                 <canvas class="cz-ink-canvas" id="czInkCanvas"></canvas>
@@ -1598,7 +1648,7 @@ const CzEditor = (() => {
         <button type="button" class="scrub-nav-btn cz-add-page-btn" data-act="addPage" title="Añadir página en blanco" aria-label="Añadir página en blanco">${ICO.plus}</button>
       </div>
 
-      <aside class="cz-ed-entrybar cz-glass" id="czEntryBar" aria-label="Barra de entrada de notas">${buildEntryBar()}</aside>
+      <aside class="cz-ed-entrybar cz-glass" id="czEntryBar" data-layout="col1" aria-label="Barra de entrada de notas">${buildEntryBar()}</aside>
       <div class="cz-ed-ctx cz-glass hidden" id="czCtx" role="toolbar" aria-label="Edición rápida de nota"></div>
       <div class="cz-mini-pop cz-glass hidden" id="czMiniPop"></div>
       <div class="cz-ink-pill cz-glass hidden" id="czInkPill"></div>
@@ -1673,10 +1723,11 @@ const CzEditor = (() => {
         <button class="cz-mini-chip" data-act="quickTempo:10">+10</button>
       </div>`;
     } else if (kind === "modes") {
-      html = `<span class="cz-ed-label">Modo de entrada</span><div class="cz-mini-pop-row">
-        <button class="cz-mini-chip${ui.tool === "ink" ? " active" : ""}" data-act="tool:ink">${ICO.pen}<span>Tinta</span></button>
-        <button class="cz-mini-chip${ui.tool === "notes" ? " active" : ""}" data-act="tool:notes">${ICO.note}<span>Notas</span></button>
-        <button class="cz-mini-chip${ui.tool === "select" ? " active" : ""}" data-act="tool:select">${ICO.cursor}<span>Selección</span></button>
+      html = `<span class="cz-ed-label">Modo Universal Integrado</span>
+      <p class="cz-ed-hint" style="max-width:265px;margin:0"><strong>Stylus:</strong> escribe tinta musical libre.<br/><strong>Dedo / Ratón:</strong> selecciona notas, arrastra altura, abre barras de compás y hace zoom con 2 dedos.</p>
+      <div class="cz-mini-pop-row">
+        <button class="cz-mini-chip${!ui.touchWrite ? " active" : ""}" data-act="touchWrite">${ICO.pen}<span>Solo Stylus escribe</span></button>
+        <button class="cz-mini-chip${ui.touchWrite ? " active" : ""}" data-act="touchWrite">${ICO.hand}<span>Dedo también estampa</span></button>
       </div>`;
     } else if (kind === "barline") {
       const mi = ui.barTarget ?? ui.caret.m;
@@ -1741,10 +1792,11 @@ const CzEditor = (() => {
   function renderRailAndDrawer() {
     const modeBtn = $("#czModeBtn");
     if (modeBtn) {
-      modeBtn.innerHTML = ui.tool === "ink" ? ICO.pen : (ui.tool === "select" ? ICO.cursor : ICO.note);
+      modeBtn.innerHTML = ui.touchWrite ? ICO.hand : ICO.pen;
       modeBtn.classList.toggle("active", !ui.drawer && ui.miniPop !== "search");
-      const modeLbl = ui.tool === "ink" ? "Tinta Stylus" : (ui.tool === "select" ? "Selección" : "Notas");
-      modeBtn.title = `Modo: ${modeLbl} (tocar para cambiar)`;
+      modeBtn.title = ui.touchWrite
+        ? "Modo Universal · Stylus + Toque con dedo estampa nota"
+        : "Modo Universal · Stylus escribe, dedos seleccionan y hacen zoom";
     }
     $$("[data-rail-dr]").forEach(b => b.classList.toggle("active", b.dataset.railDr === ui.drawer));
     const searchBtn = $("#czSearchBtn");
@@ -1762,49 +1814,63 @@ const CzEditor = (() => {
       const techs = M.techniquesFor(inst);
       title = `Expresión · ${instName}`;
       const m = measures()[loc ? loc.m : ui.caret.m], bl = m ? m.barline : null;
-      body = `
-        <span class="cz-ed-label">Técnica · ${instName}</span>
-        <div class="cz-drawer-grid c4">
-          ${techs.map(t => `<button class="cz-drawer-btn${(note && note.technique === t.sym) || (ui.brush && ui.brush.type === "tech" && ui.brush.value === t.sym) ? " active" : ""}" data-act="tech:${t.sym}" title="${t.label}"><span class="dyn">${t.sym}</span><span class="l">${t.label}</span></button>`).join("")}
-        </div>
-        <span class="cz-ed-label">Articulaciones</span>
-        <div class="cz-drawer-grid">
-          ${ARTICULATIONS.map(a => `<button class="cz-drawer-btn${(note && note.articulation === a.code) || (ui.brush && ui.brush.value === a.code) ? " active" : ""}" data-act="art:${a.code}"><span class="g">${a.sym}</span><span class="l">${a.label}</span></button>`).join("")}
-        </div>
-        <span class="cz-ed-label">Dinámicas</span>
-        <div class="cz-drawer-grid c4">
-          ${DYNAMICS.map(d => `<button class="cz-drawer-btn${(note && note.dynamic === d) || (ui.brush && ui.brush.value === d) ? " active" : ""}" data-act="dyn:${d}"><span class="dyn">${d}</span></button>`).join("")}
-        </div>
-        <span class="cz-ed-label">Ligaduras y ritmos</span>
-        <div class="cz-drawer-grid c2">
-          <button class="cz-drawer-btn${note && note.tieNext ? " active" : ""}" data-act="tie">${NOTE_SVG.tie}<span class="l">Ligadura valor</span></button>
-          <button class="cz-drawer-btn${ui.tuplet === 3 ? " active" : ""}" data-act="tuplet"><span class="g">3:2</span><span class="l">Tresillo</span></button>
-          <button class="cz-drawer-btn${note && note.slurStart ? " active" : ""}" data-act="slur:start">${NOTE_SVG.slurS}<span class="l">Inicio fraseo</span></button>
-          <button class="cz-drawer-btn${note && note.slurEnd ? " active" : ""}" data-act="slur:end">${NOTE_SVG.slurE}<span class="l">Fin fraseo</span></button>
-        </div>
-        <span class="cz-ed-label">Compases y barras</span>
-        <div class="cz-drawer-grid c2">
-          <button class="cz-drawer-btn" data-act="addMeasure">${ICO.plus}<span class="l">Añadir compás</span></button>
-          <button class="cz-drawer-btn" data-act="fullRest">${NOTE_SVG.rest}<span class="l">Silencio compás</span></button>
-          <button class="cz-drawer-btn${bl === "double" ? " active" : ""}" data-act="bar:double">${NOTE_SVG.barDbl}<span class="l">Doble barra</span></button>
-          <button class="cz-drawer-btn${bl === "repeat-begin" ? " active" : ""}" data-act="bar:repeat-begin">${NOTE_SVG.barRepB}<span class="l">Inicio repet.</span></button>
-          <button class="cz-drawer-btn${bl === "repeat-end" ? " active" : ""}" data-act="bar:repeat-end">${NOTE_SVG.barRepE}<span class="l">Fin repet.</span></button>
-          <button class="cz-drawer-btn${bl === "end" ? " active" : ""}" data-act="bar:end">${NOTE_SVG.barEnd}<span class="l">Barra final</span></button>
-        </div>
-        <div class="cz-drawer-grid c2">
-          <button class="cz-drawer-btn${ui.showRawInk ? " active" : ""}" data-act="toggleInk">${ICO.eye}<span class="l">Ver trazos</span></button>
-          <button class="cz-drawer-btn" data-act="clearInk">${ICO.trash}<span class="l">Limpiar trazos</span></button>
-        </div>
-        <p class="cz-ed-hint">Toca una articulación o dinámica: si no hay nota seleccionada, queda armada para aplicarla en 1 toque.</p>`;
+      const openMap = ui.exprOpen || {};
+      const accSec = (key, label, innerHtml) => {
+        const isOpen = !!openMap[key];
+        return `
+          <div class="cz-acc-sec${isOpen ? " open" : ""}">
+            <button type="button" class="cz-acc-head" data-act="exprSec:${key}" aria-expanded="${isOpen}">
+              <span>${label}</span>
+              ${ICO.chevR}
+            </button>
+            <div class="cz-acc-body"><div class="cz-acc-inner">${innerHtml}</div></div>
+          </div>`;
+      };
+      body =
+        accSec("tech", `Técnica · ${instName}`, `
+          <div class="cz-drawer-grid c4">
+            ${techs.map(t => `<button class="cz-drawer-btn${(note && note.technique === t.sym) || (ui.brush && ui.brush.type === "tech" && ui.brush.value === t.sym) ? " active" : ""}" data-act="tech:${t.sym}" title="${t.label}"><span class="dyn">${t.sym}</span><span class="l">${t.label}</span></button>`).join("")}
+          </div>`) +
+        accSec("art", "Articulaciones", `
+          <div class="cz-drawer-grid">
+            ${ARTICULATIONS.map(a => `<button class="cz-drawer-btn${(note && note.articulation === a.code) || (ui.brush && ui.brush.value === a.code) ? " active" : ""}" data-act="art:${a.code}"><span class="g">${a.sym}</span><span class="l">${a.label}</span></button>`).join("")}
+          </div>`) +
+        accSec("dyn", "Dinámicas", `
+          <div class="cz-drawer-grid c4">
+            ${DYNAMICS.map(d => `<button class="cz-drawer-btn${(note && note.dynamic === d) || (ui.brush && ui.brush.value === d) ? " active" : ""}" data-act="dyn:${d}"><span class="dyn">${d}</span></button>`).join("")}
+          </div>`) +
+        accSec("slur", "Ligaduras y ritmos", `
+          <div class="cz-drawer-grid c2">
+            <button class="cz-drawer-btn${note && note.tieNext ? " active" : ""}" data-act="tie">${NOTE_SVG.tie}<span class="l">Ligadura valor</span></button>
+            <button class="cz-drawer-btn${ui.tuplet === 3 ? " active" : ""}" data-act="tuplet"><span class="g">3:2</span><span class="l">Tresillo</span></button>
+            <button class="cz-drawer-btn${note && note.slurStart ? " active" : ""}" data-act="slur:start">${NOTE_SVG.slurS}<span class="l">Inicio fraseo</span></button>
+            <button class="cz-drawer-btn${note && note.slurEnd ? " active" : ""}" data-act="slur:end">${NOTE_SVG.slurE}<span class="l">Fin fraseo</span></button>
+          </div>`) +
+        accSec("bar", "Compases y barras", `
+          <div class="cz-drawer-grid c2">
+            <button class="cz-drawer-btn" data-act="addMeasure">${ICO.plus}<span class="l">Añadir compás</span></button>
+            <button class="cz-drawer-btn" data-act="fullRest">${NOTE_SVG.rest}<span class="l">Silencio compás</span></button>
+            <button class="cz-drawer-btn${bl === "double" ? " active" : ""}" data-act="bar:double">${NOTE_SVG.barDbl}<span class="l">Doble barra</span></button>
+            <button class="cz-drawer-btn${bl === "repeat-begin" ? " active" : ""}" data-act="bar:repeat-begin">${NOTE_SVG.barRepB}<span class="l">Inicio repet.</span></button>
+            <button class="cz-drawer-btn${bl === "repeat-end" ? " active" : ""}" data-act="bar:repeat-end">${NOTE_SVG.barRepE}<span class="l">Fin repet.</span></button>
+            <button class="cz-drawer-btn${bl === "end" ? " active" : ""}" data-act="bar:end">${NOTE_SVG.barEnd}<span class="l">Barra final</span></button>
+          </div>`) +
+        accSec("ink", "Trazos manuscritos", `
+          <div class="cz-drawer-grid c2">
+            <button class="cz-drawer-btn${ui.showRawInk ? " active" : ""}" data-act="toggleInk">${ICO.eye}<span class="l">Ver trazos</span></button>
+            <button class="cz-drawer-btn" data-act="clearInk">${ICO.trash}<span class="l">Limpiar trazos</span></button>
+          </div>`) +
+        `<p class="cz-ed-hint">Toca cualquier subcategoría para desplegar o plegar sus opciones.</p>`;
     }
 
-    dr.innerHTML = `<div class="cz-drawer-head"><span class="cz-drawer-title">${title}</span><button class="cz-ico-close" data-act="drawer:${ui.drawer}" aria-label="Cerrar">${ICO.close}</button></div>${body}`;
+    dr.innerHTML = `<div class="cz-drawer-head"><span class="cz-drawer-title">${title}</span><button class="cz-ico-close" data-act="drawer:${ui.drawer}" aria-label="Cerrar">${ICO.close}</button></div><div class="cz-acc-list">${body}</div>`;
     dr.classList.remove("hidden");
   }
 
   function renderEntryBar() {
     const eb = $("#czEntryBar");
-    eb.classList.toggle("hidden", ui.tool === "select");
+    eb.classList.remove("hidden");
+    eb.dataset.layout = ui.ebLayout || "col1";
     $$(".cz-eb-btn[data-act^='dur:']").forEach(b => b.classList.toggle("active", b.dataset.act === "dur:" + ui.dur));
     $$(".cz-eb-btn[data-act^='acc:']").forEach(b => b.classList.toggle("active", !!ui.accArm && b.dataset.act === "acc:" + ui.accArm));
     const dotBtn = $("#czDotBtn");
@@ -2085,11 +2151,7 @@ const CzEditor = (() => {
 
     const status = $("#czStatus");
     if (status) {
-      if (ui.tool === "select") status.textContent = "Selección";
-      else if (ui.tool === "ink") status.textContent = "Escritura Stylus";
-      else if (ui.penDetected) status.textContent = "Stylus · Dedos navegan";
-      else if (ui.touchWrite) status.textContent = "Lápiz y Toque";
-      else status.textContent = "Notas";
+      status.textContent = ui.touchWrite ? "Universal · Lápiz + Toque" : "Modo Universal";
     }
   }
 
@@ -2180,6 +2242,31 @@ const CzEditor = (() => {
       return mi;
     }
     return null;
+  }
+
+  function barlineAtPoint(svgX, svgY) {
+    for (let li = 0; li < lastLayout.length; li++) {
+      const info = lastLayout[li], st = info.stave;
+      if (!st) continue;
+      const mi = info.mi !== undefined ? info.mi : li;
+      const bx = st.getX() + st.getWidth();
+      const y0 = st.getYForLine(0), y4 = st.getYForLine(4);
+      if (Math.abs(svgX - bx) <= 13 && svgY >= y0 - 12 && svgY <= y4 + 12) {
+        return { mi, bx, y0, y4 };
+      }
+    }
+    return null;
+  }
+
+  function virtualBarTrigger(bh) {
+    if (!lastSvg || !bh) return null;
+    const sr = lastSvg.getBoundingClientRect();
+    const { bw, bh: sh } = svgLogicalSize(lastSvg);
+    const sx = sr.width / (bw || 1), sy = sr.height / (sh || 1);
+    const cx = sr.left + bh.bx * sx;
+    const top = sr.top + bh.y0 * sy;
+    const bottom = sr.top + bh.y4 * sy;
+    return { getBoundingClientRect: () => ({ left: cx - 8, right: cx + 8, top, bottom, width: 16, height: bottom - top }) };
   }
 
   function hitTestStaff(svgX, svgY) {
@@ -2299,6 +2386,7 @@ const CzEditor = (() => {
       note.accidental = M.accidentalOf(note.keys[0]);
     }
     if (opts.beamGroup) note.beamGroup = opts.beamGroup;
+    if (opts.unbeamed) note.unbeamed = true;
     if (!insertAtCaret(note, !!opts.skipHistory)) return false;
     recentNote = {
       id: note.id, mi: hit.mi, t: Date.now(),
@@ -2390,7 +2478,8 @@ const CzEditor = (() => {
       res.noteIds.forEach(nid => {
         const loc = findNote(nid);
         if (loc && !loc.note.rest) {
-          if (res.alreadyBeamed || res.partial || loc.note.duration === "q") {
+          const modelAlreadyBeamed = !!loc.note.beamGroup;
+          if (res.alreadyBeamed || res.partial || modelAlreadyBeamed || loc.note.duration === "q") {
             loc.note.duration = NEXT_SMALLER[loc.note.duration] || loc.note.duration;
           }
           loc.note.beamGroup = gid;
@@ -2549,6 +2638,48 @@ const CzEditor = (() => {
       if (firstLoc) reflowMeasure(firstLoc.m, firstLoc.vi);
       converted = true;
       targetNoteId = res.noteIds[0];
+    } else if (res.kind === "rcell" && res.hit && Array.isArray(res.cell) && res.cell.length) {
+      const BEAMABLE = new Set(["8", "16", "32", "64"]);
+      const bg = "bg-" + M.genId();
+      const tid = res.cell.some(s => s.tuplet === 3) ? ("tup-" + M.genId()) : null;
+      let firstId = null;
+      res.cell.forEach(step => {
+        if (step.rest) {
+          ensureMeasures(res.hit.mi + 1);
+          ui.sel = null;
+          ui.caret = { m: res.hit.mi, i: readNotesOf(res.hit.mi, ui.voice).length };
+          const rNote = makeNoteObj({
+            rest: true,
+            duration: step.dur || "8",
+            dots: step.dots || 0,
+            tuplet: step.tuplet,
+            source: "stylus",
+            confidence: res.confidence,
+            strokeIds
+          });
+          if (tid && step.tuplet) rNote.tupletId = tid;
+          if (insertAtCaret(rNote, true) && !firstId) firstId = rNote.id;
+        } else {
+          const canBeam = !step.unbeamed && BEAMABLE.has(step.dur) && res.cell.length >= 2;
+          const sid = stampAtStaff(res.hit, "stylus", {
+            duration: step.dur || "8",
+            dots: step.dots || 0,
+            beamGroup: canBeam ? bg : null,
+            unbeamed: !!step.unbeamed,
+            tuplet: step.tuplet,
+            tupletId: step.tuplet ? tid : null,
+            confidence: res.confidence,
+            strokeIds,
+            skipHistory: true,
+            skipRender: true
+          });
+          if (sid && !firstId) firstId = typeof sid === "string" ? sid : null;
+        }
+      });
+      if (firstId) {
+        converted = true;
+        targetNoteId = firstId;
+      }
     } else if (res.kind === "note") {
       const stamped = stampAtStaff(res.hit, "stylus", {
         duration: res.suggestedDur || ui.dur,
@@ -2648,6 +2779,8 @@ const CzEditor = (() => {
     let inkCommitTimer = null;
     let liveRaf = 0;
     let canvasDrag = null;
+    let barDrag = null;
+    let touchTap = null;
     const IDLE_COMMIT_MS = 2600; // Modo compás: convierte al cambiar de compás, tocar fuera o tras 2.6 s de pausa
 
     function normPressure(ev, fallback) {
@@ -2659,6 +2792,7 @@ const CzEditor = (() => {
       canvas.classList.remove("inking-capture");
       if (liveRaf) { cancelAnimationFrame(liveRaf); liveRaf = 0; }
       activePenId = null;
+      sharedActivePenId = null;
     }
 
     function drawLiveBuffer() {
@@ -2688,24 +2822,37 @@ const CzEditor = (() => {
       if (!liveRaf) liveRaf = requestAnimationFrame(drawLiveBuffer);
     }
 
-    // Hover inteligente de stylus: aplica touch-action:none solo al acercar el lápiz;
-    // cualquier toque con dedo lo quita al instante para mantener scroll/zoom nativos.
+    // Hover inteligente de stylus con ventana de protección contra palma (900 ms tras actividad del lápiz)
     if (stage) {
-      on(stage, "pointerenter", e => { if (e.pointerType === "pen") document.body.classList.add("cz-pen-hover"); });
-      on(stage, "pointermove", e => {
-        if (e.pointerType === "pen") document.body.classList.add("cz-pen-hover");
-        else if (e.pointerType === "touch" && activePenId === null) document.body.classList.remove("cz-pen-hover");
+      on(stage, "pointerenter", e => {
+        if (e.pointerType === "pen") {
+          lastPenActivityAt = Date.now();
+          document.body.classList.add("cz-pen-hover");
+        }
       });
-      on(stage, "pointerleave", e => { if (e.pointerType === "pen" && activePenId === null) document.body.classList.remove("cz-pen-hover"); });
+      on(stage, "pointermove", e => {
+        if (e.pointerType === "pen") {
+          lastPenActivityAt = Date.now();
+          document.body.classList.add("cz-pen-hover");
+        } else if (e.pointerType === "touch" && activePenId === null && (Date.now() - lastPenActivityAt) > 900) {
+          document.body.classList.remove("cz-pen-hover");
+        }
+      });
+      on(stage, "pointerleave", e => {
+        if (e.pointerType === "pen" && activePenId === null) document.body.classList.remove("cz-pen-hover");
+      });
       on(stage, "pointerdown", e => {
-        if (e.pointerType === "touch" && activePenId === null) document.body.classList.remove("cz-pen-hover");
+        if (e.pointerType === "pen") {
+          lastPenActivityAt = Date.now();
+          document.body.classList.add("cz-pen-hover");
+          cancelTouchZoom();
+        } else if (e.pointerType === "touch" && activePenId === null && (Date.now() - lastPenActivityAt) > 900) {
+          document.body.classList.remove("cz-pen-hover");
+        }
       }, { capture: true });
-      on(stage, "touchstart", () => {
-        if (activePenId === null) document.body.classList.remove("cz-pen-hover");
-      }, { passive: true, capture: true });
-      // Rechazo de palma durante trazo activo de lápiz
+      // Rechazo estricto de palma durante trazo o sobrevuelo reciente del lápiz
       on(stage, "touchmove", e => {
-        if (activePenId !== null) e.preventDefault();
+        if (activePenId !== null || (Date.now() - lastPenActivityAt) < 700) e.preventDefault();
       }, { passive: false });
     }
 
@@ -2713,6 +2860,8 @@ const CzEditor = (() => {
       if (e.pointerType === "touch") return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (e.pointerType === "pen") {
+        lastPenActivityAt = Date.now();
+        cancelTouchZoom();
         if (!ui.penDetected) { ui.penDetected = true; syncFolioHeader(); }
         document.body.classList.add("cz-pen-hover");
       }
@@ -2728,6 +2877,7 @@ const CzEditor = (() => {
       if (nextMi !== null) activeInkMeasure = nextMi;
 
       activePenId = e.pointerId;
+      sharedActivePenId = e.pointerId;
       canvas.classList.add("inking-capture");
       document.body.classList.add("cz-inking");
       try { (e.currentTarget || canvas).setPointerCapture(e.pointerId); } catch (err) {}
@@ -2742,7 +2892,6 @@ const CzEditor = (() => {
     startPenInk = beginStroke;
 
     // Tocar con dedo o ratón en cualquier lugar fuera del compás activo convierte el compás pendiente al instante.
-    // (El stylus gestiona el cambio de compás dentro de beginStroke para nunca destruir el SVG a mitad del trazo.)
     on(document, "pointerdown", e => {
       if (e.pointerType === "pen") return;
       if (!pendingStrokes.length || activeInkMeasure === null) return;
@@ -2758,9 +2907,13 @@ const CzEditor = (() => {
     on(canvas, "pointerdown", e => {
       if (ui.tool !== "ink") return;
       const pt = canvasPoint(canvas, e);
-      // Arrastre vertical directo sobre el cuerpo de una nota (dedo o ratón) para cambiar su altura
+      // En Modo Universal: dedo o ratón interactúan con notas, barras dinámicas y (opcionalmente) estampado
       if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button === 0)) {
-        let hitN = null, bestD = 15;
+        if (e.pointerType === "touch" && (sharedActivePenId !== null || (Date.now() - lastPenActivityAt) < 700 || (e.width && e.width > 38) || (e.height && e.height > 38))) {
+          return;
+        }
+        // 1. Nota existente: seleccionar o arrastrar altura verticalmente
+        let hitN = null, bestD = 16;
         lastLayout.forEach(info => info.notes.forEach(n => {
           if (n.rest) return;
           const d = Math.hypot(n.x - pt.x, n.y - pt.y);
@@ -2776,6 +2929,28 @@ const CzEditor = (() => {
             return;
           }
         }
+        // 2. Cuadro dinámico en barra de compás: clic/toque abre tipos de barra; arrastre horizontal ajusta el ancho del compás
+        const bh = barlineAtPoint(pt.x, pt.y);
+        if (bh) {
+          closeInkPicker(false);
+          e._keepMiniPop = true;
+          e.preventDefault();
+          ensureMeasures(bh.mi + 1);
+          barDrag = {
+            mi: bh.mi, bh, pid: e.pointerId,
+            startX: e.clientX,
+            origFactor: measures()[bh.mi].widthFactor || 1.0,
+            moved: false,
+            pushedHist: false
+          };
+          try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+          return;
+        }
+        // 3. Toque con dedo en pentagrama vacío (si «Dedo también estampa» está activo)
+        if (e.pointerType === "touch") {
+          touchTap = { x: e.clientX, y: e.clientY, t: Date.now(), pid: e.pointerId };
+          return;
+        }
       }
       closeInkPicker(false);
       beginStroke(e);
@@ -2783,6 +2958,19 @@ const CzEditor = (() => {
 
     // Seguimiento en window por pointerId: nunca pierde pointermove/pointerup aunque setPointerCapture no capture
     on(window, "pointermove", e => {
+      if (barDrag && e.pointerId === barDrag.pid) {
+        const dx = e.clientX - barDrag.startX;
+        if (Math.abs(dx) > 7) {
+          e.preventDefault();
+          if (!barDrag.pushedHist) { pushHistory(); barDrag.pushedHist = true; }
+          barDrag.moved = true;
+          const nextF = Math.max(0.55, Math.min(2.4, barDrag.origFactor + dx / 150));
+          measures()[barDrag.mi].widthFactor = Number(nextF.toFixed(2));
+          renderScore();
+          syncInkCanvas();
+        }
+        return;
+      }
       if (canvasDrag && e.pointerId === canvasDrag.pid) {
         e.preventDefault();
         const pt = canvasPoint(canvas, e);
@@ -2796,6 +2984,7 @@ const CzEditor = (() => {
         return;
       }
       if (!activePts || e.pointerId !== activePenId) return;
+      if (e.pointerType === "pen") lastPenActivityAt = Date.now();
       e.preventDefault();
       const coalesced = (typeof e.getCoalescedEvents === "function") ? e.getCoalescedEvents() : null;
       const evts = (coalesced && coalesced.length) ? coalesced : [e];
@@ -2897,6 +3086,36 @@ const CzEditor = (() => {
     }
 
     function finishStroke(e) {
+      if (barDrag && (!e || e.pointerId === barDrag.pid)) {
+        const bd = barDrag;
+        barDrag = null;
+        if (bd.moved) {
+          scheduleAutoSave();
+          return render();
+        }
+        ui.barTarget = bd.mi;
+        openMiniPop("barline", virtualBarTrigger(bd.bh));
+        return;
+      }
+      if (touchTap && (!e || e.pointerId === touchTap.pid)) {
+        const tp = touchTap;
+        touchTap = null;
+        if (e && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) <= 9 && (Date.now() - tp.t) <= 340) {
+          const pt = canvasPoint(canvas, e);
+          if (ui.touchWrite) {
+            const hit = hitTestStaff(pt.x, pt.y);
+            if (hit) return stampAtStaff(hit, "keyboard");
+          }
+          const mIdx = measureAtPoint(pt.x, pt.y);
+          if (mIdx !== null) {
+            ensureMeasures(mIdx + 1);
+            ui.sel = null;
+            ui.caret = { m: mIdx, i: readNotesOf(mIdx, ui.voice).length };
+            return render();
+          }
+        }
+        return;
+      }
       if (canvasDrag && (!e || e.pointerId === canvasDrag.pid)) {
         const dn = canvasDrag;
         canvasDrag = null;
@@ -2916,16 +3135,17 @@ const CzEditor = (() => {
         }
         return;
       }
+      if (e && e.pointerType === "pen") lastPenActivityAt = Date.now();
       if (e && activePenId !== null && e.pointerId !== activePenId) return;
       endInkingState();
       if (!activePts) return;
       const pts = activePts;
       activePts = null;
 
-      // Toque limpio muy corto sin grupo pendiente → selecciona nota o estampa en modo Notas
+      // Toque limpio muy corto sin grupo pendiente → selecciona nota, abre barra de compás o estampa si touchWrite
       let len = 0;
       for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-      if (!pendingStrokes.length && len < 6 && pts.length <= 8) {
+      if (!pendingStrokes.length && len < 6.5 && pts.length <= 9) {
         const p0 = pts[0];
         let hitNote = null, bestD = 18;
         lastLayout.forEach(info => info.notes.forEach(n => {
@@ -2933,10 +3153,16 @@ const CzEditor = (() => {
           if (d < bestD) { bestD = d; hitNote = n; }
         }));
         if (hitNote) { syncInkCanvas(); return select(hitNote.id); }
-        if (ui.tool === "notes") {
+        const bh = barlineAtPoint(p0.x, p0.y);
+        if (bh) {
+          syncInkCanvas();
+          ui.barTarget = bh.mi;
+          return openMiniPop("barline", virtualBarTrigger(bh));
+        }
+        if (e && e.pointerType === "mouse" && ui.touchWrite) {
           const hit = hitTestStaff(p0.x, p0.y);
           syncInkCanvas();
-          if (hit) return stampAtStaff(hit, "stylus");
+          if (hit) return stampAtStaff(hit, "keyboard");
           return;
         }
       }
@@ -3037,9 +3263,13 @@ const CzEditor = (() => {
       }
       const top = st.getYForLine(0) - 36, h = st.getYForLine(4) - st.getYForLine(0) + 72;
       svg.appendChild(svgEl("rect", { x: st.getX(), y: top, width: st.getWidth(), height: h, fill: "transparent", "data-m": mi }, { cursor: ui.tool === "notes" ? "crosshair" : "default" }));
-      // Hitbox táctil sobre la barra de compás derecha (popover in-place Fase B)
-      const bx = st.getX() + st.getWidth() - 11;
-      svg.appendChild(svgEl("rect", { x: bx, y: st.getYForLine(0) - 8, width: 22, height: st.getYForLine(4) - st.getYForLine(0) + 16, fill: "transparent", "data-bar-m": mi }, { cursor: "pointer" }));
+      // Cuadro dinámico en barra de compás derecha (tocar abre menú de barras; arrastrar ajusta ancho del compás)
+      const bx = st.getX() + st.getWidth() - 7;
+      svg.appendChild(svgEl("rect", {
+        class: "cz-bar-hit",
+        x: bx, y: st.getYForLine(0) - 5, width: 14, height: st.getYForLine(4) - st.getYForLine(0) + 10, rx: 4,
+        "data-bar-m": mi
+      }, { cursor: "pointer" }));
       if (info.over > 0) {
         const t = svgEl("text", { x: st.getX() + 6, y: st.getYForLine(4) + 32, "font-size": 11, "font-weight": 600 }, { fill: "var(--accent)" });
         t.textContent = "⚠ excede el compás";
@@ -3117,6 +3347,7 @@ const CzEditor = (() => {
 
       // Toque directo sobre una barra de compás → popover in-place (Fase B)
       if (targetBarM !== undefined && !targetId) {
+        e._keepMiniPop = true;
         e.preventDefault();
         ui.barTarget = +targetBarM;
         openMiniPop("barline", e.target);
@@ -3221,18 +3452,13 @@ const CzEditor = (() => {
   }
 
   // ======================================================================
-  // Barra de Entrada: arrastre + redimensionado 4 esquinas
+  // Barra de Entrada: arrastre libre con doble clic/doble toque para restaurar posición y forma original
   // ======================================================================
   function bindEntryBarGestures() {
     const eb = $("#czEntryBar"), grip = $("#czEbGrip");
-    const BASE_W = 620, MIN_W = 290;
+    if (!eb || !grip) return;
 
     function clampEB() {
-      const r = eb.getBoundingClientRect(), maxW = Math.min(920, window.innerWidth - 16);
-      if (r.width > maxW) {
-        eb.style.width = maxW + "px";
-        eb.style.setProperty("--eb-s", Math.max(0.78, Math.min(1.28, maxW / BASE_W)).toFixed(3));
-      }
       if (eb.classList.contains("free-pos")) {
         const rr = eb.getBoundingClientRect();
         eb.style.left = Math.min(Math.max(8, rr.left), Math.max(8, window.innerWidth - rr.width - 8)) + "px";
@@ -3241,46 +3467,61 @@ const CzEditor = (() => {
     }
 
     let drag = null;
-    on(grip, "pointerdown", e => {
-      const r = eb.getBoundingClientRect();
-      eb.classList.add("free-pos");
-      eb.style.left = r.left + "px"; eb.style.top = r.top + "px"; eb.style.bottom = "auto";
-      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height };
-      grip.setPointerCapture(e.pointerId);
+    let lastTapAt = 0;
+
+    on(grip, "dblclick", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      drag = null;
+      dispatch("ebResetOrigin");
     });
+
+    on(grip, "pointerdown", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const r = eb.getBoundingClientRect();
+      drag = {
+        startX: e.clientX, startY: e.clientY,
+        origLeft: r.left, origTop: r.top,
+        dx: e.clientX - r.left, dy: e.clientY - r.top,
+        w: r.width, h: r.height,
+        moved: false
+      };
+      try { grip.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+
     on(grip, "pointermove", e => {
       if (!drag) return;
-      eb.style.left = Math.min(Math.max(8, e.clientX - drag.dx), Math.max(8, window.innerWidth - drag.w - 8)) + "px";
-      eb.style.top = Math.min(Math.max(58, e.clientY - drag.dy), Math.max(58, window.innerHeight - drag.h - 8)) + "px";
+      if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 4) {
+        drag.moved = true;
+        eb.classList.add("free-pos");
+        eb.style.left = drag.origLeft + "px";
+        eb.style.top = drag.origTop + "px";
+        eb.style.bottom = "auto";
+      }
+      if (!drag.moved) return;
+      const rr = eb.getBoundingClientRect();
+      const w = rr.width || drag.w, h = rr.height || drag.h;
+      eb.style.left = Math.min(Math.max(8, e.clientX - drag.dx), Math.max(8, window.innerWidth - w - 8)) + "px";
+      eb.style.top = Math.min(Math.max(58, e.clientY - drag.dy), Math.max(58, window.innerHeight - h - 8)) + "px";
     });
-    const endDrag = () => { drag = null; };
-    on(grip, "pointerup", endDrag); on(grip, "pointercancel", endDrag);
 
-    let rz = null;
-    eb.querySelectorAll(".cz-kp-rz").forEach(handle => {
-      on(handle, "pointerdown", e => {
-        e.stopPropagation();
-        const r = eb.getBoundingClientRect();
-        eb.classList.add("free-pos", "resizing");
-        eb.style.left = r.left + "px"; eb.style.top = r.top + "px"; eb.style.bottom = "auto";
-        rz = { dir: handle.dataset.rz, startX: e.clientX, startY: e.clientY, startW: r.width, right: r.right, bottom: r.bottom };
-        handle.setPointerCapture(e.pointerId);
-      });
-      on(handle, "pointermove", e => {
-        if (!rz) return;
-        const fromLeft = rz.dir.includes("w"), fromTop = rz.dir.includes("n");
-        const dx = fromLeft ? -(e.clientX - rz.startX) : (e.clientX - rz.startX);
-        const dy = fromTop ? -(e.clientY - rz.startY) : (e.clientY - rz.startY);
-        const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy * 1.4;
-        const newW = Math.min(Math.min(920, window.innerWidth - 16), Math.max(MIN_W, rz.startW + delta));
-        eb.style.width = Math.round(newW) + "px";
-        eb.style.setProperty("--eb-s", Math.max(0.80, Math.min(1.28, newW / BASE_W)).toFixed(3));
-        if (fromLeft) eb.style.left = Math.round(Math.max(8, rz.right - newW)) + "px";
-        if (fromTop) eb.style.top = Math.round(Math.max(58, rz.bottom - eb.getBoundingClientRect().height)) + "px";
-      });
-      const endRz = () => { if (!rz) return; rz = null; eb.classList.remove("resizing"); clampEB(); };
-      on(handle, "pointerup", endRz); on(handle, "pointercancel", endRz);
-    });
+    const endDrag = e => {
+      if (!drag) return;
+      const wasMoved = drag.moved;
+      drag = null;
+      if (!wasMoved && e && e.type === "pointerup") {
+        const now = Date.now();
+        if (now - lastTapAt <= 360) {
+          lastTapAt = 0;
+          dispatch("ebResetOrigin");
+        } else {
+          lastTapAt = now;
+        }
+      }
+    };
+    on(grip, "pointerup", endDrag);
+    on(grip, "pointercancel", () => { drag = null; });
     on(window, "resize", clampEB);
   }
 
@@ -3343,72 +3584,134 @@ const CzEditor = (() => {
       if (visible() && e.touches.length >= 2) e.preventDefault();
     }, { passive: false });
 
-    // Motor de zoom táctil focal + paneo + gestos 2 dedos Undo / 3 dedos Redo
+    // Motor estabilizado de zoom táctil de 2 dedos + rechazo de palma + gestos 2 dedos Undo / 3 dedos Redo
     const canvasEl = $(".full-bleed-canvas");
     if (canvasEl) {
       const activeTouches = new Map();
       const touchOrigins = new Map();
+      let pinchIds = null;      // Par bloqueado [idA, idB] para evitar saltos entre dedos
+      let pinchBase = null;     // { dist, zoom, panX, panY, midX, midY }
       let startPinchDist = 0;
-      let lastDist = 0;
-      let lastMid = null;
       let singleLast = null;
       let maxTouchCount = 0;
       let touchStartT = 0;
       let movedGesture = false;
+      let zoomRaf = 0;
+
+      function isPalmTouch(e) {
+        if (sharedActivePenId !== null) return true;
+        const sincePen = Date.now() - lastPenActivityAt;
+        if (sincePen < 700) return true;
+        if (document.body.classList.contains("cz-pen-hover") && sincePen < 1050) return true;
+        if ((e.width && e.width > 38) || (e.height && e.height > 38)) return true;
+        return false;
+      }
+
+      cancelTouchZoom = () => {
+        activeTouches.clear();
+        touchOrigins.clear();
+        pinchIds = null;
+        pinchBase = null;
+        startPinchDist = 0;
+        singleLast = null;
+        maxTouchCount = 0;
+        movedGesture = false;
+        if (zoomRaf) { cancelAnimationFrame(zoomRaf); zoomRaf = 0; }
+      };
+
+      function initPinchPair() {
+        const entries = Array.from(activeTouches.entries());
+        if (entries.length < 2) { pinchIds = null; pinchBase = null; return; }
+        pinchIds = [entries[0][0], entries[1][0]];
+        const p0 = entries[0][1], p1 = entries[1][1];
+        const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+        startPinchDist = dist;
+        pinchBase = null; // Se fija tras superar la zona muerta de 18 px para cero vibración inicial
+      }
 
       on(canvasEl, "pointerdown", e => {
+        if (e.pointerType === "pen") {
+          lastPenActivityAt = Date.now();
+          cancelTouchZoom();
+          return;
+        }
         if (e.pointerType !== "touch") return;
+        if (isPalmTouch(e)) {
+          cancelTouchZoom();
+          return;
+        }
         activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         touchOrigins.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (activeTouches.size === 1) {
           touchStartT = Date.now();
           maxTouchCount = 1;
           movedGesture = false;
+          pinchIds = null;
+          pinchBase = null;
           startPinchDist = 0;
           singleLast = { x: e.clientX, y: e.clientY, id: e.pointerId };
         } else {
           maxTouchCount = Math.max(maxTouchCount, activeTouches.size);
           singleLast = null;
-          if (activeTouches.size >= 2) {
-            const pts = Array.from(activeTouches.values());
-            lastDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-            if (!startPinchDist) startPinchDist = lastDist;
-            lastMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+          if (!pinchIds || !activeTouches.has(pinchIds[0]) || !activeTouches.has(pinchIds[1])) {
+            initPinchPair();
           }
         }
       }, { capture: true });
 
       on(canvasEl, "pointermove", e => {
+        if (e.pointerType === "pen") {
+          lastPenActivityAt = Date.now();
+          if (activeTouches.size) cancelTouchZoom();
+          return;
+        }
         if (e.pointerType !== "touch" || !activeTouches.has(e.pointerId)) return;
+        if (isPalmTouch(e)) {
+          cancelTouchZoom();
+          return;
+        }
         activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         const orig = touchOrigins.get(e.pointerId);
-        if (orig && Math.hypot(e.clientX - orig.x, e.clientY - orig.y) > 22) movedGesture = true;
+        if (orig && Math.hypot(e.clientX - orig.x, e.clientY - orig.y) > 20) movedGesture = true;
 
         if (activeTouches.size >= 2) {
           e.preventDefault();
-          const pts = Array.from(activeTouches.values());
-          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-          const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
-          if (startPinchDist && Math.abs(dist - startPinchDist) > 16) movedGesture = true;
-
-          if (lastDist > 8 && lastMid && (movedGesture || ui.zoom > 1.01)) {
-            const wrap = $("#czZoomWrap") || canvasEl;
-            const r = wrap.getBoundingClientRect();
-            const rawFactor = dist / lastDist;
-            const factor = Math.max(0.82, Math.min(1.22, rawFactor));
-            const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, ui.zoom * factor));
-            const scaleRatio = nextScale / ui.zoom;
-
-            const anchorX = mid.x - r.left;
-            const anchorY = mid.y - r.top;
-            ui.panX = anchorX - (anchorX - ui.panX) * scaleRatio + (mid.x - lastMid.x);
-            ui.panY = anchorY - (anchorY - ui.panY) * scaleRatio + (mid.y - lastMid.y);
-            ui.zoom = nextScale;
-            clampFolioPan();
-            applyFolioTransform();
+          if (!pinchIds || !activeTouches.has(pinchIds[0]) || !activeTouches.has(pinchIds[1])) {
+            initPinchPair();
+            return;
           }
-          lastDist = dist;
-          lastMid = mid;
+          const p0 = activeTouches.get(pinchIds[0]);
+          const p1 = activeTouches.get(pinchIds[1]);
+          const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+          if (dist < 30) return; // Evita falsos pellizcos de palma o dedos pegados
+          const midX = (p0.x + p1.x) * 0.5;
+          const midY = (p0.y + p1.y) * 0.5;
+
+          if (!pinchBase) {
+            if (Math.abs(dist - startPinchDist) < 18 && ui.zoom <= 1.01) return;
+            movedGesture = true;
+            pinchBase = { dist, zoom: ui.zoom, panX: ui.panX, panY: ui.panY, midX, midY };
+          }
+
+          const wrap = $("#czZoomWrap") || canvasEl;
+          const r = wrap.getBoundingClientRect();
+          const targetScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchBase.zoom * (dist / Math.max(24, pinchBase.dist))));
+          // Suavizado exponencial antitemblor (68% respuesta inmediata + 32% inercia limpia)
+          const nextScale = ui.zoom + (targetScale - ui.zoom) * 0.68;
+          const baseAnchorX = pinchBase.midX - r.left;
+          const baseAnchorY = pinchBase.midY - r.top;
+          const totalRatio = nextScale / Math.max(0.1, pinchBase.zoom);
+
+          ui.panX = baseAnchorX - (baseAnchorX - pinchBase.panX) * totalRatio + (midX - pinchBase.midX);
+          ui.panY = baseAnchorY - (baseAnchorY - pinchBase.panY) * totalRatio + (midY - pinchBase.midY);
+          ui.zoom = nextScale;
+          clampFolioPan();
+          if (!zoomRaf) {
+            zoomRaf = requestAnimationFrame(() => {
+              zoomRaf = 0;
+              applyFolioTransform();
+            });
+          }
           return;
         }
 
@@ -3434,14 +3737,18 @@ const CzEditor = (() => {
         activeTouches.delete(e.pointerId);
         touchOrigins.delete(e.pointerId);
         if (activeTouches.size < 2) {
-          lastDist = 0;
-          lastMid = null;
+          pinchIds = null;
+          pinchBase = null;
+          if (activeTouches.size === 1) {
+            const rem = Array.from(activeTouches.entries())[0];
+            singleLast = { x: rem[1].x, y: rem[1].y, id: rem[0] };
+          }
         }
         if (activeTouches.size === 0) {
           const dt = Date.now() - touchStartT;
           const cnt = maxTouchCount, moved = movedGesture;
           singleLast = null; maxTouchCount = 0; movedGesture = false; startPinchDist = 0;
-          if (!moved && dt <= 420) {
+          if (!moved && dt <= 420 && (Date.now() - lastPenActivityAt) > 700) {
             if (cnt === 2) { undo(); toast("Deshacer (2 dedos)"); }
             else if (cnt === 3) { redo(); toast("Rehacer (3 dedos)"); }
           }
@@ -3472,7 +3779,7 @@ const CzEditor = (() => {
       if (ui.drawer && !e.target.closest("#czDrawer") && !e.target.closest("#czTopDock")) {
         ui.drawer = null; renderRailAndDrawer();
       }
-      if (ui.miniPop && !e.target.closest("#czMiniPop") && !e.target.closest("[data-act^='mini:']")) {
+      if (ui.miniPop && !e._keepMiniPop && !e.target.closest("#czMiniPop") && !e.target.closest("[data-act^='mini:']") && !e.target.closest("[data-bar-m]")) {
         closeMiniPop();
       }
       if (ui.expMenuOpen && !e.target.closest(".cz-exp-wrap")) {
@@ -3615,7 +3922,9 @@ const CzEditor = (() => {
     score = M.createEmptyScore();
     currentDocId = "doc-current";
     currentDocMeta = { category: "created", createdAt: Date.now() };
-    ui.tool = "notes"; ui.drawer = null; ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 };
+    sharedActivePenId = null;
+    lastPenActivityAt = 0;
+    ui.tool = "ink"; ui.ebLayout = "col1"; ui.drawer = null; ui.sel = null; ui.voice = 0; ui.caret = { m: 0, i: 0 };
     ui.modal = null; ui.playing = false; ui.dots = 0; ui.tuplet = null; ui.chordMode = false;
     ui.brush = null; ui.miniPop = null; ui.pitchStrip = false; ui.page = 0; ui.zoom = 1; ui.panX = 0; ui.panY = 0;
     trainPadBound = false;

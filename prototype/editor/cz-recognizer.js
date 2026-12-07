@@ -59,6 +59,47 @@ const CzRecognizer = (() => {
           ]
         },
         {
+          id: "u-3b", label: "3b. Combinaciones rítmicas (Binarias y Ternarias)",
+          items: [
+            // Subdivisiones binarias (2/4, 3/4, 4/4)
+            { id: "rc_b_2e", glyph: "♫", name: "Binaria: 2 corcheas", hint: "Pulso binario en 2 partes iguales", cell: [{ dur: "8" }, { dur: "8" }] },
+            { id: "rc_b_4s", glyph: "♬♬", name: "Binaria: 4 semicorcheas", hint: "Pulso binario en 4 partes iguales", cell: [{ dur: "16" }, { dur: "16" }, { dur: "16" }, { dur: "16" }] },
+            { id: "rc_b_e2s", glyph: "♪♬", name: "Binaria: Corchea + 2 semicorcheas", hint: "Galopa directa (1/2 + 1/4 + 1/4)", cell: [{ dur: "8" }, { dur: "16" }, { dur: "16" }] },
+            { id: "rc_b_2se", glyph: "♬♪", name: "Binaria: 2 semicorcheas + corchea", hint: "Galopa inversa (1/4 + 1/4 + 1/2)", cell: [{ dur: "16" }, { dur: "16" }, { dur: "8" }] },
+            { id: "rc_b_ses", glyph: "𝅘𝅥𝅯♪𝅘𝅥𝅯", name: "Binaria: Semi + corchea + semi", hint: "Síncopa interna de pulso (1/4 + 1/2 + 1/4)", cell: [{ dur: "16" }, { dur: "8" }, { dur: "16" }] },
+            { id: "rc_b_des", glyph: "♪.𝅘𝅥𝅯", name: "Binaria: Corchea puntillo + semi", hint: "Saltillo largo-corto (3/4 + 1/4)", cell: [{ dur: "8", dots: 1 }, { dur: "16" }] },
+            { id: "rc_b_sde", glyph: "𝅘𝅥𝅯♪.", name: "Binaria: Semi + corchea puntillo", hint: "Ritmo lombardo corto-largo (1/4 + 3/4)", cell: [{ dur: "16" }, { dur: "8", dots: 1 }] },
+            { id: "rc_b_re_e", glyph: "𝄾♪", name: "Binaria: Contratiempo de corchea", hint: "Silencio de corchea + corchea", cell: [{ dur: "8", rest: true }, { dur: "8" }] },
+            { id: "rc_b_rs_3s", glyph: "𝄿♬𝅘𝅥𝅯", name: "Binaria: Silencio semi + 3 semis", hint: "Entrada en 2.ª semicorchea", cell: [{ dur: "16", rest: true }, { dur: "16" }, { dur: "16" }, { dur: "16" }] },
+            { id: "rc_b_8f", glyph: "8×𝅘𝅥𝅰", name: "Binaria: 8 fusas", hint: "Subdivisión binaria en 8 fusas", cell: [{ dur: "32" }, { dur: "32" }, { dur: "32" }, { dur: "32" }, { dur: "32" }, { dur: "32" }, { dur: "32" }, { dur: "32" }] },
+            { id: "rc_b_e4f", glyph: "♪4𝅘𝅥𝅰", name: "Binaria: Corchea + 4 fusas", hint: "Mitad corchea + mitad 4 fusas", cell: [{ dur: "8" }, { dur: "32" }, { dur: "32" }, { dur: "32" }, { dur: "32" }] },
+            { id: "rc_b_4fe", glyph: "4𝅘𝅥𝅰♪", name: "Binaria: 4 fusas + corchea", hint: "Mitad 4 fusas + mitad corchea", cell: [{ dur: "32" }, { dur: "32" }, { dur: "32" }, { dur: "32" }, { dur: "8" }] },
+            { id: "rc_b_tup3", glyph: "♪♪♪³", name: "Tresillo regular de corcheas", hint: "3 corcheas en 1 pulso (3:2)", cell: [{ dur: "8", tuplet: 3 }, { dur: "8", tuplet: 3 }, { dur: "8", tuplet: 3 }] },
+            { id: "rc_b_tup_qe", glyph: "♩♪³", name: "Tresillo mixto: Negra + corchea", hint: "2 + 1 dentro de tresillo (3:2)", cell: [{ dur: "q", tuplet: 3 }, { dur: "8", tuplet: 3 }] },
+            { id: "rc_b_tup_eq", glyph: "♪♩³", name: "Tresillo mixto: Corchea + negra", hint: "1 + 2 dentro de tresillo (3:2)", cell: [{ dur: "8", tuplet: 3 }, { dur: "q", tuplet: 3 }] },
+            // Subdivisiones ternarias (6/8, 9/8, 12/8)
+            { id: "rc_t_dq", glyph: "♩.", name: "Ternaria: Negra con puntillo", hint: "Pulso compuesto completo (3 corcheas)", cell: [{ dur: "q", dots: 1 }] },
+            { id: "rc_t_3e", glyph: "♪♪♪", name: "Ternaria: 3 corcheas", hint: "División ternaria natural (1+1+1)", cell: [{ dur: "8" }, { dur: "8" }, { dur: "8" }] },
+            { id: "rc_t_qe", glyph: "♩♪", name: "Ternaria: Negra + corchea", hint: "Agrupación ternaria 2 + 1", cell: [{ dur: "q" }, { dur: "8", unbeamed: true }] },
+            { id: "rc_t_eq", glyph: "♪♩", name: "Ternaria: Corchea + negra", hint: "Agrupación ternaria 1 + 2", cell: [{ dur: "8", unbeamed: true }, { dur: "q" }] },
+            { id: "rc_t_sic", glyph: "♪.𝅘𝅥𝅯♪", name: "Ternaria: Siciliana (♪. 𝅘𝅥𝅯 ♪)", hint: "Corchea puntillo + semi + corchea", cell: [{ dur: "8", dots: 1 }, { dur: "16" }, { dur: "8" }] },
+            { id: "rc_t_sici", glyph: "♪𝅘𝅥𝅯♪.", name: "Ternaria: Siciliana inv. (♪ 𝅘𝅥𝅯 ♪.)", hint: "Corchea + semi + corchea puntillo", cell: [{ dur: "8" }, { dur: "16" }, { dur: "8", dots: 1 }] },
+            { id: "rc_t_sde_e", glyph: "𝅘𝅥𝅯♪.♪", name: "Ternaria: Semi + corchea punt. + corchea", hint: "Lombardo ternario inicial", cell: [{ dur: "16" }, { dur: "8", dots: 1 }, { dur: "8" }] },
+            { id: "rc_t_e_des", glyph: "♪♪.𝅘𝅥𝅯", name: "Ternaria: Corchea + corchea punt. + semi", hint: "Puntillo ternario al final", cell: [{ dur: "8" }, { dur: "8", dots: 1 }, { dur: "16" }] },
+            { id: "rc_t_6s", glyph: "6×𝅘𝅥𝅯", name: "Ternaria: 6 semicorcheas", hint: "Subdivisión completa del pulso ternario", cell: [{ dur: "16" }, { dur: "16" }, { dur: "16" }, { dur: "16" }, { dur: "16" }, { dur: "16" }] },
+            { id: "rc_t_2s2e", glyph: "♬♪♪", name: "Ternaria: 2 semis + 2 corcheas", hint: "Subdivisión en 1.ª corchea (♬ ♪ ♪)", cell: [{ dur: "16" }, { dur: "16" }, { dur: "8" }, { dur: "8" }] },
+            { id: "rc_t_e2se", glyph: "♪♬♪", name: "Ternaria: Corchea + 2 semis + corchea", hint: "Subdivisión en 2.ª corchea (♪ ♬ ♪)", cell: [{ dur: "8" }, { dur: "16" }, { dur: "16" }, { dur: "8" }] },
+            { id: "rc_t_2e2s", glyph: "♪♪♬", name: "Ternaria: 2 corcheas + 2 semis", hint: "Subdivisión en 3.ª corchea (♪ ♪ ♬)", cell: [{ dur: "8" }, { dur: "8" }, { dur: "16" }, { dur: "16" }] },
+            { id: "rc_t_4se", glyph: "♬♬♪", name: "Ternaria: 4 semis + corchea", hint: "Subdivisión en 1.ª y 2.ª corchea", cell: [{ dur: "16" }, { dur: "16" }, { dur: "16" }, { dur: "16" }, { dur: "8" }] },
+            { id: "rc_t_e4s", glyph: "♪♬♬", name: "Ternaria: Corchea + 4 semis", hint: "Subdivisión en 2.ª y 3.ª corchea", cell: [{ dur: "8" }, { dur: "16" }, { dur: "16" }, { dur: "16" }, { dur: "16" }] },
+            { id: "rc_t_2se2s", glyph: "♬♪♬", name: "Ternaria: 2 semis + corchea + 2 semis", hint: "Subdivisión en extremos (♬ ♪ ♬)", cell: [{ dur: "16" }, { dur: "16" }, { dur: "8" }, { dur: "16" }, { dur: "16" }] },
+            { id: "rc_t_dq_dd", glyph: "♩..𝅘𝅥𝅯", name: "Ternaria: Negra doble puntillo + semi", hint: "5/6 + 1/6 del pulso ternario", cell: [{ dur: "q", dots: 2 }, { dur: "16" }] },
+            { id: "rc_t_re2e", glyph: "𝄾♪♪", name: "Ternaria: Silencio corchea + 2 corcheas", hint: "Contratiempo ternario inicial", cell: [{ dur: "8", rest: true }, { dur: "8" }, { dur: "8" }] },
+            { id: "rc_t_ere", glyph: "♪𝄾♪", name: "Ternaria: Corchea + silencio + corchea", hint: "Hueco central ternario", cell: [{ dur: "8" }, { dur: "8", rest: true }, { dur: "8" }] },
+            { id: "rc_t_dup2", glyph: "♪♪²", name: "Ternaria: Dosillo (2 en 3)", hint: "División binaria de pulso ternario (♪. + ♪.)", cell: [{ dur: "8", dots: 1 }, { dur: "8", dots: 1 }] }
+          ]
+        },
+        {
           id: "u-4", label: "4. Compases, métrica y barras",
           items: [
             { id: "ts_44", glyph: "4/4", name: "Compás 4/4", hint: "Cuaternario simple" },
@@ -268,7 +309,8 @@ const CzRecognizer = (() => {
     CATALOG[catKey].subs.forEach(sub => {
       sub.items.forEach(it => {
         let role = "other";
-        if (it.dur) role = "note";
+        if (it.cell) role = "rcell";
+        else if (it.dur) role = "note";
         else if (it.rest) role = "rest";
         else if (it.acc) role = "acc";
         else if (it.art || it.id === "art_breath") role = "art";
@@ -284,10 +326,12 @@ const CzRecognizer = (() => {
     });
   });
 
-  // Subconjunto curado «Esenciales 🟢» (~30 símbolos más frecuentes en escritura libre)
+  // Subconjunto curado «Esenciales 🟢» (símbolos y células rítmicas más frecuentes en escritura libre)
   const ESSENTIAL_UNIVERSAL_IDS = new Set([
     "note_w", "note_h", "note_q", "note_8", "note_16",
     "rest_w", "rest_h", "rest_q", "rest_8", "rest_16", "mod_dot", "tup_3",
+    "rc_b_e2s", "rc_b_2se", "rc_b_ses", "rc_b_des", "rc_b_sde",
+    "rc_t_3e", "rc_t_qe", "rc_t_eq", "rc_t_sic", "rc_t_6s",
     "bar_double", "bar_end", "bar_rep_b", "bar_rep_e",
     "acc_sharp", "acc_flat", "acc_nat", "acc_dsharp", "acc_dflat",
     "dyn_pp", "dyn_p", "dyn_mf", "dyn_f", "dyn_ff", "dyn_sfz",
@@ -685,7 +729,10 @@ const CzRecognizer = (() => {
         return ["acc", "art", "orn", "dot", "dyn", "tech", "tuplet", "other"].includes(meta.role);
       }
       if (context === "free-space") {
-        return ["note", "rest", "dyn", "barline", "line", "orn", "tech", "tuplet", "other"].includes(meta.role);
+        return ["note", "rcell", "rest", "dyn", "barline", "line", "orn", "tech", "tuplet", "other"].includes(meta.role);
+      }
+      if (context === "rcell-only") {
+        return meta.role === "rcell";
       }
       return true;
     });

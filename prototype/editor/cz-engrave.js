@@ -93,9 +93,35 @@ const CzEngrave = (() => {
     const sysH = 140, topPad = 34;
     const extraFirst = 48 + keyCount * 11;
     const extraTime = 30;
-    const W = Math.max(540, mps * 140 + extraFirst + extraTime + 20);
+    const W = Math.max(680, mps * 185 + extraFirst + extraTime + 20);
     const H = systems * sysH + 28;
     const usable = W - 20;
+
+    // Peso visual elástico por compás: un compás con 12 semicorcheas se expande y uno con 3 negras o vacío cede espacio
+    function measureWeight(measure) {
+      if (!measure || !measure.voices) return 1.0;
+      let maxWeight = 0.85;
+      measure.voices.forEach(v => {
+        if (!v || !v.notes || !v.notes.length) return;
+        let w = 0.35;
+        v.notes.forEach(n => {
+          let nw = 0.32;
+          if (n.duration === "16") nw = 0.42;
+          else if (n.duration === "32") nw = 0.52;
+          else if (n.duration === "64") nw = 0.62;
+          else if (n.duration === "8") nw = 0.36;
+          else if (n.duration === "h" || n.duration === "w") nw = 0.30;
+          if (n.accidental) nw += 0.14;
+          if (n.dots) nw += 0.08 * n.dots;
+          if (n.keys && n.keys.length > 1) nw += 0.08;
+          if (n.technique || n.dynamic) nw += 0.08;
+          w += nw;
+        });
+        if (w > maxWeight) maxWeight = w;
+      });
+      const manual = (typeof measure.widthFactor === "number" && measure.widthFactor > 0) ? measure.widthFactor : 1.0;
+      return Math.max(0.6, Math.min(4.8, maxWeight * manual));
+    }
 
     const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
     renderer.resize(W, H);
@@ -116,16 +142,28 @@ const CzEngrave = (() => {
     for (let s = 0; s < systems; s++) {
       const y = topPad + s * sysH;
       const firstExtra = extraFirst + (startM === 0 && s === 0 ? extraTime : 0);
-      const base = (usable - firstExtra) / mps;
-      let x = 10;
+      // Reunir los compases reales de este sistema y repartir el ancho de forma proporcional a su densidad rítmica
+      const sysMeasures = [];
       for (let c = 0; c < mps; c++) {
         const localIdx = s * mps + c;
         if (localIdx >= pageCount) break;
         const mi = startM + localIdx;
-        const w = c === 0 ? base + firstExtra : base;
+        const mObj = score.staves[0].measures[mi];
+        if (!mObj) break;
+        sysMeasures.push({ c, mi, measure: mObj, weight: measureWeight(mObj) });
+      }
+      if (!sysMeasures.length) continue;
+      const totalWeight = sysMeasures.reduce((acc, it) => acc + it.weight, 0) || 1;
+      const flexPool = Math.max(120, usable - firstExtra);
+      const rawWidths = sysMeasures.map(it => Math.max(72, (flexPool * it.weight) / totalWeight));
+      const rawSum = rawWidths.reduce((a, b) => a + b, 0) || 1;
+      const normScale = flexPool / rawSum;
+
+      let x = 10;
+      for (let idx = 0; idx < sysMeasures.length; idx++) {
+        const { c, mi, measure } = sysMeasures[idx];
+        const w = Math.round((rawWidths[idx] * normScale) + (c === 0 ? firstExtra : 0));
         const stave = new VF.Stave(x, y, w);
-        const measure = score.staves[0].measures[mi];
-        if (!measure) break;
         if (c === 0) { stave.addClef(clef); stave.addKeySignature(key); }
         if (mi === 0) stave.addTimeSignature(ts);
         applyBarlines(stave, measure, mi === totalMeasures - 1, VF);
@@ -194,8 +232,9 @@ const CzEngrave = (() => {
           });
 
           VF.Accidental.applyAccidentals(vfVoices, key);
-          const avail = stave.getNoteEndX() - stave.getNoteStartX() - 14;
-          const fw = Math.max(44, avail * Math.min(1, 0.32 + 0.68 * maxTicks / cap));
+          const avail = Math.max(44, stave.getNoteEndX() - stave.getNoteStartX() - 12);
+          const denseMeasure = active.some(v => v.notes.length >= 3);
+          const fw = denseMeasure ? avail : Math.max(44, avail * Math.min(1, 0.48 + 0.52 * maxTicks / cap));
           new VF.Formatter().joinVoices(vfVoices).format(vfVoices, fw);
 
           perVoice.forEach(({ vi, notes, vfNotes, voice, tuplets, vColor }) => {
