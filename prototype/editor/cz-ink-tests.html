@@ -25,9 +25,9 @@
     <tbody id="rows"></tbody>
   </table>
 
-  <script src="cz-model.js?v=20261206a"></script>
-  <script src="cz-recognizer.js?v=20261206a"></script>
-  <script src="cz-ink.js?v=20261206a"></script>
+  <script src="cz-model.js?v=20261206d"></script>
+  <script src="cz-recognizer.js?v=20261206d"></script>
+  <script src="cz-ink.js?v=20261206d"></script>
   <script>
     (function runSuite() {
       const sp = 10, y0 = 60, y4 = 100;
@@ -441,6 +441,124 @@
             const hasSic = !!(CzRecognizer.ITEM_BY_ID.rc_t_sic && CzRecognizer.ITEM_BY_ID.rc_t_sic.cell.length === 3);
             const ok = count === 34 && hasSes && hasSic;
             return { ok, detail: `u-3b=${count} células, rc_b_ses=${hasSes}, rc_t_sic=${hasSic}` };
+          }
+        },
+        {
+          name: "Caso obligatorio 1: 4 negras seguidas sin puntillo (con micro-rebotes al levantar lápiz) → 0 puntillos fantasma",
+          run: () => {
+            const strokes = [
+              slash(58, 80), line(63, 80, 63, 48), [{ x: 63.5, y: 79.5, p: 0.4 }, { x: 64.2, y: 80.1, p: 0.3 }],
+              slash(90, 75), line(95, 75, 95, 45), [{ x: 94.8, y: 45.2, p: 0.3 }, { x: 95.3, y: 45.8, p: 0.2 }],
+              slash(122, 70), line(127, 70, 127, 40), [{ x: 125.5, y: 70.4, p: 0.4 }],
+              slash(154, 85), line(159, 85, 159, 55), [{ x: 158.8, y: 84.5, p: 0.3 }, { x: 159.4, y: 85.0, p: 0.2 }]
+            ];
+            const acts = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest);
+            const notes = acts.filter(a => a.kind === "note");
+            const totalDots = notes.reduce((s, n) => s + (n.dots || 0), 0);
+            const dotActs = acts.filter(a => a.kind === "dot").length;
+            const ok = notes.length === 4 && notes.every(n => n.suggestedDur === "q") && totalDots === 0 && dotActs === 0;
+            return { ok, detail: `notas=${notes.length}, durs=[${notes.map(n => n.suggestedDur).join(",")}], dots=${totalDots}` };
+          }
+        },
+        {
+          name: "Caso obligatorio 2: 4 notas + 2 barras horizontales (en lote y retroactivo) → 4 semicorcheas (16)",
+          run: () => {
+            // Barra con ondulación natural de mano alzada (yReversals >= 2)
+            const wavyBeam = (x1, x2, y) => [
+              { x: x1, y, p: 0.5 }, { x: x1 + 35, y: y - 3.2, p: 0.5 },
+              { x: x1 + 75, y: y + 2.8, p: 0.5 }, { x: x2, y: y - 1.5, p: 0.5 }
+            ];
+            const batchStrokes = [
+              slash(58, 80), line(63, 80, 63, 46),
+              slash(88, 75), line(93, 75, 93, 46),
+              slash(118, 70), line(123, 70, 123, 46),
+              slash(148, 80), line(153, 80, 153, 46),
+              wavyBeam(60, 156, 46),
+              wavyBeam(60, 156, 53)
+            ];
+            const bNotes = CzInk.parseMeasureStrokes(batchStrokes, baseLayout, hitTest).filter(a => a.kind === "note");
+            const bOk = bNotes.length === 4 && bNotes.every(n => n.suggestedDur === "16" && n.dots === 0 && n.beamGroup === bNotes[0].beamGroup);
+
+            // Retroactivo sobre 4 negras ya convertidas
+            const lay4 = [{
+              mi: 0, stave: mockStave, beams: [],
+              notes: [
+                { id: "q1", vi: 0, idx: 0, x: 58, y: 80, stemX: 63, stemYTop: 48, stemYBot: 80, dur: "q", beamed: false, rest: false },
+                { id: "q2", vi: 0, idx: 1, x: 88, y: 75, stemX: 93, stemYTop: 45, stemYBot: 75, dur: "q", beamed: false, rest: false },
+                { id: "q3", vi: 0, idx: 2, x: 118, y: 70, stemX: 123, stemYTop: 42, stemYBot: 70, dur: "q", beamed: false, rest: false },
+                { id: "q4", vi: 0, idx: 3, x: 148, y: 80, stemX: 153, stemYTop: 48, stemYBot: 80, dur: "q", beamed: false, rest: false }
+              ]
+            }];
+            const rActs = CzInk.parseMeasureStrokes([wavyBeam(58, 156, 44), wavyBeam(58, 156, 51)], lay4, hitTest);
+            const rBeam = rActs.find(a => a.kind === "beam");
+            const rOk = !!rBeam && rBeam.noteIds.length === 4 &&
+              rBeam.noteIds.every(id => rBeam.beamCountsByNoteId[id] === 2);
+            return { ok: bOk && rOk, detail: `lote=[${bNotes.map(n => n.suggestedDur).join(",")}], retroCounts=${JSON.stringify(rBeam?.beamCountsByNoteId)}` };
+          }
+        },
+        {
+          name: "Caso obligatorio 3: 4 notas + 3 barras horizontales (en lote y retroactivo) → 4 fusas (32)",
+          run: () => {
+            const batchStrokes = [
+              slash(58, 85), line(63, 85, 63, 44),
+              slash(88, 80), line(93, 80, 93, 44),
+              slash(118, 75), line(123, 75, 123, 44),
+              slash(148, 85), line(153, 85, 153, 44),
+              line(60, 44, 156, 44),
+              line(60, 50, 156, 50),
+              line(60, 56, 156, 56)
+            ];
+            const bNotes = CzInk.parseMeasureStrokes(batchStrokes, baseLayout, hitTest).filter(a => a.kind === "note");
+            const bOk = bNotes.length === 4 && bNotes.every(n => n.suggestedDur === "32" && n.dots === 0 && n.beamGroup === bNotes[0].beamGroup);
+
+            const lay4 = [{
+              mi: 0, stave: mockStave, beams: [],
+              notes: [
+                { id: "f1", vi: 0, idx: 0, x: 58, y: 85, stemX: 63, stemYTop: 50, stemYBot: 85, dur: "q", beamed: false, rest: false },
+                { id: "f2", vi: 0, idx: 1, x: 88, y: 80, stemX: 93, stemYTop: 48, stemYBot: 80, dur: "q", beamed: false, rest: false },
+                { id: "f3", vi: 0, idx: 2, x: 118, y: 75, stemX: 123, stemYTop: 46, stemYBot: 75, dur: "q", beamed: false, rest: false },
+                { id: "f4", vi: 0, idx: 3, x: 148, y: 85, stemX: 153, stemYTop: 50, stemYBot: 85, dur: "q", beamed: false, rest: false }
+              ]
+            }];
+            const rActs = CzInk.parseMeasureStrokes([line(58, 36, 156, 36), line(58, 43, 156, 43), line(58, 50, 156, 50)], lay4, hitTest);
+            const rBeam = rActs.find(a => a.kind === "beam");
+            const rOk = !!rBeam && rBeam.noteIds.length === 4 &&
+              rBeam.noteIds.every(id => rBeam.beamCountsByNoteId[id] === 3);
+            return { ok: bOk && rOk, detail: `lote=[${bNotes.map(n => n.suggestedDur).join(",")}], retroCounts=${JSON.stringify(rBeam?.beamCountsByNoteId)}` };
+          }
+        },
+        {
+          name: "Caso obligatorio 4: 3 notas + 1 barra completa + 1 barra parcial sobre últimas 2 → [8, 16, 16] sin alterar alturas",
+          run: () => {
+            // Alturas esperadas: y=90 → g/4, y=80 → b/4, y=70 → d/5
+            const strokes = [
+              slash(62, 90), line(67, 90, 67, 46),
+              slash(98, 80), line(103, 80, 103, 44),
+              slash(134, 70), line(139, 70, 139, 42),
+              line(65, 46, 141, 42),
+              line(101, 51, 141, 49)
+            ];
+            const notes = CzInk.parseMeasureStrokes(strokes, baseLayout, hitTest).filter(a => a.kind === "note");
+            const durs = notes.map(n => n.suggestedDur).join(",");
+            const keys = notes.map(n => n.hit.key).join(",");
+            const noDots = notes.every(n => (n.dots || 0) === 0);
+            const sameBg = notes.length === 3 && notes.every(n => n.beamGroup && n.beamGroup === notes[0].beamGroup);
+
+            // Y también retroactivo sobre 3 negras ya convertidas
+            const lay3 = [{
+              mi: 0, stave: mockStave, beams: [],
+              notes: [
+                { id: "c1", vi: 0, idx: 0, x: 62, y: 90, stemX: 67, stemYTop: 46, stemYBot: 90, dur: "q", beamed: false, rest: false },
+                { id: "c2", vi: 0, idx: 1, x: 98, y: 80, stemX: 103, stemYTop: 44, stemYBot: 80, dur: "q", beamed: false, rest: false },
+                { id: "c3", vi: 0, idx: 2, x: 134, y: 70, stemX: 139, stemYTop: 42, stemYBot: 70, dur: "q", beamed: false, rest: false }
+              ]
+            }];
+            const rActs = CzInk.parseMeasureStrokes([line(65, 46, 141, 42), line(101, 51, 141, 49)], lay3, hitTest);
+            const rBeam = rActs.find(a => a.kind === "beam");
+            const rOk = !!rBeam && rBeam.beamCountsByNoteId.c1 === 1 && rBeam.beamCountsByNoteId.c2 === 2 && rBeam.beamCountsByNoteId.c3 === 2;
+
+            const ok = durs === "8,16,16" && keys === "g/4,b/4,d/5" && noDots && sameBg && rOk;
+            return { ok, detail: `durs=[${durs}], keys=[${keys}], retro=${JSON.stringify(rBeam?.beamCountsByNoteId)}` };
           }
         }
       ];

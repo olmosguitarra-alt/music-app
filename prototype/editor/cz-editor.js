@@ -90,7 +90,9 @@ const CzEditor = (() => {
   let inkPillTimer = null;
   let sharedActivePenId = null; // Estado global de lápiz activo para blindar rechazo de palma
   let lastPenActivityAt = 0;    // Marca temporal de actividad del stylus (hover/trazo)
+  let isMultiTouchPinching = false;
   let cancelTouchZoom = () => {};
+  let cancelSingleCanvasGesture = () => {};
 
   const EB_LAYOUT_ORDER = ["sibelius", "sibelius-h", "col2", "row2", "col1"];
   const EB_LAYOUT_LABELS = {
@@ -695,7 +697,7 @@ const CzEditor = (() => {
     if (loc) {
       ui.voice = loc.vi;
       ui.caret = { m: loc.m, i: loc.i + 1 };
-      ui.dur = loc.note.duration; ui.dots = loc.note.dots || 0;
+      ui.dur = loc.note.duration;
       if (!loc.note.rest) loc.note.keys.forEach(k => previewTone(M.keyToMidi(k)));
     }
     render();
@@ -2178,7 +2180,7 @@ const CzEditor = (() => {
 
   function clampFolioPan() {
     const wrap = $("#czZoomWrap");
-    if (ui.zoom <= 1.01) {
+    if (ui.zoom <= 1.002) {
       ui.zoom = 1.0; ui.panX = 0; ui.panY = 0;
       return;
     }
@@ -2193,11 +2195,11 @@ const CzEditor = (() => {
     const folio = $(".score-folio.cz-ed-letter");
     const scroller = $(".full-bleed-canvas");
     if (folio) {
-      folio.style.transform = ui.zoom <= 1.01
+      folio.style.transform = ui.zoom <= 1.002
         ? ""
         : `translate3d(${ui.panX}px, ${ui.panY}px, 0) scale(${ui.zoom})`;
     }
-    if (scroller) scroller.classList.toggle("is-zoomed", ui.zoom > 1.01);
+    if (scroller) scroller.classList.toggle("is-zoomed", ui.zoom > 1.005);
     const pill = $("#czZoomPill");
     if (pill) {
       pill.textContent = `${Math.round(ui.zoom * 100)}% · 1:1`;
@@ -2463,31 +2465,54 @@ const CzEditor = (() => {
       }
     } else if (res.kind === "beam" && res.noteIds && res.noteIds.length >= 1) {
       const NEXT_SMALLER = { q: "8", "8": "16", "16": "32", "32": "64", "64": "64" };
+      const COUNT_DUR = { 1: "8", 2: "16", 3: "32", 4: "64" };
       // Si es una barra parcial sobre un subconjunto de un grupo ya barrado (galopa ♪♬, puntillo ♪.𝅘𝅥𝅯, siciliana),
       // preserva el beamGroup externo en todo el grupo y subdivide ÚNICAMENTE las notas tocadas por la barra nueva.
       const info = lastLayout.find(x => x.mi === res.mi);
       const parentBeam = info && (info.beams || []).find(b => res.noteIds.some(id => b.noteIds.includes(id)));
-      const existingLoc = findNote(res.noteIds[0]);
-      const gid = (existingLoc && existingLoc.note.beamGroup) || ("bg-" + M.genId());
+      const firstLoc = findNote(res.noteIds[0]);
+      const gid = (firstLoc && firstLoc.note.beamGroup) || ("bg-" + M.genId());
       if (parentBeam && parentBeam.noteIds.length > res.noteIds.length) {
         parentBeam.noteIds.forEach(nid => {
           const l = findNote(nid);
           if (l && !l.note.rest) { l.note.beamGroup = gid; l.note.beamBreak = false; l.note.unbeamed = false; }
         });
       }
+      const countsMap = res.beamCountsByNoteId || null;
       res.noteIds.forEach(nid => {
         const loc = findNote(nid);
         if (loc && !loc.note.rest) {
+          const hitCnt = countsMap && countsMap[nid] ? countsMap[nid] : 1;
           const modelAlreadyBeamed = !!loc.note.beamGroup;
-          if (res.alreadyBeamed || res.partial || modelAlreadyBeamed || loc.note.duration === "q") {
-            loc.note.duration = NEXT_SMALLER[loc.note.duration] || loc.note.duration;
+          if (!res.alreadyBeamed && !modelAlreadyBeamed && loc.note.duration === "q") {
+            // Conteo directo de barras sobre notas recién escritas como negras: 1="8", 2="16", 3="32", 4="64"
+            loc.note.duration = COUNT_DUR[Math.min(4, Math.max(1, hitCnt))] || "8";
+          } else if (res.alreadyBeamed || res.partial || modelAlreadyBeamed) {
+            for (let step = 0; step < hitCnt; step++) {
+              loc.note.duration = NEXT_SMALLER[loc.note.duration] || loc.note.duration;
+            }
           }
           loc.note.beamGroup = gid;
           loc.note.beamBreak = false;
           loc.note.unbeamed = false;
         }
       });
-      if (existingLoc) reflowMeasure(existingLoc.m, existingLoc.vi);
+      // Si alguna nota del grupo había saltado al compás contiguo cuando aún era negra (ej. 4.ª nota en 3/4),
+      // reintegrarla al compás base ahora que fue subdividida si cabe dentro de la capacidad métrica.
+      if (firstLoc) {
+        const baseM = firstLoc.m, baseVi = firstLoc.vi, cap = capNow();
+        res.noteIds.slice(1).forEach(nid => {
+          const loc = findNote(nid);
+          if (loc && loc.vi === baseVi && loc.m === baseM + 1 && loc.i === 0) {
+            const curTicks = M.usedTicks(measures()[baseM], baseVi);
+            if (curTicks + M.noteTicks(loc.note) <= cap) {
+              const [pulled] = notesOf(loc.m, baseVi).splice(0, 1);
+              notesOf(baseM, baseVi).push(pulled);
+            }
+          }
+        });
+        reflowMeasure(baseM, baseVi);
+      }
       converted = true;
       targetNoteId = res.noteIds[0];
     } else if (res.kind === "unbeam" && res.noteIds && res.noteIds.length >= 2) {
@@ -2573,7 +2598,7 @@ const CzEditor = (() => {
       ensureMeasures(res.hit.mi + 1);
       ui.sel = null;
       ui.caret = { m: res.hit.mi, i: readNotesOf(res.hit.mi, ui.voice).length };
-      const rNote = makeNoteObj({ rest: true, duration: res.duration || ui.dur, source: "stylus", confidence: res.confidence, strokeIds });
+      const rNote = makeNoteObj({ rest: true, duration: res.duration || ui.dur, dots: 0, source: "stylus", confidence: res.confidence, strokeIds });
       if (insertAtCaret(rNote, true)) {
         converted = true;
         targetNoteId = rNote.id;
@@ -2781,6 +2806,22 @@ const CzEditor = (() => {
     let canvasDrag = null;
     let barDrag = null;
     let touchTap = null;
+    cancelSingleCanvasGesture = () => {
+      if (canvasDrag) {
+        canvasDrag = null;
+        const ghost = lastSvg ? lastSvg.querySelector(".cz-ghost-layer") : null;
+        if (ghost) ghost.innerHTML = "";
+      }
+      if (barDrag) {
+        if (barDrag.moved && measures()[barDrag.mi]) {
+          measures()[barDrag.mi].widthFactor = barDrag.origFactor;
+          renderScore();
+          syncInkCanvas();
+        }
+        barDrag = null;
+      }
+      touchTap = null;
+    };
     const IDLE_COMMIT_MS = 2600; // Modo compás: convierte al cambiar de compás, tocar fuera o tras 2.6 s de pausa
 
     function normPressure(ev, fallback) {
@@ -2909,7 +2950,7 @@ const CzEditor = (() => {
       const pt = canvasPoint(canvas, e);
       // En Modo Universal: dedo o ratón interactúan con notas, barras dinámicas y (opcionalmente) estampado
       if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button === 0)) {
-        if (e.pointerType === "touch" && (sharedActivePenId !== null || (Date.now() - lastPenActivityAt) < 700 || (e.width && e.width > 38) || (e.height && e.height > 38))) {
+        if (e.pointerType === "touch" && (isMultiTouchPinching || sharedActivePenId !== null || (Date.now() - lastPenActivityAt) < 450)) {
           return;
         }
         // 1. Nota existente: seleccionar o arrastrar altura verticalmente
@@ -3585,49 +3626,52 @@ const CzEditor = (() => {
       if (visible() && e.touches.length >= 2) e.preventDefault();
     }, { passive: false });
 
-    // Motor estabilizado de zoom táctil de 2 dedos + rechazo de palma + gestos 2 dedos Undo / 3 dedos Redo
+    // Motor de zoom táctil focal a 2 dedos (arquitectura idéntica al Modo Estudio + bloqueo de par + rechazo de palma con stylus)
     const canvasEl = $(".full-bleed-canvas");
     if (canvasEl) {
       const activeTouches = new Map();
       const touchOrigins = new Map();
-      let pinchIds = null;      // Par bloqueado [idA, idB] para evitar saltos entre dedos
-      let pinchBase = null;     // { dist, zoom, panX, panY, midX, midY }
-      let startPinchDist = 0;
+      let pinchIds = null;      // Par bloqueado [idA, idB]
+      let lastDist = 0;
+      let lastMid = null;
       let singleLast = null;
       let maxTouchCount = 0;
       let touchStartT = 0;
       let movedGesture = false;
-      let zoomRaf = 0;
 
-      function isPalmTouch(e) {
-        if (sharedActivePenId !== null) return true;
-        const sincePen = Date.now() - lastPenActivityAt;
-        if (sincePen < 700) return true;
-        if (document.body.classList.contains("cz-pen-hover") && sincePen < 1050) return true;
-        if ((e.width && e.width > 38) || (e.height && e.height > 38)) return true;
-        return false;
+      // Rechazo de palma SOLO cuando el stylus está activo o acaba de levantar la punta (< 450 ms);
+      // jamás bloquea pulgares/dedos reales cuando el usuario hace pinch-to-zoom sin el lápiz.
+      function isPenBlockingTouch() {
+        return sharedActivePenId !== null || (Date.now() - lastPenActivityAt) < 450;
       }
 
       cancelTouchZoom = () => {
         activeTouches.clear();
         touchOrigins.clear();
         pinchIds = null;
-        pinchBase = null;
-        startPinchDist = 0;
+        lastDist = 0;
+        lastMid = null;
         singleLast = null;
         maxTouchCount = 0;
         movedGesture = false;
-        if (zoomRaf) { cancelAnimationFrame(zoomRaf); zoomRaf = 0; }
+        isMultiTouchPinching = false;
       };
 
-      function initPinchPair() {
+      function syncPinchPair() {
         const entries = Array.from(activeTouches.entries());
-        if (entries.length < 2) { pinchIds = null; pinchBase = null; return; }
-        pinchIds = [entries[0][0], entries[1][0]];
-        const p0 = entries[0][1], p1 = entries[1][1];
-        const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-        startPinchDist = dist;
-        pinchBase = null; // Se fija tras superar la zona muerta de 18 px para cero vibración inicial
+        if (entries.length < 2) {
+          pinchIds = null;
+          lastDist = 0;
+          lastMid = null;
+          return false;
+        }
+        if (!pinchIds || !activeTouches.has(pinchIds[0]) || !activeTouches.has(pinchIds[1])) {
+          pinchIds = [entries[0][0], entries[1][0]];
+          const p0 = entries[0][1], p1 = entries[1][1];
+          lastDist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+          lastMid = { x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5 };
+        }
+        return true;
       }
 
       on(canvasEl, "pointerdown", e => {
@@ -3637,7 +3681,7 @@ const CzEditor = (() => {
           return;
         }
         if (e.pointerType !== "touch") return;
-        if (isPalmTouch(e)) {
+        if (isPenBlockingTouch()) {
           cancelTouchZoom();
           return;
         }
@@ -3647,16 +3691,17 @@ const CzEditor = (() => {
           touchStartT = Date.now();
           maxTouchCount = 1;
           movedGesture = false;
+          isMultiTouchPinching = false;
           pinchIds = null;
-          pinchBase = null;
-          startPinchDist = 0;
+          lastDist = 0;
+          lastMid = null;
           singleLast = { x: e.clientX, y: e.clientY, id: e.pointerId };
-        } else {
+        } else if (activeTouches.size >= 2) {
           maxTouchCount = Math.max(maxTouchCount, activeTouches.size);
+          isMultiTouchPinching = true;
           singleLast = null;
-          if (!pinchIds || !activeTouches.has(pinchIds[0]) || !activeTouches.has(pinchIds[1])) {
-            initPinchPair();
-          }
+          cancelSingleCanvasGesture();
+          syncPinchPair();
         }
       }, { capture: true });
 
@@ -3667,61 +3712,52 @@ const CzEditor = (() => {
           return;
         }
         if (e.pointerType !== "touch" || !activeTouches.has(e.pointerId)) return;
-        if (isPalmTouch(e)) {
+        if (isPenBlockingTouch()) {
           cancelTouchZoom();
           return;
         }
         activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         const orig = touchOrigins.get(e.pointerId);
-        if (orig && Math.hypot(e.clientX - orig.x, e.clientY - orig.y) > 20) movedGesture = true;
+        if (orig && Math.hypot(e.clientX - orig.x, e.clientY - orig.y) > 14) movedGesture = true;
 
         if (activeTouches.size >= 2) {
           e.preventDefault();
-          if (!pinchIds || !activeTouches.has(pinchIds[0]) || !activeTouches.has(pinchIds[1])) {
-            initPinchPair();
-            return;
-          }
+          isMultiTouchPinching = true;
+          cancelSingleCanvasGesture();
+          if (!syncPinchPair()) return;
           const p0 = activeTouches.get(pinchIds[0]);
           const p1 = activeTouches.get(pinchIds[1]);
           const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-          if (dist < 30) return; // Evita falsos pellizcos de palma o dedos pegados
-          const midX = (p0.x + p1.x) * 0.5;
-          const midY = (p0.y + p1.y) * 0.5;
+          const mid = { x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5 };
 
-          if (!pinchBase) {
-            if (Math.abs(dist - startPinchDist) < 18 && ui.zoom <= 1.01) return;
-            movedGesture = true;
-            pinchBase = { dist, zoom: ui.zoom, panX: ui.panX, panY: ui.panY, midX, midY };
+          if (lastDist > 12 && lastMid && dist > 12) {
+            if (Math.abs(dist - lastDist) > 1.2) movedGesture = true;
+            const wrap = $("#czZoomWrap") || canvasEl;
+            const r = wrap.getBoundingClientRect();
+            const rawFactor = dist / lastDist;
+            const factor = Math.max(0.84, Math.min(1.20, rawFactor));
+            const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, ui.zoom * factor));
+            const scaleRatio = nextScale / ui.zoom;
+
+            const anchorX = mid.x - r.left;
+            const anchorY = mid.y - r.top;
+            ui.panX = anchorX - (anchorX - ui.panX) * scaleRatio + (mid.x - lastMid.x);
+            ui.panY = anchorY - (anchorY - ui.panY) * scaleRatio + (mid.y - lastMid.y);
+            ui.zoom = nextScale;
+            clampFolioPan();
+            applyFolioTransform();
           }
-
-          const wrap = $("#czZoomWrap") || canvasEl;
-          const r = wrap.getBoundingClientRect();
-          const targetScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchBase.zoom * (dist / Math.max(24, pinchBase.dist))));
-          // Suavizado exponencial antitemblor (68% respuesta inmediata + 32% inercia limpia)
-          const nextScale = ui.zoom + (targetScale - ui.zoom) * 0.68;
-          const baseAnchorX = pinchBase.midX - r.left;
-          const baseAnchorY = pinchBase.midY - r.top;
-          const totalRatio = nextScale / Math.max(0.1, pinchBase.zoom);
-
-          ui.panX = baseAnchorX - (baseAnchorX - pinchBase.panX) * totalRatio + (midX - pinchBase.midX);
-          ui.panY = baseAnchorY - (baseAnchorY - pinchBase.panY) * totalRatio + (midY - pinchBase.midY);
-          ui.zoom = nextScale;
-          clampFolioPan();
-          if (!zoomRaf) {
-            zoomRaf = requestAnimationFrame(() => {
-              zoomRaf = 0;
-              applyFolioTransform();
-            });
-          }
+          lastDist = dist;
+          lastMid = mid;
           return;
         }
 
-        // 1 dedo: paneo suave solo cuando hay zoom activo
+        // 1 dedo: paneo suave cuando hay zoom activo
         if (activeTouches.size === 1 && singleLast && singleLast.id === e.pointerId) {
           const dx = e.clientX - singleLast.x;
           const dy = e.clientY - singleLast.y;
           const onSelNote = e.target && e.target.dataset && e.target.dataset.id === ui.sel;
-          if (!onSelNote && movedGesture && ui.zoom > 1.01) {
+          if (!onSelNote && movedGesture && ui.zoom > 1.005) {
             e.preventDefault();
             ui.panX += dx;
             ui.panY += dy;
@@ -3734,12 +3770,13 @@ const CzEditor = (() => {
       }, { capture: true });
 
       const endTouch = e => {
-        if (e.pointerType !== "touch") return;
+        if (e.pointerType !== "touch" || !activeTouches.has(e.pointerId)) return;
         activeTouches.delete(e.pointerId);
         touchOrigins.delete(e.pointerId);
         if (activeTouches.size < 2) {
           pinchIds = null;
-          pinchBase = null;
+          lastDist = 0;
+          lastMid = null;
           if (activeTouches.size === 1) {
             const rem = Array.from(activeTouches.entries())[0];
             singleLast = { x: rem[1].x, y: rem[1].y, id: rem[0] };
@@ -3748,15 +3785,17 @@ const CzEditor = (() => {
         if (activeTouches.size === 0) {
           const dt = Date.now() - touchStartT;
           const cnt = maxTouchCount, moved = movedGesture;
-          singleLast = null; maxTouchCount = 0; movedGesture = false; startPinchDist = 0;
-          if (!moved && dt <= 420 && (Date.now() - lastPenActivityAt) > 700) {
+          singleLast = null; maxTouchCount = 0; movedGesture = false;
+          isMultiTouchPinching = false;
+          if (!moved && dt <= 420 && !isPenBlockingTouch()) {
             if (cnt === 2) { undo(); toast("Deshacer (2 dedos)"); }
             else if (cnt === 3) { redo(); toast("Rehacer (3 dedos)"); }
           }
         }
       };
-      on(canvasEl, "pointerup", endTouch, { capture: true });
-      on(canvasEl, "pointercancel", endTouch, { capture: true });
+      // Escuchar liberación en window para jamás dejar dedos fantasma si un dedo sale del contenedor
+      on(window, "pointerup", endTouch, { capture: true });
+      on(window, "pointercancel", endTouch, { capture: true });
 
       on(canvasEl, "wheel", e => {
         if (!e.ctrlKey && !e.metaKey) return;

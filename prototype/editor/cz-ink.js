@@ -127,7 +127,7 @@ const CzInk = (() => {
     const meanR = rCount ? (sumR / rCount) : 0;
     const hollowRatio = meanR > 0.5 ? (minR / meanR) : 0;
 
-    // 1. Punto real (staccato o puntillo)
+    // 1. Punto real estricto (staccato o puntillo): diminuto y compacto
     const isDot = w < sp * 0.55 && h < sp * 0.55 && pathLen < sp * 1.4;
 
     // 2. Tachado vigoroso real (NUNCA se dispara al rellenar una cabeza de negra)
@@ -176,18 +176,19 @@ const CzInk = (() => {
     const innerCount = Math.max(1, posSide + negSide);
     const sameSideRatio = Math.max(posSide, negSide) / innerCount;
 
-    // 4a. Arco curvo limpio (⌒ o ⌣) para ligadura de prolongación (tie) o fraseo (slur)
+    // 4a. Arco curvo pronunciado (⌒ o ⌣) para ligadura (tie/slur) — nunca roba barras largas ligeramente arqueadas
     const isArc = !isDot && !isVertical && !isFlaggedStem && !isScratch &&
-      dxEnd >= sp * 1.85 && w >= sp * 1.85 && h >= sp * 0.42 && h <= sp * 4.5 &&
-      maxArch >= sp * 0.45 && (maxArch / Math.max(1, dxEnd)) >= 0.13 &&
-      sameSideRatio >= 0.78 && xReversals === 0 && yReversals <= 1;
+      dxEnd >= sp * 1.85 && w >= sp * 1.85 && h >= sp * 0.55 && h <= sp * 4.5 &&
+      maxArch >= sp * 0.65 && (maxArch / Math.max(1, dxEnd)) >= 0.18 &&
+      sameSideRatio >= 0.84 && xReversals === 0 && yReversals <= 1;
 
-    // 4b. Línea horizontal/diagonal RECTA (barra de unión primaria o secundaria corta sobre 2 semicorcheas cercanas)
-    const isBeamLine = !isDot && !isVertical && !isFlaggedStem && !isArc &&
-      ((dxEnd >= sp * 1.65 && (dyEnd / (dxEnd || 1)) < 1.1) ||
-       (dxEnd >= sp * 1.15 && (dyEnd / (dxEnd || 1)) <= 0.45 && straightness > 0.82)) &&
-      (maxArch / Math.max(1, dxEnd)) < 0.14 &&
-      straightness > 0.78 && xReversals <= 1 && yReversals <= 1;
+    // 4b. Barra horizontal o ligeramente inclinada (beam): w > sp * 1.4, h < w * 0.65 (y barras parciales cortas >= 1.08·sp),
+    //     casi recta sin zigzags de tachado (tolera micro-ondulaciones verticales naturales en grupos de 3, 4 o más notas).
+    const isBeamLine = !isDot && !isVertical && !isFlaggedStem && !isScratch && !isArc &&
+      ((w > sp * 1.4 && h < w * 0.65) ||
+       (w >= sp * 1.08 && h <= w * 0.48 && straightness >= 0.80)) &&
+      dxEnd >= w * 0.72 && straightness >= 0.72 &&
+      (maxArch / Math.max(1, w)) < 0.20 && xReversals <= 1;
 
     // 4c. Dígito «3» manuscrito para tresillo (dos lóbulos hacia la derecha, inicio arriba y fin abajo separados)
     const isDigitThree = !isDot && !isVertical && !isFlaggedStem && !isScratch && !isArc && !isBeamLine &&
@@ -301,7 +302,12 @@ const CzInk = (() => {
       return { kind: "art", noteId: nearestNote.id, value: meta.art, confidence: cand.confidence, label: meta.name, glyph: meta.glyph, box: gBox };
     }
     if (meta.role === "dot" && nearestNote) {
-      return { kind: "dot", noteId: nearestNote.id, confidence: cand.confidence, label: "Puntillo", glyph: "•", box: gBox };
+      if (ms.length === 1 && ms[0].isDot &&
+          gBox.minX > nearestNote.x + sp * 0.55 && gBox.cx <= nearestNote.x + sp * 1.95 &&
+          Math.abs(gBox.cy - nearestNote.y) < sp * 0.85) {
+        return { kind: "dot", noteId: nearestNote.id, confidence: cand.confidence, label: "Puntillo", glyph: "•", box: gBox };
+      }
+      return null;
     }
     if (meta.role === "dyn") {
       if (meta.dyn) {
@@ -372,6 +378,19 @@ const CzInk = (() => {
     const inst = opts.instrument || "piano";
     const DUR_T = { w: 384, h: 192, q: 96, "8": 48, "16": 24, "32": 12, "64": 6 };
 
+    // ---- PASADA 1B: DESCARTAR MICRO-REBOTES DE PUNTA SOLAPADOS (elimina puntillos fantasma) ----
+    // Cualquier micro-trazo diminuto (isDot) que se solape o toque una cabeza, plica, corchete o barra
+    // es un rebote al apoyar/levantar el lápiz o retoque de cabeza — jamás un puntillo real.
+    items.forEach(it => {
+      if (!it.m.isDot) return;
+      const touchesOther = items.some(other => {
+        if (other === it || other.m.isDot) return false;
+        const gap = boxGap(it.m, other.m);
+        return gap.dx <= sp * 0.14 && gap.dy <= sp * 0.14;
+      });
+      if (touchesOther) it.used = true;
+    });
+
     // ---- PASADA 2A: TACHADO VIGOROSO (SCRATCH) → Borrar nota existente ----
     items.forEach(it => {
       if (it.used || !it.m.isScratch) return;
@@ -389,16 +408,18 @@ const CzInk = (() => {
       }
     });
 
-    // ---- PASADA 2B: TACHE (X) → 2 diagonales cruzadas sobre una nota existente ----
+    // ---- PASADA 2B: TACHE (X) → 2 diagonales cruzadas sobre una nota existente (nunca plica + barra) ----
     for (let i = 0; i < items.length; i++) {
       if (items[i].used) continue;
       const a = items[i].m;
+      if (a.isBeamLine || a.isVertical || a.isFlaggedStem || a.isDot) continue;
       const a0 = a.pts[0], a1 = a.pts[a.pts.length - 1];
       const aDiag = a.w > sp * 0.6 && a.h > sp * 0.6 && a.xReversals <= 1 && a.yReversals <= 1;
       if (!aDiag) continue;
       for (let j = i + 1; j < items.length; j++) {
         if (items[j].used) continue;
         const b = items[j].m;
+        if (b.isBeamLine || b.isVertical || b.isFlaggedStem || b.isDot) continue;
         const b0 = b.pts[0], b1 = b.pts[b.pts.length - 1];
         const bDiag = b.w > sp * 0.6 && b.h > sp * 0.6 && b.xReversals <= 1 && b.yReversals <= 1;
         if (!bDiag || !segmentsIntersect(a0, a1, b0, b1)) continue;
@@ -407,7 +428,7 @@ const CzInk = (() => {
         if (sA * sB >= 0) continue;
         const box = groupBox([a, b]);
         const target = findNearestNote(box.cx, box.cy, layout);
-        if (target.nearestNote && target.nearestDist < sp * 3.8) {
+        if (target.nearestNote && target.nearestDist < sp * 2.2) {
           items[i].used = true;
           items[j].used = true;
           actions.push({
@@ -516,7 +537,12 @@ const CzInk = (() => {
     const nearAnyStemTip = m => allStemsPre.some(st =>
       m.minX <= st.m.maxX + sp * 1.2 && m.maxX >= st.m.minX - sp * 0.8 &&
       (Math.abs(m.cy - st.m.minY) <= sp * 2.4 || Math.abs(m.cy - st.m.maxY) <= sp * 2.4)
-    );
+    ) || (layout || []).some(info => (info.notes || []).some(n => {
+      if (n.rest || !n.beamed) return false;
+      const sx = n.stemX !== undefined ? n.stemX : n.x;
+      const tipY = Math.abs((n.stemYBot || 0) - n.y) < Math.abs((n.stemYTop || 0) - n.y) ? n.stemYTop : n.stemYBot;
+      return m.minX <= sx + sp * 1.15 && m.maxX >= sx - sp * 1.15 && Math.abs(m.cy - tipY) <= sp * 2.2;
+    }));
     const outZoneItems = items.filter(it => {
       if (it.used || it.m.isVertical || it.m.isFlaggedStem || it.m.isBeamLine || it.m.isArc || it.m.isDigitThree) return false;
       if (nearAnyStemTip(it.m)) return false;
@@ -660,6 +686,15 @@ const CzInk = (() => {
         const m = it.m;
         if (m.isVertical || m.isFlaggedStem || m.isDot || m.isBeamLine || m.isArc || m.isDigitThree || m.isScratch || m.isClosedOval) return;
         if (m.w > sp * 2.5 || m.h > sp * 2.6) return;
+        // Si un trazo horizontal abarca 2+ plicas, es una barra parcial/secundaria (Pasada 4F), NUNCA un corchete individual
+        if (m.w > sp * 1.1 && m.h < m.w * 0.65) {
+          const spannedStems = stemItems.filter(os => {
+            const osx = os.m.isFlaggedStem ? (os.m.minX + sp * 0.25) : os.m.cx;
+            return osx >= m.minX - sp * 0.48 && osx <= m.maxX + sp * 0.48 &&
+              m.cy >= os.m.minY - sp * 2.4 && m.cy <= os.m.maxY + sp * 2.4;
+          }).length;
+          if (spannedStems >= 2) return;
+        }
         const inFlagZone = stemUp
           ? (m.cy >= tipY - sp * 0.9 && m.cy <= tipY + sp * 3.2 && m.cy < headEndY - sp * 0.9)
           : (m.cy <= tipY + sp * 0.9 && m.cy >= tipY - sp * 3.2 && m.cy > headEndY + sp * 0.9);
@@ -813,16 +848,24 @@ const CzInk = (() => {
     // Marcar todas las cabezas ya incorporadas a noteNodes como usadas
     noteNodes.forEach(nd => nd.heads.forEach(h => h.its.forEach(i => { i.used = true; })));
 
-    // 4D. Vincular puntillos (DOT) a la derecha de cada nodo de nota (y staccato encima/debajo)
+    // 4D. Vincular puntillos (DOT) con geometría estricta anti-fantasma:
+    //     - Trazo diminuto separado (isDot) colocado explícitamente a la DERECHA de la cabeza y la plica
+    //       (dot.minX > head.maxX con brecha limpia, sin solaparse jamás con cabeza, plica, corchete ni barra).
+    //     - Centro vertical alineado con la cabeza (|dot.cy - head.cy| < sp * 0.85).
+    const sortedForDots = noteNodes.slice().sort((a, b) => a.x - b.x);
     items.forEach(it => {
       if (it.used || !it.m.isDot) return;
       let attached = false;
-      for (let k = 0; k < noteNodes.length; k++) {
-        const nd = noteNodes[k];
-        const minY = Math.min(...nd.heads.map(h => h.y));
-        const maxY = Math.max(...nd.heads.map(h => h.y));
-        // Puntillo a la derecha de la cabeza
-        if (it.m.cx > nd.x + sp * 0.35 && it.m.cx < nd.x + sp * 2.1 && it.m.cy >= minY - sp * 1.1 && it.m.cy <= maxY + sp * 1.1) {
+      for (let k = 0; k < sortedForDots.length; k++) {
+        const nd = sortedForDots[k];
+        const headMaxX = Math.max(...nd.heads.map(h => Math.max(...h.its.map(i => i.m.maxX))));
+        const rightEdgeX = nd.stem ? Math.max(headMaxX, nd.stem.m.maxX) : headMaxX;
+        const closestHead = nd.heads.reduce((best, h) => Math.abs(it.m.cy - h.y) < Math.abs(it.m.cy - best.y) ? h : best, nd.heads[0]);
+        const nextNd = sortedForDots[k + 1];
+        const clearFromHeadAndStem = it.m.minX > headMaxX && it.m.minX >= rightEdgeX + sp * 0.14;
+        const withinRightRange = it.m.cx <= rightEdgeX + sp * 1.85 && (!nextNd || it.m.maxX < nextNd.x - sp * 0.45);
+        const alignedVertically = Math.abs(it.m.cy - closestHead.y) < sp * 0.85;
+        if (clearFromHeadAndStem && withinRightRange && alignedVertically) {
           nd.dots = Math.min(2, nd.dots + 1);
           nd.extraStrokeIdxs.push(it.idx);
           it.used = true;
@@ -831,26 +874,45 @@ const CzInk = (() => {
         }
       }
       if (!attached) {
-        // Punto sobre/bajo nota existente en layout → Staccato
         const { nearestNote, nearestDist } = findNearestNote(it.m.cx, it.m.cy, layout);
-        if (nearestNote && Math.abs(nearestNote.x - it.m.cx) < sp * 1.6 && nearestDist < sp * 3.4) {
-          it.used = true;
-          actions.push({
-            strokeIdxs: [it.idx],
-            kind: "staccato",
-            noteId: nearestNote.id,
-            confidence: 0.94,
-            label: "Punto → Staccato",
-            box: groupBox([it.m])
-          });
+        if (nearestNote) {
+          // Puntillo explícito a la derecha de una nota ya existente
+          if (it.m.minX > nearestNote.x + sp * 0.55 && it.m.cx <= nearestNote.x + sp * 1.95 && Math.abs(it.m.cy - nearestNote.y) < sp * 0.85) {
+            it.used = true;
+            actions.push({
+              strokeIdxs: [it.idx],
+              kind: "dot",
+              noteId: nearestNote.id,
+              confidence: 0.94,
+              label: "Puntillo",
+              glyph: "•",
+              box: groupBox([it.m])
+            });
+            return;
+          }
+          // Punto claramente encima o debajo de nota existente → Staccato
+          if (Math.abs(nearestNote.x - it.m.cx) < sp * 1.25 && Math.abs(it.m.cy - nearestNote.y) >= sp * 0.9 && nearestDist < sp * 3.4) {
+            it.used = true;
+            actions.push({
+              strokeIdxs: [it.idx],
+              kind: "staccato",
+              noteId: nearestNote.id,
+              confidence: 0.94,
+              label: "Punto → Staccato",
+              box: groupBox([it.m])
+            });
+            return;
+          }
         }
+        // Cualquier otro micro-punto aislado se descarta como rebote accidental (jamás activa puntillo fantasma)
+        it.used = true;
       }
     });
 
-    // 4E. Vincular corchetes cortos (flags) pegados al extremo libre de una plica (excluyendo «3» de tresillo y arcos)
+    // 4E. Vincular corchetes cortos (flags) pegados al extremo libre de una plica (excluyendo barras, «3» y arcos)
     items.forEach(it => {
       if (it.used || it.m.isDot || it.m.isVertical || it.m.isFlaggedStem || it.m.isBeamLine || it.m.isArc || it.m.isDigitThree || it.m.isClosedOval || it.m.isScratch) return;
-      if (it.m.w > sp * 2.2 || it.m.h > sp * 2.4) return;
+      if (it.m.w > sp * 2.0 || it.m.h > sp * 2.4) return;
       for (let k = 0; k < noteNodes.length; k++) {
         const nd = noteNodes[k];
         if (!nd.stem) continue;
@@ -867,32 +929,41 @@ const CzInk = (() => {
       }
     });
 
-    // 4F. Vincular BARRAS DE UNIÓN (BEAM_LINE) ordenadas de más larga (primaria) a más corta (secundaria/stub) sobre:
-    //     (i) notas recién escritas en este MISMO compás (noteNodes), o
-    //     (ii) notas ya grabadas en el layout (con subdivisión progresiva 8→16→32→64 en el mismo lote o tras pausa)
+    // 4F. Reconocimiento real de BARRAS HORIZONTALES/DIAGONALES (beamStrokes) para 2, 3, 4+ notas y ritmos combinados:
+    //     - Regla de conteo por nota: 1 barra → "8", 2 barras → "16", 3 barras → "32", 4 barras → "64".
+    //     - Funciona tanto en el lote pendiente (noteNodes) como RETROACTIVAMENTE sobre notas recién escritas en el compás.
     const newlyBeamedNoteIds = new Set();
+    const retroGroups = new Map(); // groupKey -> { mi, vi, noteOrder: Map<id, noteMeta>, counts: Map<id, number>, strokeIdxs: [], ms: [] }
     const sortedBeamItems = beamItems.slice().sort((a, b) => b.m.w - a.m.w);
+
     sortedBeamItems.forEach(bIt => {
       if (bIt.used) return;
       const m = bIt.m;
       const p0 = m.pts[0], p1 = m.pts[m.pts.length - 1];
-      const padX = m.w < sp * 2.0 ? sp * 0.45 : sp * 0.78;
-      const leftX = Math.min(p0.x, p1.x) - padX;
-      const rightX = Math.max(p0.x, p1.x) + padX;
+      const tolX = m.w < sp * 2.2 ? sp * 0.50 : sp * 0.80;
+      const leftX = m.minX - tolX;
+      const rightX = m.maxX + tolX;
 
-      // (i) Buscar nodos nuevos en este mismo compás atravesados por la barra
+      // (i) Conteo por nota sobre nodos recién escritos en este lote (2, 3, 4+ notas y barras parciales)
       const spannedNew = noteNodes.filter(nd => {
         const sx = nd.stem ? (nd.stem.m.isFlaggedStem ? nd.stem.m.minX + sp * 0.25 : nd.stem.m.cx) : nd.x;
-        if (sx < leftX || sx > rightX) return false;
-        const t = (sx - p0.x) / ((p1.x - p0.x) || 1);
+        const inX = (nd.x >= leftX && nd.x <= rightX) || (sx >= leftX && sx <= rightX);
+        if (!inX) return false;
+        const refX = (sx >= leftX && sx <= rightX) ? sx : nd.x;
+        const t = (refX - p0.x) / ((p1.x - p0.x) || 1);
         const lineY = p0.y + Math.max(0, Math.min(1, t)) * (p1.y - p0.y);
-        const yTop = nd.stem ? nd.stem.m.minY : (Math.min(...nd.heads.map(h => h.y)) - sp * 3.5);
-        const yBot = nd.stem ? nd.stem.m.maxY : (Math.max(...nd.heads.map(h => h.y)) + sp * 3.5);
-        return lineY >= yTop - sp * 1.65 && lineY <= yBot + sp * 1.65;
+        const yTop = nd.stem ? nd.stem.m.minY : (Math.min(...nd.heads.map(h => h.y)) - sp * 3.8);
+        const yBot = nd.stem ? nd.stem.m.maxY : (Math.max(...nd.heads.map(h => h.y)) + sp * 3.8);
+        // Margen vertical amplio (±2.85·sp) para apilar cómodamente 2, 3 o 4 barras paralelas (semicorcheas/fusas)
+        return lineY >= yTop - sp * 2.85 && lineY <= yBot + sp * 2.85;
       }).sort((a, b) => a.x - b.x);
 
       if (spannedNew.length >= 2) {
-        const gid = spannedNew.find(n => n.beamGroup)?.beamGroup || ("bg-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5));
+        const existingGids = [...new Set(spannedNew.map(n => n.beamGroup).filter(Boolean))];
+        const gid = existingGids[0] || ("bg-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5));
+        if (existingGids.length > 1) {
+          noteNodes.forEach(nd => { if (existingGids.includes(nd.beamGroup)) nd.beamGroup = gid; });
+        }
         spannedNew.forEach(nd => {
           nd.beamCount++;
           nd.beamGroup = gid;
@@ -901,57 +972,69 @@ const CzInk = (() => {
         bIt.used = true;
         return;
       }
-      if (spannedNew.length === 1 && m.w <= sp * 1.85) {
-        // Barra parcial horizontal (1.15–1.85·sp) tocando una sola plica (ej. ♪. 𝅘𝅥𝅯 o síncopa 𝅘𝅥𝅯 ♪ 𝅘𝅥𝅯)
+      if (spannedNew.length === 1 && m.w <= sp * 1.95) {
+        // Barra parcial horizontal corta tocando una sola plica (ej. ♪. 𝅘𝅥𝅯 o síncopa 𝅘𝅥𝅯 ♪ 𝅘𝅥𝅯)
         spannedNew[0].stubs++;
         spannedNew[0].extraStrokeIdxs.push(bIt.idx);
         bIt.used = true;
         return;
       }
 
-      // (ii) Buscar notas ya grabadas en layout
+      // (ii) Actualización RETROACTIVA sobre notas ya escritas en el pentagrama (incl. compás contiguo del mismo sistema)
       const BEAMABLE = new Set(["q", "8", "16", "32", "64"]);
-      for (let li = 0; li < (layout || []).length; li++) {
-        const info = layout[li];
-        const matched = (info.notes || []).filter(n => {
-          if (n.rest || !BEAMABLE.has(n.dur)) return false;
+      const candidateNotes = [];
+      (layout || []).forEach(info => {
+        const stY0 = info.stave ? info.stave.getYForLine(0) : 0;
+        (info.notes || []).forEach(n => {
+          if (n.rest || !BEAMABLE.has(n.dur)) return;
           const sx = n.stemX !== undefined ? n.stemX : n.x;
-          if (sx < leftX || sx > rightX) return false;
-          const t = (sx - p0.x) / ((p1.x - p0.x) || 1);
+          const inX = (n.x >= leftX && n.x <= rightX) || (sx >= leftX && sx <= rightX);
+          if (!inX) return;
+          const refX = (sx >= leftX && sx <= rightX) ? sx : n.x;
+          const t = (refX - p0.x) / ((p1.x - p0.x) || 1);
           const lineY = p0.y + Math.max(0, Math.min(1, t)) * (p1.y - p0.y);
-          const yTop = n.stemYTop !== undefined ? n.stemYTop : (n.y - sp * 3.5);
-          const yBot = n.stemYBot !== undefined ? n.stemYBot : (n.y + sp * 3.5);
-          return lineY >= yTop - sp * 1.65 && lineY <= yBot + sp * 1.65;
-        });
-        if (matched.length >= 2) {
-          const vi = matched[0].vi;
-          const sameVoice = matched.filter(n => n.vi === vi).sort((a, b) => a.idx - b.idx);
-          if (sameVoice.length >= 2) {
-            const alreadyBeamed = sameVoice.every(n => n.beamed || newlyBeamedNoteIds.has(n.id));
-            sameVoice.forEach(n => newlyBeamedNoteIds.add(n.id));
-            bIt.used = true;
-            actions.push({
-              strokeIdxs: [bIt.idx],
-              kind: "beam",
-              mi: info.mi,
-              vi,
-              noteIds: sameVoice.map(n => n.id),
-              alreadyBeamed,
-              confidence: 0.95,
-              label: alreadyBeamed
-                ? `Barra adicional → Subdividir ${sameVoice.length} notas`
-                : `Línea diagonal → Agrupar ${sameVoice.length} notas`,
-              box: groupBox([m])
-            });
-            return;
+          const yTop = n.stemYTop !== undefined ? n.stemYTop : (n.y - sp * 3.8);
+          const yBot = n.stemYBot !== undefined ? n.stemYBot : (n.y + sp * 3.8);
+          if (lineY >= yTop - sp * 2.85 && lineY <= yBot + sp * 2.85) {
+            candidateNotes.push({ ...n, mi: info.mi, sysY0: Math.round(stY0 / 20) });
           }
+        });
+      });
+
+      if (candidateNotes.length >= 2) {
+        const vi = candidateNotes[0].vi;
+        const sysY0 = candidateNotes[0].sysY0;
+        const sameVoice = candidateNotes
+          .filter(n => n.vi === vi && n.sysY0 === sysY0)
+          .sort((a, b) => (a.mi - b.mi) || (a.idx - b.idx));
+        if (sameVoice.length >= 2) {
+          const baseMi = sameVoice[0].mi;
+          const gKey = `${sysY0}:v${vi}`;
+          let rg = null;
+          for (const existing of retroGroups.values()) {
+            if (existing.vi === vi && existing.sysY0 === sysY0 && sameVoice.some(n => existing.counts.has(n.id))) {
+              rg = existing;
+              break;
+            }
+          }
+          if (!rg) {
+            rg = { mi: baseMi, vi, sysY0, notesById: new Map(), counts: new Map(), strokeIdxs: [], ms: [] };
+            retroGroups.set(gKey + ":" + retroGroups.size, rg);
+          }
+          if (baseMi < rg.mi) rg.mi = baseMi;
+          sameVoice.forEach(n => {
+            rg.notesById.set(n.id, n);
+            rg.counts.set(n.id, (rg.counts.get(n.id) || 0) + 1);
+            newlyBeamedNoteIds.add(n.id);
+          });
+          rg.strokeIdxs.push(bIt.idx);
+          rg.ms.push(m);
+          bIt.used = true;
         }
       }
     });
 
-    // 4F-bis. Consolidar barras parciales/mixtas (galopas ♪♬, síncopa 𝅘𝅥𝅯♪𝅘𝅥𝅯, puntillo ♪.𝅘𝅥𝅯, lombardo 𝅘𝅥𝅯♪., siciliana ♪.𝅘𝅥𝅯♪):
-    //         En nodos que ya recibieron una barra primaria (beamGroup), cualquier stub izquierdo o flag derecho
-    //         se suma a beamCount solo en esa nota (subdividiéndola a 16/32/64 dentro del mismo grupo barrado).
+    // 4F-bis. Consolidar barras parciales/mixtas en lote pendiente
     noteNodes.forEach(nd => {
       if (nd.beamGroup) {
         if (nd.stubs > 0) { nd.beamCount += nd.stubs; nd.stubs = 0; }
@@ -962,7 +1045,7 @@ const CzInk = (() => {
       }
     });
 
-    // También soportar dibujar un gancho/barra parcial corta sobre 1 sola nota ya barrada (o recién barrada en este lote)
+    // Incorporar ganchos/barras parciales cortas sobre 1 sola nota en actualización retroactiva
     items.forEach(it => {
       if (it.used || it.m.isDot || it.m.isVertical || it.m.isArc || it.m.isDigitThree || it.m.isScratch || it.m.isClosedOval) return;
       const m = it.m;
@@ -972,25 +1055,62 @@ const CzInk = (() => {
           if (n.rest || !(n.beamed || newlyBeamedNoteIds.has(n.id))) return false;
           const sx = n.stemX !== undefined ? n.stemX : n.x;
           const tipY = Math.abs((n.stemYBot || 0) - n.y) < Math.abs((n.stemYTop || 0) - n.y) ? n.stemYTop : n.stemYBot;
-          return m.minX <= sx + sp * 1.15 && m.maxX >= sx - sp * 1.15 && Math.abs(m.cy - tipY) <= sp * 1.95 && Math.abs(m.cy - n.y) >= sp * 1.15;
+          return m.minX <= sx + sp * 1.15 && m.maxX >= sx - sp * 1.15 && Math.abs(m.cy - tipY) <= sp * 2.4 && Math.abs(m.cy - n.y) >= sp * 1.15;
         });
         if (hitN) {
           it.used = true;
-          actions.push({
-            strokeIdxs: [it.idx],
-            kind: "beam",
-            mi: layout[li].mi,
-            vi: hitN.vi,
-            noteIds: [hitN.id],
-            alreadyBeamed: true,
-            partial: true,
-            confidence: 0.94,
-            label: "Barra parcial → Subdividir nota",
-            box: groupBox([m])
-          });
+          let attachedToGroup = false;
+          for (const rg of retroGroups.values()) {
+            if (rg.counts.has(hitN.id)) {
+              rg.counts.set(hitN.id, rg.counts.get(hitN.id) + 1);
+              rg.strokeIdxs.push(it.idx);
+              rg.ms.push(m);
+              attachedToGroup = true;
+              break;
+            }
+          }
+          if (!attachedToGroup) {
+            actions.push({
+              strokeIdxs: [it.idx],
+              kind: "beam",
+              mi: layout[li].mi,
+              vi: hitN.vi,
+              noteIds: [hitN.id],
+              beamCountsByNoteId: { [hitN.id]: 1 },
+              alreadyBeamed: true,
+              partial: true,
+              confidence: 0.94,
+              label: "Barra parcial → Subdividir nota",
+              box: groupBox([m])
+            });
+          }
           return;
         }
       }
+    });
+
+    // Emitir las acciones retroactivas consolidadas con conteo exacto de barras por nota
+    retroGroups.forEach(rg => {
+      const ordered = Array.from(rg.notesById.values()).sort((a, b) => (a.mi - b.mi) || (a.idx - b.idx));
+      const beamCountsByNoteId = {};
+      ordered.forEach(n => { beamCountsByNoteId[n.id] = rg.counts.get(n.id) || 1; });
+      const alreadyBeamed = ordered.every(n => n.beamed);
+      const maxBeams = Math.max(...Object.values(beamCountsByNoteId));
+      const figName = maxBeams >= 3 ? "fusas" : maxBeams === 2 ? "semicorcheas" : "corcheas";
+      actions.push({
+        strokeIdxs: rg.strokeIdxs,
+        kind: "beam",
+        mi: rg.mi,
+        vi: rg.vi,
+        noteIds: ordered.map(n => n.id),
+        beamCountsByNoteId,
+        alreadyBeamed,
+        confidence: 0.96,
+        label: alreadyBeamed
+          ? `Barra adicional → Subdividir ${ordered.length} notas`
+          : `Barras (${maxBeams}) → ${ordered.length} ${figName}`,
+        box: groupBox(rg.ms)
+      });
     });
 
     // 4G. ARCOS CURVOS (⌒ / ⌣) → Ligadura de prolongación (Tie, misma altura) o de fraseo (Slur, distinta altura)

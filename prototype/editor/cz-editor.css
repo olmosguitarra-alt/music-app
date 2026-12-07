@@ -127,13 +127,14 @@
 .cz-ink-canvas.active-ink { pointer-events: auto; cursor: crosshair; }
 .cz-ink-canvas.inking-capture { pointer-events: auto; touch-action: none; }
 
-/* Mientras el stylus sobrevuela o traza, se bloquea scroll/pointercancel solo en el lienzo musical;
-   al tocar con el dedo se quita cz-pen-hover para mantener scroll y pinch-to-zoom 100% nativos. */
-body.cz-pen-hover #mode-editor .cz-ed-svgwrap svg,
-body.cz-pen-hover #mode-editor .cz-ink-canvas,
-body.cz-inking #mode-editor .cz-ed-svgwrap svg,
-body.cz-inking #mode-editor .cz-ink-canvas,
-body.cz-inking #mode-editor .cz-ed-staff {
+#mode-editor .full-bleed-canvas,
+#mode-editor .cz-zoom-wrap,
+#mode-editor .score-folio.cz-ed-letter,
+#mode-editor .cz-ed-staff,
+#mode-editor .cz-ed-stage,
+#mode-editor .cz-ed-svgwrap,
+#mode-editor .cz-ed-svgwrap svg,
+#mode-editor .cz-ink-canvas {
   touch-action: none !important;
 }
 
