@@ -331,15 +331,14 @@ body.cz-inking #mode-editor .cz-ed-staff {
   transform: translateY(-50%);
   z-index: 55;
   width: 54px;
-  max-height: calc(100dvh - 168px);
+  max-height: calc(100dvh - 140px);
   border-radius: 27px;
   padding: 6px 5px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  overflow-y: auto;
-  overflow-x: hidden;
+  gap: 3px;
+  overflow: hidden;
   scrollbar-width: none;
   user-select: none;
   -webkit-user-select: none;
@@ -348,9 +347,24 @@ body.cz-inking #mode-editor .cz-ed-staff {
 }
 .cz-ed-entrybar.free-pos {
   transform: none !important;
-  max-height: calc(100dvh - 76px);
+  max-height: calc(100dvh - 72px);
 }
-.cz-ed-entrybar::-webkit-scrollbar { display: none; }
+.cz-ed-entrybar::-webkit-scrollbar,
+.cz-eb-main::-webkit-scrollbar { display: none; }
+
+/* El área central desplaza internamente si falta altura, manteniendo SIEMPRE visibles los botones superior e inferior */
+.cz-eb-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+
+@media (max-height: 860px) {
+  .cz-ed-entrybar[data-layout="col1"] .cz-eb-btn { height: 32px; }
+  .cz-ed-entrybar[data-layout="col1"] .cz-eb-div { margin: 1.5px 0; }
+}
 
 /* Botón superior (arrastre libre / doble clic restaura) y botón inferior (cambio de forma) */
 .cz-eb-ctrl {
