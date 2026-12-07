@@ -2788,8 +2788,8 @@ const CzEditor = (() => {
     }
 
     function endInkingState() {
-      document.body.classList.remove("cz-inking");
-      canvas.classList.remove("inking-capture");
+      if (document.body.classList.contains("cz-inking")) document.body.classList.remove("cz-inking");
+      if (canvas.classList.contains("inking-capture")) canvas.classList.remove("inking-capture");
       if (liveRaf) { cancelAnimationFrame(liveRaf); liveRaf = 0; }
       activePenId = null;
       sharedActivePenId = null;
@@ -3136,6 +3136,7 @@ const CzEditor = (() => {
         return;
       }
       if (e && e.pointerType === "pen") lastPenActivityAt = Date.now();
+      if (!activePts && activePenId === null) return;
       if (e && activePenId !== null && e.pointerId !== activePenId) return;
       endInkingState();
       if (!activePts) return;
@@ -3905,7 +3906,15 @@ const CzEditor = (() => {
 
     let rt;
     on(window, "resize", () => { clearTimeout(rt); rt = setTimeout(() => visible() && render(), 150); });
-    const mo = new MutationObserver(() => { if (visible()) render(); });
+    const getPaletteKey = () => Array.from(document.body.classList).filter(c => c.startsWith("palette-")).sort().join("|");
+    let lastPaletteKey = getPaletteKey();
+    const mo = new MutationObserver(() => {
+      const nextKey = getPaletteKey();
+      if (nextKey !== lastPaletteKey) {
+        lastPaletteKey = nextKey;
+        if (visible()) render();
+      }
+    });
     mo.observe(document.body, { attributes: true, attributeFilter: ["class"] });
     cleanups.push(() => mo.disconnect());
     const vo = new MutationObserver(() => { if (visible()) render(); });
