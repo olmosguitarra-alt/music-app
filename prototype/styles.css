@@ -17507,7 +17507,7 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
    ========================================================================== */
 .pdf-tool-studio-card {
   width: min(780px, 95vw);
-  max-height: 92dvh;
+  max-height: calc(100dvh - 24px);
   background: color-mix(in srgb, var(--card-bg) 97%, var(--bg-canvas));
   border: 0.75px solid var(--glass-border);
   border-radius: 18px;
@@ -17515,6 +17515,17 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.pdf-scan-studio-card,
+.pdf-crop-studio-card {
+  height: min(88dvh, 760px);
+}
+
+.pdf-tool-studio-card > .pdf-preview-head,
+.pdf-tool-studio-card > .pdf-scan-controls,
+.pdf-tool-studio-card > .pdf-crop-footer {
+  flex: 0 0 auto;
 }
 
 .pdf-crop-head-left {
@@ -17580,10 +17591,9 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
 
 /* Lienzo interactivo de Recorte */
 .pdf-crop-stage {
-  flex: 1 1 auto;
-  min-height: 260px;
-  max-height: calc(92dvh - 150px);
-  padding: 16px;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -17595,9 +17605,11 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
 
 .pdf-crop-canvas-wrap {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   max-width: 100%;
-  max-height: calc(92dvh - 182px);
+  max-height: 100%;
   line-height: 0;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
   border-radius: 4px;
@@ -17607,9 +17619,10 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
 .pdf-crop-canvas {
   display: block;
   max-width: 100%;
-  max-height: calc(92dvh - 182px);
+  max-height: 100%;
   width: auto;
   height: auto;
+  object-fit: contain;
   background: #ffffff;
 }
 
@@ -17724,10 +17737,9 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
 
 /* Estudio de Escaneo con Cámara */
 .pdf-scan-stage {
-  flex: 1 1 auto;
-  min-height: 250px;
-  max-height: calc(92dvh - 210px);
-  padding: 16px;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 10px 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -17796,13 +17808,16 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   justify-content: center;
   width: 100%;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .pdf-scan-preview-canvas {
   max-width: 100%;
-  max-height: calc(92dvh - 240px);
+  max-height: 100%;
   width: auto;
   height: auto;
+  object-fit: contain;
   background: #ffffff;
   border-radius: 6px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
@@ -17876,9 +17891,24 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
 
 @media (max-width: 640px) {
   .pdf-tool-studio-card {
-    width: 96vw;
-    max-height: 92dvh;
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 20px);
+    max-height: calc(100dvh - 20px);
     border-radius: 15px;
+  }
+
+  .pdf-scan-stage {
+    padding: 8px 10px;
+  }
+
+  .pdf-scan-controls {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .pdf-scan-mini-thumb {
+    width: 38px;
+    height: 50px;
   }
 
   .pdf-crop-head-left {
@@ -17889,7 +17919,7 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
-    padding: 9px 10px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
   }
 
   .pdf-crop-scope-pills {
@@ -17912,10 +17942,19 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
+    gap: 6px;
+  }
+
+  .pdf-scan-footer .pdf-submodal-btn {
+    padding: 0 10px;
+    font-size: 11.5px;
+    height: 34px;
+    white-space: nowrap;
   }
 
   .pdf-scan-footer .pdf-crop-foot-actions {
     width: auto;
+    gap: 6px;
   }
 }
 
