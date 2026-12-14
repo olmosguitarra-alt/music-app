@@ -1460,7 +1460,7 @@ function renderWorkshopPageStrip() {
       for (let s = 0; s < 8; s++) {
         const y0 = 26 + s * 32;
         for (let l = 0; l < 5; l++) {
-          const y = y0 + l * 3.2;
+          const y = y0 + l * 2.55;
           lines += `<line x1="16" y1="${y}" x2="184" y2="${y}" stroke="#1f1b18" stroke-width="0.6"/>`;
         }
       }
@@ -1615,8 +1615,8 @@ function drawVectorStavesOnPdfLibPage(pdfPage, dims) {
   const marginTop = Math.max(64, height * 0.09);
   const marginBottom = Math.max(54, height * 0.075);
   const numStaves = 8;
-  // Rastral profesional cómodo para escritura musical a mano / stylus (~7 pt entre líneas)
-  const lineGap = Math.max(6.2, Math.min(7.6, height * 0.0085));
+  // Rastral editorial estándar (-20% de aire interno entre líneas para mayor densidad musical por pentagrama)
+  const lineGap = Math.max(5.0, Math.min(6.1, height * 0.0068));
   const staffHeight = lineGap * 4;
   const usableH = Math.max(160, height - marginTop - marginBottom - staffHeight);
   const staffStep = numStaves > 1 ? usableH / (numStaves - 1) : 0;
