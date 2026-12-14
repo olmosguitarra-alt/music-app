@@ -1442,6 +1442,7 @@ function renderWorkshopPageStrip() {
     const isSel = isPdfExtractMode ? selectedWorkshopPages.has(p) : focusedWorkshopPage === p;
     const isExtractChecked = isPdfExtractMode && selectedWorkshopPages.has(p);
     const isBlank = item.kind === "blank";
+    const isStaffSheet = item.kind === "staff" || (isBlank && item.sheetType === "staff");
     const rot = item.rotation || 0;
     const srcPageNum = item.sourcePage || p;
     const measureStart = (srcPageNum - 1) * 16 + 1;
@@ -1454,30 +1455,35 @@ function renderWorkshopPageStrip() {
         ? draft.thumbDataUrl
         : "";
 
-    const isStaffSheet = isBlank && item.sheetType === "staff";
-    const sheetPreviewHtml = isBlank
-      ? isStaffSheet
+    const buildClean8StaffSvgHtml = () => {
+      let lines = "";
+      for (let s = 0; s < 8; s++) {
+        const y0 = 26 + s * 32;
+        for (let l = 0; l < 5; l++) {
+          const y = y0 + l * 3.2;
+          lines += `<line x1="16" y1="${y}" x2="184" y2="${y}" stroke="#1f1b18" stroke-width="0.6"/>`;
+        }
+      }
+      return `<svg viewBox="0 0 200 282" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${lines}</svg>`;
+    };
+
+    const sheetPreviewHtml =
+      draft.isRealPdf && draft.pdfBytes && !isBlank
         ? `
-        <div class="folio-preview-sheet pdf-thumb-folio-sheet is-blank-sheet is-staff-sheet" style="transform: rotate(${rot}deg)">
-          <div class="staff-sheet-preview-lines">
-            <div class="mini-staff-bar"></div>
-            <div class="mini-staff-bar"></div>
-            <div class="mini-staff-bar"></div>
-            <div class="mini-staff-bar"></div>
-            <div class="mini-staff-bar"></div>
-          </div>
-          <span class="staff-sheet-tag">Pautada</span>
-        </div>
-      `
-        : `
-        <div class="folio-preview-sheet pdf-thumb-folio-sheet is-blank-sheet" style="transform: rotate(${rot}deg)">
-          <div class="blank-sheet-inner"><span>Hoja en blanco</span></div>
-        </div>
-      `
-      : draft.isRealPdf && draft.pdfBytes
-      ? `
         <div class="folio-preview-sheet pdf-thumb-folio-sheet has-real-thumb" style="transform: rotate(${rot}deg)">
           <img data-pdf-page-img="${p}" src="${pageThumbSrc}" alt="Pág ${p}" class="real-pdf-thumb-img ${pageThumbSrc ? "" : "is-loading-thumb"}" />
+        </div>
+      `
+        : isStaffSheet
+        ? `
+        <div class="folio-preview-sheet pdf-thumb-folio-sheet is-blank-sheet is-staff-sheet" style="transform: rotate(${rot}deg)">
+          ${buildClean8StaffSvgHtml()}
+        </div>
+      `
+        : isBlank
+        ? `
+        <div class="folio-preview-sheet pdf-thumb-folio-sheet is-blank-sheet" style="transform: rotate(${rot}deg)">
+          <div class="blank-sheet-inner"><span>Hoja en blanco</span></div>
         </div>
       `
       : srcPageNum === 1
@@ -1604,42 +1610,31 @@ function drawVectorStavesOnPdfLibPage(pdfPage, dims) {
   if (!pdfPage || !window.PDFLib || typeof pdfPage.drawLine !== "function") return;
   const width = (dims && dims[0]) || 595.28;
   const height = (dims && dims[1]) || 841.89;
-  const marginX = Math.max(36, width * 0.085);
-  const marginTop = Math.max(48, height * 0.085);
-  const marginBottom = Math.max(44, height * 0.075);
-  const numStaves = 10;
-  const lineGap = Math.max(4.4, Math.min(6.2, height * 0.0068));
+  // Formato editorial universal de hoja pautada limpia: 8 sistemas (pentagramas de 5 líneas)
+  const marginX = Math.max(42, width * 0.078);
+  const marginTop = Math.max(64, height * 0.09);
+  const marginBottom = Math.max(54, height * 0.075);
+  const numStaves = 8;
+  // Rastral profesional cómodo para escritura musical a mano / stylus (~7 pt entre líneas)
+  const lineGap = Math.max(6.2, Math.min(7.6, height * 0.0085));
   const staffHeight = lineGap * 4;
-  const usableH = Math.max(120, height - marginTop - marginBottom - staffHeight);
+  const usableH = Math.max(160, height - marginTop - marginBottom - staffHeight);
   const staffStep = numStaves > 1 ? usableH / (numStaves - 1) : 0;
-  const staffColor = window.PDFLib.rgb(0.24, 0.21, 0.19);
+  const staffColor = window.PDFLib.rgb(0.12, 0.11, 0.10);
   const xStart = marginX;
   const xEnd = width - marginX;
 
   for (let s = 0; s < numStaves; s++) {
     const topY = height - marginTop - s * staffStep;
-    const bottomY = topY - staffHeight;
     for (let l = 0; l < 5; l++) {
       const y = topY - l * lineGap;
       pdfPage.drawLine({
         start: { x: xStart, y },
         end: { x: xEnd, y },
-        thickness: 0.6,
+        thickness: 0.65,
         color: staffColor
       });
     }
-    pdfPage.drawLine({
-      start: { x: xStart, y: topY },
-      end: { x: xStart, y: bottomY },
-      thickness: 0.75,
-      color: staffColor
-    });
-    pdfPage.drawLine({
-      start: { x: xEnd, y: topY },
-      end: { x: xEnd, y: bottomY },
-      thickness: 0.75,
-      color: staffColor
-    });
   }
 }
 
@@ -1680,10 +1675,10 @@ async function addBlankPdfPage(afterPageOverride, sheetType = "blank") {
 
   items.splice(targetIndex, 0, {
     id: `${isStaff ? "staff" : "blank"}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-    kind: "blank",
+    kind: isStaff ? "staff" : "blank",
     sheetType: isStaff ? "staff" : "blank",
     originPage: null,
-    label: isStaff ? "Hoja pautada" : "Hoja en blanco",
+    label: isStaff ? "Hoja pautada (8 sistemas)" : "Hoja en blanco",
     rotation: 0,
     thumbUrl: null
   });
