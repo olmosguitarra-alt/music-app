@@ -1185,7 +1185,7 @@ async function openPdfModalById(scoreId) {
     thumbDataUrl: s.thumbDataUrl || null,
     pageCount: baseItems.length,
     pages: `${baseItems.length} págs.`,
-    pageItems: baseItems.map((it) => ({ ...it }))
+    pageItems: baseItems.map((it, idx) => ({ ...it, originPage: idx + 1 }))
   };
 
   pdfWorkingDoc = null;
@@ -1454,8 +1454,22 @@ function renderWorkshopPageStrip() {
         ? draft.thumbDataUrl
         : "";
 
+    const isStaffSheet = isBlank && item.sheetType === "staff";
     const sheetPreviewHtml = isBlank
-      ? `
+      ? isStaffSheet
+        ? `
+        <div class="folio-preview-sheet pdf-thumb-folio-sheet is-blank-sheet is-staff-sheet" style="transform: rotate(${rot}deg)">
+          <div class="staff-sheet-preview-lines">
+            <div class="mini-staff-bar"></div>
+            <div class="mini-staff-bar"></div>
+            <div class="mini-staff-bar"></div>
+            <div class="mini-staff-bar"></div>
+            <div class="mini-staff-bar"></div>
+          </div>
+          <span class="staff-sheet-tag">Pautada</span>
+        </div>
+      `
+        : `
         <div class="folio-preview-sheet pdf-thumb-folio-sheet is-blank-sheet" style="transform: rotate(${rot}deg)">
           <div class="blank-sheet-inner"><span>Hoja en blanco</span></div>
         </div>
@@ -1586,10 +1600,54 @@ function getAdjacentPageDimensions(doc, neighborIdx) {
   return defaultA4;
 }
 
-async function addBlankPdfPage(afterPageOverride) {
+function drawVectorStavesOnPdfLibPage(pdfPage, dims) {
+  if (!pdfPage || !window.PDFLib || typeof pdfPage.drawLine !== "function") return;
+  const width = (dims && dims[0]) || 595.28;
+  const height = (dims && dims[1]) || 841.89;
+  const marginX = Math.max(36, width * 0.085);
+  const marginTop = Math.max(48, height * 0.085);
+  const marginBottom = Math.max(44, height * 0.075);
+  const numStaves = 10;
+  const lineGap = Math.max(4.4, Math.min(6.2, height * 0.0068));
+  const staffHeight = lineGap * 4;
+  const usableH = Math.max(120, height - marginTop - marginBottom - staffHeight);
+  const staffStep = numStaves > 1 ? usableH / (numStaves - 1) : 0;
+  const staffColor = window.PDFLib.rgb(0.24, 0.21, 0.19);
+  const xStart = marginX;
+  const xEnd = width - marginX;
+
+  for (let s = 0; s < numStaves; s++) {
+    const topY = height - marginTop - s * staffStep;
+    const bottomY = topY - staffHeight;
+    for (let l = 0; l < 5; l++) {
+      const y = topY - l * lineGap;
+      pdfPage.drawLine({
+        start: { x: xStart, y },
+        end: { x: xEnd, y },
+        thickness: 0.6,
+        color: staffColor
+      });
+    }
+    pdfPage.drawLine({
+      start: { x: xStart, y: topY },
+      end: { x: xStart, y: bottomY },
+      thickness: 0.75,
+      color: staffColor
+    });
+    pdfPage.drawLine({
+      start: { x: xEnd, y: topY },
+      end: { x: xEnd, y: bottomY },
+      thickness: 0.75,
+      color: staffColor
+    });
+  }
+}
+
+async function addBlankPdfPage(afterPageOverride, sheetType = "blank") {
   const draft = pdfWorkshopDraft;
   if (!draft) return;
-  pushPdfWorkshopUndoState("+ Hoja");
+  const isStaff = sheetType === "staff";
+  pushPdfWorkshopUndoState(isStaff ? "+ Hoja pautada" : "+ Hoja en blanco");
   const items = draft.pageItems;
   const insertAfter =
     typeof afterPageOverride === "number"
@@ -1606,22 +1664,26 @@ async function addBlankPdfPage(afterPageOverride) {
       }
       if (pdfWorkingDoc) {
         const dims = getAdjacentPageDimensions(pdfWorkingDoc, Math.max(0, targetIndex - 1));
-        if (targetIndex >= pdfWorkingDoc.getPageCount()) {
-          pdfWorkingDoc.addPage(dims);
-        } else {
-          pdfWorkingDoc.insertPage(targetIndex, dims);
+        const newPage =
+          targetIndex >= pdfWorkingDoc.getPageCount()
+            ? pdfWorkingDoc.addPage(dims)
+            : pdfWorkingDoc.insertPage(targetIndex, dims);
+        if (isStaff) {
+          drawVectorStavesOnPdfLibPage(newPage, dims);
         }
         await syncWorkingPdfBytesFromDoc();
       }
     } catch (err) {
-      console.warn("Error insertando hoja en blanco en pdf-lib:", err);
+      console.warn("Error insertando hoja en pdf-lib:", err);
     }
   }
 
   items.splice(targetIndex, 0, {
-    id: `blank-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: `${isStaff ? "staff" : "blank"}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     kind: "blank",
-    label: "Hoja en blanco",
+    sheetType: isStaff ? "staff" : "blank",
+    originPage: null,
+    label: isStaff ? "Hoja pautada" : "Hoja en blanco",
     rotation: 0,
     thumbUrl: null
   });
@@ -1630,7 +1692,11 @@ async function addBlankPdfPage(afterPageOverride) {
   draft.pages = `${draft.pageCount} págs.`;
   focusedWorkshopPage = targetIndex + 1;
   renderWorkshopPageStrip();
-  triggerPdfToast(`Hoja en blanco insertada (Pág ${focusedWorkshopPage})`);
+  triggerPdfToast(
+    isStaff
+      ? `Hoja pautada insertada (Pág ${focusedWorkshopPage})`
+      : `Hoja en blanco insertada (Pág ${focusedWorkshopPage})`
+  );
 }
 
 function insertBlankAfterPage(e, pNum) {
@@ -1922,7 +1988,141 @@ document.addEventListener("click", (ev) => {
   if (wrap && !wrap.contains(ev.target)) {
     togglePdfSaveMenu(false);
   }
+  const addWrap = document.getElementById("pdfAddSheetWrap");
+  const moreWrap = document.getElementById("pdfMoreToolsWrap");
+  if ((!addWrap || !addWrap.contains(ev.target)) && (!moreWrap || !moreWrap.contains(ev.target))) {
+    closeAllPdfFooterPopovers();
+  }
 });
+
+// ==========================================================================
+// BLOQUE B: MENÚS + HOJA / MÁS, INVERTIR ORDEN Y REMAPEO AUTOMÁTICO DE ANOTACIONES
+// ==========================================================================
+function closeAllPdfFooterPopovers() {
+  const addDd = document.getElementById("pdfAddSheetDropdown");
+  const moreDd = document.getElementById("pdfMoreToolsDropdown");
+  const addBtn = document.getElementById("btnToggleAddSheetMenu");
+  const moreBtn = document.getElementById("btnToggleMoreToolsMenu");
+  if (addDd) addDd.classList.add("hidden");
+  if (moreDd) moreDd.classList.add("hidden");
+  if (addBtn) addBtn.setAttribute("aria-expanded", "false");
+  if (moreBtn) moreBtn.setAttribute("aria-expanded", "false");
+}
+
+function togglePdfFooterPopover(which, e) {
+  if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+  const targetId = which === "addSheet" ? "pdfAddSheetDropdown" : "pdfMoreToolsDropdown";
+  const btnId = which === "addSheet" ? "btnToggleAddSheetMenu" : "btnToggleMoreToolsMenu";
+  const dd = document.getElementById(targetId);
+  if (!dd) return;
+  const wasHidden = dd.classList.contains("hidden");
+  closeAllPdfFooterPopovers();
+  togglePdfSaveMenu(false);
+  if (wasHidden) {
+    dd.classList.remove("hidden");
+    const btn = document.getElementById(btnId);
+    if (btn) btn.setAttribute("aria-expanded", "true");
+  }
+}
+
+async function reverseWorkshopPagesOrder() {
+  const draft = pdfWorkshopDraft;
+  if (!draft || !draft.pageItems || draft.pageItems.length < 2) {
+    triggerPdfToast("Se necesitan al menos 2 páginas para invertir el orden");
+    return;
+  }
+
+  pushPdfWorkshopUndoState("Invertir orden");
+
+  if (draft.isRealPdf && window.PDFLib) {
+    try {
+      if (!pdfWorkingDoc && draft.pdfBytes) {
+        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+      }
+      if (pdfWorkingDoc) {
+        const count = pdfWorkingDoc.getPageCount();
+        const revIndices = Array.from({ length: count }, (_, i) => count - 1 - i);
+        const reversedDoc = await window.PDFLib.PDFDocument.create();
+        const copied = await reversedDoc.copyPages(pdfWorkingDoc, revIndices);
+        copied.forEach((p) => reversedDoc.addPage(p));
+        pdfWorkingDoc = reversedDoc;
+        await syncWorkingPdfBytesFromDoc();
+      }
+    } catch (err) {
+      console.warn("Error invirtiendo orden de páginas en pdf-lib:", err);
+    }
+  }
+
+  draft.pageItems.reverse();
+  focusedWorkshopPage = 1;
+  renderWorkshopPageStrip();
+  triggerPdfToast("Orden de páginas invertido");
+}
+
+function remapStudyAnnotationsForScorePages(scoreId, finalPageItems) {
+  if (!scoreId || !Array.isArray(finalPageItems)) return;
+  const prefix = `${scoreId}:`;
+  const oldStrokesByPage = {};
+  const oldMoldsByPage = {};
+
+  if (typeof studyPageStrokes === "object" && studyPageStrokes) {
+    Object.keys(studyPageStrokes).forEach((key) => {
+      if (key.startsWith(prefix)) {
+        const p = Number(key.slice(prefix.length));
+        if (p >= 1) oldStrokesByPage[p] = studyPageStrokes[key];
+        delete studyPageStrokes[key];
+      }
+    });
+  }
+
+  if (typeof studyPageMoldItems === "object" && studyPageMoldItems) {
+    Object.keys(studyPageMoldItems).forEach((key) => {
+      if (key.startsWith(prefix)) {
+        const p = Number(key.slice(prefix.length));
+        if (p >= 1) oldMoldsByPage[p] = studyPageMoldItems[key];
+        delete studyPageMoldItems[key];
+      }
+    });
+  }
+
+  const oldBookmarks =
+    typeof studyBookmarks === "object" && studyBookmarks && studyBookmarks[scoreId]
+      ? new Set(studyBookmarks[scoreId])
+      : new Set();
+  const newBookmarks = new Set();
+
+  finalPageItems.forEach((item, idx) => {
+    const newPage = idx + 1;
+    const orig = item && typeof item.originPage === "number" ? item.originPage : null;
+    if (!orig) return;
+
+    const newKey = `${scoreId}:${newPage}`;
+    if (oldStrokesByPage[orig] && oldStrokesByPage[orig].length > 0) {
+      studyPageStrokes[newKey] = JSON.parse(JSON.stringify(oldStrokesByPage[orig]));
+    }
+    if (oldMoldsByPage[orig] && oldMoldsByPage[orig].length > 0) {
+      studyPageMoldItems[newKey] = JSON.parse(JSON.stringify(oldMoldsByPage[orig]));
+    }
+    if (oldBookmarks.has(orig)) {
+      newBookmarks.add(newPage);
+    }
+  });
+
+  if (typeof studyBookmarks === "object" && studyBookmarks) {
+    if (newBookmarks.size > 0) {
+      studyBookmarks[scoreId] = newBookmarks;
+    } else {
+      delete studyBookmarks[scoreId];
+    }
+    if (typeof saveStudyBookmarksToStorage === "function") {
+      saveStudyBookmarksToStorage();
+    }
+  }
+
+  if (typeof persistStudyAnnotationsToStorage === "function") {
+    persistStudyAnnotationsToStorage();
+  }
+}
 
 function openPdfSaveAsModal() {
   const draft = pdfWorkshopDraft;
@@ -2657,9 +2857,16 @@ async function commitAndSavePdfChanges() {
   s.isRealPdf = draft.isRealPdf;
   s.pdfBytes = draft.pdfBytes ? draft.pdfBytes.slice(0) : null;
   s.thumbDataUrl = draft.thumbDataUrl || s.thumbDataUrl;
-  s.pageItems = draft.pageItems.map((it) => ({ ...it }));
+  s.pageItems = draft.pageItems.map((it) => {
+    const cleanItem = { ...it };
+    delete cleanItem.originPage;
+    return cleanItem;
+  });
   s.pageCount = s.pageItems.length;
   s.pages = `${s.pageCount} págs.`;
+
+  // Sincronizar automáticamente anotaciones, sellos y páginas favoritas con el nuevo orden de páginas
+  remapStudyAnnotationsForScorePages(s.id, draft.pageItems);
 
   saveScoreMetadataOverride(s);
   if (s.isRealPdf && s.pdfBytes) {
@@ -2724,6 +2931,7 @@ function forceClosePdfModalDiscard() {
   closePdfSaveAsModal();
   closeWorkshopPagePreview();
   togglePdfSaveMenu(false);
+  closeAllPdfFooterPopovers();
   closeExtractNewPdfModal();
   closePdfMetadataModal();
   isPdfExtractMode = false;

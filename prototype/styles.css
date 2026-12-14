@@ -17418,6 +17418,89 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   }
 }
 
+/* ==========================================================================
+   V127 — EDITOR DE PDF BLOQUE B: POPOVERS INFERIORES (+ HOJA / MÁS)
+          Y MINIATURA EDITORIAL DE HOJA PAUTADA
+   ========================================================================== */
+#pdfModal #pdfNormalFooter {
+  overflow: visible !important;
+  position: relative;
+  z-index: 40;
+}
+
+.pdf-footer-pop-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  #pdfModal #pdfNormalFooter .pdf-footer-pop-wrap {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  #pdfModal #pdfNormalFooter .pdf-footer-pop-wrap > .pdf-bottom-action-btn {
+    width: 100%;
+  }
+}
+
+.pdf-footer-popover {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 176px;
+  padding: 5px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--card-bg) 97%, var(--bg-canvas));
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  border: 0.75px solid var(--glass-border);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 330;
+}
+
+.pdf-footer-popover-right {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.pdf-footer-popover.hidden {
+  display: none !important;
+}
+
+/* Miniatura visual de hoja pautada (pentagramas) */
+#pdfModal .folio-preview-sheet.is-staff-sheet {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 10px 8px;
+  background: #ffffff;
+}
+
+.staff-sheet-preview-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.staff-sheet-tag {
+  align-self: center;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(44, 36, 29, 0.56);
+}
+
 
 
 
