@@ -17501,6 +17501,424 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   color: rgba(44, 36, 29, 0.56);
 }
 
+/* ==========================================================================
+   V132 — EDITOR DE PDF BLOQUE C: RECORTE DE MÁRGENES (CROP) Y ESCANEO (SCAN)
+          ESTILO EDITORIAL FORSCORE (TABLET Y CELULAR)
+   ========================================================================== */
+.pdf-tool-studio-card {
+  width: min(780px, 95vw);
+  max-height: 92dvh;
+  background: color-mix(in srgb, var(--card-bg) 97%, var(--bg-canvas));
+  border: 0.75px solid var(--glass-border);
+  border-radius: 18px;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.36);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pdf-crop-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pdf-crop-page-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-canvas) 70%, transparent);
+  border: 0.5px solid var(--glass-border);
+}
+
+.pdf-crop-nav-btn {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pdf-crop-nav-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.pdf-crop-page-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 0 3px;
+  white-space: nowrap;
+}
+
+.pdf-crop-chip-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 0.5px solid var(--glass-border);
+  background: color-mix(in srgb, var(--bg-canvas) 68%, transparent);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.pdf-crop-chip-btn:hover {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-border));
+}
+
+/* Lienzo interactivo de Recorte */
+.pdf-crop-stage {
+  flex: 1 1 auto;
+  min-height: 260px;
+  max-height: calc(92dvh - 150px);
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg-canvas) 75%, #0000000d);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pdf-crop-canvas-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  max-height: calc(92dvh - 182px);
+  line-height: 0;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+  overflow: visible;
+}
+
+.pdf-crop-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: calc(92dvh - 182px);
+  width: auto;
+  height: auto;
+  background: #ffffff;
+}
+
+.pdf-crop-veil {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 16, 13, 0.48);
+  pointer-events: none;
+}
+
+.pdf-crop-box {
+  position: absolute;
+  border: 1.75px solid var(--accent);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7) inset;
+  cursor: move;
+  touch-action: none;
+  box-sizing: border-box;
+}
+
+.pdf-crop-grid-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.28) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.28) 1px, transparent 1px);
+  background-size: 33.33% 33.33%;
+}
+
+.pdf-crop-handle {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  touch-action: none;
+  z-index: 4;
+}
+
+.pdf-crop-handle::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid var(--accent);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+
+.pdf-crop-handle.h-nw { top: -12px; left: -12px; cursor: nwse-resize; }
+.pdf-crop-handle.h-ne { top: -12px; right: -12px; cursor: nesw-resize; }
+.pdf-crop-handle.h-sw { bottom: -12px; left: -12px; cursor: nesw-resize; }
+.pdf-crop-handle.h-se { bottom: -12px; right: -12px; cursor: nwse-resize; }
+
+.pdf-crop-edge {
+  position: absolute;
+  touch-action: none;
+  z-index: 3;
+}
+
+.pdf-crop-edge.e-n { top: -10px; left: 14px; right: 14px; height: 20px; cursor: ns-resize; }
+.pdf-crop-edge.e-s { bottom: -10px; left: 14px; right: 14px; height: 20px; cursor: ns-resize; }
+.pdf-crop-edge.e-w { left: -10px; top: 14px; bottom: 14px; width: 20px; cursor: ew-resize; }
+.pdf-crop-edge.e-e { right: -10px; top: 14px; bottom: 14px; width: 20px; cursor: ew-resize; }
+
+.pdf-crop-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 0.5px solid var(--glass-border);
+  background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+}
+
+.pdf-crop-scope-pills,
+.pdf-scan-filter-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-canvas) 70%, transparent);
+  border: 0.5px solid var(--glass-border);
+}
+
+.pdf-scope-pill {
+  height: 28px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.pdf-scope-pill.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.pdf-crop-foot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Estudio de Escaneo con Cámara */
+.pdf-scan-stage {
+  flex: 1 1 auto;
+  min-height: 250px;
+  max-height: calc(92dvh - 210px);
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg-canvas) 72%, transparent);
+  overflow: hidden;
+}
+
+.pdf-scan-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  max-width: 310px;
+  padding: 20px 12px;
+}
+
+.pdf-scan-empty-ico {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pdf-scan-empty-ico .v-ico {
+  width: 26px;
+  height: 26px;
+}
+
+.pdf-scan-empty-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pdf-scan-empty-sub {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.pdf-scan-cta-btn {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+}
+
+.pdf-scan-cta-btn .v-ico {
+  width: 15px;
+  height: 15px;
+}
+
+.pdf-scan-preview-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-scan-preview-canvas {
+  max-width: 100%;
+  max-height: calc(92dvh - 240px);
+  width: auto;
+  height: auto;
+  background: #ffffff;
+  border-radius: 6px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+}
+
+.pdf-scan-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 0.5px solid var(--glass-border);
+  background: color-mix(in srgb, var(--card-bg) 82%, transparent);
+}
+
+.pdf-scan-thumbs-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 2px 4px;
+  scrollbar-width: none;
+}
+
+.pdf-scan-thumbs-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.pdf-scan-mini-thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 58px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--glass-border);
+  background: #ffffff;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.pdf-scan-mini-thumb.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.pdf-scan-mini-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pdf-scan-mini-thumb span {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: rgba(20, 16, 13, 0.72);
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  .pdf-tool-studio-card {
+    width: 96vw;
+    max-height: 92dvh;
+    border-radius: 15px;
+  }
+
+  .pdf-crop-head-left {
+    gap: 6px;
+  }
+
+  .pdf-crop-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 9px 10px;
+  }
+
+  .pdf-crop-scope-pills {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .pdf-crop-scope-pills .pdf-scope-pill {
+    flex: 1 1 0;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
+  .pdf-crop-foot-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .pdf-scan-footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .pdf-scan-footer .pdf-crop-foot-actions {
+    width: auto;
+  }
+}
+
 
 
 

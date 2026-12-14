@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=131" />
+  <link rel="manifest" href="manifest.json?v=132" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236b172b'/%3E%3Cpath d='M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4' stroke='%23f7efe7' stroke-opacity='.45' stroke-width='1.5' fill='none'/%3E%3Ctext x='18' y='45' font-family='Georgia,serif' font-size='38' fill='%23fcf8f4'%3EC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=131" />
+  <link rel="stylesheet" href="styles.css?v=132" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -51,6 +51,7 @@
   <input type="file" id="realPdfFileInput" accept="application/pdf,.pdf" multiple style="display:none" onchange="handleRealPdfUpload(this.files)" />
   <input type="file" id="realPdfFolderInput" webkitdirectory directory multiple style="display:none" onchange="handleRealPdfFolderUpload(this.files)" />
   <input type="file" id="appendPdfFileInput" accept="application/pdf,.pdf" style="display:none" onchange="handleAppendPdfPages(this.files)" />
+  <input type="file" id="pdfScanCameraInput" accept="image/*" capture="environment" multiple style="display:none" onchange="handlePdfScanCameraFiles(this.files)" />
   <input type="file" id="theoryBookPdfInput" accept="application/pdf,.pdf" style="display:none" onchange="handleTheoryBookUpload(this.files)" />
   <input type="file" id="referenceAudioFileInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" style="display:none" onchange="handleReferenceAudioUpload(this.files)" />
   <input type="file" id="cadenzaBackupFileInput" accept="application/json,.json" style="display:none" onchange="importCadenzaBackupFile(this.files)" />
@@ -343,6 +344,10 @@
               <span>+ Hoja</span>
             </button>
             <div class="pdf-footer-popover hidden" id="pdfAddSheetDropdown" onclick="event.stopPropagation()">
+              <button type="button" class="pdf-save-dd-item" onclick="closeAllPdfFooterPopovers(); openPdfScanModal()">
+                <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>Escanear documento</span>
+              </button>
               <button type="button" class="pdf-save-dd-item" onclick="closeAllPdfFooterPopovers(); addBlankPdfPage(undefined, 'blank')">
                 <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                 <span>Hoja en blanco</span>
@@ -369,6 +374,10 @@
               <span>Más</span>
             </button>
             <div class="pdf-footer-popover pdf-footer-popover-right hidden" id="pdfMoreToolsDropdown" onclick="event.stopPropagation()">
+              <button type="button" class="pdf-save-dd-item" onclick="closeAllPdfFooterPopovers(); openPdfCropModal(focusedWorkshopPage || 1)">
+                <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+                <span>Recortar márgenes</span>
+              </button>
               <button type="button" class="pdf-save-dd-item" onclick="closeAllPdfFooterPopovers(); reverseWorkshopPagesOrder()">
                 <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/></svg>
                 <span>Invertir orden</span>
@@ -490,6 +499,9 @@
             <div class="pdf-preview-head">
               <span class="pdf-preview-title" id="pdfPreviewTitle">Página 1 / 1</span>
               <div class="pdf-preview-head-actions">
+                <button type="button" class="pdf-preview-icon-btn" onclick="openPdfCropModalFromPreview()" title="Recortar márgenes" aria-label="Recortar márgenes">
+                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+                </button>
                 <button type="button" class="pdf-preview-icon-btn" onclick="rotatePreviewedWorkshopPage(90)" title="Rotar 90°" aria-label="Rotar 90 grados">
                   <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
                 </button>
@@ -505,6 +517,118 @@
             <div class="pdf-preview-foot">
               <button type="button" class="pdf-submodal-btn" id="btnPdfPreviewPrev" onclick="stepWorkshopPagePreview(-1)">‹ Anterior</button>
               <button type="button" class="pdf-submodal-btn" id="btnPdfPreviewNext" onclick="stepWorkshopPagePreview(1)">Siguiente ›</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Modal Editorial: Recorte de Márgenes (Crop estilo forScore) -->
+        <div class="pdf-submodal-backdrop hidden" id="pdfCropModalBackdrop" onclick="closePdfCropModal()">
+          <div class="pdf-tool-studio-card pdf-crop-studio-card" onclick="event.stopPropagation()">
+            <div class="pdf-preview-head">
+              <div class="pdf-crop-head-left">
+                <span class="pdf-preview-title">Recortar márgenes</span>
+                <div class="pdf-crop-page-nav">
+                  <button type="button" class="pdf-crop-nav-btn" id="btnPdfCropPrev" onclick="stepPdfCropPage(-1)" aria-label="Página anterior">‹</button>
+                  <span class="pdf-crop-page-lbl" id="pdfCropPageLabel">Pág. 1 / 1</span>
+                  <button type="button" class="pdf-crop-nav-btn" id="btnPdfCropNext" onclick="stepPdfCropPage(1)" aria-label="Siguiente página">›</button>
+                </div>
+              </div>
+              <div class="pdf-preview-head-actions">
+                <button type="button" class="pdf-crop-chip-btn" onclick="autoDetectPdfCropBounds()" title="Detectar márgenes automáticamente">Auto</button>
+                <button type="button" class="pdf-crop-chip-btn" onclick="resetPdfCropBox()" title="Restablecer recorte">Reset</button>
+                <button type="button" class="pdf-preview-icon-btn" onclick="closePdfCropModal()" aria-label="Cerrar recorte">
+                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="pdf-crop-stage" id="pdfCropStage">
+              <div class="pdf-crop-canvas-wrap" id="pdfCropCanvasWrap">
+                <canvas id="pdfCropCanvas" class="pdf-crop-canvas"></canvas>
+                <div class="pdf-crop-veil" id="pdfCropVeil" aria-hidden="true"></div>
+                <div class="pdf-crop-box" id="pdfCropBox">
+                  <div class="pdf-crop-grid-lines" aria-hidden="true"></div>
+                  <span class="pdf-crop-handle h-nw" data-crop-handle="nw"></span>
+                  <span class="pdf-crop-handle h-ne" data-crop-handle="ne"></span>
+                  <span class="pdf-crop-handle h-sw" data-crop-handle="sw"></span>
+                  <span class="pdf-crop-handle h-se" data-crop-handle="se"></span>
+                  <span class="pdf-crop-edge e-n" data-crop-handle="n"></span>
+                  <span class="pdf-crop-edge e-s" data-crop-handle="s"></span>
+                  <span class="pdf-crop-edge e-w" data-crop-handle="w"></span>
+                  <span class="pdf-crop-edge e-e" data-crop-handle="e"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="pdf-crop-footer">
+              <div class="pdf-crop-scope-pills" role="radiogroup" aria-label="Aplicar recorte a">
+                <button type="button" class="pdf-scope-pill active" data-crop-scope="single" onclick="setPdfCropScope('single', this)">Esta pág.</button>
+                <button type="button" class="pdf-scope-pill" data-crop-scope="parity" onclick="setPdfCropScope('parity', this)" id="btnCropScopeParity">Impares</button>
+                <button type="button" class="pdf-scope-pill" data-crop-scope="all" onclick="setPdfCropScope('all', this)">Todo el PDF</button>
+              </div>
+              <div class="pdf-crop-foot-actions">
+                <button type="button" class="pdf-submodal-btn" onclick="closePdfCropModal()">Cancelar</button>
+                <button type="button" class="pdf-submodal-btn accent" id="btnApplyPdfCrop" onclick="applyPdfCropToWorkshop()">Aplicar recorte</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Modal Editorial: Escaneo de Documento con Cámara (estilo forScore Scan) -->
+        <div class="pdf-submodal-backdrop hidden" id="pdfScanModalBackdrop" onclick="closePdfScanModal()">
+          <div class="pdf-tool-studio-card pdf-scan-studio-card" onclick="event.stopPropagation()">
+            <div class="pdf-preview-head">
+              <div class="pdf-crop-head-left">
+                <span class="pdf-preview-title">Escanear partitura</span>
+                <span class="pdf-page-count-pill" id="pdfScanCountBadge">0 págs.</span>
+              </div>
+              <div class="pdf-preview-head-actions">
+                <button type="button" class="pdf-preview-icon-btn" id="btnScanRotateCurrent" onclick="rotateActiveScanPage(90)" title="Rotar 90°" aria-label="Rotar página escaneada" disabled>
+                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
+                </button>
+                <button type="button" class="pdf-preview-icon-btn" id="btnScanDeleteCurrent" onclick="deleteActiveScanPage()" title="Quitar esta foto" aria-label="Quitar página escaneada" disabled>
+                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
+                <button type="button" class="pdf-preview-icon-btn" onclick="closePdfScanModal()" aria-label="Cerrar escáner">
+                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="pdf-scan-stage" id="pdfScanStage">
+              <div class="pdf-scan-empty-state" id="pdfScanEmptyState">
+                <div class="pdf-scan-empty-ico">
+                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                </div>
+                <p class="pdf-scan-empty-title">Captura páginas de tu partitura</p>
+                <p class="pdf-scan-empty-sub">Cadenza limpia el fondo automáticamente para que se lea como papel editorial.</p>
+                <button type="button" class="pdf-submodal-btn accent pdf-scan-cta-btn" onclick="triggerPdfScanCamera()">
+                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                  <span>Tomar foto / Escanear</span>
+                </button>
+              </div>
+
+              <div class="pdf-scan-preview-wrap hidden" id="pdfScanPreviewWrap">
+                <canvas id="pdfScanPreviewCanvas" class="pdf-scan-preview-canvas"></canvas>
+              </div>
+            </div>
+
+            <!-- Filtros editoriales + tira de páginas escaneadas -->
+            <div class="pdf-scan-controls hidden" id="pdfScanControls">
+              <div class="pdf-scan-filter-row" role="radiogroup" aria-label="Filtro de escaneo">
+                <button type="button" class="pdf-scope-pill active" data-scan-filter="score" onclick="setActiveScanFilter('score', this)">Partitura B/N</button>
+                <button type="button" class="pdf-scope-pill" data-scan-filter="gray" onclick="setActiveScanFilter('gray', this)">Grises</button>
+                <button type="button" class="pdf-scope-pill" data-scan-filter="color" onclick="setActiveScanFilter('color', this)">Original</button>
+              </div>
+              <div class="pdf-scan-thumbs-strip" id="pdfScanThumbsStrip"></div>
+            </div>
+
+            <div class="pdf-crop-footer pdf-scan-footer">
+              <button type="button" class="pdf-submodal-btn" onclick="triggerPdfScanCamera()">+ Otra foto</button>
+              <div class="pdf-crop-foot-actions">
+                <button type="button" class="pdf-submodal-btn" onclick="closePdfScanModal()">Cancelar</button>
+                <button type="button" class="pdf-submodal-btn accent" id="btnInsertScannedPages" onclick="commitScannedPagesToWorkshop()" disabled>Insertar (0)</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1480,7 +1604,7 @@
     <div class="settings-section">
       <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
       <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V131 (Network-First)</span>
+        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V132 (Network-First)</span>
         <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
           <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Instalar Cadenza en este dispositivo</span>
@@ -1578,6 +1702,6 @@
     <span class="pdf-loading-text">Cargando...</span>
   </div>
 
-  <script src="app.js?v=131"></script>
+  <script src="app.js?v=132"></script>
 </body>
 </html>

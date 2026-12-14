@@ -2227,6 +2227,587 @@ function remapStudyAnnotationsForScorePages(scoreId, finalPageItems) {
   }
 }
 
+// ==========================================================================
+// BLOQUE C1: RECORTE DE MÁRGENES (CROP ESTILO FORSCORE iOS)
+// ==========================================================================
+let pdfCropActivePage = 1;
+let pdfCropScope = "single"; // 'single' | 'parity' | 'all'
+let pdfCropRect = { left: 0.04, top: 0.04, right: 0.96, bottom: 0.96 };
+let pdfCropDragBound = false;
+
+function openPdfCropModalFromPreview() {
+  const targetP = pdfPreviewActivePage || focusedWorkshopPage || 1;
+  closeWorkshopPagePreview();
+  openPdfCropModal(targetP);
+}
+
+async function openPdfCropModal(pNum = 1) {
+  const draft = pdfWorkshopDraft;
+  if (!draft) return;
+  if (!draft.isRealPdf || !draft.pdfBytes || !window.pdfjsLib || !window.PDFLib) {
+    triggerPdfToast("El recorte de márgenes requiere una partitura PDF real");
+    return;
+  }
+  const total = Math.max(1, (draft.pageItems || []).length);
+  pdfCropActivePage = Math.max(1, Math.min(total, Number(pNum) || 1));
+  pdfCropScope = "single";
+  pdfCropRect = { left: 0.04, top: 0.04, right: 0.96, bottom: 0.96 };
+
+  const backdrop = document.getElementById("pdfCropModalBackdrop");
+  if (!backdrop) return;
+  backdrop.classList.remove("hidden");
+
+  document.querySelectorAll("#pdfCropModalBackdrop .pdf-scope-pill").forEach((b) => {
+    b.classList.toggle("active", b.dataset.cropScope === "single");
+  });
+  bindPdfCropBoxPointerEvents();
+  await renderPdfCropCanvas();
+}
+
+function closePdfCropModal() {
+  const backdrop = document.getElementById("pdfCropModalBackdrop");
+  if (backdrop) backdrop.classList.add("hidden");
+}
+
+function setPdfCropScope(scope, btnEl) {
+  pdfCropScope = scope || "single";
+  document.querySelectorAll("#pdfCropModalBackdrop .pdf-scope-pill").forEach((b) => {
+    b.classList.toggle("active", b === btnEl || b.dataset.cropScope === pdfCropScope);
+  });
+}
+
+async function stepPdfCropPage(dir) {
+  const draft = pdfWorkshopDraft;
+  if (!draft) return;
+  const total = Math.max(1, (draft.pageItems || []).length);
+  const next = pdfCropActivePage + dir;
+  if (next < 1 || next > total) return;
+  pdfCropActivePage = next;
+  await renderPdfCropCanvas();
+}
+
+function resetPdfCropBox() {
+  pdfCropRect = { left: 0, top: 0, right: 1, bottom: 1 };
+  syncPdfCropBoxOverlay();
+}
+
+function syncPdfCropBoxOverlay() {
+  const box = document.getElementById("pdfCropBox");
+  const veil = document.getElementById("pdfCropVeil");
+  if (!box) return;
+  const l = Math.max(0, Math.min(0.85, pdfCropRect.left));
+  const t = Math.max(0, Math.min(0.85, pdfCropRect.top));
+  const r = Math.max(l + 0.12, Math.min(1, pdfCropRect.right));
+  const b = Math.max(t + 0.12, Math.min(1, pdfCropRect.bottom));
+  pdfCropRect = { left: l, top: t, right: r, bottom: b };
+
+  const lp = (l * 100).toFixed(2);
+  const tp = (t * 100).toFixed(2);
+  const rp = (r * 100).toFixed(2);
+  const bp = (b * 100).toFixed(2);
+  box.style.left = `${lp}%`;
+  box.style.top = `${tp}%`;
+  box.style.width = `${((r - l) * 100).toFixed(2)}%`;
+  box.style.height = `${((b - t) * 100).toFixed(2)}%`;
+
+  if (veil) {
+    veil.style.clipPath = `polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% ${tp}%, ${lp}% ${tp}%, ${lp}% ${bp}%, ${rp}% ${bp}%, ${rp}% ${tp}%, 0% ${tp}%)`;
+  }
+}
+
+function bindPdfCropBoxPointerEvents() {
+  if (pdfCropDragBound) return;
+  const box = document.getElementById("pdfCropBox");
+  const wrap = document.getElementById("pdfCropCanvasWrap");
+  if (!box || !wrap) return;
+  pdfCropDragBound = true;
+
+  box.addEventListener("pointerdown", (e) => {
+    const handleEl = e.target.closest("[data-crop-handle]");
+    const mode = handleEl ? handleEl.dataset.cropHandle : "move";
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = wrap.getBoundingClientRect();
+    if (rect.width < 20 || rect.height < 20) return;
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const orig = { ...pdfCropRect };
+    const minSpan = 0.14;
+
+    const onMove = (ev) => {
+      const dx = (ev.clientX - startX) / rect.width;
+      const dy = (ev.clientY - startY) / rect.height;
+      let { left, top, right, bottom } = orig;
+
+      if (mode === "move") {
+        const w = orig.right - orig.left;
+        const h = orig.bottom - orig.top;
+        left = Math.max(0, Math.min(1 - w, orig.left + dx));
+        top = Math.max(0, Math.min(1 - h, orig.top + dy));
+        right = left + w;
+        bottom = top + h;
+      } else {
+        if (mode.includes("w")) left = Math.max(0, Math.min(orig.right - minSpan, orig.left + dx));
+        if (mode.includes("e")) right = Math.min(1, Math.max(orig.left + minSpan, orig.right + dx));
+        if (mode.includes("n")) top = Math.max(0, Math.min(orig.bottom - minSpan, orig.top + dy));
+        if (mode.includes("s")) bottom = Math.min(1, Math.max(orig.top + minSpan, orig.bottom + dy));
+      }
+      pdfCropRect = { left, top, right, bottom };
+      syncPdfCropBoxOverlay();
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  });
+}
+
+async function renderPdfCropCanvas() {
+  const draft = pdfWorkshopDraft;
+  if (!draft || !draft.pdfBytes || !window.pdfjsLib) return;
+  const total = Math.max(1, (draft.pageItems || []).length);
+  const pNum = Math.max(1, Math.min(total, pdfCropActivePage));
+  pdfCropActivePage = pNum;
+
+  const lbl = document.getElementById("pdfCropPageLabel");
+  const prevBtn = document.getElementById("btnPdfCropPrev");
+  const nextBtn = document.getElementById("btnPdfCropNext");
+  const parityBtn = document.getElementById("btnCropScopeParity");
+  if (lbl) lbl.textContent = `Pág. ${pNum} / ${total}`;
+  if (prevBtn) prevBtn.disabled = pNum <= 1;
+  if (nextBtn) nextBtn.disabled = pNum >= total;
+  if (parityBtn) parityBtn.textContent = pNum % 2 === 1 ? "Impares" : "Pares";
+
+  const canvas = document.getElementById("pdfCropCanvas");
+  if (!canvas) return;
+  try {
+    const loadingTask = window.pdfjsLib.getDocument({ data: draft.pdfBytes.slice(0) });
+    const pdfDoc = await loadingTask.promise;
+    const page = await pdfDoc.getPage(pNum);
+    const viewport = page.getViewport({ scale: 1.15 });
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    syncPdfCropBoxOverlay();
+  } catch (err) {
+    console.warn("Error renderizando lienzo de recorte:", err);
+  }
+}
+
+function autoDetectPdfCropBounds() {
+  const canvas = document.getElementById("pdfCropCanvas");
+  if (!canvas || canvas.width < 20 || canvas.height < 20) return;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const w = canvas.width;
+  const h = canvas.height;
+  const imgData = ctx.getImageData(0, 0, w, h).data;
+
+  const rowDark = new Uint32Array(h);
+  const colDark = new Uint32Array(w);
+  const step = 2;
+  for (let y = 0; y < h; y += step) {
+    for (let x = 0; x < w; x += step) {
+      const i = (y * w + x) * 4;
+      const lum = imgData[i] * 0.299 + imgData[i + 1] * 0.587 + imgData[i + 2] * 0.114;
+      if (lum < 220) {
+        rowDark[y]++;
+        colDark[x]++;
+      }
+    }
+  }
+
+  const minColHits = Math.max(2, Math.floor((h / step) * 0.004));
+  const minRowHits = Math.max(2, Math.floor((w / step) * 0.004));
+
+  let minX = 0, maxX = w - 1, minY = 0, maxY = h - 1;
+  for (let x = 0; x < w; x += step) { if (colDark[x] >= minColHits) { minX = x; break; } }
+  for (let x = w - 1; x >= 0; x -= step) { if (colDark[x] >= minColHits) { maxX = x; break; } }
+  for (let y = 0; y < h; y += step) { if (rowDark[y] >= minRowHits) { minY = y; break; } }
+  for (let y = h - 1; y >= 0; y -= step) { if (rowDark[y] >= minRowHits) { maxY = y; break; } }
+
+  if (maxX - minX < w * 0.15 || maxY - minY < h * 0.15) {
+    triggerPdfToast("No se detectaron márgenes extra para recortar");
+    return;
+  }
+
+  const padX = w * 0.025;
+  const padY = h * 0.025;
+  pdfCropRect = {
+    left: Math.max(0, (minX - padX) / w),
+    top: Math.max(0, (minY - padY) / h),
+    right: Math.min(1, (maxX + padX) / w),
+    bottom: Math.min(1, (maxY + padY) / h)
+  };
+  syncPdfCropBoxOverlay();
+  triggerPdfToast("Márgenes detectados automáticamente");
+}
+
+async function applyPdfCropToWorkshop() {
+  const draft = pdfWorkshopDraft;
+  if (!draft || !draft.isRealPdf || !window.PDFLib) return;
+  const items = draft.pageItems || [];
+  const total = items.length;
+
+  const targetPages = [];
+  if (pdfCropScope === "all") {
+    for (let p = 1; p <= total; p++) targetPages.push(p);
+  } else if (pdfCropScope === "parity") {
+    const wantOdd = pdfCropActivePage % 2 === 1;
+    for (let p = 1; p <= total; p++) {
+      if ((p % 2 === 1) === wantOdd) targetPages.push(p);
+    }
+  } else {
+    targetPages.push(pdfCropActivePage);
+  }
+
+  pushPdfWorkshopUndoState("Recortar márgenes");
+
+  try {
+    if (!pdfWorkingDoc && draft.pdfBytes) {
+      pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+    }
+    if (!pdfWorkingDoc) return;
+
+    const { left: l, top: t, right: r, bottom: b } = pdfCropRect;
+    const docCount = pdfWorkingDoc.getPageCount();
+
+    for (const pNum of targetPages) {
+      const idx = pNum - 1;
+      if (idx < 0 || idx >= docCount) continue;
+      const pdfPage = pdfWorkingDoc.getPage(idx);
+      const box =
+        (typeof pdfPage.getCropBox === "function" && pdfPage.getCropBox()) ||
+        pdfPage.getMediaBox();
+      const rot = (((pdfPage.getRotation && pdfPage.getRotation().angle) || 0) % 360 + 360) % 360;
+
+      let nx, ny, nw, nh;
+      if (rot === 90) {
+        nx = box.x + t * box.width;
+        nw = (b - t) * box.width;
+        ny = box.y + l * box.height;
+        nh = (r - l) * box.height;
+      } else if (rot === 180) {
+        nx = box.x + (1 - r) * box.width;
+        nw = (r - l) * box.width;
+        ny = box.y + t * box.height;
+        nh = (b - t) * box.height;
+      } else if (rot === 270) {
+        nx = box.x + (1 - b) * box.width;
+        nw = (b - t) * box.width;
+        ny = box.y + (1 - r) * box.height;
+        nh = (r - l) * box.height;
+      } else {
+        nx = box.x + l * box.width;
+        nw = (r - l) * box.width;
+        ny = box.y + (1 - b) * box.height;
+        nh = (b - t) * box.height;
+      }
+
+      if (nw > 40 && nh > 40) {
+        pdfPage.setCropBox(nx, ny, nw, nh);
+        if (items[idx]) items[idx].thumbUrl = null;
+      }
+    }
+
+    await syncWorkingPdfBytesFromDoc();
+    closePdfCropModal();
+    renderWorkshopPageStrip();
+    triggerPdfToast(
+      targetPages.length === 1
+        ? `Márgenes recortados en Pág. ${targetPages[0]}`
+        : `Márgenes recortados en ${targetPages.length} páginas`
+    );
+  } catch (err) {
+    console.warn("Error aplicando recorte de márgenes:", err);
+    triggerPdfToast("No se pudo aplicar el recorte");
+  }
+}
+
+// ==========================================================================
+// BLOQUE C2: ESCANEO DE PARTITURAS CON CÁMARA (ESTILO FORSCORE SCAN)
+// ==========================================================================
+let pdfScanPages = [];
+let pdfScanActiveIdx = 0;
+
+function openPdfScanModal() {
+  if (!pdfWorkshopDraft) return;
+  pdfScanPages = [];
+  pdfScanActiveIdx = 0;
+  const backdrop = document.getElementById("pdfScanModalBackdrop");
+  if (!backdrop) return;
+  backdrop.classList.remove("hidden");
+  syncPdfScanModalUI();
+}
+
+function closePdfScanModal() {
+  const backdrop = document.getElementById("pdfScanModalBackdrop");
+  if (backdrop) backdrop.classList.add("hidden");
+  pdfScanPages = [];
+  pdfScanActiveIdx = 0;
+}
+
+function triggerPdfScanCamera() {
+  const inp = document.getElementById("pdfScanCameraInput");
+  if (!inp) return;
+  inp.value = "";
+  inp.click();
+}
+
+function loadImageFileToElement(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = (err) => {
+      URL.revokeObjectURL(url);
+      reject(err);
+    };
+    img.src = url;
+  });
+}
+
+async function handlePdfScanCameraFiles(fileList) {
+  if (!fileList || fileList.length === 0) return;
+  for (const file of Array.from(fileList)) {
+    if (!file.type || !file.type.startsWith("image/")) continue;
+    try {
+      const img = await loadImageFileToElement(file);
+      pdfScanPages.push({
+        id: `scan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        img,
+        rotation: 0,
+        filter: "score"
+      });
+      pdfScanActiveIdx = pdfScanPages.length - 1;
+    } catch (err) {
+      console.warn("Error leyendo imagen escaneada:", err);
+    }
+  }
+  syncPdfScanModalUI();
+}
+
+function renderProcessedScanToCanvas(scanItem, targetCanvas, maxDim = 1600) {
+  if (!scanItem || !scanItem.img || !targetCanvas) return;
+  const img = scanItem.img;
+  const rot = ((scanItem.rotation || 0) % 360 + 360) % 360;
+  const isSwap = rot === 90 || rot === 270;
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const drawW = Math.max(1, Math.round(srcW * scale));
+  const drawH = Math.max(1, Math.round(srcH * scale));
+
+  targetCanvas.width = isSwap ? drawH : drawW;
+  targetCanvas.height = isSwap ? drawW : drawH;
+  const ctx = targetCanvas.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, targetCanvas.width, targetCanvas.height);
+
+  ctx.save();
+  ctx.translate(targetCanvas.width / 2, targetCanvas.height / 2);
+  ctx.rotate((rot * Math.PI) / 180);
+  ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+  ctx.restore();
+
+  if (scanItem.filter === "color") return;
+
+  const imgData = ctx.getImageData(0, 0, targetCanvas.width, targetCanvas.height);
+  const d = imgData.data;
+  if (scanItem.filter === "gray") {
+    for (let i = 0; i < d.length; i += 4) {
+      const g = Math.min(255, Math.max(0, (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114 - 128) * 1.18 + 136));
+      d[i] = d[i + 1] = d[i + 2] = g;
+    }
+  } else {
+    // Filtro editorial "Partitura B/N": limpia sombras grises del papel y realza la tinta musical
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+      let v;
+      if (lum >= 168) v = 255;
+      else if (lum <= 92) v = Math.round(lum * 0.35);
+      else v = Math.round(((lum - 92) / (168 - 92)) * 223 + 32);
+      d[i] = d[i + 1] = d[i + 2] = v;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+function syncPdfScanModalUI() {
+  const count = pdfScanPages.length;
+  const emptyEl = document.getElementById("pdfScanEmptyState");
+  const prevWrap = document.getElementById("pdfScanPreviewWrap");
+  const controlsEl = document.getElementById("pdfScanControls");
+  const badge = document.getElementById("pdfScanCountBadge");
+  const insertBtn = document.getElementById("btnInsertScannedPages");
+  const rotBtn = document.getElementById("btnScanRotateCurrent");
+  const delBtn = document.getElementById("btnScanDeleteCurrent");
+
+  if (badge) badge.textContent = `${count} ${count === 1 ? "pág." : "págs."}`;
+  if (insertBtn) {
+    insertBtn.disabled = count === 0;
+    insertBtn.textContent = `Insertar (${count})`;
+  }
+  if (rotBtn) rotBtn.disabled = count === 0;
+  if (delBtn) delBtn.disabled = count === 0;
+
+  if (count === 0) {
+    if (emptyEl) emptyEl.classList.remove("hidden");
+    if (prevWrap) prevWrap.classList.add("hidden");
+    if (controlsEl) controlsEl.classList.add("hidden");
+    return;
+  }
+
+  pdfScanActiveIdx = Math.max(0, Math.min(count - 1, pdfScanActiveIdx));
+  const activeItem = pdfScanPages[pdfScanActiveIdx];
+
+  if (emptyEl) emptyEl.classList.add("hidden");
+  if (prevWrap) prevWrap.classList.remove("hidden");
+  if (controlsEl) controlsEl.classList.remove("hidden");
+
+  document.querySelectorAll("#pdfScanModalBackdrop .pdf-scope-pill").forEach((b) => {
+    b.classList.toggle("active", b.dataset.scanFilter === activeItem.filter);
+  });
+
+  const canvas = document.getElementById("pdfScanPreviewCanvas");
+  if (canvas) {
+    renderProcessedScanToCanvas(activeItem, canvas, 1100);
+  }
+
+  const strip = document.getElementById("pdfScanThumbsStrip");
+  if (strip) {
+    strip.innerHTML = pdfScanPages
+      .map((item, idx) => {
+        const mini = document.createElement("canvas");
+        renderProcessedScanToCanvas(item, mini, 140);
+        const src = mini.toDataURL("image/jpeg", 0.72);
+        return `<button type="button" class="pdf-scan-mini-thumb ${idx === pdfScanActiveIdx ? "active" : ""}" onclick="selectActiveScanPage(${idx})"><img src="${src}" alt="Escaneo ${idx + 1}" /><span>${idx + 1}</span></button>`;
+      })
+      .join("");
+  }
+}
+
+function selectActiveScanPage(idx) {
+  pdfScanActiveIdx = idx;
+  syncPdfScanModalUI();
+}
+
+function setActiveScanFilter(filterName, btnEl) {
+  const item = pdfScanPages[pdfScanActiveIdx];
+  if (!item) return;
+  item.filter = filterName || "score";
+  syncPdfScanModalUI();
+}
+
+function rotateActiveScanPage(deltaDeg = 90) {
+  const item = pdfScanPages[pdfScanActiveIdx];
+  if (!item) return;
+  item.rotation = ((item.rotation || 0) + deltaDeg + 360) % 360;
+  syncPdfScanModalUI();
+}
+
+function deleteActiveScanPage() {
+  if (pdfScanPages.length === 0) return;
+  pdfScanPages.splice(pdfScanActiveIdx, 1);
+  pdfScanActiveIdx = Math.max(0, Math.min(pdfScanPages.length - 1, pdfScanActiveIdx));
+  syncPdfScanModalUI();
+}
+
+async function commitScannedPagesToWorkshop() {
+  const draft = pdfWorkshopDraft;
+  if (!draft || pdfScanPages.length === 0) return;
+  if (!window.PDFLib) {
+    triggerPdfToast("Motor PDF no disponible");
+    return;
+  }
+
+  const pagesToInsert = [...pdfScanPages];
+  pushPdfWorkshopUndoState(`Escanear ${pagesToInsert.length} ${pagesToInsert.length === 1 ? "pág." : "págs."}`);
+
+  const items = draft.pageItems || [];
+  const insertAfter =
+    focusedWorkshopPage >= 1 && focusedWorkshopPage <= items.length
+      ? focusedWorkshopPage
+      : items.length;
+  let targetIndex = Math.min(items.length, Math.max(0, insertAfter));
+
+  try {
+    if (!pdfWorkingDoc) {
+      if (draft.isRealPdf && draft.pdfBytes) {
+        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+      } else {
+        pdfWorkingDoc = await window.PDFLib.PDFDocument.create();
+        draft.isRealPdf = true;
+      }
+    }
+
+    const workCanvas = document.createElement("canvas");
+    for (let i = 0; i < pagesToInsert.length; i++) {
+      const scanItem = pagesToInsert[i];
+      renderProcessedScanToCanvas(scanItem, workCanvas, 1750);
+      const dataUrl = workCanvas.toDataURL("image/jpeg", 0.9);
+      const base64 = dataUrl.split(",")[1];
+      const binStr = atob(base64);
+      const jpgBytes = new Uint8Array(binStr.length);
+      for (let k = 0; k < binStr.length; k++) jpgBytes[k] = binStr.charCodeAt(k);
+
+      const embeddedImg = await pdfWorkingDoc.embedJpg(jpgBytes);
+      const isLandscape = workCanvas.width > workCanvas.height;
+      const pageW = isLandscape ? 841.89 : 595.28;
+      const pageH = isLandscape ? 595.28 : 841.89;
+      const newPage =
+        targetIndex >= pdfWorkingDoc.getPageCount()
+          ? pdfWorkingDoc.addPage([pageW, pageH])
+          : pdfWorkingDoc.insertPage(targetIndex, [pageW, pageH]);
+
+      const scale = Math.min(pageW / embeddedImg.width, pageH / embeddedImg.height);
+      const drawW = embeddedImg.width * scale;
+      const drawH = embeddedImg.height * scale;
+      newPage.drawImage(embeddedImg, {
+        x: (pageW - drawW) / 2,
+        y: (pageH - drawH) / 2,
+        width: drawW,
+        height: drawH
+      });
+
+      items.splice(targetIndex, 0, {
+        id: `scanned-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+        kind: "page",
+        originPage: null,
+        label: `Escaneada ${i + 1}`,
+        rotation: 0,
+        thumbUrl: null
+      });
+      targetIndex++;
+    }
+
+    await syncWorkingPdfBytesFromDoc();
+    draft.pageCount = items.length;
+    draft.pages = `${draft.pageCount} págs.`;
+    focusedWorkshopPage = targetIndex;
+    closePdfScanModal();
+    renderWorkshopPageStrip();
+    triggerPdfToast(
+      pagesToInsert.length === 1
+        ? "1 página escaneada insertada"
+        : `${pagesToInsert.length} páginas escaneadas insertadas`
+    );
+  } catch (err) {
+    console.warn("Error insertando páginas escaneadas:", err);
+    triggerPdfToast("No se pudieron insertar las páginas escaneadas");
+  }
+}
+
 function openPdfSaveAsModal() {
   const draft = pdfWorkshopDraft;
   if (!draft) return;
@@ -3033,6 +3614,8 @@ function forceClosePdfModalDiscard() {
   closePdfExitConfirm();
   closePdfSaveAsModal();
   closeWorkshopPagePreview();
+  closePdfCropModal();
+  closePdfScanModal();
   togglePdfSaveMenu(false);
   closeAllPdfFooterPopovers();
   closeExtractNewPdfModal();
