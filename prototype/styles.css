@@ -16775,6 +16775,12 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   flex-shrink: 0;
 }
 
+/* Elementos exclusivos de la vista móvil (<= 640px) de Programas: ocultos en tablet y escritorio */
+.hud-mobile-programs-title,
+.prog-mobile-unified-row {
+  display: none !important;
+}
+
 /* Bloque consolidado móvil (<= 640px): Biblioteca en 1 sola línea compacta y Programas contenido bajo el cintillo */
 @media (max-width: 640px) {
   /* 1. Cabecera superior fija y cintillo en Modo Biblioteca (Catálogo) */
@@ -16850,6 +16856,7 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
     width: auto !important;
     max-width: none !important;
     height: 34px !important;
+    border-radius: 999px !important;
     order: 0 !important;
     overflow: hidden !important;
   }
@@ -16868,6 +16875,7 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
     scrollbar-width: none;
     justify-content: flex-start !important;
     align-items: center !important;
+    clip-path: inset(0 round 999px);
   }
 
   body.mode-library-active .lib-unified-row .filter-ribbon::-webkit-scrollbar {
@@ -16893,14 +16901,147 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
     padding-bottom: 78px !important;
   }
 
-  /* 3. Vista Programas en celular: cintillo ajustado solo al logo y desplazamiento contenido bajo el cintillo */
+  /* 3. Vista Programas en celular (V124):
+        - Misma línea divisoria superior que Biblioteca
+        - Título "Programas" centrado entre "Cadenza" y el engrane
+        - Botón de regreso compacto (referencia: botón de vista de archivos) + cintillo deslizable de programas al mismo nivel */
   body.mode-library-active.programs-slide-open .lib-unified-row {
     display: none !important;
   }
 
   body.mode-library-active.programs-slide-open .top-glass-cintillo {
-    height: calc(max(8px, env(safe-area-inset-top)) + 44px) !important;
+    height: calc(max(8px, env(safe-area-inset-top)) + 82px) !important;
     z-index: 42 !important;
+  }
+
+  body.mode-library-active.programs-slide-open .floating-hud-top .hud-center-tools {
+    flex: 1 1 auto !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 0 !important;
+    pointer-events: none;
+  }
+
+  body.mode-library-active.programs-slide-open .hud-mobile-programs-title {
+    display: inline-block !important;
+    font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+    font-size: 18px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.01em;
+    line-height: 1.1;
+    color: var(--text-primary) !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  body.mode-library-active.programs-slide-open .prog-mobile-unified-row {
+    display: flex !important;
+    position: fixed !important;
+    top: calc(max(8px, env(safe-area-inset-top)) + 39px) !important;
+    left: 10px !important;
+    right: 10px !important;
+    height: 36px !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    z-index: 46 !important;
+  }
+
+  body.mode-library-active.programs-slide-open .prog-mobile-back-btn {
+    flex: 0 0 auto !important;
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    color: var(--text-primary) !important;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  body.mode-library-active.programs-slide-open .prog-mobile-back-btn .v-ico {
+    width: 15px !important;
+    height: 15px !important;
+  }
+
+  body.mode-library-active.programs-slide-open .prog-mobile-ribbon-bar {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    width: auto !important;
+    max-width: none !important;
+    height: 34px !important;
+    border-radius: 999px !important;
+    overflow: hidden !important;
+  }
+
+  body.mode-library-active.programs-slide-open .prog-mobile-unified-row .mobile-prog-pills-carousel {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 2px 4px !important;
+    gap: 3px !important;
+    border-radius: 999px !important;
+    box-sizing: border-box !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    scroll-snap-type: none !important;
+    clip-path: inset(0 round 999px);
+  }
+
+  body.mode-library-active.programs-slide-open .prog-mobile-unified-row .mobile-prog-pills-carousel::-webkit-scrollbar {
+    display: none;
+  }
+
+  body.mode-library-active.programs-slide-open .prog-mobile-unified-row .mobile-prog-pill {
+    flex: 0 0 auto !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 9px !important;
+    border-radius: 999px !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--text-secondary) !important;
+    font-size: 11.5px !important;
+    font-weight: 500 !important;
+    letter-spacing: -0.005em;
+    white-space: nowrap !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: color 180ms ease, background 180ms ease;
+  }
+
+  body.mode-library-active.programs-slide-open .prog-mobile-unified-row .mobile-prog-pill.active {
+    background: var(--accent) !important;
+    color: var(--accent-ink) !important;
+    font-weight: 600 !important;
+  }
+
+  body.mode-library-active.programs-slide-open .prog-mobile-unified-row .mobile-prog-pill-new {
+    color: var(--accent) !important;
+    font-weight: 600 !important;
+    border: none !important;
+    background: transparent !important;
+  }
+
+  body.mode-library-active.programs-slide-open .prog-mobile-unified-row .mobile-prog-pill-new .v-ico {
+    width: 12.5px !important;
+    height: 12.5px !important;
   }
 
   body.mode-library-active.programs-slide-open .library-slides-viewport {
@@ -16909,12 +17050,27 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   }
 
   body.mode-library-active.programs-slide-open .programs-slide {
-    padding-top: calc(max(8px, env(safe-area-inset-top)) + 50px) !important;
+    padding-top: calc(max(8px, env(safe-area-inset-top)) + 88px) !important;
     padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
     -webkit-overflow-scrolling: touch;
     box-sizing: border-box !important;
+  }
+
+  body.mode-library-active.programs-slide-open .programs-slide-top-nav {
+    display: none !important;
+  }
+
+  body.mode-library-active.programs-slide-open .programs-sidebar-panel {
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    gap: 0 !important;
+  }
+
+  body.mode-library-active.programs-slide-open .programs-sidebar-panel .new-prog-inline:not(.hidden) {
+    margin-bottom: 8px !important;
   }
 
   body.mode-library-active.programs-slide-open .programs-two-pane,
@@ -16923,12 +17079,6 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
     max-width: 100% !important;
     min-width: 0 !important;
     box-sizing: border-box !important;
-  }
-
-  body.mode-library-active.programs-slide-open .programs-slide-top-nav {
-    position: relative !important;
-    z-index: 1 !important;
-    margin-top: 2px !important;
   }
 }
 
