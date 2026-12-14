@@ -17082,6 +17082,311 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   }
 }
 
+/* ==========================================================================
+   V125 — EDITOR DE PDF BLOQUE A (REFERENCIA FORSCORE iOS):
+          GUARDAR / COPIA / EXPORTAR, SELECCIÓN EN LOTE, ROTAR, VISTA PREVIA
+          Y MINIATURAS LIMPIAS SIN TOQUES ACCIDENTALES
+   ========================================================================== */
+
+/* 1. Botón dividido "Guardar | ▾" y menú editorial desplegable */
+.pdf-save-split-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pdf-save-split-wrap .pdf-hdr-save {
+  border-top-right-radius: 6px !important;
+  border-bottom-right-radius: 6px !important;
+}
+
+.pdf-hdr-save-caret {
+  width: 28px !important;
+  min-width: 28px !important;
+  padding: 0 !important;
+  border-top-left-radius: 6px !important;
+  border-bottom-left-radius: 6px !important;
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 85%, #000) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.pdf-hdr-save-caret .v-ico {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+.pdf-save-dropdown {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  min-width: 196px;
+  padding: 5px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--card-bg) 96%, var(--bg-canvas));
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  border: 0.75px solid var(--glass-border);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 320;
+}
+
+.pdf-save-dropdown.hidden {
+  display: none !important;
+}
+
+.pdf-save-dd-item {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.pdf-save-dd-item:hover,
+.pdf-save-dd-item:active {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.pdf-save-dd-item .v-ico {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* 2. Miniaturas limpias: acciones contextuales solo en la tarjeta enfocada (o hover en escritorio) */
+#pdfModal .pdf-lightbox-card .pdf-card-floating-actions {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-3px);
+  transition: opacity 160ms ease, transform 160ms ease;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card-bg) 90%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 0.5px solid var(--glass-border);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+
+#pdfModal .pdf-lightbox-card.active .pdf-card-floating-actions,
+#pdfModal .pdf-lightbox-card:hover .pdf-card-floating-actions {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+#pdfModal .pdf-card-floating-actions .pdf-float-icon-btn {
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  border-radius: 999px !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-primary) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+
+#pdfModal .pdf-card-floating-actions .pdf-float-icon-btn:hover {
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent) !important;
+}
+
+#pdfModal .pdf-card-floating-actions .pdf-float-icon-btn.del:hover {
+  background: rgba(168, 42, 42, 0.14) !important;
+  color: #a82a2a !important;
+}
+
+#pdfModal .pdf-card-floating-actions .pdf-float-icon-btn .v-ico {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+/* 3. Barra inferior contextual de selección en lote */
+#pdfModal .pdf-select-batch-footer {
+  gap: 6px !important;
+  justify-content: center !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  scrollbar-width: none;
+}
+
+#pdfModal .pdf-select-batch-footer::-webkit-scrollbar {
+  display: none;
+}
+
+#pdfModal .pdf-select-batch-footer .pdf-bottom-action-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+#pdfModal .pdf-select-batch-footer .pdf-bottom-action-btn:disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+#pdfModal .pdf-batch-del-btn {
+  color: #a82a2a !important;
+}
+
+/* 4. Modal de Vista Previa Rápida de Página */
+.pdf-page-preview-card {
+  width: min(760px, 94vw);
+  max-height: 90dvh;
+  background: color-mix(in srgb, var(--card-bg) 97%, var(--bg-canvas));
+  border: 0.75px solid var(--glass-border);
+  border-radius: 18px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.34);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pdf-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  border-bottom: 0.5px solid var(--glass-border);
+}
+
+.pdf-preview-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pdf-preview-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pdf-preview-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 0.5px solid var(--glass-border);
+  background: transparent;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pdf-preview-icon-btn:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.pdf-preview-icon-btn .v-ico {
+  width: 16px;
+  height: 16px;
+}
+
+.pdf-preview-stage {
+  flex: 1 1 auto;
+  min-height: 280px;
+  max-height: calc(90dvh - 116px);
+  overflow: auto;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg-canvas) 65%, transparent);
+}
+
+.pdf-preview-canvas {
+  max-width: 100%;
+  max-height: calc(90dvh - 144px);
+  width: auto;
+  height: auto;
+  background: #ffffff;
+  border-radius: 6px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.16);
+}
+
+.pdf-preview-blank-box {
+  width: min(380px, 78vw);
+  aspect-ratio: 1 / 1.414;
+  background: #ffffff;
+  color: #3a322b;
+  border: 1px solid rgba(26, 21, 18, 0.12);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+  font-size: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.pdf-preview-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 0.5px solid var(--glass-border);
+}
+
+.pdf-preview-foot .pdf-submodal-btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Ajustes táctiles para celular (<= 640px) dentro del Editor de PDF */
+@media (max-width: 640px) {
+  #pdfModal .pdf-select-batch-footer {
+    justify-content: flex-start !important;
+    padding: 8px 10px !important;
+    gap: 4px !important;
+  }
+
+  #pdfModal .pdf-select-batch-footer .pdf-bottom-action-btn {
+    padding: 5px 8px !important;
+    font-size: 11px !important;
+    gap: 4px !important;
+  }
+
+  #pdfModal .pdf-card-floating-actions .pdf-float-icon-btn {
+    width: 26px !important;
+    height: 26px !important;
+    min-width: 26px !important;
+  }
+
+  .pdf-page-preview-card {
+    width: 95vw;
+    max-height: 88dvh;
+    border-radius: 15px;
+  }
+}
+
 
 
 

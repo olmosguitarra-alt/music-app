@@ -1141,15 +1141,28 @@ function updatePdfWorkshopHeaderCounts() {
   const badge = document.getElementById("pdfModalPageCountBadge");
   if (badge) badge.textContent = `${total} ${total === 1 ? "pág." : "págs."}`;
 
+  const selCount = selectedWorkshopPages.size;
+  const allSelected = total > 0 && selCount >= total;
+  const lblSelectAll = document.getElementById("lblSelectAllPages");
+  if (lblSelectAll) {
+    lblSelectAll.textContent = allSelected ? `Ninguno (${selCount})` : `Todo (${selCount})`;
+  }
+
   const createBtn = document.getElementById("btnCreateExtractedPdf");
   const createLbl = document.getElementById("lblCreateExtractedPdf");
-  const selCount = selectedWorkshopPages.size;
   if (createLbl) {
-    createLbl.textContent = `Crear PDF (${selCount})`;
+    createLbl.textContent = selCount > 0 ? `Extraer (${selCount})` : "Extraer";
   }
   if (createBtn) {
     createBtn.disabled = selCount === 0;
   }
+
+  const rotBtn = document.getElementById("btnBatchRotatePages");
+  const dupBtn = document.getElementById("btnBatchDuplicatePages");
+  const delBtn = document.getElementById("btnBatchDeletePages");
+  if (rotBtn) rotBtn.disabled = selCount === 0;
+  if (dupBtn) dupBtn.disabled = selCount === 0;
+  if (delBtn) delBtn.disabled = selCount === 0 || total <= 1;
 }
 
 async function openPdfModalById(scoreId) {
@@ -1416,6 +1429,8 @@ function renderWorkshopPageStrip() {
   let html = "";
 
   const chkIco = `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+  const zoomIco = `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>`;
+  const rotIco = `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>`;
   const dupIco = `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
   const delIco = `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
 
@@ -1496,6 +1511,8 @@ function renderWorkshopPageStrip() {
       `
       : `
         <div class="pdf-card-floating-actions" onclick="event.stopPropagation()">
+          <button type="button" class="pdf-float-icon-btn zoom" onclick="openWorkshopPagePreview(${p}, event)" title="Vista previa ampliada" aria-label="Ver página ${p} en grande">${zoomIco}</button>
+          <button type="button" class="pdf-float-icon-btn rot" onclick="rotateSingleWorkshopPage(event, ${p})" title="Rotar 90°" aria-label="Rotar página ${p}">${rotIco}</button>
           <button type="button" class="pdf-float-icon-btn dup" onclick="duplicateSingleWorkshopPage(event, ${p})" title="Duplicar página" aria-label="Duplicar página ${p}">${dupIco}</button>
           <button type="button" class="pdf-float-icon-btn del" onclick="deleteSingleWorkshopPage(event, ${p})" title="Eliminar página" aria-label="Eliminar página ${p}">${delIco}</button>
         </div>
@@ -1505,7 +1522,8 @@ function renderWorkshopPageStrip() {
       <div class="folio-page-thumb pdf-lightbox-card ${isSel ? "active" : ""} ${isExtractChecked ? "is-extract-selected" : ""} ${isBlank ? "is-blank-page" : ""}"
            data-pdf-thumb-idx="${p - 1}"
            onpointerdown="onPdfThumbPointerDown(event, ${p - 1})"
-           onclick="onWorkshopCardClick(${p}, this)">
+           onclick="onWorkshopCardClick(${p}, this)"
+           ondblclick="openWorkshopPagePreview(${p}, event)">
         <div class="pdf-thumb-sheet-wrap">
           ${sheetPreviewHtml}
           ${topFloatingOverlay}
@@ -1704,6 +1722,416 @@ async function deleteSingleWorkshopPage(e, pNum) {
   focusedWorkshopPage = Math.max(1, Math.min(items.length, pNum));
   renderWorkshopPageStrip();
   triggerPdfToast(`Pág ${pNum} eliminada`);
+}
+
+// ==========================================================================
+// BLOQUE A (ESTILO FORSCORE): SELECCIÓN EN LOTE, ROTAR, COPIA, EXPORTAR Y VISTA PREVIA
+// ==========================================================================
+let pdfPreviewActivePage = 1;
+
+function toggleSelectAllWorkshopPages() {
+  if (!pdfWorkshopDraft) return;
+  const total = Math.max(1, pdfWorkshopDraft.pageCount || 1);
+  if (selectedWorkshopPages.size >= total) {
+    selectedWorkshopPages.clear();
+  } else {
+    selectedWorkshopPages = new Set(Array.from({ length: total }, (_, i) => i + 1));
+  }
+  renderWorkshopPageStrip();
+}
+
+async function rotateWorkshopPages(pageNums, deltaDeg = 90) {
+  const draft = pdfWorkshopDraft;
+  if (!draft || !Array.isArray(pageNums) || pageNums.length === 0) return;
+  const items = draft.pageItems || [];
+  const validPages = [...new Set(pageNums)].filter((p) => p >= 1 && p <= items.length);
+  if (validPages.length === 0) return;
+
+  pushPdfWorkshopUndoState(validPages.length === 1 ? `Rotar Pág ${validPages[0]}` : `Rotar ${validPages.length} págs.`);
+
+  let rotatedInPdfLib = false;
+  if (draft.isRealPdf && window.PDFLib) {
+    try {
+      if (!pdfWorkingDoc && draft.pdfBytes) {
+        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+      }
+      if (pdfWorkingDoc) {
+        const docCount = pdfWorkingDoc.getPageCount();
+        for (const pNum of validPages) {
+          const idx = pNum - 1;
+          if (idx >= 0 && idx < docCount) {
+            const pdfPage = pdfWorkingDoc.getPage(idx);
+            const curAngle = (pdfPage.getRotation && pdfPage.getRotation().angle) || 0;
+            const nextAngle = (curAngle + deltaDeg + 360) % 360;
+            pdfPage.setRotation(window.PDFLib.degrees(nextAngle));
+          }
+        }
+        await syncWorkingPdfBytesFromDoc();
+        rotatedInPdfLib = true;
+      }
+    } catch (err) {
+      console.warn("Error rotando páginas con pdf-lib:", err);
+    }
+  }
+
+  for (const pNum of validPages) {
+    const item = items[pNum - 1];
+    if (!item) continue;
+    if (rotatedInPdfLib && item.kind !== "blank") {
+      item.rotation = 0;
+      item.thumbUrl = null;
+    } else {
+      item.rotation = ((item.rotation || 0) + deltaDeg + 360) % 360;
+    }
+  }
+
+  renderWorkshopPageStrip();
+  triggerPdfToast(
+    validPages.length === 1
+      ? `Pág ${validPages[0]} rotada 90°`
+      : `${validPages.length} páginas rotadas 90°`
+  );
+}
+
+async function rotateSingleWorkshopPage(e, pNum) {
+  if (e) e.stopPropagation();
+  await rotateWorkshopPages([pNum], 90);
+}
+
+async function rotateSelectedWorkshopPages(deltaDeg = 90) {
+  if (selectedWorkshopPages.size === 0) return;
+  const sorted = Array.from(selectedWorkshopPages).sort((a, b) => a - b);
+  await rotateWorkshopPages(sorted, deltaDeg);
+}
+
+async function duplicateSelectedWorkshopPagesBatch() {
+  const draft = pdfWorkshopDraft;
+  if (!draft || selectedWorkshopPages.size === 0) return;
+  const items = draft.pageItems || [];
+  const sortedDesc = Array.from(selectedWorkshopPages).sort((a, b) => b - a);
+
+  pushPdfWorkshopUndoState(`Duplicar ${sortedDesc.length} págs.`);
+
+  if (draft.isRealPdf && window.PDFLib) {
+    try {
+      if (!pdfWorkingDoc && draft.pdfBytes) {
+        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+      }
+      if (pdfWorkingDoc) {
+        for (const pNum of sortedDesc) {
+          const srcIdx = pNum - 1;
+          const insIdx = pNum;
+          if (srcIdx >= 0 && srcIdx < pdfWorkingDoc.getPageCount()) {
+            const [copiedPage] = await pdfWorkingDoc.copyPages(pdfWorkingDoc, [srcIdx]);
+            if (insIdx >= pdfWorkingDoc.getPageCount()) {
+              pdfWorkingDoc.addPage(copiedPage);
+            } else {
+              pdfWorkingDoc.insertPage(insIdx, copiedPage);
+            }
+          }
+        }
+        await syncWorkingPdfBytesFromDoc();
+      }
+    } catch (err) {
+      console.warn("Error duplicando páginas en lote:", err);
+    }
+  }
+
+  for (const pNum of sortedDesc) {
+    const srcIdx = pNum - 1;
+    const origItem = items[srcIdx];
+    if (!origItem) continue;
+    const cloned = {
+      ...origItem,
+      id: `dup-${Date.now()}-${pNum}-${Math.random().toString(36).slice(2, 5)}`,
+      label: `${origItem.label || `Pág ${pNum}`} (Copia)`,
+      thumbUrl: origItem.thumbUrl || null
+    };
+    items.splice(pNum, 0, cloned);
+  }
+
+  draft.pageCount = items.length;
+  draft.pages = `${draft.pageCount} págs.`;
+  selectedWorkshopPages.clear();
+  renderWorkshopPageStrip();
+  triggerPdfToast(
+    sortedDesc.length === 1 ? "1 página duplicada" : `${sortedDesc.length} páginas duplicadas`
+  );
+}
+
+async function deleteSelectedWorkshopPagesBatch() {
+  const draft = pdfWorkshopDraft;
+  if (!draft || selectedWorkshopPages.size === 0) return;
+  const items = draft.pageItems || [];
+  if (selectedWorkshopPages.size >= items.length) {
+    triggerPdfToast("El documento debe conservar al menos 1 página");
+    return;
+  }
+
+  const sortedDesc = Array.from(selectedWorkshopPages).sort((a, b) => b - a);
+  pushPdfWorkshopUndoState(`Eliminar ${sortedDesc.length} págs.`);
+
+  if (draft.isRealPdf && window.PDFLib) {
+    try {
+      if (!pdfWorkingDoc && draft.pdfBytes) {
+        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+      }
+      if (pdfWorkingDoc) {
+        for (const pNum of sortedDesc) {
+          const idx = pNum - 1;
+          if (idx >= 0 && idx < pdfWorkingDoc.getPageCount()) {
+            pdfWorkingDoc.removePage(idx);
+          }
+        }
+        await syncWorkingPdfBytesFromDoc();
+      }
+    } catch (err) {
+      console.warn("Error eliminando páginas en lote:", err);
+    }
+  }
+
+  for (const pNum of sortedDesc) {
+    const idx = pNum - 1;
+    if (idx >= 0 && idx < items.length) {
+      items.splice(idx, 1);
+    }
+  }
+
+  draft.pageCount = items.length;
+  draft.pages = `${draft.pageCount} págs.`;
+  selectedWorkshopPages.clear();
+  focusedWorkshopPage = Math.max(1, Math.min(items.length, focusedWorkshopPage || 1));
+  renderWorkshopPageStrip();
+  triggerPdfToast(
+    sortedDesc.length === 1 ? "1 página eliminada" : `${sortedDesc.length} páginas eliminadas`
+  );
+}
+
+function togglePdfSaveMenu(e) {
+  if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+  const dd = document.getElementById("pdfSaveDropdown");
+  const btn = document.getElementById("btnTogglePdfSaveMenu");
+  if (!dd) return;
+  const shouldOpen = typeof e === "boolean" ? e : dd.classList.contains("hidden");
+  dd.classList.toggle("hidden", !shouldOpen);
+  if (btn) btn.setAttribute("aria-expanded", String(shouldOpen));
+}
+
+document.addEventListener("click", (ev) => {
+  const wrap = document.getElementById("pdfSaveSplitWrap");
+  if (wrap && !wrap.contains(ev.target)) {
+    togglePdfSaveMenu(false);
+  }
+});
+
+function openPdfSaveAsModal() {
+  const draft = pdfWorkshopDraft;
+  if (!draft) return;
+  const backdrop = document.getElementById("pdfSaveAsModalBackdrop");
+  const inp = document.getElementById("saveAsPdfNameInput");
+  if (!backdrop || !inp) return;
+  const baseTitle = (draft.title || "Partitura").replace(/\.pdf$/i, "").trim();
+  inp.value = `${baseTitle} (Copia)`;
+  backdrop.classList.remove("hidden");
+  setTimeout(() => {
+    inp.focus();
+    inp.select();
+  }, 40);
+}
+
+function closePdfSaveAsModal() {
+  const backdrop = document.getElementById("pdfSaveAsModalBackdrop");
+  if (backdrop) backdrop.classList.add("hidden");
+}
+
+async function confirmSaveAsPdfCopy() {
+  const draft = pdfWorkshopDraft;
+  if (!draft) return;
+  const inp = document.getElementById("saveAsPdfNameInput");
+  const rawName = (inp?.value || "").trim();
+  const cleanTitle = (rawName || `${draft.title || "Partitura"} (Copia)`).replace(/\.pdf$/i, "").trim();
+  const baseScore = scores.find((item) => item.id === draft.id) || draft;
+
+  let copyBytes = draft.pdfBytes ? draft.pdfBytes.slice(0) : null;
+  let copyThumb = draft.thumbDataUrl || null;
+
+  if (draft.isRealPdf && window.PDFLib) {
+    try {
+      if (!pdfWorkingDoc && draft.pdfBytes) {
+        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+      }
+      if (pdfWorkingDoc) {
+        pdfWorkingDoc.setTitle(cleanTitle);
+        pdfWorkingDoc.setAuthor(draft.composer || "");
+        copyBytes = await pdfWorkingDoc.save();
+        const preview = await generatePdfThumbnailDataUrl(copyBytes);
+        if (preview && preview.thumbUrl) copyThumb = preview.thumbUrl;
+      }
+    } catch (err) {
+      console.warn("Error serializando copia de PDF:", err);
+    }
+  }
+
+  const newId = Date.now();
+  const clonedItems = (draft.pageItems || []).map((it, idx) => ({
+    ...it,
+    id: `copy-p-${idx + 1}-${newId}`
+  }));
+
+  const newScoreObj = {
+    ...baseScore,
+    id: newId,
+    title: cleanTitle,
+    clean: cleanTitle,
+    composer: draft.composer ?? baseScore.composer,
+    period: draft.period ?? baseScore.period,
+    group: draft.group ?? baseScore.group,
+    ensemble: draft.group ?? baseScore.group,
+    pages: `${clonedItems.length} págs.`,
+    pageCount: clonedItems.length,
+    pageItems: clonedItems,
+    isRealPdf: Boolean(copyBytes),
+    pdfBytes: copyBytes,
+    thumbDataUrl: copyThumb,
+    raw: false
+  };
+
+  scores.unshift(newScoreObj);
+  saveScoreMetadataOverride(newScoreObj);
+  if (newScoreObj.isRealPdf && newScoreObj.pdfBytes) {
+    await saveRealPdfToDb(newScoreObj);
+  }
+
+  closePdfSaveAsModal();
+  refreshDynamicLibraryFilters();
+  renderLibrary();
+  if (typeof renderSetlistDrawer === "function") renderSetlistDrawer();
+  isPdfWorkshopDirty = false;
+  triggerPdfToast(`Copia "${cleanTitle}" guardada en Biblioteca`);
+  setTimeout(() => forceClosePdfModalDiscard(), 420);
+}
+
+async function exportCurrentWorkshopPdf() {
+  const draft = pdfWorkshopDraft;
+  if (!draft) return;
+
+  let bytesToExport = draft.pdfBytes ? draft.pdfBytes.slice(0) : null;
+  if (draft.isRealPdf && window.PDFLib) {
+    try {
+      if (!pdfWorkingDoc && draft.pdfBytes) {
+        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+      }
+      if (pdfWorkingDoc) {
+        pdfWorkingDoc.setTitle(draft.title || "");
+        pdfWorkingDoc.setAuthor(draft.composer || "");
+        bytesToExport = await pdfWorkingDoc.save();
+      }
+    } catch (err) {
+      console.warn("Error exportando PDF:", err);
+    }
+  }
+
+  if (!bytesToExport) {
+    triggerPdfToast("Esta partitura de muestra no tiene archivo PDF descargable");
+    return;
+  }
+
+  const safeName = (draft.title || "Partitura_Cadenza")
+    .replace(/\.pdf$/i, "")
+    .replace(/[\\/:*?"<>|]+/g, "_")
+    .trim();
+  const blob = new Blob([bytesToExport], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${safeName || "Partitura"}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1200);
+  triggerPdfToast("PDF exportado a tu dispositivo");
+}
+
+async function openWorkshopPagePreview(pNum, e) {
+  if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+  const draft = pdfWorkshopDraft;
+  if (!draft) return;
+  const total = Math.max(1, (draft.pageItems || []).length);
+  pdfPreviewActivePage = Math.max(1, Math.min(total, Number(pNum) || 1));
+
+  const backdrop = document.getElementById("pdfPagePreviewBackdrop");
+  if (!backdrop) return;
+  backdrop.classList.remove("hidden");
+  await renderWorkshopPagePreviewContent();
+}
+
+function closeWorkshopPagePreview() {
+  const backdrop = document.getElementById("pdfPagePreviewBackdrop");
+  if (backdrop) backdrop.classList.add("hidden");
+}
+
+async function stepWorkshopPagePreview(dir) {
+  const draft = pdfWorkshopDraft;
+  if (!draft) return;
+  const total = Math.max(1, (draft.pageItems || []).length);
+  const next = pdfPreviewActivePage + dir;
+  if (next < 1 || next > total) return;
+  pdfPreviewActivePage = next;
+  await renderWorkshopPagePreviewContent();
+}
+
+async function rotatePreviewedWorkshopPage(deltaDeg = 90) {
+  await rotateWorkshopPages([pdfPreviewActivePage], deltaDeg);
+  await renderWorkshopPagePreviewContent();
+}
+
+async function renderWorkshopPagePreviewContent() {
+  const draft = pdfWorkshopDraft;
+  if (!draft) return;
+  const items = draft.pageItems || [];
+  const total = Math.max(1, items.length);
+  const pNum = Math.max(1, Math.min(total, pdfPreviewActivePage));
+  pdfPreviewActivePage = pNum;
+
+  const titleEl = document.getElementById("pdfPreviewTitle");
+  const prevBtn = document.getElementById("btnPdfPreviewPrev");
+  const nextBtn = document.getElementById("btnPdfPreviewNext");
+  const canvas = document.getElementById("pdfPreviewCanvas");
+  const fallback = document.getElementById("pdfPreviewFallback");
+
+  if (titleEl) titleEl.textContent = `Página ${pNum} / ${total}`;
+  if (prevBtn) prevBtn.disabled = pNum <= 1;
+  if (nextBtn) nextBtn.disabled = pNum >= total;
+
+  const item = items[pNum - 1];
+  if (!item || item.kind === "blank" || !draft.isRealPdf || !draft.pdfBytes || !window.pdfjsLib) {
+    if (canvas) canvas.classList.add("hidden");
+    if (fallback) {
+      fallback.classList.remove("hidden");
+      const rot = item?.rotation || 0;
+      fallback.innerHTML = item?.kind === "blank"
+        ? `<div class="pdf-preview-blank-box" style="transform: rotate(${rot}deg)">Hoja en blanco — Pág. ${pNum}</div>`
+        : `<div class="pdf-preview-blank-box" style="transform: rotate(${rot}deg)"><strong>${draft.title || "Partitura"}</strong><br><small>Página ${pNum}</small></div>`;
+    }
+    return;
+  }
+
+  if (fallback) fallback.classList.add("hidden");
+  if (!canvas) return;
+  canvas.classList.remove("hidden");
+
+  try {
+    const loadingTask = window.pdfjsLib.getDocument({ data: draft.pdfBytes.slice(0) });
+    const pdfDoc = await loadingTask.promise;
+    const page = await pdfDoc.getPage(pNum);
+    const viewport = page.getViewport({ scale: 1.5 });
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const ctx = canvas.getContext("2d");
+    await page.render({ canvasContext: ctx, viewport }).promise;
+  } catch (err) {
+    console.warn("Error renderizando vista previa de página:", err);
+  }
 }
 
 function onPdfThumbPointerDown(e, initialIdx) {
@@ -2293,6 +2721,9 @@ function closePdfExitConfirm() {
 
 function forceClosePdfModalDiscard() {
   closePdfExitConfirm();
+  closePdfSaveAsModal();
+  closeWorkshopPagePreview();
+  togglePdfSaveMenu(false);
   closeExtractNewPdfModal();
   closePdfMetadataModal();
   isPdfExtractMode = false;
