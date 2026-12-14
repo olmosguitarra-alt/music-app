@@ -1442,7 +1442,8 @@ function renderWorkshopPageStrip() {
     const isSel = isPdfExtractMode ? selectedWorkshopPages.has(p) : focusedWorkshopPage === p;
     const isExtractChecked = isPdfExtractMode && selectedWorkshopPages.has(p);
     const isBlank = item.kind === "blank";
-    const isStaffSheet = item.kind === "staff" || (isBlank && item.sheetType === "staff");
+    const isGrandStaffSheet = item.sheetType === "grandstaff";
+    const isStaffSheet = item.kind === "staff" || (isBlank && (item.sheetType === "staff" || isGrandStaffSheet));
     const rot = item.rotation || 0;
     const srcPageNum = item.sourcePage || p;
     const measureStart = (srcPageNum - 1) * 16 + 1;
@@ -1457,11 +1458,28 @@ function renderWorkshopPageStrip() {
 
     const buildClean8StaffSvgHtml = () => {
       let lines = "";
-      for (let s = 0; s < 8; s++) {
-        const y0 = 26 + s * 32;
-        for (let l = 0; l < 5; l++) {
-          const y = y0 + l * 2.55;
-          lines += `<line x1="16" y1="${y}" x2="184" y2="${y}" stroke="#1f1b18" stroke-width="0.6"/>`;
+      if (isGrandStaffSheet) {
+        for (let g = 0; g < 4; g++) {
+          const topY = 26 + g * 62;
+          const botY = topY + 24;
+          for (let l = 0; l < 5; l++) {
+            const yu = topY + l * 2.55;
+            const yl = botY + l * 2.55;
+            lines += `<line x1="20" y1="${yu}" x2="184" y2="${yu}" stroke="#1f1b18" stroke-width="0.6"/>`;
+            lines += `<line x1="20" y1="${yl}" x2="184" y2="${yl}" stroke="#1f1b18" stroke-width="0.6"/>`;
+          }
+          const endY = botY + 4 * 2.55;
+          const midY = (topY + endY) / 2;
+          lines += `<line x1="20" y1="${topY}" x2="20" y2="${endY}" stroke="#1f1b18" stroke-width="0.85"/>`;
+          lines += `<path d="M18 ${topY} C12 ${topY + 4}, 16 ${midY - 4}, 11 ${midY} C16 ${midY + 4}, 12 ${endY - 4}, 18 ${endY}" fill="none" stroke="#1f1b18" stroke-width="1.05" stroke-linecap="round"/>`;
+        }
+      } else {
+        for (let s = 0; s < 8; s++) {
+          const y0 = 26 + s * 32;
+          for (let l = 0; l < 5; l++) {
+            const y = y0 + l * 2.55;
+            lines += `<line x1="16" y1="${y}" x2="184" y2="${y}" stroke="#1f1b18" stroke-width="0.6"/>`;
+          }
         }
       }
       return `<svg viewBox="0 0 200 282" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${lines}</svg>`;
@@ -1606,21 +1624,114 @@ function getAdjacentPageDimensions(doc, neighborIdx) {
   return defaultA4;
 }
 
-function drawVectorStavesOnPdfLibPage(pdfPage, dims) {
+function drawVectorGrandBraceOnPdfLibPage(pdfPage, xRight, topY, bottomY, color) {
+  // Llave editorial clásica de piano/arpa trazada con curvas Bézier suaves
+  const midY = (topY + bottomY) / 2;
+  const hHalf = Math.max(10, (topY - bottomY) / 2);
+  const braceW = Math.max(7.5, Math.min(11, hHalf * 0.24));
+  const evalCubic = (p0, p1, p2, p3, t) => {
+    const u = 1 - t;
+    return {
+      x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+      y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y
+    };
+  };
+  const drawHalf = (p0, p1, p2, p3) => {
+    const steps = 14;
+    let prev = p0;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const pt = evalCubic(p0, p1, p2, p3, t);
+      const swell = Math.sin(t * Math.PI);
+      pdfPage.drawLine({
+        start: prev,
+        end: pt,
+        thickness: 0.75 + swell * 1.05,
+        color
+      });
+      prev = pt;
+    }
+  };
+  // Mitad superior (del extremo superior al vértice central)
+  drawHalf(
+    { x: xRight, y: topY },
+    { x: xRight - braceW * 0.95, y: topY - hHalf * 0.16 },
+    { x: xRight - braceW * 0.12, y: midY + hHalf * 0.22 },
+    { x: xRight - braceW, y: midY }
+  );
+  // Mitad inferior (del vértice central al extremo inferior)
+  drawHalf(
+    { x: xRight - braceW, y: midY },
+    { x: xRight - braceW * 0.12, y: midY - hHalf * 0.22 },
+    { x: xRight - braceW * 0.95, y: bottomY + hHalf * 0.16 },
+    { x: xRight, y: bottomY }
+  );
+}
+
+function drawVectorStavesOnPdfLibPage(pdfPage, dims, sheetType = "staff") {
   if (!pdfPage || !window.PDFLib || typeof pdfPage.drawLine !== "function") return;
   const width = (dims && dims[0]) || 595.28;
   const height = (dims && dims[1]) || 841.89;
-  // Formato editorial universal de hoja pautada limpia: 8 sistemas (pentagramas de 5 líneas)
-  const marginX = Math.max(42, width * 0.078);
   const marginTop = Math.max(64, height * 0.09);
   const marginBottom = Math.max(54, height * 0.075);
-  const numStaves = 8;
   // Rastral editorial estándar (-20% de aire interno entre líneas para mayor densidad musical por pentagrama)
   const lineGap = Math.max(5.0, Math.min(6.1, height * 0.0068));
   const staffHeight = lineGap * 4;
+  const staffColor = window.PDFLib.rgb(0.12, 0.11, 0.10);
+
+  if (sheetType === "grandstaff") {
+    // Formato editorial clásico de doble sistema (piano / arpa): 4 sistemas dobles (8 pentagramas agrupados 2 a 2)
+    const marginLeft = Math.max(52, width * 0.092);
+    const marginRight = Math.max(42, width * 0.078);
+    const xStart = marginLeft;
+    const xEnd = width - marginRight;
+    const numSystems = 4;
+    const intraGap = Math.max(28, lineGap * 5.8);
+    const grandHeight = staffHeight * 2 + intraGap;
+    const usableH = Math.max(220, height - marginTop - marginBottom - grandHeight);
+    const systemStep = numSystems > 1 ? usableH / (numSystems - 1) : 0;
+
+    for (let g = 0; g < numSystems; g++) {
+      const upperTopY = height - marginTop - g * systemStep;
+      const lowerTopY = upperTopY - staffHeight - intraGap;
+      const lowerBottomY = lowerTopY - staffHeight;
+
+      for (let l = 0; l < 5; l++) {
+        const yU = upperTopY - l * lineGap;
+        const yL = lowerTopY - l * lineGap;
+        pdfPage.drawLine({
+          start: { x: xStart, y: yU },
+          end: { x: xEnd, y: yU },
+          thickness: 0.65,
+          color: staffColor
+        });
+        pdfPage.drawLine({
+          start: { x: xStart, y: yL },
+          end: { x: xEnd, y: yL },
+          thickness: 0.65,
+          color: staffColor
+        });
+      }
+
+      // Barra vertical izquierda uniendo ambos pentagramas del sistema
+      pdfPage.drawLine({
+        start: { x: xStart, y: upperTopY },
+        end: { x: xStart, y: lowerBottomY },
+        thickness: 0.9,
+        color: staffColor
+      });
+
+      // Llave editorial curva a la izquierda de la barra de sistema
+      drawVectorGrandBraceOnPdfLibPage(pdfPage, xStart - 3.5, upperTopY, lowerBottomY, staffColor);
+    }
+    return;
+  }
+
+  // Formato editorial universal de hoja pautada limpia: 8 sistemas (pentagramas de 5 líneas)
+  const marginX = Math.max(42, width * 0.078);
+  const numStaves = 8;
   const usableH = Math.max(160, height - marginTop - marginBottom - staffHeight);
   const staffStep = numStaves > 1 ? usableH / (numStaves - 1) : 0;
-  const staffColor = window.PDFLib.rgb(0.12, 0.11, 0.10);
   const xStart = marginX;
   const xEnd = width - marginX;
 
@@ -1641,8 +1752,11 @@ function drawVectorStavesOnPdfLibPage(pdfPage, dims) {
 async function addBlankPdfPage(afterPageOverride, sheetType = "blank") {
   const draft = pdfWorkshopDraft;
   if (!draft) return;
-  const isStaff = sheetType === "staff";
-  pushPdfWorkshopUndoState(isStaff ? "+ Hoja pautada" : "+ Hoja en blanco");
+  const isGrandStaff = sheetType === "grandstaff";
+  const isStaff = sheetType === "staff" || isGrandStaff;
+  pushPdfWorkshopUndoState(
+    isGrandStaff ? "+ Hoja pautada (doble sistema)" : isStaff ? "+ Hoja pautada" : "+ Hoja en blanco"
+  );
   const items = draft.pageItems;
   const insertAfter =
     typeof afterPageOverride === "number"
@@ -1664,7 +1778,7 @@ async function addBlankPdfPage(afterPageOverride, sheetType = "blank") {
             ? pdfWorkingDoc.addPage(dims)
             : pdfWorkingDoc.insertPage(targetIndex, dims);
         if (isStaff) {
-          drawVectorStavesOnPdfLibPage(newPage, dims);
+          drawVectorStavesOnPdfLibPage(newPage, dims, isGrandStaff ? "grandstaff" : "staff");
         }
         await syncWorkingPdfBytesFromDoc();
       }
@@ -1674,11 +1788,15 @@ async function addBlankPdfPage(afterPageOverride, sheetType = "blank") {
   }
 
   items.splice(targetIndex, 0, {
-    id: `${isStaff ? "staff" : "blank"}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: `${isGrandStaff ? "grandstaff" : isStaff ? "staff" : "blank"}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     kind: isStaff ? "staff" : "blank",
-    sheetType: isStaff ? "staff" : "blank",
+    sheetType: isGrandStaff ? "grandstaff" : isStaff ? "staff" : "blank",
     originPage: null,
-    label: isStaff ? "Hoja pautada (8 sistemas)" : "Hoja en blanco",
+    label: isGrandStaff
+      ? "Hoja pautada (doble sistema)"
+      : isStaff
+      ? "Hoja pautada (8 sistemas)"
+      : "Hoja en blanco",
     rotation: 0,
     thumbUrl: null
   });
@@ -1688,7 +1806,9 @@ async function addBlankPdfPage(afterPageOverride, sheetType = "blank") {
   focusedWorkshopPage = targetIndex + 1;
   renderWorkshopPageStrip();
   triggerPdfToast(
-    isStaff
+    isGrandStaff
+      ? `Hoja pautada (doble sistema) insertada (Pág ${focusedWorkshopPage})`
+      : isStaff
       ? `Hoja pautada insertada (Pág ${focusedWorkshopPage})`
       : `Hoja en blanco insertada (Pág ${focusedWorkshopPage})`
   );
