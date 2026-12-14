@@ -1459,19 +1459,21 @@ function renderWorkshopPageStrip() {
     const buildClean8StaffSvgHtml = () => {
       let lines = "";
       if (isGrandStaffSheet) {
-        for (let g = 0; g < 4; g++) {
-          const topY = 26 + g * 62;
-          const botY = topY + 24;
+        for (let g = 0; g < 5; g++) {
+          const topY = 18 + g * 51;
+          const botY = topY + 21;
           for (let l = 0; l < 5; l++) {
             const yu = topY + l * 2.55;
             const yl = botY + l * 2.55;
-            lines += `<line x1="20" y1="${yu}" x2="184" y2="${yu}" stroke="#1f1b18" stroke-width="0.6"/>`;
-            lines += `<line x1="20" y1="${yl}" x2="184" y2="${yl}" stroke="#1f1b18" stroke-width="0.6"/>`;
+            lines += `<line x1="21" y1="${yu}" x2="184" y2="${yu}" stroke="#1f1b18" stroke-width="0.6"/>`;
+            lines += `<line x1="21" y1="${yl}" x2="184" y2="${yl}" stroke="#1f1b18" stroke-width="0.6"/>`;
           }
           const endY = botY + 4 * 2.55;
-          const midY = (topY + endY) / 2;
-          lines += `<line x1="20" y1="${topY}" x2="20" y2="${endY}" stroke="#1f1b18" stroke-width="0.85"/>`;
-          lines += `<path d="M18 ${topY} C12 ${topY + 4}, 16 ${midY - 4}, 11 ${midY} C16 ${midY + 4}, 12 ${endY - 4}, 18 ${endY}" fill="none" stroke="#1f1b18" stroke-width="1.05" stroke-linecap="round"/>`;
+          const H = endY - topY;
+          const W = 7.5;
+          const xR = 19.2;
+          lines += `<line x1="21" y1="${topY}" x2="21" y2="${endY}" stroke="#1f1b18" stroke-width="0.85"/>`;
+          lines += `<path d="M ${xR} ${topY} C ${xR - 0.82 * W} ${topY + 0.04 * H}, ${xR - 0.96 * W} ${topY + 0.2 * H}, ${xR - 0.62 * W} ${topY + 0.36 * H} C ${xR - 0.42 * W} ${topY + 0.45 * H}, ${xR - 0.68 * W} ${topY + 0.49 * H}, ${xR - W} ${topY + 0.5 * H} C ${xR - 0.68 * W} ${topY + 0.51 * H}, ${xR - 0.42 * W} ${topY + 0.55 * H}, ${xR - 0.62 * W} ${topY + 0.64 * H} C ${xR - 0.96 * W} ${topY + 0.8 * H}, ${xR - 0.82 * W} ${topY + 0.96 * H}, ${xR} ${endY} C ${xR - 0.58 * W} ${topY + 0.94 * H}, ${xR - 0.62 * W} ${topY + 0.78 * H}, ${xR - 0.34 * W} ${topY + 0.64 * H} C ${xR - 0.18 * W} ${topY + 0.56 * H}, ${xR - 0.44 * W} ${topY + 0.515 * H}, ${xR - 0.8 * W} ${topY + 0.5 * H} C ${xR - 0.44 * W} ${topY + 0.485 * H}, ${xR - 0.18 * W} ${topY + 0.44 * H}, ${xR - 0.34 * W} ${topY + 0.36 * H} C ${xR - 0.62 * W} ${topY + 0.22 * H}, ${xR - 0.58 * W} ${topY + 0.06 * H}, ${xR} ${topY} Z" fill="#1f1b18"/>`;
         }
       } else {
         for (let s = 0; s < 8; s++) {
@@ -1625,47 +1627,30 @@ function getAdjacentPageDimensions(doc, neighborIdx) {
 }
 
 function drawVectorGrandBraceOnPdfLibPage(pdfPage, xRight, topY, bottomY, color) {
-  // Llave editorial clásica de piano/arpa trazada con curvas Bézier suaves
-  const midY = (topY + bottomY) / 2;
-  const hHalf = Math.max(10, (topY - bottomY) / 2);
-  const braceW = Math.max(7.5, Math.min(11, hHalf * 0.24));
-  const evalCubic = (p0, p1, p2, p3, t) => {
-    const u = 1 - t;
-    return {
-      x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
-      y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y
-    };
-  };
-  const drawHalf = (p0, p1, p2, p3) => {
-    const steps = 14;
-    let prev = p0;
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps;
-      const pt = evalCubic(p0, p1, p2, p3, t);
-      const swell = Math.sin(t * Math.PI);
-      pdfPage.drawLine({
-        start: prev,
-        end: pt,
-        thickness: 0.75 + swell * 1.05,
-        color
-      });
-      prev = pt;
-    }
-  };
-  // Mitad superior (del extremo superior al vértice central)
-  drawHalf(
-    { x: xRight, y: topY },
-    { x: xRight - braceW * 0.95, y: topY - hHalf * 0.16 },
-    { x: xRight - braceW * 0.12, y: midY + hHalf * 0.22 },
-    { x: xRight - braceW, y: midY }
-  );
-  // Mitad inferior (del vértice central al extremo inferior)
-  drawHalf(
-    { x: xRight - braceW, y: midY },
-    { x: xRight - braceW * 0.12, y: midY - hHalf * 0.22 },
-    { x: xRight - braceW * 0.95, y: bottomY + hHalf * 0.16 },
-    { x: xRight, y: bottomY }
-  );
+  // Llave caligráfica editorial (estilo Henle / Bravura) rellena con puntas finas y curvas esculpidas
+  const H = Math.max(24, topY - bottomY);
+  const W = Math.max(9.5, Math.min(13.5, H * 0.145));
+  const f = (n) => Number(n.toFixed(2));
+  const svgPath = [
+    `M 0 0`,
+    `C ${f(-0.82 * W)} ${f(0.04 * H)}, ${f(-0.96 * W)} ${f(0.20 * H)}, ${f(-0.62 * W)} ${f(0.36 * H)}`,
+    `C ${f(-0.42 * W)} ${f(0.45 * H)}, ${f(-0.68 * W)} ${f(0.49 * H)}, ${f(-1.00 * W)} ${f(0.50 * H)}`,
+    `C ${f(-0.68 * W)} ${f(0.51 * H)}, ${f(-0.42 * W)} ${f(0.55 * H)}, ${f(-0.62 * W)} ${f(0.64 * H)}`,
+    `C ${f(-0.96 * W)} ${f(0.80 * H)}, ${f(-0.82 * W)} ${f(0.96 * H)}, 0 ${f(H)}`,
+    `C ${f(-0.58 * W)} ${f(0.94 * H)}, ${f(-0.62 * W)} ${f(0.78 * H)}, ${f(-0.34 * W)} ${f(0.64 * H)}`,
+    `C ${f(-0.18 * W)} ${f(0.56 * H)}, ${f(-0.44 * W)} ${f(0.515 * H)}, ${f(-0.80 * W)} ${f(0.50 * H)}`,
+    `C ${f(-0.44 * W)} ${f(0.485 * H)}, ${f(-0.18 * W)} ${f(0.44 * H)}, ${f(-0.34 * W)} ${f(0.36 * H)}`,
+    `C ${f(-0.62 * W)} ${f(0.22 * H)}, ${f(-0.58 * W)} ${f(0.06 * H)}, 0 0 Z`
+  ].join(" ");
+
+  if (typeof pdfPage.drawSvgPath === "function") {
+    pdfPage.drawSvgPath(svgPath, {
+      x: xRight,
+      y: topY,
+      color,
+      borderWidth: 0
+    });
+  }
 }
 
 function drawVectorStavesOnPdfLibPage(pdfPage, dims, sheetType = "staff") {
@@ -1680,19 +1665,22 @@ function drawVectorStavesOnPdfLibPage(pdfPage, dims, sheetType = "staff") {
   const staffColor = window.PDFLib.rgb(0.12, 0.11, 0.10);
 
   if (sheetType === "grandstaff") {
-    // Formato editorial clásico de doble sistema (piano / arpa): 4 sistemas dobles (8 pentagramas agrupados 2 a 2)
-    const marginLeft = Math.max(52, width * 0.092);
+    // Formato editorial clásico de doble sistema (piano / arpa): 5 sistemas dobles (10 pentagramas agrupados 2 a 2)
+    // Conserva exactamente lineGap y el espacio interno entre ambos pentagramas del par
+    const marginLeft = Math.max(54, width * 0.094);
     const marginRight = Math.max(42, width * 0.078);
+    const gsMarginTop = Math.max(46, height * 0.064);
+    const gsMarginBottom = Math.max(44, height * 0.058);
     const xStart = marginLeft;
     const xEnd = width - marginRight;
-    const numSystems = 4;
+    const numSystems = 5;
     const intraGap = Math.max(28, lineGap * 5.8);
     const grandHeight = staffHeight * 2 + intraGap;
-    const usableH = Math.max(220, height - marginTop - marginBottom - grandHeight);
+    const usableH = Math.max(260, height - gsMarginTop - gsMarginBottom - grandHeight);
     const systemStep = numSystems > 1 ? usableH / (numSystems - 1) : 0;
 
     for (let g = 0; g < numSystems; g++) {
-      const upperTopY = height - marginTop - g * systemStep;
+      const upperTopY = height - gsMarginTop - g * systemStep;
       const lowerTopY = upperTopY - staffHeight - intraGap;
       const lowerBottomY = lowerTopY - staffHeight;
 
@@ -1721,8 +1709,8 @@ function drawVectorStavesOnPdfLibPage(pdfPage, dims, sheetType = "staff") {
         color: staffColor
       });
 
-      // Llave editorial curva a la izquierda de la barra de sistema
-      drawVectorGrandBraceOnPdfLibPage(pdfPage, xStart - 3.5, upperTopY, lowerBottomY, staffColor);
+      // Llave editorial caligráfica a la izquierda de la barra de sistema
+      drawVectorGrandBraceOnPdfLibPage(pdfPage, xStart - 3.2, upperTopY, lowerBottomY, staffColor);
     }
     return;
   }
