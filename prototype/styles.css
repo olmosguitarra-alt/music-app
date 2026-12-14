@@ -15740,75 +15740,9 @@ body.palette-cadenza {
   }
 }
 
-/* 5. Celular y pantallas compactas (<= 640px): Disposición Editorial en 2 niveles para Biblioteca y cero colisiones en Visor */
+/* 5. Celular y pantallas compactas (<= 640px): Ajustes de listas, popovers y visor
+      (El cintillo y menú superior de Biblioteca/Programas están consolidados en el bloque V123 al final) */
 @media (max-width: 640px) {
-  /* 5.1 Biblioteca: Cinto superior en 2 renglones armónicos para que ningún filtro ni "Programas" quede oculto */
-  body.mode-library-active .top-glass-cintillo {
-    height: 134px !important;
-  }
-
-  .lib-unified-row {
-    top: max(52px, calc(env(safe-area-inset-top, 0px) + 44px)) !important;
-    left: 12px !important;
-    right: 12px !important;
-    height: auto !important;
-    display: flex !important;
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    gap: 7px !important;
-  }
-
-  .lib-unified-row .view-toggle-pill {
-    flex: 0 0 auto !important;
-    height: 34px !important;
-  }
-
-  .lib-unified-row .view-toggle-pill .vt-btn {
-    height: 28px !important;
-    padding: 0 8px !important;
-  }
-
-  .lib-unified-row .glass-search {
-    flex: 1 1 140px !important;
-    min-width: 120px !important;
-    height: 34px !important;
-    padding: 0 10px !important;
-  }
-
-  .lib-unified-row .lib-filter-bar {
-    flex: 1 1 100% !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    height: 36px !important;
-    order: 3;
-  }
-
-  .lib-unified-row .filter-ribbon {
-    width: 100% !important;
-    max-width: 100% !important;
-    height: 36px !important;
-    min-height: 36px !important;
-    padding: 3px 5px !important;
-    gap: 4px !important;
-    overflow-x: auto !important;
-    -webkit-overflow-scrolling: touch;
-    justify-content: flex-start !important;
-  }
-
-  .lib-unified-row .filter-ribbon .ribbon-tab {
-    height: 28px !important;
-    min-height: 28px !important;
-    padding: 0 9px !important;
-    font-size: 11.5px !important;
-    flex-shrink: 0 !important;
-  }
-
-  body.mode-library-active .catalog-slide {
-    padding-top: 138px !important;
-    padding-bottom: 78px !important;
-  }
-
   /* 5.2 Vista Lista en Biblioteca móvil: metadatos apilados con elegancia sin truncar el título */
   .list-detail-row {
     flex-wrap: wrap !important;
@@ -16202,44 +16136,10 @@ body.palette-cadenza {
   }
 }
 
-/* 3. Punto 9 & Punto 7 en Celular (<= 640px):
-   - Recorrer la línea divisoria del cinto superior en modo biblioteca más cerca de la barra de filtros
-   - Acomodo limpio de iconos en Modo Estudio sin que Estudio/Concierto oculte el botón Editor */
+/* 3. Punto 7 en Celular (<= 640px):
+   - Acomodo limpio de iconos en Modo Estudio sin que Estudio/Concierto oculte el botón Editor
+   (El cintillo y menú superior de Biblioteca/Programas se consolidan en el bloque V123) */
 @media (max-width: 640px) {
-  body.mode-library-active .top-glass-cintillo {
-    height: 115px !important;
-  }
-
-  .lib-unified-row {
-    top: max(45px, calc(env(safe-area-inset-top, 0px) + 39px)) !important;
-    left: 10px !important;
-    right: 10px !important;
-    gap: 5px !important;
-  }
-
-  .lib-unified-row .view-toggle-pill,
-  .lib-unified-row .glass-search {
-    height: 31px !important;
-  }
-
-  .lib-unified-row .lib-filter-bar,
-  .lib-unified-row .filter-ribbon {
-    height: 32px !important;
-    min-height: 32px !important;
-    padding: 2px 4px !important;
-    gap: 5px !important;
-  }
-
-  .lib-unified-row .filter-ribbon .ribbon-tab {
-    height: 26px !important;
-    min-height: 26px !important;
-    padding: 0 9px !important;
-  }
-
-  body.mode-library-active .catalog-slide {
-    padding-top: 120px !important;
-  }
-
   /* Acomodo de iconos en Modo Estudio para celular */
   #mode-performer .perf-top-left {
     gap: 5px !important;
@@ -16817,6 +16717,218 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
 
   #mode-performer #stampPopover .stamp-grid-3col .stamp-btn[data-long="true"] {
     font-size: 9.8px !important;
+  }
+}
+
+/* ==========================================================================
+   V123 — ICONOGRAFÍA EDITORIAL LINEAL + BLOQUE CONSOLIDADO MÓVIL (<= 640px)
+          PARA MENÚ SUPERIOR DE BIBLIOTECA (1 LÍNEA COMPACTA) Y PROGRAMAS
+   ========================================================================== */
+
+/* Alineación limpia de los nuevos iconos SVG lineales (sin emojis de sistema) */
+.metro-triplet-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.metro-subdiv-ico {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.cai-action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cai-pill-ico {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.bach-voice-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bach-voice-toggle .v-ico {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.settings-pwa-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.settings-btn-ico {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* Bloque consolidado móvil (<= 640px): Biblioteca en 1 sola línea compacta y Programas contenido bajo el cintillo */
+@media (max-width: 640px) {
+  /* 1. Cabecera superior fija y cintillo en Modo Biblioteca (Catálogo) */
+  body.mode-library-active .floating-hud-top {
+    top: max(8px, env(safe-area-inset-top)) !important;
+    left: 10px !important;
+    right: 10px !important;
+    z-index: 50 !important;
+  }
+
+  body.mode-library-active .top-glass-cintillo {
+    height: calc(max(8px, env(safe-area-inset-top)) + 82px) !important;
+    z-index: 42 !important;
+  }
+
+  /* 2. Menú superior de Biblioteca en 1 sola línea horizontal compacta (igual a tablet, adaptado a dedo en teléfono) */
+  body.mode-library-active:not(.programs-slide-open) .lib-unified-row {
+    top: calc(max(8px, env(safe-area-inset-top)) + 39px) !important;
+    left: 10px !important;
+    right: 10px !important;
+    height: 36px !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    z-index: 46 !important;
+  }
+
+  body.mode-library-active .lib-unified-row .view-toggle-pill {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 58px !important;
+    height: 34px !important;
+    padding: 2px !important;
+  }
+
+  body.mode-library-active .lib-unified-row .view-toggle-pill .vt-btn {
+    height: 28px !important;
+    min-width: 26px !important;
+    padding: 0 6px !important;
+  }
+
+  body.mode-library-active .lib-unified-row .view-toggle-pill .v-ico {
+    width: 14px !important;
+    height: 14px !important;
+  }
+
+  body.mode-library-active .lib-unified-row .glass-search {
+    flex: 0 1 110px !important;
+    min-width: 76px !important;
+    max-width: 126px !important;
+    height: 34px !important;
+    padding: 0 8px !important;
+    gap: 5px !important;
+  }
+
+  body.mode-library-active .lib-unified-row .glass-search .v-ico {
+    width: 13.5px !important;
+    height: 13.5px !important;
+    flex-shrink: 0 !important;
+  }
+
+  body.mode-library-active .lib-unified-row .glass-search input {
+    font-size: 12px !important;
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  body.mode-library-active .lib-unified-row .lib-filter-bar {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    width: auto !important;
+    max-width: none !important;
+    height: 34px !important;
+    order: 0 !important;
+    overflow: hidden !important;
+  }
+
+  body.mode-library-active .lib-unified-row .filter-ribbon {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 2px 4px !important;
+    gap: 3px !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    justify-content: flex-start !important;
+    align-items: center !important;
+  }
+
+  body.mode-library-active .lib-unified-row .filter-ribbon::-webkit-scrollbar {
+    display: none;
+  }
+
+  body.mode-library-active .lib-unified-row .filter-ribbon .ribbon-tab {
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 8.5px !important;
+    font-size: 11.5px !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+
+  body.mode-library-active .lib-unified-row .filter-ribbon .programs-inline-btn {
+    padding: 0 8px !important;
+    gap: 2px !important;
+  }
+
+  body.mode-library-active .catalog-slide {
+    padding-top: calc(max(8px, env(safe-area-inset-top)) + 88px) !important;
+    padding-bottom: 78px !important;
+  }
+
+  /* 3. Vista Programas en celular: cintillo ajustado solo al logo y desplazamiento contenido bajo el cintillo */
+  body.mode-library-active.programs-slide-open .lib-unified-row {
+    display: none !important;
+  }
+
+  body.mode-library-active.programs-slide-open .top-glass-cintillo {
+    height: calc(max(8px, env(safe-area-inset-top)) + 44px) !important;
+    z-index: 42 !important;
+  }
+
+  body.mode-library-active.programs-slide-open .library-slides-viewport {
+    z-index: 15 !important;
+    overflow: hidden !important;
+  }
+
+  body.mode-library-active.programs-slide-open .programs-slide {
+    padding-top: calc(max(8px, env(safe-area-inset-top)) + 50px) !important;
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    box-sizing: border-box !important;
+  }
+
+  body.mode-library-active.programs-slide-open .programs-two-pane,
+  body.mode-library-active.programs-slide-open .programs-sidebar-panel,
+  body.mode-library-active.programs-slide-open .programs-detail-panel {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  body.mode-library-active.programs-slide-open .programs-slide-top-nav {
+    position: relative !important;
+    z-index: 1 !important;
+    margin-top: 2px !important;
   }
 }
 

@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=122" />
+  <link rel="manifest" href="manifest.json?v=123" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236b172b'/%3E%3Cpath d='M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4' stroke='%23f7efe7' stroke-opacity='.45' stroke-width='1.5' fill='none'/%3E%3Ctext x='18' y='45' font-family='Georgia,serif' font-size='38' fill='%23fcf8f4'%3EC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=122" />
+  <link rel="stylesheet" href="styles.css?v=123" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -795,7 +795,18 @@
         <div class="metro-pills-group" id="metroSubdivGroup">
           <button type="button" class="metro-pill-btn active" onclick="setMetronomeSubdiv(1, this)" title="Negra (sin subdivisión)">♩</button>
           <button type="button" class="metro-pill-btn" onclick="setMetronomeSubdiv(2, this)" title="Corcheas (2 por pulso)">♫</button>
-          <button type="button" class="metro-pill-btn" onclick="setMetronomeSubdiv(3, this)" title="Tresillos (3 por pulso)">🎶</button>
+          <button type="button" class="metro-pill-btn metro-triplet-btn" onclick="setMetronomeSubdiv(3, this)" title="Tresillos (3 por pulso)" aria-label="Tresillos">
+            <svg viewBox="0 0 24 24" class="v-ico metro-subdiv-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 7h14"/>
+              <path d="M6.5 7v9.5"/>
+              <path d="M12.5 7v9.5"/>
+              <path d="M18.5 7v9.5"/>
+              <circle cx="5.2" cy="17" r="1.5" fill="currentColor" stroke="none"/>
+              <circle cx="11.2" cy="17" r="1.5" fill="currentColor" stroke="none"/>
+              <circle cx="17.2" cy="17" r="1.5" fill="currentColor" stroke="none"/>
+              <text x="12" y="5.3" text-anchor="middle" font-size="6.2" font-family="Inter,sans-serif" font-weight="700" fill="currentColor" stroke="none">3</text>
+            </svg>
+          </button>
           <button type="button" class="metro-pill-btn" onclick="setMetronomeSubdiv(4, this)" title="Semicorcheas (4 por pulso)">♬</button>
           <button type="button" class="metro-pill-btn" onclick="setMetronomeSubdiv('dotted', this)" title="Ritmo con puntillo">♩.♪</button>
         </div>
@@ -1154,7 +1165,8 @@
           <span class="bach-status-sub" id="bachCurrentWorkLabel">Teoría, historia y guía de la app</span>
         </div>
         <button class="bach-voice-toggle hidden" id="bachVoiceToggleBtn" onclick="toggleBachVoiceOutput()" title="Activar o silenciar voz de BachGPT">
-          🔇 Muda
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          <span>Muda</span>
         </button>
         <button class="btn-circle-ghost" onclick="toggleBachGptChat(false)" aria-label="Cerrar BachGPT">✕</button>
       </div>
@@ -1176,10 +1188,22 @@
       <div class="cadenza-ai-live-banner hidden" id="cadenzaAiLiveBanner">
         <span class="cai-live-badge" id="cadenzaAiLiveSummary">Atril: Pág. 1 • ♩ = 76 BPM</span>
         <div class="cai-actions-strip">
-          <button type="button" class="cai-action-pill" onclick="runCadenzaAiQuickAction('harmony')">🎼 Armonía y Forma</button>
-          <button type="button" class="cai-action-pill" onclick="runCadenzaAiQuickAction('studyplan')">📋 Plan de Estudio</button>
-          <button type="button" class="cai-action-pill" onclick="runCadenzaAiQuickAction('fingering')">🎸 Digitación</button>
-          <button type="button" class="cai-action-pill" onclick="runCadenzaAiQuickAction('exercise')">⚡ Crear Ejercicio</button>
+          <button type="button" class="cai-action-pill" onclick="runCadenzaAiQuickAction('harmony')">
+            <svg viewBox="0 0 24 24" class="v-ico cai-pill-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span>Armonía y Forma</span>
+          </button>
+          <button type="button" class="cai-action-pill" onclick="runCadenzaAiQuickAction('studyplan')">
+            <svg viewBox="0 0 24 24" class="v-ico cai-pill-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+            <span>Plan de Estudio</span>
+          </button>
+          <button type="button" class="cai-action-pill" onclick="runCadenzaAiQuickAction('fingering')">
+            <svg viewBox="0 0 24 24" class="v-ico cai-pill-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2a8 8 0 0 1-8-8v-2a2 2 0 1 1 4 0"/></svg>
+            <span>Digitación</span>
+          </button>
+          <button type="button" class="cai-action-pill" onclick="runCadenzaAiQuickAction('exercise')">
+            <svg viewBox="0 0 24 24" class="v-ico cai-pill-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>Crear Ejercicio</span>
+          </button>
         </div>
       </div>
 
@@ -1343,9 +1367,10 @@
     <div class="settings-section">
       <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
       <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V122 (Network-First)</span>
+        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V123 (Network-First)</span>
         <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
-          📲 Instalar Cadenza en este dispositivo
+          <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Instalar Cadenza en este dispositivo</span>
         </button>
         <button type="button" class="pdf-submodal-btn settings-pwa-btn" onclick="forceRefreshCadenzaVersion()">
           ↻ Recargar última versión ahora
@@ -1440,6 +1465,6 @@
     <span class="pdf-loading-text">Cargando...</span>
   </div>
 
-  <script src="app.js?v=122"></script>
+  <script src="app.js?v=123"></script>
 </body>
 </html>
