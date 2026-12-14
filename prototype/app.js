@@ -2536,9 +2536,13 @@ async function applyPdfCropToWorkshop() {
 // ==========================================================================
 let pdfScanPages = [];
 let pdfScanActiveIdx = 0;
+let pdfScanTargetMode = "workshop"; // 'workshop' | 'newdoc'
+let pdfScanNewDocTitle = "";
 
-function openPdfScanModal() {
-  if (!pdfWorkshopDraft) return;
+function openPdfScanModal(mode = "workshop", customTitle = "") {
+  if (mode === "workshop" && !pdfWorkshopDraft) return;
+  pdfScanTargetMode = mode === "newdoc" ? "newdoc" : "workshop";
+  pdfScanNewDocTitle = (customTitle || "").trim();
   pdfScanPages = [];
   pdfScanActiveIdx = 0;
   const backdrop = document.getElementById("pdfScanModalBackdrop");
@@ -2656,7 +2660,8 @@ function syncPdfScanModalUI() {
   if (badge) badge.textContent = `${count} ${count === 1 ? "pág." : "págs."}`;
   if (insertBtn) {
     insertBtn.disabled = count === 0;
-    insertBtn.textContent = `Insertar (${count})`;
+    insertBtn.textContent =
+      pdfScanTargetMode === "newdoc" ? `Crear PDF (${count})` : `Insertar (${count})`;
   }
   if (rotBtn) rotBtn.disabled = count === 0;
   if (delBtn) delBtn.disabled = count === 0;
@@ -2724,12 +2729,98 @@ function deleteActiveScanPage() {
 }
 
 async function commitScannedPagesToWorkshop() {
-  const draft = pdfWorkshopDraft;
-  if (!draft || pdfScanPages.length === 0) return;
+  if (pdfScanPages.length === 0) return;
   if (!window.PDFLib) {
     triggerPdfToast("Motor PDF no disponible");
     return;
   }
+
+  // Caso 1: Crear un DOCUMENTO NUEVO desde Biblioteca con las fotos escaneadas
+  if (pdfScanTargetMode === "newdoc") {
+    const pagesToInsert = [...pdfScanPages];
+    try {
+      const newDoc = await window.PDFLib.PDFDocument.create();
+      const workCanvas = document.createElement("canvas");
+      const pageItems = [];
+
+      for (let i = 0; i < pagesToInsert.length; i++) {
+        renderProcessedScanToCanvas(pagesToInsert[i], workCanvas, 1750);
+        const dataUrl = workCanvas.toDataURL("image/jpeg", 0.9);
+        const base64 = dataUrl.split(",")[1];
+        const binStr = atob(base64);
+        const jpgBytes = new Uint8Array(binStr.length);
+        for (let k = 0; k < binStr.length; k++) jpgBytes[k] = binStr.charCodeAt(k);
+
+        const embeddedImg = await newDoc.embedJpg(jpgBytes);
+        const isLandscape = workCanvas.width > workCanvas.height;
+        const pageW = isLandscape ? 841.89 : 595.28;
+        const pageH = isLandscape ? 595.28 : 841.89;
+        const page = newDoc.addPage([pageW, pageH]);
+        const scale = Math.min(pageW / embeddedImg.width, pageH / embeddedImg.height);
+        const drawW = embeddedImg.width * scale;
+        const drawH = embeddedImg.height * scale;
+        page.drawImage(embeddedImg, {
+          x: (pageW - drawW) / 2,
+          y: (pageH - drawH) / 2,
+          width: drawW,
+          height: drawH
+        });
+        pageItems.push({
+          id: `scan-new-${Date.now()}-${i}`,
+          kind: "page",
+          sourcePage: i + 1,
+          label: `Pág ${i + 1}`,
+          rotation: 0,
+          thumbUrl: null
+        });
+      }
+
+      const dateTag = new Date().toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+      const title = pdfScanNewDocTitle || `Escaneo — ${dateTag}`;
+      newDoc.setTitle(title);
+      const pdfBytes = await newDoc.save();
+      const preview = await generatePdfThumbnailDataUrl(pdfBytes);
+
+      const newId = Date.now();
+      const newScoreObj = {
+        id: newId,
+        title,
+        clean: title,
+        composer: "Documento escaneado",
+        period: "Cuaderno / Estudio",
+        group: "Personal",
+        ensemble: "Personal",
+        pages: `${pageItems.length} ${pageItems.length === 1 ? "pág." : "págs."}`,
+        pageCount: pageItems.length,
+        pageItems,
+        isRealPdf: true,
+        pdfBytes,
+        thumbDataUrl: preview?.thumbUrl || null,
+        raw: false,
+        aiData: {
+          history: "Partitura escaneada directamente en Cadenza.",
+          theory: "Documento creado con el escáner editorial de Cadenza.",
+          performance: "Lista para anotar con stylus en Modo Estudio."
+        }
+      };
+
+      scores.unshift(newScoreObj);
+      saveScoreMetadataOverride(newScoreObj);
+      await saveRealPdfToDb(newScoreObj);
+      closePdfScanModal();
+      refreshDynamicLibraryFilters();
+      renderLibrary();
+      await openScoreById(newId, "study", 1);
+      return;
+    } catch (err) {
+      console.warn("Error creando nuevo PDF escaneado:", err);
+      return;
+    }
+  }
+
+  // Caso 2: Insertar páginas escaneadas dentro del documento abierto en el Editor PDF
+  const draft = pdfWorkshopDraft;
+  if (!draft) return;
 
   const pagesToInsert = [...pdfScanPages];
   pushPdfWorkshopUndoState(`Escanear ${pagesToInsert.length} ${pagesToInsert.length === 1 ? "pág." : "págs."}`);
@@ -2805,6 +2896,163 @@ async function commitScannedPagesToWorkshop() {
   } catch (err) {
     console.warn("Error insertando páginas escaneadas:", err);
     triggerPdfToast("No se pudieron insertar las páginas escaneadas");
+  }
+}
+
+// ==========================================================================
+// NUEVO DOCUMENTO DESDE BIBLIOTECA (PLANTILLAS EDITORIALES + ESCANEAR)
+// ==========================================================================
+let newDocSelectedTemplate = "staff"; // 'blank' | 'staff' | 'grandstaff' | 'scan'
+let newDocPageCount = 1;
+let newDocOrientation = "portrait"; // 'portrait' | 'landscape'
+
+function openNewDocumentModal() {
+  // Cerrar el menú flotante (+)
+  document.getElementById("importPdfMenu")?.classList.add("hidden");
+  document.getElementById("floatingImportFab")?.classList.remove("open");
+
+  newDocSelectedTemplate = "staff";
+  newDocPageCount = 1;
+  newDocOrientation = "portrait";
+
+  const inp = document.getElementById("newDocTitleInput");
+  if (inp) inp.value = "";
+
+  document.querySelectorAll("#newDocumentModalBackdrop .new-doc-tpl-card").forEach((c) => {
+    c.classList.toggle("active", c.dataset.newdocTpl === "staff");
+  });
+  document.querySelectorAll("#newDocumentModalBackdrop [data-newdoc-pages]").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.newdocPages) === 1);
+  });
+  document.querySelectorAll("#newDocumentModalBackdrop [data-newdoc-orient]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.newdocOrient === "portrait");
+  });
+
+  const optsRow = document.getElementById("newDocOptionsRow");
+  const confirmBtn = document.getElementById("btnConfirmNewDoc");
+  if (optsRow) optsRow.classList.remove("hidden");
+  if (confirmBtn) confirmBtn.textContent = "Crear documento";
+
+  document.getElementById("newDocumentModalBackdrop")?.classList.remove("hidden");
+}
+
+function closeNewDocumentModal() {
+  document.getElementById("newDocumentModalBackdrop")?.classList.add("hidden");
+}
+
+function selectNewDocTemplate(tpl, btnEl) {
+  newDocSelectedTemplate = tpl || "staff";
+  document.querySelectorAll("#newDocumentModalBackdrop .new-doc-tpl-card").forEach((c) => {
+    c.classList.toggle("active", c === btnEl || c.dataset.newdocTpl === newDocSelectedTemplate);
+  });
+
+  const isScan = newDocSelectedTemplate === "scan";
+  const optsRow = document.getElementById("newDocOptionsRow");
+  const confirmBtn = document.getElementById("btnConfirmNewDoc");
+  if (optsRow) optsRow.classList.toggle("hidden", isScan);
+  if (confirmBtn) confirmBtn.textContent = isScan ? "Abrir escáner" : "Crear documento";
+}
+
+function setNewDocPageCount(n, btnEl) {
+  newDocPageCount = Math.max(1, Math.min(24, Number(n) || 1));
+  document.querySelectorAll("#newDocumentModalBackdrop [data-newdoc-pages]").forEach((b) => {
+    b.classList.toggle("active", b === btnEl || Number(b.dataset.newdocPages) === newDocPageCount);
+  });
+}
+
+function setNewDocOrientation(orient, btnEl) {
+  newDocOrientation = orient === "landscape" ? "landscape" : "portrait";
+  document.querySelectorAll("#newDocumentModalBackdrop [data-newdoc-orient]").forEach((b) => {
+    b.classList.toggle("active", b === btnEl || b.dataset.newdocOrient === newDocOrientation);
+  });
+}
+
+async function confirmCreateNewDocument() {
+  const customTitle = (document.getElementById("newDocTitleInput")?.value || "").trim();
+
+  if (newDocSelectedTemplate === "scan") {
+    closeNewDocumentModal();
+    openPdfScanModal("newdoc", customTitle);
+    return;
+  }
+
+  if (!window.PDFLib) return;
+
+  const isLandscape = newDocOrientation === "landscape";
+  const dims = isLandscape ? [841.89, 595.28] : [595.28, 841.89];
+  const tpl = newDocSelectedTemplate;
+  const count = newDocPageCount;
+
+  const dateTag = new Date().toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+  const defaultTitles = {
+    blank: `Hoja en blanco — ${dateTag}`,
+    staff: `Cuaderno pautado — ${dateTag}`,
+    grandstaff: `Doble sistema — ${dateTag}`
+  };
+  const title = customTitle || defaultTitles[tpl] || `Nuevo documento — ${dateTag}`;
+
+  try {
+    const newDoc = await window.PDFLib.PDFDocument.create();
+    const pageItems = [];
+
+    for (let i = 0; i < count; i++) {
+      const page = newDoc.addPage(dims);
+      if (tpl === "staff" || tpl === "grandstaff") {
+        drawVectorStavesOnPdfLibPage(page, dims, tpl);
+      }
+      pageItems.push({
+        id: `newdoc-${tpl}-${Date.now()}-${i}`,
+        kind: tpl === "blank" ? "blank" : "staff",
+        sheetType: tpl,
+        sourcePage: i + 1,
+        label: `Pág ${i + 1}`,
+        rotation: 0,
+        thumbUrl: null
+      });
+    }
+
+    newDoc.setTitle(title);
+    const pdfBytes = await newDoc.save();
+    const preview = await generatePdfThumbnailDataUrl(pdfBytes);
+
+    const newId = Date.now();
+    const newScoreObj = {
+      id: newId,
+      title,
+      clean: title,
+      composer:
+        tpl === "grandstaff"
+          ? "Plantilla doble sistema"
+          : tpl === "staff"
+          ? "Plantilla pautada"
+          : "Cuaderno en blanco",
+      period: "Cuaderno / Estudio",
+      group: "Personal",
+      ensemble: "Personal",
+      pages: `${count} ${count === 1 ? "pág." : "págs."}`,
+      pageCount: count,
+      pageItems,
+      isRealPdf: true,
+      pdfBytes,
+      thumbDataUrl: preview?.thumbUrl || null,
+      raw: false,
+      aiData: {
+        history: "Documento creado desde una plantilla editorial en Cadenza.",
+        theory: "Cuaderno personal listo para escritura musical y anotaciones.",
+        performance: "Usa la pluma o los sellos en Modo Estudio para trabajar sobre tus hojas."
+      }
+    };
+
+    scores.unshift(newScoreObj);
+    saveScoreMetadataOverride(newScoreObj);
+    await saveRealPdfToDb(newScoreObj);
+
+    closeNewDocumentModal();
+    refreshDynamicLibraryFilters();
+    renderLibrary();
+    await openScoreById(newId, "study", 1);
+  } catch (err) {
+    console.warn("Error creando nuevo documento PDF:", err);
   }
 }
 

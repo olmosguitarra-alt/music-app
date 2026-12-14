@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=134" />
+  <link rel="manifest" href="manifest.json?v=135" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236b172b'/%3E%3Cpath d='M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4' stroke='%23f7efe7' stroke-opacity='.45' stroke-width='1.5' fill='none'/%3E%3Ctext x='18' y='45' font-family='Georgia,serif' font-size='38' fill='%23fcf8f4'%3EC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=134" />
+  <link rel="stylesheet" href="styles.css?v=135" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -569,65 +569,6 @@
               <div class="pdf-crop-foot-actions">
                 <button type="button" class="pdf-submodal-btn" onclick="closePdfCropModal()">Cancelar</button>
                 <button type="button" class="pdf-submodal-btn accent" id="btnApplyPdfCrop" onclick="applyPdfCropToWorkshop()">Aplicar recorte</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Modal Editorial: Escaneo de Documento con Cámara (estilo forScore Scan) -->
-        <div class="pdf-submodal-backdrop hidden" id="pdfScanModalBackdrop" onclick="closePdfScanModal()">
-          <div class="pdf-tool-studio-card pdf-scan-studio-card" onclick="event.stopPropagation()">
-            <div class="pdf-preview-head">
-              <div class="pdf-crop-head-left">
-                <span class="pdf-preview-title">Escanear partitura</span>
-                <span class="pdf-page-count-pill" id="pdfScanCountBadge">0 págs.</span>
-              </div>
-              <div class="pdf-preview-head-actions">
-                <button type="button" class="pdf-preview-icon-btn" id="btnScanRotateCurrent" onclick="rotateActiveScanPage(90)" title="Rotar 90°" aria-label="Rotar página escaneada" disabled>
-                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
-                </button>
-                <button type="button" class="pdf-preview-icon-btn" id="btnScanDeleteCurrent" onclick="deleteActiveScanPage()" title="Quitar esta foto" aria-label="Quitar página escaneada" disabled>
-                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                </button>
-                <button type="button" class="pdf-preview-icon-btn" onclick="closePdfScanModal()" aria-label="Cerrar escáner">
-                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
-              </div>
-            </div>
-
-            <div class="pdf-scan-stage" id="pdfScanStage">
-              <div class="pdf-scan-empty-state" id="pdfScanEmptyState">
-                <div class="pdf-scan-empty-ico">
-                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                </div>
-                <p class="pdf-scan-empty-title">Captura páginas de tu partitura</p>
-                <p class="pdf-scan-empty-sub">Cadenza limpia el fondo automáticamente para que se lea como papel editorial.</p>
-                <button type="button" class="pdf-submodal-btn accent pdf-scan-cta-btn" onclick="triggerPdfScanCamera()">
-                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                  <span>Tomar foto / Escanear</span>
-                </button>
-              </div>
-
-              <div class="pdf-scan-preview-wrap hidden" id="pdfScanPreviewWrap">
-                <canvas id="pdfScanPreviewCanvas" class="pdf-scan-preview-canvas"></canvas>
-              </div>
-            </div>
-
-            <!-- Filtros editoriales + tira de páginas escaneadas -->
-            <div class="pdf-scan-controls hidden" id="pdfScanControls">
-              <div class="pdf-scan-filter-row" role="radiogroup" aria-label="Filtro de escaneo">
-                <button type="button" class="pdf-scope-pill active" data-scan-filter="score" onclick="setActiveScanFilter('score', this)">Partitura B/N</button>
-                <button type="button" class="pdf-scope-pill" data-scan-filter="gray" onclick="setActiveScanFilter('gray', this)">Grises</button>
-                <button type="button" class="pdf-scope-pill" data-scan-filter="color" onclick="setActiveScanFilter('color', this)">Original</button>
-              </div>
-              <div class="pdf-scan-thumbs-strip" id="pdfScanThumbsStrip"></div>
-            </div>
-
-            <div class="pdf-crop-footer pdf-scan-footer">
-              <button type="button" class="pdf-submodal-btn" onclick="triggerPdfScanCamera()">+ Otra foto</button>
-              <div class="pdf-crop-foot-actions">
-                <button type="button" class="pdf-submodal-btn" onclick="closePdfScanModal()">Cancelar</button>
-                <button type="button" class="pdf-submodal-btn accent" id="btnInsertScannedPages" onclick="commitScannedPagesToWorkshop()" disabled>Insertar (0)</button>
               </div>
             </div>
           </div>
@@ -1516,6 +1457,9 @@
   <!-- BOTÓN FLOTANTE REDONDO (+) EN ESQUINA INFERIOR IZQUIERDA (SOLO ICONOS PDF / CARPETA) -->
   <div class="import-popover-wrap floating-import-fab-wrap" id="importPopoverWrap">
     <div class="import-floating-menu import-icons-only hidden" id="importPdfMenu" onclick="event.stopPropagation()">
+      <button class="import-opt-btn" onclick="openNewDocumentModal()" title="Documento nuevo" aria-label="Documento nuevo">
+        <svg viewBox="0 0 24 24" class="v-ico"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      </button>
       <button class="import-opt-btn" onclick="triggerSinglePdfImport()" title="Importar PDF" aria-label="Importar PDF">
         <svg viewBox="0 0 24 24" class="v-ico"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
       </button>
@@ -1604,7 +1548,7 @@
     <div class="settings-section">
       <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
       <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V134 (Network-First)</span>
+        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V135 (Network-First)</span>
         <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
           <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Instalar Cadenza en este dispositivo</span>
@@ -1696,12 +1640,161 @@
     </div>
   </div>
 
+  <!-- MODAL EDITORIAL: NUEVO DOCUMENTO DESDE BIBLIOTECA (PLANTILLAS + ESCANEAR) -->
+  <div class="modal-backdrop hidden" id="newDocumentModalBackdrop" onclick="closeNewDocumentModal()">
+    <div class="new-doc-modal-card" onclick="event.stopPropagation()">
+      <div class="pdf-preview-head">
+        <span class="pdf-preview-title">Nuevo documento</span>
+        <button type="button" class="pdf-preview-icon-btn" onclick="closeNewDocumentModal()" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="new-doc-body">
+        <input type="text" id="newDocTitleInput" class="pdf-submodal-input new-doc-title-inp" placeholder="Título (opcional, ej. Cadencia o Apuntes)..." autocomplete="off" onkeydown="if(event.key==='Enter') confirmCreateNewDocument()" />
+
+        <div class="new-doc-tpl-grid" role="radiogroup" aria-label="Plantilla de documento">
+          <button type="button" class="new-doc-tpl-card" data-newdoc-tpl="blank" onclick="selectNewDocTemplate('blank', this)">
+            <div class="new-doc-tpl-preview is-blank"></div>
+            <span class="new-doc-tpl-name">Hoja en blanco</span>
+            <small class="new-doc-tpl-sub">Notas y bocetos</small>
+          </button>
+
+          <button type="button" class="new-doc-tpl-card active" data-newdoc-tpl="staff" onclick="selectNewDocTemplate('staff', this)">
+            <div class="new-doc-tpl-preview is-staff">
+              <svg viewBox="0 0 80 108" width="100%" height="100%" aria-hidden="true">
+                <g stroke="#2a2420" stroke-width="0.65">
+                  <line x1="8" y1="14" x2="72" y2="14"/><line x1="8" y1="16.5" x2="72" y2="16.5"/><line x1="8" y1="19" x2="72" y2="19"/><line x1="8" y1="21.5" x2="72" y2="21.5"/><line x1="8" y1="24" x2="72" y2="24"/>
+                  <line x1="8" y1="36" x2="72" y2="36"/><line x1="8" y1="38.5" x2="72" y2="38.5"/><line x1="8" y1="41" x2="72" y2="41"/><line x1="8" y1="43.5" x2="72" y2="43.5"/><line x1="8" y1="46" x2="72" y2="46"/>
+                  <line x1="8" y1="58" x2="72" y2="58"/><line x1="8" y1="60.5" x2="72" y2="60.5"/><line x1="8" y1="63" x2="72" y2="63"/><line x1="8" y1="65.5" x2="72" y2="65.5"/><line x1="8" y1="68" x2="72" y2="68"/>
+                  <line x1="8" y1="80" x2="72" y2="80"/><line x1="8" y1="82.5" x2="72" y2="82.5"/><line x1="8" y1="85" x2="72" y2="85"/><line x1="8" y1="87.5" x2="72" y2="87.5"/><line x1="8" y1="90" x2="72" y2="90"/>
+                </g>
+              </svg>
+            </div>
+            <span class="new-doc-tpl-name">Hoja pautada</span>
+            <small class="new-doc-tpl-sub">8 sistemas</small>
+          </button>
+
+          <button type="button" class="new-doc-tpl-card" data-newdoc-tpl="grandstaff" onclick="selectNewDocTemplate('grandstaff', this)">
+            <div class="new-doc-tpl-preview is-grandstaff">
+              <svg viewBox="0 0 80 108" width="100%" height="100%" aria-hidden="true">
+                <g stroke="#2a2420" stroke-width="0.65" fill="none">
+                  <line x1="12" y1="14" x2="72" y2="14"/><line x1="12" y1="16.5" x2="72" y2="16.5"/><line x1="12" y1="19" x2="72" y2="19"/><line x1="12" y1="21.5" x2="72" y2="21.5"/><line x1="12" y1="24" x2="72" y2="24"/>
+                  <line x1="12" y1="33" x2="72" y2="33"/><line x1="12" y1="35.5" x2="72" y2="35.5"/><line x1="12" y1="38" x2="72" y2="38"/><line x1="12" y1="40.5" x2="72" y2="40.5"/><line x1="12" y1="43" x2="72" y2="43"/>
+                  <line x1="12" y1="14" x2="12" y2="43" stroke-width="0.9"/>
+                  <path d="M10.5 14 C7 16, 9 25, 6 28.5 C9 32, 7 41, 10.5 43" stroke-width="1"/>
+                  <line x1="12" y1="62" x2="72" y2="62"/><line x1="12" y1="64.5" x2="72" y2="64.5"/><line x1="12" y1="67" x2="72" y2="67"/><line x1="12" y1="69.5" x2="72" y2="69.5"/><line x1="12" y1="72" x2="72" y2="72"/>
+                  <line x1="12" y1="81" x2="72" y2="81"/><line x1="12" y1="83.5" x2="72" y2="83.5"/><line x1="12" y1="86" x2="72" y2="86"/><line x1="12" y1="88.5" x2="72" y2="88.5"/><line x1="12" y1="91" x2="72" y2="91"/>
+                  <line x1="12" y1="62" x2="12" y2="91" stroke-width="0.9"/>
+                  <path d="M10.5 62 C7 64, 9 73, 6 76.5 C9 80, 7 89, 10.5 91" stroke-width="1"/>
+                </g>
+              </svg>
+            </div>
+            <span class="new-doc-tpl-name">Doble sistema</span>
+            <small class="new-doc-tpl-sub">5 sistemas piano/arpa</small>
+          </button>
+
+          <button type="button" class="new-doc-tpl-card is-scan-card" data-newdoc-tpl="scan" onclick="selectNewDocTemplate('scan', this)">
+            <div class="new-doc-tpl-preview is-scan">
+              <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </div>
+            <span class="new-doc-tpl-name">Escanear</span>
+            <small class="new-doc-tpl-sub">Capturar con cámara</small>
+          </button>
+        </div>
+
+        <div class="new-doc-options-row" id="newDocOptionsRow">
+          <div class="new-doc-opt-group">
+            <span class="new-doc-opt-lbl">Páginas</span>
+            <div class="pdf-crop-scope-pills" role="radiogroup" aria-label="Número de páginas">
+              <button type="button" class="pdf-scope-pill active" data-newdoc-pages="1" onclick="setNewDocPageCount(1, this)">1</button>
+              <button type="button" class="pdf-scope-pill" data-newdoc-pages="2" onclick="setNewDocPageCount(2, this)">2</button>
+              <button type="button" class="pdf-scope-pill" data-newdoc-pages="4" onclick="setNewDocPageCount(4, this)">4</button>
+              <button type="button" class="pdf-scope-pill" data-newdoc-pages="8" onclick="setNewDocPageCount(8, this)">8</button>
+            </div>
+          </div>
+
+          <div class="new-doc-opt-group">
+            <span class="new-doc-opt-lbl">Orientación</span>
+            <div class="pdf-crop-scope-pills" role="radiogroup" aria-label="Orientación">
+              <button type="button" class="pdf-scope-pill active" data-newdoc-orient="portrait" onclick="setNewDocOrientation('portrait', this)">Vertical</button>
+              <button type="button" class="pdf-scope-pill" data-newdoc-orient="landscape" onclick="setNewDocOrientation('landscape', this)">Horizontal</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pdf-preview-foot new-doc-foot">
+        <button type="button" class="pdf-submodal-btn" onclick="closeNewDocumentModal()">Cancelar</button>
+        <button type="button" class="pdf-submodal-btn accent" id="btnConfirmNewDoc" onclick="confirmCreateNewDocument()">Crear documento</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EDITORIAL: ESCANEO DE DOCUMENTO CON CÁMARA (Accesible desde Editor PDF y desde Biblioteca) -->
+  <div class="pdf-submodal-backdrop hidden" id="pdfScanModalBackdrop" onclick="closePdfScanModal()">
+    <div class="pdf-tool-studio-card pdf-scan-studio-card" onclick="event.stopPropagation()">
+      <div class="pdf-preview-head">
+        <div class="pdf-crop-head-left">
+          <span class="pdf-preview-title">Escanear partitura</span>
+          <span class="pdf-page-count-pill" id="pdfScanCountBadge">0 págs.</span>
+        </div>
+        <div class="pdf-preview-head-actions">
+          <button type="button" class="pdf-preview-icon-btn" id="btnScanRotateCurrent" onclick="rotateActiveScanPage(90)" title="Rotar 90°" aria-label="Rotar página escaneada" disabled>
+            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
+          </button>
+          <button type="button" class="pdf-preview-icon-btn" id="btnScanDeleteCurrent" onclick="deleteActiveScanPage()" title="Quitar esta foto" aria-label="Quitar página escaneada" disabled>
+            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </button>
+          <button type="button" class="pdf-preview-icon-btn" onclick="closePdfScanModal()" aria-label="Cerrar escáner">
+            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="pdf-scan-stage" id="pdfScanStage">
+        <div class="pdf-scan-empty-state" id="pdfScanEmptyState">
+          <div class="pdf-scan-empty-ico">
+            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          </div>
+          <p class="pdf-scan-empty-title">Captura páginas de tu partitura</p>
+          <p class="pdf-scan-empty-sub">Cadenza limpia el fondo automáticamente para que se lea como papel editorial.</p>
+          <button type="button" class="pdf-submodal-btn accent pdf-scan-cta-btn" onclick="triggerPdfScanCamera()">
+            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>Tomar foto / Escanear</span>
+          </button>
+        </div>
+
+        <div class="pdf-scan-preview-wrap hidden" id="pdfScanPreviewWrap">
+          <canvas id="pdfScanPreviewCanvas" class="pdf-scan-preview-canvas"></canvas>
+        </div>
+      </div>
+
+      <div class="pdf-scan-controls hidden" id="pdfScanControls">
+        <div class="pdf-scan-filter-row" role="radiogroup" aria-label="Filtro de escaneo">
+          <button type="button" class="pdf-scope-pill active" data-scan-filter="score" onclick="setActiveScanFilter('score', this)">Partitura B/N</button>
+          <button type="button" class="pdf-scope-pill" data-scan-filter="gray" onclick="setActiveScanFilter('gray', this)">Grises</button>
+          <button type="button" class="pdf-scope-pill" data-scan-filter="color" onclick="setActiveScanFilter('color', this)">Original</button>
+        </div>
+        <div class="pdf-scan-thumbs-strip" id="pdfScanThumbsStrip"></div>
+      </div>
+
+      <div class="pdf-crop-footer pdf-scan-footer">
+        <button type="button" class="pdf-submodal-btn" onclick="triggerPdfScanCamera()">+ Otra foto</button>
+        <div class="pdf-crop-foot-actions">
+          <button type="button" class="pdf-submodal-btn" onclick="closePdfScanModal()">Cancelar</button>
+          <button type="button" class="pdf-submodal-btn accent" id="btnInsertScannedPages" onclick="commitScannedPagesToWorkshop()" disabled>Insertar (0)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ANIMACIÓN DE CARGA DE PDFs (> 2s) CON BACHGPT CUERPO COMPLETO -->
   <div class="pdf-loading-overlay hidden" id="pdfLoadingOverlay" aria-live="polite">
     <div class="pdf-loading-sprite" id="pdfLoadingSprite"></div>
     <span class="pdf-loading-text">Cargando...</span>
   </div>
 
-  <script src="app.js?v=134"></script>
+  <script src="app.js?v=135"></script>
 </body>
 </html>
