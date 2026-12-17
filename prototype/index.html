@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=138" />
+  <link rel="manifest" href="manifest.json?v=139" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236b172b'/%3E%3Cpath d='M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4' stroke='%23f7efe7' stroke-opacity='.45' stroke-width='1.5' fill='none'/%3E%3Ctext x='18' y='45' font-family='Georgia,serif' font-size='38' fill='%23fcf8f4'%3EC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=138" />
+  <link rel="stylesheet" href="styles.css?v=139" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -1547,7 +1547,7 @@
     <div class="settings-section">
       <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
       <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V138 (Network-First)</span>
+        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V139 (Network-First)</span>
         <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
           <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Instalar Cadenza en este dispositivo</span>
@@ -1846,6 +1846,49 @@
     </div>
   </div>
 
+  <!-- MODAL DE VISTA PREVIA DE CARPETA / FALLBACK iOS (BLOQUE 3) -->
+  <div class="pdf-dup-backdrop hidden" id="pdfFolderPreviewBackdrop" role="dialog" aria-modal="true" aria-labelledby="pdfFolderModalTitle" onclick="closePdfFolderPreviewModal()">
+    <div class="pdf-dup-modal pdf-folder-modal" onclick="event.stopPropagation()">
+      <div class="pdf-dup-head">
+        <div class="pdf-dup-head-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <div style="min-width:0;flex:1">
+          <h4 class="pdf-dup-title" id="pdfFolderModalTitle">Carpeta detectada</h4>
+          <p class="pdf-dup-sub" id="pdfFolderModalSub">Revisa los archivos antes de importar.</p>
+        </div>
+        <button type="button" class="btn-bare-x" onclick="closePdfFolderPreviewModal()" aria-label="Cerrar">✕</button>
+      </div>
+
+      <!-- Vista previa de carpeta (escritorio / Android) -->
+      <div id="pdfFolderPreviewBody" class="pdf-folder-body">
+        <div class="pdf-folder-stats" id="pdfFolderStatsRow"></div>
+        <div class="pdf-folder-warn hidden" id="pdfFolderSpaceWarn"></div>
+        <div class="pdf-folder-list" id="pdfFolderSampleList"></div>
+        <label class="pdf-dup-apply-all" id="pdfFolderProgOptionWrap">
+          <input type="checkbox" id="pdfFolderAddToProgCheck" checked />
+          <span id="pdfFolderAddToProgLabel">Agrupar estas obras en un Programa con el nombre de la carpeta</span>
+        </label>
+        <div class="pdf-dup-actions">
+          <button type="button" class="pdf-submodal-btn" onclick="closePdfFolderPreviewModal()">Cancelar</button>
+          <button type="button" class="pdf-submodal-btn accent" id="btnConfirmFolderImport" onclick="confirmPdfFolderImport()">Importar PDFs</button>
+        </div>
+      </div>
+
+      <!-- Guía amigable para iPad / iPhone (Safari no permite seleccionar carpetas) -->
+      <div id="pdfFolderIosBody" class="pdf-folder-body hidden">
+        <p class="pdf-folder-ios-note">
+          En iPad y iPhone, Safari no permite seleccionar carpetas completas desde el navegador.
+          Puedes abrir tu carpeta dentro de <strong>Archivos</strong>, tocar <strong>Seleccionar</strong> y elegir todas tus partituras PDF a la vez.
+        </p>
+        <div class="pdf-dup-actions">
+          <button type="button" class="pdf-submodal-btn" onclick="closePdfFolderPreviewModal()">Cerrar</button>
+          <button type="button" class="pdf-submodal-btn accent" onclick="triggerMultiPdfFromIosFolderFallback()">Elegir varios PDFs desde Archivos</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- OVERLAY MINIMALISTA DE ARRASTRAR Y SOLTAR PDFs EN BIBLIOTECA (BLOQUE 2) -->
   <div class="pdf-drop-overlay hidden" id="pdfDropOverlay" aria-hidden="true">
     <div class="pdf-drop-card">
@@ -1861,6 +1904,6 @@
     <span class="pdf-loading-text">Cargando...</span>
   </div>
 
-  <script src="app.js?v=138"></script>
+  <script src="app.js?v=139"></script>
 </body>
 </html>

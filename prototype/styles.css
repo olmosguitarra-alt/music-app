@@ -18470,3 +18470,97 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
     width: 100%;
   }
 }
+
+
+/* ==========================================================================
+   BLOQUE 3: VISTA PREVIA DE CARPETA Y FALLBACK iOS/iPadOS
+   ========================================================================== */
+.pdf-folder-modal {
+  width: min(460px, 100%);
+}
+
+.pdf-folder-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pdf-folder-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.pdf-folder-stat-pill {
+  font-size: 0.76rem;
+  font-weight: 550;
+  color: var(--text-primary);
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.pdf-folder-warn {
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text-primary);
+  background: rgba(207, 169, 114, 0.16);
+  border: 1px solid rgba(207, 169, 114, 0.42);
+  border-radius: 11px;
+  padding: 9px 11px;
+}
+
+.pdf-folder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 154px;
+  overflow-y: auto;
+  background: rgba(127, 127, 127, 0.07);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+
+.pdf-folder-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.79rem;
+}
+
+.pdf-folder-item-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-primary);
+}
+
+.pdf-folder-item-size {
+  flex-shrink: 0;
+  font-size: 0.73rem;
+  color: var(--text-secondary);
+}
+
+.pdf-folder-more {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  padding-top: 2px;
+}
+
+.pdf-folder-ios-note {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  background: rgba(127, 127, 127, 0.08);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  padding: 12px 13px;
+}
+
+.pdf-folder-ios-note strong {
+  color: var(--text-primary);
+}
