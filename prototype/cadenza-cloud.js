@@ -222,7 +222,17 @@
 
   async function saveProfileUsername(usernameRaw, displayNameRaw) {
     const sb = getSupabaseClient();
-    if (!sb || !currentUser) throw new Error("No hay sesión activa.");
+    if (!sb) throw new Error("No se pudo conectar con Supabase.");
+    const { data: sessData } = await sb.auth.getSession();
+    const sessionUser = sessData?.session?.user || null;
+    if (!sessionUser) {
+      currentUser = null;
+      renderSettingsAccountWidget();
+      switchCadenzaAuthMode("login");
+      throw new Error("Inicia sesión con tu correo y contraseña antes de guardar tu @usuario.");
+    }
+    currentUser = sessionUser;
+
     const username = sanitizeUsername(usernameRaw);
     if (!isValidUsername(username)) {
       throw new Error("El @usuario debe tener entre 3 y 24 caracteres (letras, números, punto o guion bajo).");
@@ -233,7 +243,7 @@
       .from("profiles")
       .upsert(
         {
-          id: currentUser.id,
+          id: sessionUser.id,
           username,
           display_name: displayName,
           updated_at: new Date().toISOString()
@@ -313,7 +323,7 @@
           return;
         }
 
-        currentUser = data?.user || null;
+        currentUser = data?.session?.user || null;
         if (data?.session && currentUser) {
           await saveProfileUsername(cleanUser, displayNameRaw || cleanUser);
           const cb = pendingPostAuthAction;
