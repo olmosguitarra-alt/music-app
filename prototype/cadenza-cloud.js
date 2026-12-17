@@ -133,15 +133,20 @@
         renderSettingsAccountWidget();
       }
 
-      sb.auth.onAuthStateChange(async (_event, session) => {
+      sb.auth.onAuthStateChange((_event, session) => {
         const prevUid = currentUser?.id || null;
         currentUser = session?.user || null;
         if (currentUser) {
-          await loadCurrentUserProfile();
-          if (currentUser.id !== prevUid || !incomingTransfersChannel) {
-            startIncomingTransfersSubscription();
-            fetchPendingIncomingTransfers();
-          }
+          const uid = currentUser.id;
+          // Diferir llamadas a Supabase fuera del lock interno de onAuthStateChange (evita deadlock en refreshSession)
+          setTimeout(() => {
+            if (!currentUser || currentUser.id !== uid) return;
+            loadCurrentUserProfile();
+            if (uid !== prevUid || !incomingTransfersChannel) {
+              startIncomingTransfersSubscription();
+              fetchPendingIncomingTransfers();
+            }
+          }, 0);
         } else {
           stopIncomingTransfersSubscription();
           incomingTransferQueue = [];
@@ -719,48 +724,50 @@
     if (sendTransferBusy) return;
 
     const sb = getSupabaseClient();
-    const session = await ensureActiveCloudSession(true);
-    if (!sb || !session?.user || !currentProfile?.username) {
-      openCadenzaAuthModal("login");
-      return;
-    }
-
-    const rawInput = document.getElementById("pdfShareRecipientInput")?.value || "";
-    const clean = sanitizeUsername(rawInput);
-    if (!resolvedRecipientProfile || resolvedRecipientProfile.username !== clean) {
-      const res = await lookupCadenzaUserByUsername(clean);
-      const found = res.profile;
-      if (!found || found.id === currentUser.id) {
-        setShareLookupFeedback(res.message || "Ingresa un @usuario válido de Cadenza.", true);
-        return;
-      }
-      resolvedRecipientProfile = found;
-    }
-
-    if (activeShareCloudAction === "live") {
-      if (typeof showPilotBanner === "function") {
-        showPilotBanner("Anotaciones en vivo se activará en la siguiente fase (Fase 3).");
-      }
-      if (typeof closeSharePdfPopover === "function") closeSharePdfPopover();
-      return;
-    }
-
-    const targetScore =
-      typeof window.getSharePdfTargetScore === "function" ? window.getSharePdfTargetScore() : null;
-    if (!targetScore || !targetScore.isRealPdf) {
-      setShareLookupFeedback("Solo se pueden enviar archivos PDF reales.", true);
-      return;
-    }
-
     const submitBtn = document.getElementById("btnPdfShareSendNow");
     sendTransferBusy = true;
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.textContent = "Enviando...";
     }
-    setShareLookupFeedback("Subiendo partitura...");
+    setShareLookupFeedback("Preparando envío...");
 
     try {
+      const session = await ensureActiveCloudSession(false);
+      if (!sb || !session?.user || !currentProfile?.username) {
+        sendTransferBusy = false;
+        openCadenzaAuthModal("login");
+        return;
+      }
+
+      const rawInput = document.getElementById("pdfShareRecipientInput")?.value || "";
+      const clean = sanitizeUsername(rawInput);
+      if (!resolvedRecipientProfile || resolvedRecipientProfile.username !== clean) {
+        const res = await lookupCadenzaUserByUsername(clean);
+        const found = res.profile;
+        if (!found || found.id === currentUser.id) {
+          setShareLookupFeedback(res.message || "Ingresa un @usuario válido de Cadenza.", true);
+          return;
+        }
+        resolvedRecipientProfile = found;
+      }
+
+      if (activeShareCloudAction === "live") {
+        if (typeof showPilotBanner === "function") {
+          showPilotBanner("Anotaciones en vivo se activará en la siguiente fase (Fase 3).");
+        }
+        if (typeof closeSharePdfPopover === "function") closeSharePdfPopover();
+        return;
+      }
+
+      const targetScore =
+        typeof window.getSharePdfTargetScore === "function" ? window.getSharePdfTargetScore() : null;
+      if (!targetScore || !targetScore.isRealPdf) {
+        setShareLookupFeedback("Solo se pueden enviar archivos PDF reales.", true);
+        return;
+      }
+
+      setShareLookupFeedback("Subiendo partitura...");
       const pdfBytes =
         targetScore.pdfBytes ||
         (typeof loadRealPdfBytesFromDb === "function"
