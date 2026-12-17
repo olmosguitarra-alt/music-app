@@ -18900,3 +18900,110 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   color: var(--text-secondary);
   text-align: center;
 }
+
+
+/* ==========================================================================
+   CADENZA CLOUD — FASE 1: CUENTA, @USUARIO Y DIVISOR EN MENÚ COMPARTIR
+   ========================================================================== */
+.pdf-share-divider {
+  height: 1px;
+  background: var(--glass-border);
+  margin: 2px 0;
+}
+
+.settings-account-box {
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: rgba(127, 127, 127, 0.08);
+  border: 1px solid var(--glass-border);
+}
+
+.settings-account-state {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-account-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-account-handle {
+  font-size: 0.9rem;
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.cadenza-auth-modal {
+  width: min(390px, 100%);
+}
+
+.cadenza-auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 11px;
+  background: rgba(127, 127, 127, 0.1);
+}
+
+.cadenza-auth-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.cadenza-auth-tab.active {
+  background: var(--card-bg);
+  color: var(--text-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+.cadenza-auth-form,
+.cadenza-auth-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cadenza-at-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.cadenza-at-prefix {
+  position: absolute;
+  left: 11px;
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--accent);
+  pointer-events: none;
+}
+
+.cadenza-at-input {
+  padding-left: 26px !important;
+  width: 100%;
+}
+
+.cadenza-auth-msg {
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--accent);
+  background: rgba(127, 127, 127, 0.09);
+  border-radius: 9px;
+  padding: 7px 10px;
+}
+
+.cadenza-auth-msg.is-error {
+  color: #e06c64;
+  background: rgba(201, 82, 74, 0.14);
+}
