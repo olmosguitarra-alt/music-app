@@ -35,6 +35,10 @@
   let activeLiveSession = null; // { id, role, scoreId, scoreTitle, filePath, myColor, partnerColor, partnerProfile, partnerOnline, partnerPage, prevInkColor }
   let activeLiveChannel = null;
   let pendingLiveRetentionSession = null;
+  // Buffers ligeros para streaming incremental de trazos en tiempo real (~45 ms)
+  const localStrokeStreamState = { id: null, sentCount: 0, lastSentAt: 0 };
+  const remoteLiveStrokesBuffer = new Map();
+  const remoteLiveStrokeTimers = new Map();
 
   function getSupabaseClient() {
     if (sbClient) return sbClient;
@@ -1182,6 +1186,25 @@
     pill.classList.remove("hidden");
   }
 
+  function clearRemoteLiveStrokeBuffer(strokeId = null) {
+    if (strokeId) {
+      remoteLiveStrokesBuffer.delete(strokeId);
+      const t = remoteLiveStrokeTimers.get(strokeId);
+      if (t) clearTimeout(t);
+      remoteLiveStrokeTimers.delete(strokeId);
+      if (typeof window.clearRemoteLiveStrokeProgress === "function") {
+        window.clearRemoteLiveStrokeProgress(strokeId);
+      }
+      return;
+    }
+    remoteLiveStrokesBuffer.clear();
+    remoteLiveStrokeTimers.forEach((t) => clearTimeout(t));
+    remoteLiveStrokeTimers.clear();
+    if (typeof window.clearRemoteLiveStrokeProgress === "function") {
+      window.clearRemoteLiveStrokeProgress(null);
+    }
+  }
+
   function teardownActiveLiveChannel() {
     const sb = getSupabaseClient();
     if (sb && activeLiveChannel) {
@@ -1190,6 +1213,10 @@
       } catch (_) {}
     }
     activeLiveChannel = null;
+    localStrokeStreamState.id = null;
+    localStrokeStreamState.sentCount = 0;
+    localStrokeStreamState.lastSentAt = 0;
+    clearRemoteLiveStrokeBuffer(null);
   }
 
   function collectLiveSessionLocalSnapshot(session) {
@@ -1227,6 +1254,9 @@
 
   function applyRemoteLiveStrokeAdd(page, strokeData) {
     if (!activeLiveSession || !strokeData) return;
+    if (strokeData.id) {
+      clearRemoteLiveStrokeBuffer(strokeData.id);
+    }
     const pNum = Math.max(1, Number(page) || 1);
     const key = `${activeLiveSession.scoreId}:${pNum}`;
     if (!studyPageStrokes[key]) studyPageStrokes[key] = [];
@@ -1312,6 +1342,42 @@
         broadcast: { self: false },
         presence: { key: currentUser.id }
       }
+    });
+
+    ch.on("broadcast", { event: "stroke_progress" }, ({ payload }) => {
+      if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
+      const sid = payload.id;
+      if (!sid) return;
+      let existing = remoteLiveStrokesBuffer.get(sid);
+      if (!existing) {
+        existing = {
+          id: sid,
+          tool: payload.tool || "pen",
+          color: payload.color || activeLiveSession.partnerColor,
+          baseWidth: Number(payload.baseWidth) || 2.2,
+          opacity: Number(payload.opacity) || 1,
+          refX: Number(payload.refX) || 0,
+          refY: Number(payload.refY) || 0,
+          refW: Number(payload.refW) || 0,
+          refH: Number(payload.refH) || 0,
+          points: []
+        };
+        remoteLiveStrokesBuffer.set(sid, existing);
+      }
+      if (Array.isArray(payload.pointsDelta) && payload.pointsDelta.length > 0) {
+        for (let i = 0; i < payload.pointsDelta.length; i++) {
+          existing.points.push(payload.pointsDelta[i]);
+        }
+      }
+      if (typeof window.applyRemoteLiveStrokeProgress === "function") {
+        window.applyRemoteLiveStrokeProgress(payload.page || 1, existing);
+      }
+      const prevTimer = remoteLiveStrokeTimers.get(sid);
+      if (prevTimer) clearTimeout(prevTimer);
+      remoteLiveStrokeTimers.set(
+        sid,
+        setTimeout(() => clearRemoteLiveStrokeBuffer(sid), 4500)
+      );
     });
 
     ch.on("broadcast", { event: "stroke_add" }, ({ payload }) => {
@@ -1889,8 +1955,52 @@
         partnerColor: activeLiveSession.partnerColor
       };
     },
+    emitStrokeProgress: (page, stroke) => {
+      if (!activeLiveChannel || !activeLiveSession || !currentUser || !stroke || !stroke.id) return;
+      const pts = stroke.points || [];
+      if (pts.length === 0) return;
+
+      const isNewStroke = localStrokeStreamState.id !== stroke.id;
+      const now = performance.now();
+      if (!isNewStroke && now - localStrokeStreamState.lastSentAt < 45) return;
+
+      const startIdx = isNewStroke ? 0 : localStrokeStreamState.sentCount;
+      if (startIdx >= pts.length) return;
+      const delta = pts.slice(startIdx);
+
+      localStrokeStreamState.id = stroke.id;
+      localStrokeStreamState.sentCount = pts.length;
+      localStrokeStreamState.lastSentAt = now;
+
+      const payload = {
+        senderId: currentUser.id,
+        page,
+        id: stroke.id,
+        pointsDelta: delta
+      };
+      if (isNewStroke) {
+        payload.tool = stroke.tool;
+        payload.color = stroke.color;
+        payload.baseWidth = stroke.baseWidth;
+        payload.opacity = stroke.opacity;
+        payload.refX = stroke.refX;
+        payload.refY = stroke.refY;
+        payload.refW = stroke.refW;
+        payload.refH = stroke.refH;
+      }
+
+      activeLiveChannel.send({
+        type: "broadcast",
+        event: "stroke_progress",
+        payload
+      });
+    },
     emitStrokeAdd: (page, stroke) => {
       if (!activeLiveChannel || !activeLiveSession || !currentUser) return;
+      if (stroke && localStrokeStreamState.id === stroke.id) {
+        localStrokeStreamState.id = null;
+        localStrokeStreamState.sentCount = 0;
+      }
       activeLiveChannel.send({
         type: "broadcast",
         event: "stroke_add",

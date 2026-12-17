@@ -8753,7 +8753,8 @@ function getScaledStrokeForViewport(stroke, targetRectOrW, maybeH) {
   const sw = Math.min(sx, sy);
   return {
     ...stroke,
-    width: Math.max(0.6, (Number(stroke.width) || 2.2) * sw),
+    baseWidth: Math.max(0.6, (Number(stroke.baseWidth ?? stroke.width) || 2.2) * sw),
+    width: Math.max(0.6, (Number(stroke.width ?? stroke.baseWidth) || 2.2) * sw),
     points: stroke.points.map((pt) => ({
       ...pt,
       x: rect.x + (pt.x - rx) * sx,
@@ -8793,6 +8794,67 @@ function getScaledMoldForViewport(item, targetRectOrW, maybeH) {
   };
 }
 
+const liveRemoteInProgressStrokes = new Map();
+let liveRemoteRedrawRaf = 0;
+
+function renderRemoteLivePreviewsOnCtx(ctx, pageOffset = 0) {
+  if (!ctx || liveRemoteInProgressStrokes.size === 0) return;
+  const targetPage = Math.max(1, (pageNum || 1) + (pageOffset || 0));
+  const pdfRect = getActivePdfContentRect(pageOffset);
+
+  liveRemoteInProgressStrokes.forEach((entry) => {
+    if (!entry || entry.page !== targetPage || !entry.stroke) return;
+    const scaled = getScaledStrokeForViewport(entry.stroke, pdfRect);
+    renderStrokeToCtx(ctx, scaled);
+
+    // Puntito sutil con halo suave en la punta del gesto del compañero
+    const pts = scaled.points || [];
+    if (pts.length > 0) {
+      const tip = pts[pts.length - 1];
+      const tipColor = scaled.color || "#9e3b33";
+      ctx.save();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 0.24;
+      ctx.fillStyle = tipColor;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.92;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  });
+}
+
+function scheduleRemoteLiveRedraw() {
+  if (liveRemoteRedrawRaf) return;
+  liveRemoteRedrawRaf = requestAnimationFrame(() => {
+    liveRemoteRedrawRaf = 0;
+    redrawStudyCanvas();
+  });
+}
+
+window.applyRemoteLiveStrokeProgress = function (page, strokeObj) {
+  if (!strokeObj || !strokeObj.id) return;
+  liveRemoteInProgressStrokes.set(strokeObj.id, {
+    page: Math.max(1, Number(page) || 1),
+    stroke: strokeObj
+  });
+  scheduleRemoteLiveRedraw();
+};
+
+window.clearRemoteLiveStrokeProgress = function (strokeId) {
+  if (strokeId) {
+    if (!liveRemoteInProgressStrokes.delete(strokeId)) return;
+  } else {
+    if (liveRemoteInProgressStrokes.size === 0) return;
+    liveRemoteInProgressStrokes.clear();
+  }
+  scheduleRemoteLiveRedraw();
+};
+
 function redrawSingleFolioCanvas(pageOffset = 0) {
   const { canvas } = getFolioElements(pageOffset);
   if (!canvas || canvas.width === 0 || canvas.height === 0) return;
@@ -8818,6 +8880,13 @@ function redrawSingleFolioCanvas(pageOffset = 0) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(cache, 0, 0);
   ctx.restore();
+
+  if (liveRemoteInProgressStrokes.size > 0) {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    renderRemoteLivePreviewsOnCtx(ctx, pageOffset);
+    ctx.restore();
+  }
 }
 
 function redrawStudyCanvas() {
@@ -10052,6 +10121,9 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     ctx.restore();
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (liveRemoteInProgressStrokes.size > 0) {
+      renderRemoteLivePreviewsOnCtx(ctx, pageOffset);
+    }
     renderStrokeToCtx(ctx, activeStroke);
     ctx.restore();
   };
@@ -10117,12 +10189,17 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     const p = computePressure(e, pt);
     const relT = studyTool === "smarttext" ? Math.max(0, Math.round(performance.now() - smartBatchStartTime)) : 0;
     lastPt = { x: pt.x, y: pt.y, p, t: performance.now() };
+    const startRect = getActivePdfContentRect(pageOffset);
     activeStroke = {
       id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       tool: studyTool,
       color: studyTool === "marker" ? "#d4af37" : inkColor,
       baseWidth: brushWidth,
       opacity: brushOpacity,
+      refX: startRect.x,
+      refY: startRect.y,
+      refW: startRect.w,
+      refH: startRect.h,
       smartBatchId: studyTool === "smarttext" ? smartBatchId : null,
       points: [{ x: pt.x, y: pt.y, p, t: relT }]
     };
@@ -10130,6 +10207,10 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     ensureCommittedLayer(canvas.width, canvas.height, pageOffset);
     drawing = true;
     flushActiveStrokeFrame();
+    if (window.CadenzaLiveSession?.isActiveForScore?.(activeScore?.id)) {
+      const targetPage = Math.max(1, (pageNum || 1) + (pageOffset || 0));
+      window.CadenzaLiveSession.emitStrokeProgress(targetPage, activeStroke);
+    }
   };
 
   const move = (e) => {
@@ -10166,6 +10247,10 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       } else if (!rafDrawPending) {
         rafDrawPending = true;
         requestAnimationFrame(flushActiveStrokeFrame);
+      }
+      if (window.CadenzaLiveSession?.isActiveForScore?.(activeScore?.id)) {
+        const targetPage = Math.max(1, (pageNum || 1) + (pageOffset || 0));
+        window.CadenzaLiveSession.emitStrokeProgress(targetPage, activeStroke);
       }
     }
   };
