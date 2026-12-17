@@ -592,36 +592,500 @@ async function generatePdfThumbnailDataUrl(pdfBytes) {
   }
 }
 
+// ==========================================================================
+// BLOQUE 2: IMPORTADOR INTELIGENTE (VALIDACIÓN, DUPLICADOS, PROGRESO Y DRAG & DROP)
+// ==========================================================================
+let lastGeneratedScoreId = 0;
+function generateUniqueScoreId() {
+  const now = Date.now();
+  lastGeneratedScoreId = now > lastGeneratedScoreId ? now : lastGeneratedScoreId + 1;
+  return lastGeneratedScoreId;
+}
+
+function hasPdfMagicHeader(uint8) {
+  if (!uint8 || uint8.byteLength < 5) return false;
+  const maxScan = Math.min(uint8.byteLength - 4, 1024);
+  for (let i = 0; i <= maxScan; i++) {
+    if (
+      uint8[i] === 0x25 && // %
+      uint8[i + 1] === 0x50 && // P
+      uint8[i + 2] === 0x44 && // D
+      uint8[i + 3] === 0x46 && // F
+      uint8[i + 4] === 0x2d // -
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function computePdfContentHash(uint8) {
+  if (!uint8 || !uint8.byteLength) return "";
+  try {
+    if (window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === "function") {
+      const digest = await window.crypto.subtle.digest("SHA-256", uint8);
+      const bytes = new Uint8Array(digest);
+      let hex = "";
+      for (let i = 0; i < bytes.length; i++) {
+        hex += bytes[i].toString(16).padStart(2, "0");
+      }
+      return `sha256:${hex}`;
+    }
+  } catch (_) {}
+
+  // Fallback rápido y determinista si no hay crypto.subtle (ej. HTTP no-localhost)
+  let h = 2166136261;
+  const len = uint8.byteLength;
+  const step = Math.max(1, Math.floor(len / 4096));
+  for (let i = 0; i < len; i += step) {
+    h ^= uint8[i];
+    h = Math.imul(h, 16777619);
+  }
+  return `fnv:${len}:${(h >>> 0).toString(16)}`;
+}
+
+async function inspectPdfBytesForImport(uint8) {
+  if (!uint8 || uint8.byteLength === 0) {
+    return { ok: false, errorCode: "EMPTY", errorMessage: "Archivo vacío (0 bytes)" };
+  }
+  if (!hasPdfMagicHeader(uint8)) {
+    return { ok: false, errorCode: "NOT_PDF", errorMessage: "No es un archivo PDF válido" };
+  }
+  if (!window.pdfjsLib) {
+    return { ok: true, thumbUrl: null, numPages: 1 };
+  }
+
+  let pdfDoc = null;
+  let loadingTask = null;
+  try {
+    loadingTask = window.pdfjsLib.getDocument({ data: uint8.slice(0) });
+    pdfDoc = await loadingTask.promise;
+    const numPages = Math.max(1, pdfDoc.numPages || 1);
+    let thumbUrl = null;
+    try {
+      const page = await pdfDoc.getPage(1);
+      const viewport = page.getViewport({ scale: 0.6 });
+      const canvas = document.createElement("canvas");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext("2d");
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      thumbUrl = canvas.toDataURL("image/jpeg", 0.82);
+      canvas.width = 0;
+      canvas.height = 0;
+    } catch (_) {}
+    return { ok: true, thumbUrl, numPages };
+  } catch (err) {
+    const name = String(err?.name || "");
+    const msg = String(err?.message || "");
+    if (name === "PasswordException" || /password/i.test(msg)) {
+      return { ok: false, errorCode: "PASSWORD", errorMessage: "Protegido con contraseña" };
+    }
+    return { ok: false, errorCode: "CORRUPT", errorMessage: "PDF dañado o ilegible" };
+  } finally {
+    if (pdfDoc && typeof pdfDoc.destroy === "function") {
+      try {
+        await pdfDoc.destroy();
+      } catch (_) {}
+    } else if (loadingTask && typeof loadingTask.destroy === "function") {
+      try {
+        await loadingTask.destroy();
+      } catch (_) {}
+    }
+  }
+}
+
+function normalizeNameForDupCheck(str) {
+  return String(str || "")
+    .replace(/\.pdf$/i, "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function findDuplicateScoreForImport(file, contentHash, inferredTitle) {
+  const realScores = scores.filter((s) => s && s.isRealPdf);
+  if (contentHash) {
+    const exactMatch = realScores.find((s) => s.contentHash && s.contentHash === contentHash);
+    if (exactMatch) return { score: exactMatch, matchType: "exact" };
+  }
+
+  const incomingRawLower = String(file?.name || "").trim().toLowerCase();
+  const incomingNorm = normalizeNameForDupCheck(inferredTitle || file?.name);
+
+  for (const s of realScores) {
+    const existingRawLower = String(s.rawFilename || "").trim().toLowerCase();
+    if (incomingRawLower && existingRawLower && incomingRawLower === existingRawLower) {
+      return { score: s, matchType: "name" };
+    }
+    const existingNorm = normalizeNameForDupCheck(s.clean || s.title);
+    if (incomingNorm && existingNorm && incomingNorm === existingNorm) {
+      return { score: s, matchType: "name" };
+    }
+  }
+  return null;
+}
+
+let pdfImportInProgress = false;
+let pdfImportCancelRequested = false;
+let pdfImportAutoCloseTimer = null;
+let pdfDuplicatePromptResolver = null;
+
+function showPdfImportProgress(totalFiles) {
+  const card = document.getElementById("pdfImportProgressCard");
+  if (!card) return;
+  if (pdfImportAutoCloseTimer) {
+    clearTimeout(pdfImportAutoCloseTimer);
+    pdfImportAutoCloseTimer = null;
+  }
+  const titleEl = document.getElementById("pdfImportProgressTitle");
+  const fileEl = document.getElementById("pdfImportProgressFile");
+  const barEl = document.getElementById("pdfImportProgressBar");
+  const cancelBtn = document.getElementById("btnCancelPdfImport");
+  const closeBtn = document.getElementById("btnClosePdfImportCard");
+  const issuesEl = document.getElementById("pdfImportIssuesList");
+
+  if (titleEl) {
+    titleEl.textContent =
+      totalFiles === 1 ? "Importando 1 PDF..." : `Importando 1 de ${totalFiles}...`;
+  }
+  if (fileEl) fileEl.textContent = "Validando archivo...";
+  if (barEl) barEl.style.width = "4%";
+  if (cancelBtn) {
+    cancelBtn.disabled = false;
+    cancelBtn.textContent = "Cancelar";
+    cancelBtn.classList.remove("hidden");
+  }
+  if (closeBtn) closeBtn.classList.add("hidden");
+  if (issuesEl) {
+    issuesEl.innerHTML = "";
+    issuesEl.classList.add("hidden");
+  }
+  card.classList.remove("hidden");
+}
+
+function updatePdfImportProgress(currentIndex, totalFiles, filename, stageLabel = "") {
+  const titleEl = document.getElementById("pdfImportProgressTitle");
+  const fileEl = document.getElementById("pdfImportProgressFile");
+  const barEl = document.getElementById("pdfImportProgressBar");
+  const shownIdx = Math.min(totalFiles, currentIndex + 1);
+  if (titleEl) {
+    titleEl.textContent =
+      totalFiles === 1 ? "Importando PDF..." : `Importando ${shownIdx} de ${totalFiles}...`;
+  }
+  if (fileEl) {
+    fileEl.textContent = stageLabel ? `${filename} · ${stageLabel}` : filename;
+  }
+  if (barEl) {
+    const pct = Math.max(5, Math.min(98, Math.round((currentIndex / Math.max(1, totalFiles)) * 100)));
+    barEl.style.width = `${pct}%`;
+  }
+}
+
+function finishPdfImportProgress({ imported, replaced, skipped, errors, cancelled }) {
+  const card = document.getElementById("pdfImportProgressCard");
+  if (!card) return;
+  const titleEl = document.getElementById("pdfImportProgressTitle");
+  const fileEl = document.getElementById("pdfImportProgressFile");
+  const barEl = document.getElementById("pdfImportProgressBar");
+  const cancelBtn = document.getElementById("btnCancelPdfImport");
+  const closeBtn = document.getElementById("btnClosePdfImportCard");
+  const issuesEl = document.getElementById("pdfImportIssuesList");
+
+  const parts = [];
+  if (imported > 0) parts.push(`${imported} ${imported === 1 ? "importado" : "importados"}`);
+  if (replaced > 0) parts.push(`${replaced} ${replaced === 1 ? "reemplazado" : "reemplazados"}`);
+  if (skipped > 0) parts.push(`${skipped} ${skipped === 1 ? "omitido" : "omitidos"}`);
+  if (errors.length > 0) parts.push(`${errors.length} con error`);
+
+  if (titleEl) {
+    if (cancelled) titleEl.textContent = "Importación cancelada";
+    else if (errors.length > 0 && imported === 0 && replaced === 0) titleEl.textContent = "No se pudo importar";
+    else titleEl.textContent = "Importación completada";
+  }
+  if (fileEl) {
+    fileEl.textContent = parts.length > 0 ? parts.join(" · ") : "Sin cambios en la biblioteca.";
+  }
+  if (barEl) barEl.style.width = "100%";
+  if (cancelBtn) cancelBtn.classList.add("hidden");
+  if (closeBtn) closeBtn.classList.remove("hidden");
+
+  if (issuesEl) {
+    if (errors.length > 0) {
+      issuesEl.innerHTML = errors
+        .slice(0, 8)
+        .map(
+          (msg) =>
+            `<div class="pdf-imp-issue-row"><span class="pdf-imp-issue-dot">•</span><span>${escapeHtmlSafe(msg)}</span></div>`
+        )
+        .join("");
+      if (errors.length > 8) {
+        issuesEl.innerHTML += `<div class="pdf-imp-issue-row"><span class="pdf-imp-issue-dot">•</span><span>y ${errors.length - 8} avisos más...</span></div>`;
+      }
+      issuesEl.classList.remove("hidden");
+    } else {
+      issuesEl.innerHTML = "";
+      issuesEl.classList.add("hidden");
+    }
+  }
+
+  if (errors.length === 0 && !cancelled) {
+    pdfImportAutoCloseTimer = setTimeout(() => {
+      closePdfImportProgressCard();
+    }, 4500);
+  }
+}
+
+function escapeHtmlSafe(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function cancelActivePdfImport() {
+  if (!pdfImportInProgress) return;
+  pdfImportCancelRequested = true;
+  const cancelBtn = document.getElementById("btnCancelPdfImport");
+  if (cancelBtn) {
+    cancelBtn.disabled = true;
+    cancelBtn.textContent = "Cancelando...";
+  }
+  // Si el modal de duplicados estaba esperando respuesta, resolver como omitir
+  if (pdfDuplicatePromptResolver) {
+    resolvePdfDuplicateDecision("skip");
+  }
+}
+
+function closePdfImportProgressCard() {
+  if (pdfImportAutoCloseTimer) {
+    clearTimeout(pdfImportAutoCloseTimer);
+    pdfImportAutoCloseTimer = null;
+  }
+  document.getElementById("pdfImportProgressCard")?.classList.add("hidden");
+}
+
+function promptPdfDuplicateDecision({ file, existingScore, matchType, remainingCount }) {
+  const backdrop = document.getElementById("pdfDuplicateModalBackdrop");
+  if (!backdrop) return Promise.resolve({ action: "copy", applyToAll: false });
+
+  const reasonEl = document.getElementById("pdfDupReason");
+  const incNameEl = document.getElementById("pdfDupIncomingName");
+  const incMetaEl = document.getElementById("pdfDupIncomingMeta");
+  const exNameEl = document.getElementById("pdfDupExistingName");
+  const exMetaEl = document.getElementById("pdfDupExistingMeta");
+  const applyWrap = document.getElementById("pdfDupApplyAllWrap");
+  const applyCheck = document.getElementById("pdfDupApplyAllCheck");
+
+  if (reasonEl) {
+    reasonEl.textContent =
+      matchType === "exact"
+        ? "Este PDF es idéntico a una partitura que ya está en tu biblioteca."
+        : "Ya existe una partitura con el mismo nombre en tu biblioteca.";
+  }
+  if (incNameEl) incNameEl.textContent = file.name;
+  if (incMetaEl) incMetaEl.textContent = formatStorageBytes(file.size);
+  if (exNameEl) exNameEl.textContent = existingScore.clean || existingScore.title || existingScore.rawFilename || "Partitura";
+  if (exMetaEl) {
+    const exParts = [
+      existingScore.pages || (existingScore.pageCount ? `${existingScore.pageCount} págs.` : ""),
+      existingScore.fileSize ? formatStorageBytes(existingScore.fileSize) : ""
+    ].filter(Boolean);
+    exMetaEl.textContent = exParts.join(" · ");
+  }
+  if (applyCheck) applyCheck.checked = false;
+  if (applyWrap) applyWrap.classList.toggle("hidden", remainingCount <= 1);
+
+  backdrop.classList.remove("hidden");
+
+  return new Promise((resolve) => {
+    pdfDuplicatePromptResolver = resolve;
+  });
+}
+
+function resolvePdfDuplicateDecision(action) {
+  const backdrop = document.getElementById("pdfDuplicateModalBackdrop");
+  const applyCheck = document.getElementById("pdfDupApplyAllCheck");
+  const applyToAll = Boolean(applyCheck && applyCheck.checked);
+  if (backdrop) backdrop.classList.add("hidden");
+
+  const resolver = pdfDuplicatePromptResolver;
+  pdfDuplicatePromptResolver = null;
+  if (resolver) {
+    resolver({ action: action || "skip", applyToAll });
+  }
+}
+
 async function handleRealPdfUpload(fileList) {
   if (!fileList || fileList.length === 0) return;
 
-  startPdfLoadingAnimation();
-  const failedMessages = [];
-  let savedCount = 0;
+  if (pdfImportInProgress) {
+    showPilotBanner("Ya hay una importación en curso. Espera a que termine o cancélala primero.");
+    return;
+  }
+
+  const files = Array.from(fileList);
+  const total = files.length;
+  pdfImportInProgress = true;
+  pdfImportCancelRequested = false;
+
+  let imported = 0;
+  let replaced = 0;
+  let skipped = 0;
+  const errors = [];
+  let batchDuplicateAction = null;
+
+  showPdfImportProgress(total);
 
   try {
-    for (let i = 0; i < fileList.length; i++) {
-      const file = fileList[i];
-      const preCheck = await checkStorageBeforePdfSave(file.size, file.name);
+    for (let i = 0; i < total; i++) {
+      if (pdfImportCancelRequested) break;
+
+      const file = files[i];
+      const fname = file?.name || `Archivo ${i + 1}`;
+      updatePdfImportProgress(i, total, fname, "Validando...");
+
+      // 1. Verificar extensión / tipo y tamaño previo
+      const looksLikePdf =
+        file.type === "application/pdf" || fname.toLowerCase().endsWith(".pdf");
+      if (!looksLikePdf) {
+        errors.push(`${fname}: no es un archivo PDF.`);
+        continue;
+      }
+
+      if (!file.size || file.size <= 0) {
+        errors.push(`${fname}: el archivo está vacío.`);
+        continue;
+      }
+
+      const preCheck = await checkStorageBeforePdfSave(file.size, fname);
       if (!preCheck.ok) {
-        failedMessages.push(preCheck.message);
+        errors.push(preCheck.message);
         if (preCheck.code === "QUOTA_EXCEEDED") break;
         continue;
       }
 
-      const arrayBuffer = await file.arrayBuffer();
-      const uint8 = new Uint8Array(arrayBuffer);
-      const meta = inferMusicMetadataFromFilename(file.name);
-      const previewInfo = await generatePdfThumbnailDataUrl(uint8);
-      const numPages = previewInfo ? previewInfo.numPages : 1;
+      // 2. Leer bytes y validar firma %PDF- + PDF.js (contraseña / corrupción) + miniatura
+      let uint8;
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        uint8 = new Uint8Array(arrayBuffer);
+      } catch (_) {
+        errors.push(`${fname}: no se pudo leer el archivo.`);
+        continue;
+      }
 
-      const isMessyName = /(_|IMSLP|PMLP|^\d{3,}|partition|free-scores)/i.test(file.name);
+      if (pdfImportCancelRequested) break;
+
+      updatePdfImportProgress(i, total, fname, "Analizando PDF...");
+      const inspection = await inspectPdfBytesForImport(uint8);
+      if (!inspection.ok) {
+        errors.push(`${fname}: ${inspection.errorMessage}.`);
+        continue;
+      }
+
+      const meta = inferMusicMetadataFromFilename(fname);
+      const contentHash = await computePdfContentHash(uint8);
+      const numPages = inspection.numPages || 1;
+
+      if (pdfImportCancelRequested) break;
+
+      // 3. Detección y resolución de duplicados
+      const dup = findDuplicateScoreForImport(file, contentHash, meta.title);
+      let duplicateAction = "new";
+
+      if (dup) {
+        if (batchDuplicateAction) {
+          duplicateAction = batchDuplicateAction;
+        } else {
+          updatePdfImportProgress(i, total, fname, "Duplicado detectado...");
+          const decision = await promptPdfDuplicateDecision({
+            file,
+            existingScore: dup.score,
+            matchType: dup.matchType,
+            remainingCount: total - i
+          });
+          if (pdfImportCancelRequested) break;
+          duplicateAction = decision.action;
+          if (decision.applyToAll) {
+            batchDuplicateAction = decision.action;
+          }
+        }
+      }
+
+      if (duplicateAction === "skip") {
+        skipped++;
+        continue;
+      }
+
+      // 4. Reemplazar conservando ID, anotaciones, favoritos y programas
+      if (duplicateAction === "replace" && dup?.score) {
+        updatePdfImportProgress(i, total, fname, "Reemplazando archivo...");
+        const target = dup.score;
+        const prevThumb = target.thumbDataUrl;
+        const prevPages = target.pages;
+        const prevPageCount = target.pageCount;
+        const prevFileSize = target.fileSize;
+        const prevHash = target.contentHash;
+        const prevRawFilename = target.rawFilename;
+
+        target.rawFilename = fname;
+        target.pages = `${numPages} ${numPages === 1 ? "pág." : "págs."}`;
+        target.pageCount = numPages;
+        target.fileSize = uint8.byteLength;
+        target.contentHash = contentHash;
+        target.hasPdfBlob = true;
+        if (inspection.thumbUrl) target.thumbDataUrl = inspection.thumbUrl;
+
+        try {
+          await saveRealPdfToDb(target, uint8);
+          replaced++;
+          // Si justo estaba abierta en el visor, recargar su instancia PDF.js
+          if (typeof activeScore !== "undefined" && activeScore && activeScore.id === target.id && window.pdfjsLib) {
+            await releaseCurrentPdfDocInstance();
+            try {
+              currentPdfLoadingTask = window.pdfjsLib.getDocument({ data: uint8.slice(0) });
+              currentPdfDocInstance = await currentPdfLoadingTask.promise;
+              pageNum = Math.max(1, Math.min(currentPdfDocInstance.numPages, pageNum || 1));
+              if (typeof renderActiveScorePage === "function") {
+                await renderActiveScorePage();
+              }
+            } catch (_) {}
+          }
+        } catch (saveErr) {
+          // Restaurar metadatos si falló el guardado
+          target.thumbDataUrl = prevThumb;
+          target.pages = prevPages;
+          target.pageCount = prevPageCount;
+          target.fileSize = prevFileSize;
+          target.contentHash = prevHash;
+          target.rawFilename = prevRawFilename;
+          errors.push(saveErr?.message || `${fname}: no se pudo reemplazar.`);
+          if (saveErr?.code === "QUOTA_EXCEEDED") break;
+        }
+        continue;
+      }
+
+      // 5. Guardar como obra nueva (o copia explícita)
+      updatePdfImportProgress(i, total, fname, "Guardando...");
+      const isMessyName = /(_|IMSLP|PMLP|^\d{3,}|partition|free-scores)/i.test(fname);
+      const baseClean = duplicateAction === "copy" ? `${meta.title} (copia)` : meta.title;
+      const baseTitle =
+        duplicateAction === "copy"
+          ? `${isMessyName ? fname.replace(/\.pdf$/i, "") : meta.title} (copia)`
+          : isMessyName
+          ? fname.replace(/\.pdf$/i, "")
+          : meta.title;
+
       const newScore = {
-        id: Date.now() + i,
-        title: isMessyName ? file.name.replace(/\.pdf$/i, "") : meta.title,
-        clean: meta.title,
-        rawFilename: file.name,
-        subtitle: `Archivo PDF de tu Tablet (${file.name})`,
+        id: generateUniqueScoreId(),
+        title: baseTitle,
+        clean: baseClean,
+        rawFilename: fname,
+        subtitle: `Archivo PDF de tu dispositivo (${fname})`,
         composer: meta.composer,
         period: meta.period,
         group: meta.group,
@@ -633,16 +1097,17 @@ async function handleRealPdfUpload(fileList) {
         isRealPdf: true,
         hasPdfBlob: true,
         fileSize: uint8.byteLength,
-        thumbDataUrl: previewInfo ? previewInfo.thumbUrl : null,
+        contentHash,
+        thumbDataUrl: inspection.thumbUrl || null,
         aiData: meta.aiData
       };
 
       try {
         await saveRealPdfToDb(newScore, uint8);
         scores.unshift(newScore);
-        savedCount++;
+        imported++;
       } catch (saveErr) {
-        failedMessages.push(saveErr?.message || `No se pudo guardar "${file.name}".`);
+        errors.push(saveErr?.message || `No se pudo guardar "${fname}".`);
         if (saveErr?.code === "QUOTA_EXCEEDED") break;
       }
     }
@@ -652,17 +1117,145 @@ async function handleRealPdfUpload(fileList) {
     const folderInp = document.getElementById("realPdfFolderInput");
     if (folderInp) folderInp.value = "";
 
-    if (savedCount > 0) {
+    if (imported > 0 || replaced > 0) {
       refreshDynamicLibraryFilters();
       renderLibrary();
       renderSetlistDrawer();
     }
-    if (failedMessages.length > 0) {
-      showPilotBanner(failedMessages[0], { duration: 8000 });
-    }
+
+    finishPdfImportProgress({
+      imported,
+      replaced,
+      skipped,
+      errors,
+      cancelled: pdfImportCancelRequested
+    });
   } finally {
-    stopPdfLoadingAnimation();
+    pdfImportInProgress = false;
+    pdfImportCancelRequested = false;
   }
+}
+
+// ==========================================================================
+// ARRASTRAR Y SOLTAR (DRAG & DROP) DE ARCHIVOS Y CARPETAS PDF EN BIBLIOTECA
+// ==========================================================================
+async function collectFilesFromDataTransfer(dataTransfer) {
+  if (!dataTransfer) return [];
+  const items = dataTransfer.items ? Array.from(dataTransfer.items) : [];
+  const hasEntries = items.some((it) => typeof it.webkitGetAsEntry === "function");
+
+  if (!hasEntries) {
+    return Array.from(dataTransfer.files || []);
+  }
+
+  const collected = [];
+  async function traverseEntry(entry) {
+    if (!entry) return;
+    if (entry.isFile) {
+      await new Promise((resolve) => {
+        entry.file(
+          (f) => {
+            if (f) collected.push(f);
+            resolve();
+          },
+          () => resolve()
+        );
+      });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      await new Promise((resolve) => {
+        const readBatch = () => {
+          reader.readEntries(
+            async (entries) => {
+              if (!entries || entries.length === 0) {
+                resolve();
+                return;
+              }
+              for (const child of entries) {
+                await traverseEntry(child);
+              }
+              readBatch();
+            },
+            () => resolve()
+          );
+        };
+        readBatch();
+      });
+    }
+  }
+
+  const entries = items
+    .map((it) => (typeof it.webkitGetAsEntry === "function" ? it.webkitGetAsEntry() : null))
+    .filter(Boolean);
+
+  if (entries.length === 0) {
+    return Array.from(dataTransfer.files || []);
+  }
+
+  for (const entry of entries) {
+    await traverseEntry(entry);
+  }
+  return collected;
+}
+
+function initLibraryPdfDragAndDrop() {
+  let dragDepth = 0;
+  const overlay = document.getElementById("pdfDropOverlay");
+  if (!overlay) return;
+
+  const canAcceptDropNow = () => {
+    const libView = document.getElementById("mode-library");
+    if (!libView || !libView.classList.contains("active")) return false;
+    const pdfModal = document.getElementById("pdfModal");
+    if (pdfModal && !pdfModal.classList.contains("hidden")) return false;
+    return true;
+  };
+
+  const hasDraggedFiles = (e) => {
+    const types = e.dataTransfer?.types;
+    if (!types) return false;
+    return Array.from(types).includes("Files");
+  };
+
+  window.addEventListener("dragenter", (e) => {
+    if (!hasDraggedFiles(e) || !canAcceptDropNow()) return;
+    e.preventDefault();
+    dragDepth++;
+    overlay.classList.remove("hidden");
+  });
+
+  window.addEventListener("dragover", (e) => {
+    if (!hasDraggedFiles(e) || !canAcceptDropNow()) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  });
+
+  window.addEventListener("dragleave", (e) => {
+    if (dragDepth <= 0) return;
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) {
+      overlay.classList.add("hidden");
+    }
+  });
+
+  window.addEventListener("drop", async (e) => {
+    const wasVisible = !overlay.classList.contains("hidden");
+    dragDepth = 0;
+    overlay.classList.add("hidden");
+    if (!hasDraggedFiles(e) || (!wasVisible && !canAcceptDropNow())) return;
+    e.preventDefault();
+
+    const allFiles = await collectFilesFromDataTransfer(e.dataTransfer);
+    const pdfFiles = allFiles.filter(
+      (f) => f && (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"))
+    );
+    if (pdfFiles.length === 0) {
+      showPilotBanner("No se detectaron archivos PDF en los elementos soltados.");
+      return;
+    }
+    await handleRealPdfUpload(pdfFiles);
+  });
 }
 
 let pdfLoadDelayTimer = null;
@@ -12424,6 +13017,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   initFolioZoomAndPan();
   syncSettingsGeminiKeyInput();
   initCadenzaPwaServiceWorker();
+  initLibraryPdfDragAndDrop();
   const bachInp = document.getElementById("bachUserInput");
   if (bachInp) {
     bachInp.addEventListener("input", () => {

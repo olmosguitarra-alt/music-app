@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=137" />
+  <link rel="manifest" href="manifest.json?v=138" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236b172b'/%3E%3Cpath d='M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4' stroke='%23f7efe7' stroke-opacity='.45' stroke-width='1.5' fill='none'/%3E%3Ctext x='18' y='45' font-family='Georgia,serif' font-size='38' fill='%23fcf8f4'%3EC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=137" />
+  <link rel="stylesheet" href="styles.css?v=138" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -1547,7 +1547,7 @@
     <div class="settings-section">
       <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
       <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V137 (Network-First)</span>
+        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V138 (Network-First)</span>
         <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
           <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Instalar Cadenza en este dispositivo</span>
@@ -1788,12 +1788,79 @@
     </div>
   </div>
 
+  <!-- TARJETA FLOTANTE COMPACTA DE PROGRESO DE IMPORTACIÓN DE PDFs (BLOQUE 2) -->
+  <div class="pdf-import-progress-card hidden" id="pdfImportProgressCard" role="status" aria-live="polite">
+    <div class="pdf-imp-head">
+      <div class="pdf-imp-title-wrap">
+        <svg viewBox="0 0 24 24" class="v-ico pdf-imp-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
+        <span class="pdf-imp-title" id="pdfImportProgressTitle">Importando PDFs...</span>
+      </div>
+      <div class="pdf-imp-head-actions">
+        <button type="button" class="pdf-imp-cancel-btn" id="btnCancelPdfImport" onclick="cancelActivePdfImport()">Cancelar</button>
+        <button type="button" class="btn-bare-x hidden" id="btnClosePdfImportCard" onclick="closePdfImportProgressCard()" aria-label="Cerrar resumen">✕</button>
+      </div>
+    </div>
+    <p class="pdf-imp-subtitle" id="pdfImportProgressFile">Preparando archivos...</p>
+    <div class="pdf-imp-bar-track" aria-hidden="true">
+      <div class="pdf-imp-bar-fill" id="pdfImportProgressBar" style="width: 0%"></div>
+    </div>
+    <div class="pdf-imp-issues hidden" id="pdfImportIssuesList"></div>
+  </div>
+
+  <!-- MODAL DE RESOLUCIÓN DE DUPLICADOS AL IMPORTAR PDFs (BLOQUE 2) -->
+  <div class="pdf-dup-backdrop hidden" id="pdfDuplicateModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="pdfDupTitle">
+    <div class="pdf-dup-modal" onclick="event.stopPropagation()">
+      <div class="pdf-dup-head">
+        <div class="pdf-dup-head-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </div>
+        <div>
+          <h4 class="pdf-dup-title" id="pdfDupTitle">Partitura ya existente</h4>
+          <p class="pdf-dup-sub" id="pdfDupReason">Este archivo coincide con una obra de tu biblioteca.</p>
+        </div>
+      </div>
+
+      <div class="pdf-dup-compare">
+        <div class="pdf-dup-row">
+          <span class="pdf-dup-tag">Nuevo</span>
+          <strong class="pdf-dup-name" id="pdfDupIncomingName">archivo.pdf</strong>
+          <small class="pdf-dup-meta" id="pdfDupIncomingMeta"></small>
+        </div>
+        <div class="pdf-dup-row">
+          <span class="pdf-dup-tag">En biblioteca</span>
+          <strong class="pdf-dup-name" id="pdfDupExistingName">obra</strong>
+          <small class="pdf-dup-meta" id="pdfDupExistingMeta"></small>
+        </div>
+      </div>
+
+      <label class="pdf-dup-apply-all hidden" id="pdfDupApplyAllWrap">
+        <input type="checkbox" id="pdfDupApplyAllCheck" />
+        <span>Aplicar esta decisión a los demás duplicados de este lote</span>
+      </label>
+
+      <div class="pdf-dup-actions">
+        <button type="button" class="pdf-submodal-btn" onclick="resolvePdfDuplicateDecision('skip')">Omitir</button>
+        <button type="button" class="pdf-submodal-btn" onclick="resolvePdfDuplicateDecision('copy')">Importar copia</button>
+        <button type="button" class="pdf-submodal-btn accent" onclick="resolvePdfDuplicateDecision('replace')">Reemplazar (conservar anotaciones)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- OVERLAY MINIMALISTA DE ARRASTRAR Y SOLTAR PDFs EN BIBLIOTECA (BLOQUE 2) -->
+  <div class="pdf-drop-overlay hidden" id="pdfDropOverlay" aria-hidden="true">
+    <div class="pdf-drop-card">
+      <svg viewBox="0 0 24 24" class="v-ico pdf-drop-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
+      <p class="pdf-drop-title">Suelta tus PDFs aquí</p>
+      <p class="pdf-drop-sub">Se validarán e importarán directo a tu biblioteca de Cadenza</p>
+    </div>
+  </div>
+
   <!-- ANIMACIÓN DE CARGA DE PDFs (> 2s) CON BACHGPT CUERPO COMPLETO -->
   <div class="pdf-loading-overlay hidden" id="pdfLoadingOverlay" aria-live="polite">
     <div class="pdf-loading-sprite" id="pdfLoadingSprite"></div>
     <span class="pdf-loading-text">Cargando...</span>
   </div>
 
-  <script src="app.js?v=137"></script>
+  <script src="app.js?v=138"></script>
 </body>
 </html>

@@ -18165,3 +18165,308 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
 
 
 
+
+
+/* ==========================================================================
+   BLOQUE 2: IMPORTADOR INTELIGENTE (PROGRESO, DUPLICADOS Y DRAG & DROP)
+   ========================================================================== */
+.pdf-import-progress-card {
+  position: fixed;
+  left: 50%;
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(420px, calc(100vw - 28px));
+  background: var(--card-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  padding: 13px 15px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  z-index: 4200;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pdf-imp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pdf-imp-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pdf-imp-ico {
+  width: 17px;
+  height: 17px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.pdf-imp-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pdf-imp-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pdf-imp-cancel-btn {
+  background: transparent;
+  border: 1px solid var(--glass-border);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.pdf-imp-cancel-btn:hover {
+  background: rgba(127, 127, 127, 0.14);
+  color: var(--text-primary);
+}
+
+.pdf-imp-subtitle {
+  font-size: 0.79rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pdf-imp-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.18);
+  overflow: hidden;
+}
+
+.pdf-imp-bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.22s ease;
+}
+
+.pdf-imp-issues {
+  margin-top: 2px;
+  max-height: 112px;
+  overflow-y: auto;
+  border-top: 1px solid var(--glass-border);
+  padding-top: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.pdf-imp-issue-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1.35;
+}
+
+.pdf-imp-issue-dot {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+/* Modal de resolución de duplicados */
+.pdf-dup-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 10, 12, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 4600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.pdf-dup-modal {
+  width: min(440px, 100%);
+  background: var(--card-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.36);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pdf-dup-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.pdf-dup-head-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(127, 127, 127, 0.12);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pdf-dup-title {
+  font-size: 0.98rem;
+  font-weight: 650;
+  margin-bottom: 2px;
+}
+
+.pdf-dup-sub {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.pdf-dup-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: rgba(127, 127, 127, 0.08);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.pdf-dup-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pdf-dup-tag {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.pdf-dup-name {
+  font-size: 0.86rem;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.pdf-dup-meta {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.pdf-dup-apply-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.pdf-dup-apply-all input {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+}
+
+.pdf-dup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pdf-dup-actions .pdf-submodal-btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-height: 36px;
+}
+
+/* Overlay de Arrastrar y Soltar */
+.pdf-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4400;
+  background: rgba(14, 14, 16, 0.52);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  pointer-events: none;
+}
+
+.pdf-drop-card {
+  width: min(380px, 92vw);
+  padding: 28px 22px;
+  border-radius: 20px;
+  background: var(--card-bg);
+  border: 2px dashed var(--accent);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.34);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+}
+
+.pdf-drop-ico {
+  width: 34px;
+  height: 34px;
+  color: var(--accent);
+}
+
+.pdf-drop-title {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.pdf-drop-sub {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .pdf-import-progress-card {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    padding: 12px 13px;
+  }
+  .pdf-dup-actions {
+    flex-direction: column;
+  }
+  .pdf-dup-actions .pdf-submodal-btn {
+    width: 100%;
+  }
+}
