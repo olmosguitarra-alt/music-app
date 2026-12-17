@@ -10112,9 +10112,10 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       }
 
       const key = getStudyPageKey(pageOffset);
-      if (wrap && wrap.clientWidth > 20 && wrap.clientHeight > 20) {
-        completed.refW = wrap.clientWidth;
-        completed.refH = wrap.clientHeight;
+      const { wrap: strokeWrap } = getFolioElements(pageOffset);
+      if (strokeWrap && strokeWrap.clientWidth > 20 && strokeWrap.clientHeight > 20) {
+        completed.refW = strokeWrap.clientWidth;
+        completed.refH = strokeWrap.clientHeight;
       }
       if (!studyPageStrokes[key]) studyPageStrokes[key] = [];
       studyPageStrokes[key].push(completed);
