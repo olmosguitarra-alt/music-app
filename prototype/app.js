@@ -6285,12 +6285,20 @@ function renderWorkActionsMenuItems(menu, id) {
 let sharePdfTargetScoreId = null;
 let sharePdfBusy = false;
 
+function syncShareAnnotationsCheckboxes(checked) {
+  const val = Boolean(checked);
+  const c1 = document.getElementById("pdfShareIncludeAnnCheck");
+  const c2 = document.getElementById("pdfShareUserIncludeAnnCheck");
+  if (c1 && !c1.disabled) c1.checked = val;
+  if (c2 && !c2.disabled) c2.checked = val;
+}
+
 function openSharePdfFromWorkMenu(e, scoreId) {
   if (e) e.stopPropagation();
   const menuEl = document.getElementById("workActionsMenu");
   const rect = menuEl ? menuEl.getBoundingClientRect() : null;
   closeWorkActionsMenu();
-  openSharePdfPopover(null, scoreId, rect);
+  openSharePdfPopover(null, scoreId, rect, "replace");
 }
 
 function closeSharePdfPopover() {
@@ -6299,7 +6307,7 @@ function closeSharePdfPopover() {
   sharePdfTargetScoreId = null;
 }
 
-function openSharePdfPopover(e, scoreIdOverride = null, anchorRect = null) {
+function openSharePdfPopover(e, scoreIdOverride = null, anchorRect = null, anchorMode = "below") {
   if (e) e.stopPropagation();
   const pop = document.getElementById("pdfSharePopover");
   if (!pop) return;
@@ -6330,12 +6338,30 @@ function openSharePdfPopover(e, scoreIdOverride = null, anchorRect = null) {
   const titleEl = document.getElementById("pdfShareTitle");
   const annWrap = document.getElementById("pdfShareAnnToggleWrap");
   const annCheck = document.getElementById("pdfShareIncludeAnnCheck");
+  const annLabel = document.getElementById("pdfShareAnnToggleLabel");
+  const userAnnWrap = document.getElementById("pdfShareUserAnnToggleWrap");
+  const userAnnCheck = document.getElementById("pdfShareUserIncludeAnnCheck");
+  const userAnnLabel = document.getElementById("pdfShareUserAnnToggleLabel");
   const statusEl = document.getElementById("pdfShareStatusText");
 
   const hasAnn = scoreHasStudyAnnotations(target.id);
   if (titleEl) titleEl.textContent = target.clean || target.title || "Partitura";
-  if (annWrap) annWrap.classList.toggle("hidden", !hasAnn);
-  if (annCheck) annCheck.checked = hasAnn;
+  [
+    [annWrap, annCheck, annLabel],
+    [userAnnWrap, userAnnCheck, userAnnLabel]
+  ].forEach(([wrap, chk, lbl]) => {
+    if (wrap) {
+      wrap.classList.remove("hidden");
+      wrap.classList.toggle("is-disabled", !hasAnn);
+    }
+    if (chk) {
+      chk.disabled = !hasAnn;
+      chk.checked = hasAnn;
+    }
+    if (lbl) {
+      lbl.textContent = hasAnn ? "Incluir anotaciones" : "Sin anotaciones en esta obra";
+    }
+  });
   if (statusEl) {
     statusEl.textContent = "";
     statusEl.classList.add("hidden");
@@ -6345,12 +6371,15 @@ function openSharePdfPopover(e, scoreIdOverride = null, anchorRect = null) {
 
   const refRect = anchorRect || (e && e.currentTarget ? e.currentTarget.getBoundingClientRect() : null);
   const popW = Math.min(256, window.innerWidth - 24);
-  const popH = Math.max(140, pop.offsetHeight || 160);
+  const popH = Math.max(180, pop.offsetHeight || 220);
   if (refRect) {
     const left = Math.max(12, Math.min(window.innerWidth - popW - 12, refRect.left));
-    let top = refRect.bottom + 8;
-    if (top + popH > window.innerHeight - 20) {
-      top = Math.max(12, refRect.top - popH - 8);
+    let top = anchorMode === "replace" ? refRect.top : refRect.bottom + 8;
+    if (top + popH > window.innerHeight - 16) {
+      top =
+        anchorMode === "replace"
+          ? Math.max(12, window.innerHeight - popH - 16)
+          : Math.max(12, refRect.top - popH - 8);
     }
     pop.style.left = `${left}px`;
     pop.style.top = `${top}px`;
@@ -6413,22 +6442,24 @@ function renderAnnotationsOverlayPngBytes(strokes, molds, pdfPageW, pdfPageH) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-  // 1. Dibujar trazos con la misma función de tinta del visor
+  // 1. Dibujar trazos escalados proporcionalmente al espacio del PDF
   if (hasStrokes && typeof renderStrokeToCtx === "function") {
     for (let i = 0; i < strokes.length; i++) {
-      renderStrokeToCtx(ctx, strokes[i]);
+      const scaled = getScaledStrokeForViewport(strokes[i], refW, refH);
+      renderStrokeToCtx(ctx, scaled);
     }
   }
 
-  // 2. Dibujar sellos y textos editoriales (moldItems)
+  // 2. Dibujar sellos y textos editoriales (moldItems) escalados proporcionalmente
   if (hasMolds) {
     const chosenFont = typeof getSelectedSmartTextFont === "function" ? getSelectedSmartTextFont() : null;
     ctx.save();
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
     ctx.textBaseline = "top";
-    for (const item of molds) {
-      if (!item || !item.text) continue;
+    for (const rawItem of molds) {
+      if (!rawItem || !rawItem.text) continue;
+      const item = getScaledMoldForViewport(rawItem, refW, refH);
       const fSize = Number(item.fontSize) || 17.5;
       const fStyle = item.fontStyle || (chosenFont && chosenFont.fontStyle) || "normal";
       const fWeight = item.fontWeight || (chosenFont && chosenFont.fontWeight) || (item.isStamp ? "700" : "500");
@@ -8687,10 +8718,50 @@ function renderStrokeToCtx(ctx, stroke) {
   ctx.globalCompositeOperation = "source-over";
 }
 
+function getScaledStrokeForViewport(stroke, curW, curH) {
+  if (!stroke || !Array.isArray(stroke.points)) return stroke;
+  const rw = Number(stroke.refW) || 0;
+  const rh = Number(stroke.refH) || 0;
+  if (rw <= 20 || rh <= 20 || curW <= 20 || curH <= 20) return stroke;
+  if (Math.abs(rw - curW) <= 1 && Math.abs(rh - curH) <= 1) return stroke;
+
+  const sx = curW / rw;
+  const sy = curH / rh;
+  const sw = (sx + sy) / 2;
+  return {
+    ...stroke,
+    width: (Number(stroke.width) || 2.2) * sw,
+    points: stroke.points.map((pt) => ({
+      ...pt,
+      x: pt.x * sx,
+      y: pt.y * sy
+    }))
+  };
+}
+
+function getScaledMoldForViewport(item, curW, curH) {
+  if (!item) return item;
+  const rw = Number(item.refW) || 0;
+  const rh = Number(item.refH) || 0;
+  if (rw <= 20 || rh <= 20 || curW <= 20 || curH <= 20) return item;
+  if (Math.abs(rw - curW) <= 1 && Math.abs(rh - curH) <= 1) return item;
+
+  const sx = curW / rw;
+  const sy = curH / rh;
+  return {
+    ...item,
+    x: (Number(item.x) || 0) * sx,
+    y: (Number(item.y) || 0) * sy,
+    fontSize: Math.max(9, (Number(item.fontSize) || 17.5) * sy)
+  };
+}
+
 function redrawSingleFolioCanvas(pageOffset = 0) {
-  const { canvas } = getFolioElements(pageOffset);
+  const { canvas, wrap } = getFolioElements(pageOffset);
   if (!canvas || canvas.width === 0 || canvas.height === 0) return;
   const dpr = getDrawingCanvasDpr();
+  const curW = (wrap && wrap.clientWidth > 20 ? wrap.clientWidth : canvas.width / dpr) || 0;
+  const curH = (wrap && wrap.clientHeight > 20 ? wrap.clientHeight : canvas.height / dpr) || 0;
   const ctx = canvas.getContext("2d");
   const cache = ensureCommittedLayer(canvas.width, canvas.height, pageOffset);
   const cCtx = cache.getContext("2d");
@@ -8703,7 +8774,7 @@ function redrawSingleFolioCanvas(pageOffset = 0) {
   const key = getStudyPageKey(pageOffset);
   const list = studyPageStrokes[key] || [];
   for (let i = 0; i < list.length; i++) {
-    renderStrokeToCtx(cCtx, list[i]);
+    renderStrokeToCtx(cCtx, getScaledStrokeForViewport(list[i], curW, curH));
   }
 
   ctx.save();
@@ -8745,16 +8816,21 @@ function selectMoldItem(moldId) {
 }
 
 function createEditorialMoldElement(item, pageOffset = 0) {
+  const { wrap } = getFolioElements(pageOffset);
+  const curW = wrap && wrap.clientWidth > 20 ? wrap.clientWidth : 0;
+  const curH = wrap && wrap.clientHeight > 20 ? wrap.clientHeight : 0;
+  const disp = getScaledMoldForViewport(item, curW, curH);
+
   const el = document.createElement("div");
   el.className = "mold-item editorial-note";
   if (item.isStamp) el.classList.add("is-stamp-badge");
   if (selectedMoldId === item.id) el.classList.add("selected-mold");
   el.dataset.moldId = item.id;
   el.dataset.pageOffset = String(pageOffset);
-  el.style.left = `${item.x}px`;
-  el.style.top = `${item.y}px`;
+  el.style.left = `${disp.x}px`;
+  el.style.top = `${disp.y}px`;
   el.style.color = item.color || inkColor;
-  el.style.fontSize = `${item.fontSize || 17.5}px`;
+  el.style.fontSize = `${disp.fontSize || 17.5}px`;
   const chosenFont = typeof getSelectedSmartTextFont === "function" ? getSelectedSmartTextFont() : null;
   const effFamily = item.fontFamily || (chosenFont && chosenFont.fontFamily) || "";
   const effStyle = item.fontStyle || (chosenFont && chosenFont.fontStyle) || "";
@@ -8841,8 +8917,9 @@ function createEditorialMoldElement(item, pageOffset = 0) {
     moved = false;
     startX = e.clientX;
     startY = e.clientY;
-    origX = item.x;
-    origY = item.y;
+    const liveDisp = getScaledMoldForViewport(item, curW, curH);
+    origX = liveDisp.x;
+    origY = liveDisp.y;
   });
 
   el.addEventListener("pointermove", (e) => {
@@ -8850,10 +8927,19 @@ function createEditorialMoldElement(item, pageOffset = 0) {
     const dx = (e.clientX - startX) / (zoomScale || 1);
     const dy = (e.clientY - startY) / (zoomScale || 1);
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
-    item.x = origX + dx;
-    item.y = origY + dy;
-    el.style.left = `${item.x}px`;
-    el.style.top = `${item.y}px`;
+    const nextX = origX + dx;
+    const nextY = origY + dy;
+    item.x = nextX;
+    item.y = nextY;
+    if (curW > 20 && curH > 20) {
+      if (item.refH > 20 && Math.abs(item.refH - curH) > 1) {
+        item.fontSize = Math.max(9, (Number(item.fontSize) || 17.5) * (curH / item.refH));
+      }
+      item.refW = curW;
+      item.refH = curH;
+    }
+    el.style.left = `${nextX}px`;
+    el.style.top = `${nextY}px`;
   });
 
   el.addEventListener("pointerup", () => {
@@ -9311,9 +9397,14 @@ function eraseAtPoint(pt, pageOffset = activeAnnotationOffset) {
   const radius = 16;
   let changed = false;
 
+  const { wrap } = getFolioElements(pageOffset);
+  const curW = wrap && wrap.clientWidth > 20 ? wrap.clientWidth : 0;
+  const curH = wrap && wrap.clientHeight > 20 ? wrap.clientHeight : 0;
+
   if (eraserMode === "stroke") {
     const filtered = list.filter((stroke) => {
-      const hit = (stroke.points || []).some(
+      const scaled = getScaledStrokeForViewport(stroke, curW, curH);
+      const hit = (scaled.points || []).some(
         (p) => Math.hypot(p.x - pt.x, p.y - pt.y) <= radius
       );
       if (hit) changed = true;
@@ -9475,10 +9566,13 @@ async function convertSmartBatchDirectly() {
 
   if (!studyPageMoldItems[key]) studyPageMoldItems[key] = [];
   const chosenFont = getSelectedSmartTextFont();
+  const { wrap: smartWrap } = getFolioElements(activeAnnotationOffset);
   const newItem = {
     id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     x: cx,
     y: cy,
+    refW: smartWrap && smartWrap.clientWidth > 20 ? smartWrap.clientWidth : 0,
+    refH: smartWrap && smartWrap.clientHeight > 20 ? smartWrap.clientHeight : 0,
     text,
     color,
     fontSize: estSize,
@@ -10018,6 +10112,10 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       }
 
       const key = getStudyPageKey(pageOffset);
+      if (wrap && wrap.clientWidth > 20 && wrap.clientHeight > 20) {
+        completed.refW = wrap.clientWidth;
+        completed.refH = wrap.clientHeight;
+      }
       if (!studyPageStrokes[key]) studyPageStrokes[key] = [];
       studyPageStrokes[key].push(completed);
 
@@ -10138,10 +10236,13 @@ function addMoldBadge(x, y, text, color, pageOffset = activeAnnotationOffset, op
   const key = getStudyPageKey(pageOffset);
   if (!studyPageMoldItems[key]) studyPageMoldItems[key] = [];
   const chosenFont = typeof getSelectedSmartTextFont === "function" ? getSelectedSmartTextFont() : null;
+  const { wrap: badgeWrap } = getFolioElements(pageOffset);
   const item = {
     id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     x,
     y,
+    refW: badgeWrap && badgeWrap.clientWidth > 20 ? badgeWrap.clientWidth : 0,
+    refH: badgeWrap && badgeWrap.clientHeight > 20 ? badgeWrap.clientHeight : 0,
     text,
     color: color || inkColor,
     fontSize: opts.isStamp ? 19.5 : 17.5,

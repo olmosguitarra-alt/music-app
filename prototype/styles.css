@@ -19166,3 +19166,8 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
     justify-content: flex-end;
   }
 }
+
+.pdf-share-toggle.is-disabled {
+  opacity: 0.55;
+  cursor: default;
+}

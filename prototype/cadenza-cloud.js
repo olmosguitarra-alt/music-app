@@ -405,17 +405,75 @@
     }
   }
 
+  async function ensureActiveCloudSession(forceRefresh = false) {
+    const sb = getSupabaseClient();
+    if (!sb) return null;
+    try {
+      const { data } = await sb.auth.getSession();
+      let session = data?.session || null;
+      const nowSec = Math.floor(Date.now() / 1000);
+      const expiresAt = Number(session?.expires_at || 0);
+      const needsRefresh =
+        forceRefresh || (session && expiresAt > 0 && expiresAt - nowSec < 90);
+
+      if (session && needsRefresh) {
+        const refreshed = await sb.auth.refreshSession();
+        if (refreshed?.data?.session) {
+          session = refreshed.data.session;
+        }
+      }
+      currentUser = session?.user || null;
+      if (currentUser && !currentProfile) {
+        await loadCurrentUserProfile();
+      }
+      return session;
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function lookupCadenzaUserByUsername(rawUsername) {
     const sb = getSupabaseClient();
     const clean = sanitizeUsername(rawUsername);
-    if (!sb || !currentUser || !isValidUsername(clean)) return null;
-    const { data, error } = await sb
-      .from("profiles")
-      .select("id, username, display_name")
-      .eq("username", clean)
-      .maybeSingle();
-    if (error || !data) return null;
-    return data;
+    if (!sb || !isValidUsername(clean)) return { status: "invalid", profile: null };
+
+    const session = await ensureActiveCloudSession(false);
+    if (!session?.user) {
+      return { status: "auth_error", profile: null, message: "Inicia sesión de nuevo para buscar usuarios." };
+    }
+
+    const queryOnce = () =>
+      sb
+        .from("profiles")
+        .select("id, username, display_name")
+        .eq("username", clean)
+        .maybeSingle();
+
+    try {
+      let { data, error } = await queryOnce();
+      if (error) {
+        // Reintentar 1 vez tras refrescar token (muy común al volver de segundo plano en PWA)
+        await ensureActiveCloudSession(true);
+        const retry = await queryOnce();
+        data = retry.data;
+        error = retry.error;
+      }
+      if (error) {
+        return {
+          status: "error",
+          profile: null,
+          message: "Sin respuesta del servidor. Reintenta en un momento."
+        };
+      }
+      if (!data) return { status: "not_found", profile: null };
+      return { status: "found", profile: data };
+    } catch (_) {
+      return {
+        status: "error",
+        profile: null,
+        message: "Error de conexión al buscar usuario."
+      };
+    }
   }
 
   function getRecentCadenzaContacts() {
@@ -487,10 +545,14 @@
     const titleEl = document.getElementById("pdfShareUserViewTitle");
     const submitBtn = document.getElementById("btnPdfShareSendNow");
     const inp = document.getElementById("pdfShareRecipientInput");
+    const userAnnWrap = document.getElementById("pdfShareUserAnnToggleWrap");
 
     if (titleEl) {
       titleEl.textContent =
         activeShareCloudAction === "live" ? "Anotaciones en vivo" : "Enviar a usuario";
+    }
+    if (userAnnWrap) {
+      userAnnWrap.classList.toggle("hidden", activeShareCloudAction === "live");
     }
     if (submitBtn) {
       submitBtn.textContent = activeShareCloudAction === "live" ? "Invitar a sesión" : "Enviar";
@@ -499,6 +561,9 @@
     if (inp) inp.value = "";
     setShareLookupFeedback("");
     renderShareRecentChips();
+
+    // Refrescar sesión en segundo plano para que la búsqueda y el envío respondan al instante
+    ensureActiveCloudSession(false);
 
     document.getElementById("pdfShareMainView")?.classList.add("hidden");
     document.getElementById("pdfShareUserView")?.classList.remove("hidden");
@@ -543,10 +608,18 @@
 
     const runLookup = async () => {
       setShareLookupFeedback("Buscando...");
-      const found = await lookupCadenzaUserByUsername(clean);
+      const res = await lookupCadenzaUserByUsername(clean);
       const currentInput = sanitizeUsername(document.getElementById("pdfShareRecipientInput")?.value || "");
       if (currentInput !== clean) return;
 
+      if (res.status === "error" || res.status === "auth_error") {
+        resolvedRecipientProfile = null;
+        setShareLookupFeedback(res.message || "Error de conexión al buscar usuario.", true);
+        if (submitBtn) submitBtn.disabled = true;
+        return;
+      }
+
+      const found = res.profile;
       if (!found) {
         resolvedRecipientProfile = null;
         setShareLookupFeedback(`No existe @${clean} en Cadenza.`, true);
@@ -578,11 +651,19 @@
     const moldsByPage = {};
     let hasAny = false;
 
+    const wrap = document.getElementById("performerWrap");
+    const fallbackW = wrap && wrap.clientWidth > 120 ? wrap.clientWidth : Math.min(820, window.innerWidth || 760);
+    const fallbackH = wrap && wrap.clientHeight > 120 ? wrap.clientHeight : Math.round(fallbackW * 1.414);
+
     if (typeof studyPageStrokes === "object" && studyPageStrokes) {
       Object.keys(studyPageStrokes).forEach((k) => {
         if (k.startsWith(prefix) && Array.isArray(studyPageStrokes[k]) && studyPageStrokes[k].length > 0) {
           const p = k.slice(prefix.length);
-          strokesByPage[p] = studyPageStrokes[k];
+          strokesByPage[p] = studyPageStrokes[k].map((s) => ({
+            ...s,
+            refW: Number(s.refW) > 20 ? s.refW : fallbackW,
+            refH: Number(s.refH) > 20 ? s.refH : fallbackH
+          }));
           hasAny = true;
         }
       });
@@ -592,7 +673,11 @@
       Object.keys(studyPageMoldItems).forEach((k) => {
         if (k.startsWith(prefix) && Array.isArray(studyPageMoldItems[k]) && studyPageMoldItems[k].length > 0) {
           const p = k.slice(prefix.length);
-          moldsByPage[p] = studyPageMoldItems[k];
+          moldsByPage[p] = studyPageMoldItems[k].map((m) => ({
+            ...m,
+            refW: Number(m.refW) > 20 ? m.refW : fallbackW,
+            refH: Number(m.refH) > 20 ? m.refH : fallbackH
+          }));
           hasAny = true;
         }
       });
@@ -634,7 +719,8 @@
     if (sendTransferBusy) return;
 
     const sb = getSupabaseClient();
-    if (!sb || !currentUser || !currentProfile?.username) {
+    const session = await ensureActiveCloudSession(true);
+    if (!sb || !session?.user || !currentProfile?.username) {
       openCadenzaAuthModal("login");
       return;
     }
@@ -642,9 +728,10 @@
     const rawInput = document.getElementById("pdfShareRecipientInput")?.value || "";
     const clean = sanitizeUsername(rawInput);
     if (!resolvedRecipientProfile || resolvedRecipientProfile.username !== clean) {
-      const found = await lookupCadenzaUserByUsername(clean);
+      const res = await lookupCadenzaUserByUsername(clean);
+      const found = res.profile;
       if (!found || found.id === currentUser.id) {
-        setShareLookupFeedback("Ingresa un @usuario válido de Cadenza.", true);
+        setShareLookupFeedback(res.message || "Ingresa un @usuario válido de Cadenza.", true);
         return;
       }
       resolvedRecipientProfile = found;
@@ -1019,5 +1106,24 @@
 
   window.addEventListener("DOMContentLoaded", () => {
     initCadenzaCloud();
+  });
+
+  // Reconexión automática en PWA al volver de segundo plano o recuperar red
+  async function handleCloudResume() {
+    const session = await ensureActiveCloudSession(false);
+    if (session?.user) {
+      startIncomingTransfersSubscription();
+      fetchPendingIncomingTransfers();
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      handleCloudResume();
+    }
+  });
+
+  window.addEventListener("online", () => {
+    handleCloudResume();
   });
 })();
