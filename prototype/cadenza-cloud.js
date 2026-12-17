@@ -26,6 +26,16 @@
   let incomingTransfersChannel = null;
   const senderProfileCache = new Map();
 
+  // Estado de Fase 3: Anotaciones en vivo (Realtime Broadcast + Presence)
+  const LIVE_HOST_COLOR = "#2c4a6e"; // Azul Prusia editorial
+  const LIVE_GUEST_COLOR = "#9e3b33"; // Burdeos / Terracota editorial
+  let liveInviteQueue = [];
+  let liveInviteBusy = false;
+  let liveInvitesChannel = null;
+  let activeLiveSession = null; // { id, role, scoreId, scoreTitle, filePath, myColor, partnerColor, partnerProfile, partnerOnline, partnerPage, prevInkColor }
+  let activeLiveChannel = null;
+  let pendingLiveRetentionSession = null;
+
   function getSupabaseClient() {
     if (sbClient) return sbClient;
     if (window.supabase && typeof window.supabase.createClient === "function") {
@@ -128,6 +138,8 @@
         await loadCurrentUserProfile();
         startIncomingTransfersSubscription();
         fetchPendingIncomingTransfers();
+        startLiveInvitesSubscription();
+        fetchPendingLiveInvites();
       } else {
         currentProfile = null;
         renderSettingsAccountWidget();
@@ -146,11 +158,18 @@
               startIncomingTransfersSubscription();
               fetchPendingIncomingTransfers();
             }
+            if (uid !== prevUid || !liveInvitesChannel) {
+              startLiveInvitesSubscription();
+              fetchPendingLiveInvites();
+            }
           }, 0);
         } else {
           stopIncomingTransfersSubscription();
+          stopLiveInvitesSubscription();
           incomingTransferQueue = [];
+          liveInviteQueue = [];
           renderIncomingTransferToast();
+          renderLiveInviteToast();
           currentProfile = null;
           renderSettingsAccountWidget();
         }
@@ -396,8 +415,14 @@
   async function signOutCadenzaCloud() {
     const sb = getSupabaseClient();
     stopIncomingTransfersSubscription();
+    stopLiveInvitesSubscription();
+    teardownActiveLiveChannel();
+    activeLiveSession = null;
+    renderLiveSessionPill();
     incomingTransferQueue = [];
+    liveInviteQueue = [];
     renderIncomingTransferToast();
+    renderLiveInviteToast();
     if (!sb) return;
     try {
       await sb.auth.signOut();
@@ -753,10 +778,7 @@
       }
 
       if (activeShareCloudAction === "live") {
-        if (typeof showPilotBanner === "function") {
-          showPilotBanner("Anotaciones en vivo se activará en la siguiente fase (Fase 3).");
-        }
-        if (typeof closeSharePdfPopover === "function") closeSharePdfPopover();
+        await startLiveSessionAsHost(targetScore, resolvedRecipientProfile);
         return;
       }
 
@@ -1111,6 +1133,813 @@
   window.acceptIncomingPdfTransfer = acceptIncomingPdfTransfer;
   window.dismissIncomingPdfTransfer = dismissIncomingPdfTransfer;
 
+  // ========================================================================
+  // FASE 3: ANOTACIONES EN VIVO (INVITACIÓN, REALTIME BROADCAST Y RETENCIÓN)
+  // ========================================================================
+  function applyLiveInkColor(hexColor) {
+    if (!hexColor) return;
+    try {
+      if (typeof setInkColor === "function") {
+        setInkColor(hexColor);
+      } else if (typeof inkColor !== "undefined") {
+        inkColor = hexColor;
+      }
+    } catch (_) {}
+  }
+
+  function renderLiveSessionPill() {
+    const pill = document.getElementById("cadenzaLivePill");
+    if (!pill) return;
+    if (!activeLiveSession) {
+      pill.classList.add("hidden");
+      return;
+    }
+
+    const dot = document.getElementById("cadenzaLivePillDot");
+    const textEl = document.getElementById("cadenzaLivePillText");
+    const mySw = document.getElementById("cadenzaLiveMySwatch");
+    const partnerSw = document.getElementById("cadenzaLivePartnerSwatch");
+    const partnerHandle = activeLiveSession.partnerProfile?.username
+      ? `@${activeLiveSession.partnerProfile.username}`
+      : "compañero";
+
+    if (dot) dot.classList.toggle("is-waiting", !activeLiveSession.partnerOnline);
+    if (textEl) {
+      if (activeLiveSession.partnerOnline) {
+        const pPage = activeLiveSession.partnerPage || 1;
+        textEl.textContent = `${partnerHandle} · Pág. ${pPage}`;
+      } else {
+        textEl.textContent = `Esperando a ${partnerHandle}…`;
+      }
+    }
+    if (mySw) mySw.style.background = activeLiveSession.myColor;
+    if (partnerSw) partnerSw.style.background = activeLiveSession.partnerColor;
+    pill.classList.remove("hidden");
+  }
+
+  function teardownActiveLiveChannel() {
+    const sb = getSupabaseClient();
+    if (sb && activeLiveChannel) {
+      try {
+        sb.removeChannel(activeLiveChannel);
+      } catch (_) {}
+    }
+    activeLiveChannel = null;
+  }
+
+  function collectLiveSessionLocalSnapshot(session) {
+    if (!session) return { strokes: [], molds: [] };
+    const prefix = `${Number(session.scoreId)}:`;
+    const strokes = [];
+    const molds = [];
+
+    if (typeof studyPageStrokes === "object" && studyPageStrokes) {
+      Object.keys(studyPageStrokes).forEach((k) => {
+        if (!k.startsWith(prefix)) return;
+        const p = Number(k.slice(prefix.length)) || 1;
+        (studyPageStrokes[k] || []).forEach((s) => {
+          if (s && s.liveSessionId === session.id && s.liveAuthor === "me") {
+            strokes.push({ page: p, stroke: s });
+          }
+        });
+      });
+    }
+
+    if (typeof studyPageMoldItems === "object" && studyPageMoldItems) {
+      Object.keys(studyPageMoldItems).forEach((k) => {
+        if (!k.startsWith(prefix)) return;
+        const p = Number(k.slice(prefix.length)) || 1;
+        (studyPageMoldItems[k] || []).forEach((m) => {
+          if (m && m.liveSessionId === session.id && m.liveAuthor === "me") {
+            molds.push({ page: p, item: m });
+          }
+        });
+      });
+    }
+
+    return { strokes, molds };
+  }
+
+  function applyRemoteLiveStrokeAdd(page, strokeData) {
+    if (!activeLiveSession || !strokeData) return;
+    const pNum = Math.max(1, Number(page) || 1);
+    const key = `${activeLiveSession.scoreId}:${pNum}`;
+    if (!studyPageStrokes[key]) studyPageStrokes[key] = [];
+
+    const incoming = {
+      ...strokeData,
+      id: strokeData.id || `rst-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      color: strokeData.color || activeLiveSession.partnerColor,
+      liveSessionId: activeLiveSession.id,
+      liveAuthor: "partner"
+    };
+
+    if (studyPageStrokes[key].some((s) => s.id === incoming.id)) return;
+    studyPageStrokes[key].push(incoming);
+    if (typeof persistStudyAnnotationsToStorage === "function") persistStudyAnnotationsToStorage();
+    if (typeof activeScore !== "undefined" && activeScore && Number(activeScore.id) === Number(activeLiveSession.scoreId)) {
+      if (typeof redrawStudyCanvas === "function") redrawStudyCanvas();
+    }
+  }
+
+  function applyRemoteLiveStrokeRemove(page, strokeId) {
+    if (!activeLiveSession || !strokeId) return;
+    const pNum = Math.max(1, Number(page) || 1);
+    const key = `${activeLiveSession.scoreId}:${pNum}`;
+    const list = studyPageStrokes[key];
+    if (!Array.isArray(list)) return;
+    const next = list.filter((s) => s.id !== strokeId);
+    if (next.length !== list.length) {
+      studyPageStrokes[key] = next;
+      if (typeof persistStudyAnnotationsToStorage === "function") persistStudyAnnotationsToStorage();
+      if (typeof activeScore !== "undefined" && activeScore && Number(activeScore.id) === Number(activeLiveSession.scoreId)) {
+        if (typeof redrawStudyCanvas === "function") redrawStudyCanvas();
+      }
+    }
+  }
+
+  function applyRemoteLiveMoldAdd(page, moldData) {
+    if (!activeLiveSession || !moldData || !moldData.id) return;
+    const pNum = Math.max(1, Number(page) || 1);
+    const key = `${activeLiveSession.scoreId}:${pNum}`;
+    if (!studyPageMoldItems[key]) studyPageMoldItems[key] = [];
+
+    const incoming = {
+      ...moldData,
+      color: moldData.color || activeLiveSession.partnerColor,
+      liveSessionId: activeLiveSession.id,
+      liveAuthor: "partner"
+    };
+
+    const idx = studyPageMoldItems[key].findIndex((m) => m.id === incoming.id);
+    if (idx !== -1) studyPageMoldItems[key][idx] = incoming;
+    else studyPageMoldItems[key].push(incoming);
+
+    if (typeof persistStudyAnnotationsToStorage === "function") persistStudyAnnotationsToStorage();
+    if (typeof activeScore !== "undefined" && activeScore && Number(activeScore.id) === Number(activeLiveSession.scoreId)) {
+      if (typeof renderMoldLayer === "function") renderMoldLayer();
+    }
+  }
+
+  function applyRemoteLiveMoldRemove(page, moldId) {
+    if (!activeLiveSession || !moldId) return;
+    const pNum = Math.max(1, Number(page) || 1);
+    const key = `${activeLiveSession.scoreId}:${pNum}`;
+    const list = studyPageMoldItems[key];
+    if (!Array.isArray(list)) return;
+    const next = list.filter((m) => m.id !== moldId);
+    if (next.length !== list.length) {
+      studyPageMoldItems[key] = next;
+      if (typeof persistStudyAnnotationsToStorage === "function") persistStudyAnnotationsToStorage();
+      if (typeof activeScore !== "undefined" && activeScore && Number(activeScore.id) === Number(activeLiveSession.scoreId)) {
+        if (typeof renderMoldLayer === "function") renderMoldLayer();
+      }
+    }
+  }
+
+  function connectActiveLiveChannel(session) {
+    const sb = getSupabaseClient();
+    if (!sb || !session || !currentUser) return;
+    teardownActiveLiveChannel();
+
+    const ch = sb.channel(`cadenza-live-${session.id}`, {
+      config: {
+        broadcast: { self: false },
+        presence: { key: currentUser.id }
+      }
+    });
+
+    ch.on("broadcast", { event: "stroke_add" }, ({ payload }) => {
+      if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
+      applyRemoteLiveStrokeAdd(payload.page, payload.stroke);
+    });
+
+    ch.on("broadcast", { event: "stroke_remove" }, ({ payload }) => {
+      if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
+      applyRemoteLiveStrokeRemove(payload.page, payload.strokeId);
+    });
+
+    ch.on("broadcast", { event: "mold_add" }, ({ payload }) => {
+      if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
+      applyRemoteLiveMoldAdd(payload.page, payload.item);
+    });
+
+    ch.on("broadcast", { event: "mold_remove" }, ({ payload }) => {
+      if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
+      applyRemoteLiveMoldRemove(payload.page, payload.moldId);
+    });
+
+    ch.on("broadcast", { event: "page_change" }, ({ payload }) => {
+      if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
+      activeLiveSession.partnerPage = Math.max(1, Number(payload.page) || 1);
+      renderLiveSessionPill();
+    });
+
+    ch.on("broadcast", { event: "sync_request" }, ({ payload }) => {
+      if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
+      const snap = collectLiveSessionLocalSnapshot(activeLiveSession);
+      if (snap.strokes.length > 0 || snap.molds.length > 0) {
+        ch.send({
+          type: "broadcast",
+          event: "sync_snapshot",
+          payload: { senderId: currentUser.id, strokes: snap.strokes, molds: snap.molds }
+        });
+      }
+    });
+
+    ch.on("broadcast", { event: "sync_snapshot" }, ({ payload }) => {
+      if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
+      (payload.strokes || []).forEach((entry) => applyRemoteLiveStrokeAdd(entry.page, entry.stroke));
+      (payload.molds || []).forEach((entry) => applyRemoteLiveMoldAdd(entry.page, entry.item));
+    });
+
+    ch.on("broadcast", { event: "session_declined" }, ({ payload }) => {
+      if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
+      const partnerName = activeLiveSession.partnerProfile?.username
+        ? `@${activeLiveSession.partnerProfile.username}`
+        : "El invitado";
+      finalizeLiveSessionLocally(false);
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(`${partnerName} no puede unirse a Anotaciones en vivo en este momento.`);
+      }
+    });
+
+    ch.on("broadcast", { event: "session_ended" }, ({ payload }) => {
+      if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
+      openLiveSessionEndModal("El compañero finalizó la sesión.");
+    });
+
+    ch.on("presence", { event: "sync" }, () => {
+      if (!activeLiveSession) return;
+      const state = ch.presenceState();
+      const partnerId = activeLiveSession.partnerProfile?.id;
+      const partnerEntries = partnerId ? state[partnerId] : null;
+      const isOnline = Array.isArray(partnerEntries) && partnerEntries.length > 0;
+      const wasOnline = activeLiveSession.partnerOnline;
+      activeLiveSession.partnerOnline = isOnline;
+      if (isOnline && partnerEntries[0]?.page) {
+        activeLiveSession.partnerPage = Number(partnerEntries[0].page) || 1;
+      }
+      renderLiveSessionPill();
+
+      if (isOnline && !wasOnline && typeof showPilotBanner === "function") {
+        const pHandle = activeLiveSession.partnerProfile?.username
+          ? `@${activeLiveSession.partnerProfile.username}`
+          : "Tu compañero";
+        showPilotBanner(`● ${pHandle} se unió a Anotaciones en vivo.`, { duration: 4000 });
+      }
+    });
+
+    ch.subscribe(async (status) => {
+      if (status === "SUBSCRIBED" && activeLiveSession) {
+        try {
+          await ch.track({
+            uid: currentUser.id,
+            username: currentProfile?.username || "",
+            page: typeof pageNum !== "undefined" ? pageNum : 1
+          });
+          ch.send({
+            type: "broadcast",
+            event: "sync_request",
+            payload: { senderId: currentUser.id }
+          });
+        } catch (_) {}
+      }
+    });
+
+    activeLiveChannel = ch;
+    renderLiveSessionPill();
+  }
+
+  async function startLiveSessionAsHost(targetScore, recipientProfile) {
+    const sb = getSupabaseClient();
+    if (!sb || !currentUser || !targetScore || !recipientProfile) return;
+
+    if (activeLiveSession) {
+      setShareLookupFeedback("Ya tienes una sesión de Anotaciones en vivo activa. Finalízala primero.", true);
+      return;
+    }
+
+    setShareLookupFeedback("Preparando sesión en vivo...");
+
+    const pdfBytes =
+      targetScore.pdfBytes ||
+      (typeof loadRealPdfBytesFromDb === "function"
+        ? await loadRealPdfBytesFromDb(targetScore.id)
+        : null);
+
+    if (!pdfBytes || pdfBytes.byteLength === 0) {
+      throw new Error("No se encontró el archivo PDF en este dispositivo.");
+    }
+
+    const safeFileSlug = String(targetScore.clean || targetScore.title || "partitura")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9._-]+/g, "_")
+      .slice(0, 64);
+    const storagePath = `${currentUser.id}/${recipientProfile.id}/live_${Date.now()}_${safeFileSlug || "partitura"}.pdf`;
+
+    const { error: uploadErr } = await sb.storage
+      .from(STORAGE_BUCKET)
+      .upload(storagePath, new Blob([pdfBytes], { type: "application/pdf" }), {
+        contentType: "application/pdf",
+        upsert: false
+      });
+
+    if (uploadErr) {
+      throw new Error(uploadErr.message || "No se pudo subir el PDF para la sesión.");
+    }
+
+    const { data: created, error: insertErr } = await sb
+      .from("live_sessions")
+      .insert({
+        host_id: currentUser.id,
+        guest_id: recipientProfile.id,
+        score_title: targetScore.clean || targetScore.title || "Partitura",
+        composer: targetScore.composer || "",
+        file_path: storagePath,
+        file_size: pdfBytes.byteLength,
+        page_count: targetScore.pageCount || 1,
+        host_color: LIVE_HOST_COLOR,
+        guest_color: LIVE_GUEST_COLOR,
+        status: "invited"
+      })
+      .select("*")
+      .single();
+
+    if (insertErr || !created) {
+      sb.storage.from(STORAGE_BUCKET).remove([storagePath]).catch(() => {});
+      throw new Error(insertErr?.message || "No se pudo crear la invitación en vivo.");
+    }
+
+    rememberCadenzaContact(recipientProfile);
+    if (typeof closeSharePdfPopover === "function") closeSharePdfPopover();
+
+    const prevColor = typeof inkColor !== "undefined" ? inkColor : "#1b1c1f";
+    activeLiveSession = {
+      id: created.id,
+      role: "host",
+      scoreId: Number(targetScore.id),
+      scoreTitle: created.score_title,
+      filePath: created.file_path,
+      myColor: created.host_color || LIVE_HOST_COLOR,
+      partnerColor: created.guest_color || LIVE_GUEST_COLOR,
+      partnerProfile: recipientProfile,
+      partnerOnline: false,
+      partnerPage: 1,
+      prevInkColor: prevColor
+    };
+
+    applyLiveInkColor(activeLiveSession.myColor);
+
+    if (typeof openScoreById === "function") {
+      await openScoreById(targetScore.id, "study", typeof pageNum === "number" ? pageNum : 1);
+    }
+
+    connectActiveLiveChannel(activeLiveSession);
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(`● Invitación enviada a @${recipientProfile.username}. Ya puedes anotar en vivo.`);
+    }
+  }
+
+  async function enqueueLiveInvite(row) {
+    if (!row || !row.id || row.status !== "invited") return;
+    if (activeLiveSession && activeLiveSession.id === row.id) return;
+    if (liveInviteQueue.some((i) => i.id === row.id)) return;
+    const host = await resolveSenderProfile(row.host_id);
+    liveInviteQueue.push({ ...row, _host: host });
+    renderLiveInviteToast();
+  }
+
+  async function fetchPendingLiveInvites() {
+    const sb = getSupabaseClient();
+    if (!sb || !currentUser) return;
+    try {
+      const thirtyMinAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      const { data, error } = await sb
+        .from("live_sessions")
+        .select("*")
+        .eq("guest_id", currentUser.id)
+        .eq("status", "invited")
+        .gte("created_at", thirtyMinAgo)
+        .order("created_at", { ascending: false })
+        .limit(5);
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          await enqueueLiveInvite(row);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function startLiveInvitesSubscription() {
+    const sb = getSupabaseClient();
+    if (!sb || !currentUser) return;
+    stopLiveInvitesSubscription();
+
+    liveInvitesChannel = sb
+      .channel(`cadenza-live-invites-${currentUser.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "live_sessions",
+          filter: `guest_id=eq.${currentUser.id}`
+        },
+        (payload) => {
+          if (payload?.new) {
+            enqueueLiveInvite(payload.new);
+          }
+        }
+      )
+      .subscribe();
+  }
+
+  function stopLiveInvitesSubscription() {
+    const sb = getSupabaseClient();
+    if (sb && liveInvitesChannel) {
+      try {
+        sb.removeChannel(liveInvitesChannel);
+      } catch (_) {}
+    }
+    liveInvitesChannel = null;
+  }
+
+  function renderLiveInviteToast() {
+    const toast = document.getElementById("cadenzaLiveInviteToast");
+    if (!toast) return;
+    if (liveInviteQueue.length === 0) {
+      toast.classList.add("hidden");
+      return;
+    }
+
+    const item = liveInviteQueue[0];
+    const hostHandle = item._host?.username ? `@${item._host.username}` : "Un músico";
+    const titleEl = document.getElementById("cadenzaLiveInviteTitle");
+    const metaEl = document.getElementById("cadenzaLiveInviteMeta");
+    const acceptBtn = document.getElementById("btnLiveInviteAccept");
+    const declineBtn = document.getElementById("btnLiveInviteDecline");
+
+    if (titleEl) {
+      titleEl.textContent = `${hostHandle} te invita a Anotaciones en vivo`;
+    }
+    if (metaEl) {
+      const sizeStr =
+        typeof formatStorageBytes === "function" && item.file_size
+          ? ` · ${formatStorageBytes(item.file_size)}`
+          : "";
+      metaEl.textContent = `«${item.score_title}»${sizeStr}`;
+    }
+    if (acceptBtn) {
+      acceptBtn.disabled = liveInviteBusy;
+      acceptBtn.textContent = liveInviteBusy ? "Abriendo..." : "Unirse";
+    }
+    if (declineBtn) {
+      declineBtn.disabled = liveInviteBusy;
+    }
+
+    toast.classList.remove("hidden");
+  }
+
+  async function acceptLiveSessionInvite() {
+    if (liveInviteBusy || liveInviteQueue.length === 0) return;
+    const sb = getSupabaseClient();
+    const item = liveInviteQueue[0];
+    if (!sb || !item) return;
+
+    liveInviteBusy = true;
+    renderLiveInviteToast();
+
+    try {
+      if (typeof checkStorageBeforePdfSave === "function" && item.file_size) {
+        const preCheck = await checkStorageBeforePdfSave(item.file_size, item.score_title);
+        if (!preCheck.ok) throw new Error(preCheck.message);
+      }
+
+      const { data: blob, error: dlErr } = await sb.storage
+        .from(STORAGE_BUCKET)
+        .download(item.file_path);
+      if (dlErr || !blob) {
+        throw new Error("La sesión ya expiró o el PDF no está disponible.");
+      }
+
+      const uint8 = new Uint8Array(await blob.arrayBuffer());
+      const inspection =
+        typeof inspectPdfBytesForImport === "function"
+          ? await inspectPdfBytesForImport(uint8)
+          : { ok: true, numPages: item.page_count || 1, thumbUrl: null };
+      if (!inspection.ok) throw new Error(inspection.errorMessage || "PDF inválido.");
+
+      const contentHash =
+        typeof computePdfContentHash === "function" ? await computePdfContentHash(uint8) : "";
+      const inferred =
+        typeof inferMusicMetadataFromFilename === "function"
+          ? inferMusicMetadataFromFilename(`${item.score_title}.pdf`)
+          : { composer: item.composer || "", period: "Siglo XX", group: "Guitarra Sola", aiData: {} };
+
+      const newId =
+        typeof generateUniqueScoreId === "function" ? generateUniqueScoreId() : Date.now();
+      const numPages = inspection.numPages || item.page_count || 1;
+      const hostHandle = item._host?.username ? `@${item._host.username}` : "otro músico";
+
+      const newScore = {
+        id: newId,
+        title: item.score_title,
+        clean: item.score_title,
+        rawFilename: `${item.score_title}.pdf`,
+        subtitle: `Sesión en vivo con ${hostHandle}`,
+        composer: item.composer || inferred.composer,
+        period: inferred.period,
+        group: inferred.group,
+        program: "Anotaciones en vivo",
+        pages: `${numPages} ${numPages === 1 ? "pág." : "págs."}`,
+        pageCount: numPages,
+        tuning: "PDF Real",
+        raw: false,
+        isRealPdf: true,
+        hasPdfBlob: true,
+        fileSize: uint8.byteLength,
+        contentHash,
+        thumbDataUrl: inspection.thumbUrl || null,
+        aiData: inferred.aiData
+      };
+
+      await saveRealPdfToDb(newScore, uint8);
+      scores.unshift(newScore);
+      if (typeof refreshDynamicLibraryFilters === "function") refreshDynamicLibraryFilters();
+      if (typeof renderLibrary === "function") renderLibrary();
+
+      await sb.from("live_sessions").update({ status: "active" }).eq("id", item.id);
+      liveInviteQueue.shift();
+
+      const prevColor = typeof inkColor !== "undefined" ? inkColor : "#1b1c1f";
+      activeLiveSession = {
+        id: item.id,
+        role: "guest",
+        scoreId: newId,
+        scoreTitle: item.score_title,
+        filePath: item.file_path,
+        myColor: item.guest_color || LIVE_GUEST_COLOR,
+        partnerColor: item.host_color || LIVE_HOST_COLOR,
+        partnerProfile: item._host || { id: item.host_id, username: "anfitrión" },
+        partnerOnline: true,
+        partnerPage: 1,
+        prevInkColor: prevColor
+      };
+
+      applyLiveInkColor(activeLiveSession.myColor);
+
+      if (typeof openScoreById === "function") {
+        await openScoreById(newId, "study", 1);
+      }
+
+      connectActiveLiveChannel(activeLiveSession);
+    } catch (err) {
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(err?.message || "No se pudo unir a Anotaciones en vivo.", { duration: 7500 });
+      }
+    } finally {
+      liveInviteBusy = false;
+      renderLiveInviteToast();
+    }
+  }
+
+  async function declineLiveSessionInvite() {
+    if (liveInviteBusy || liveInviteQueue.length === 0) return;
+    const sb = getSupabaseClient();
+    const item = liveInviteQueue.shift();
+    renderLiveInviteToast();
+    if (!sb || !item) return;
+
+    try {
+      await sb.from("live_sessions").update({ status: "declined" }).eq("id", item.id);
+      sb.storage.from(STORAGE_BUCKET).remove([item.file_path]).catch(() => {});
+      const tempCh = sb.channel(`cadenza-live-${item.id}`);
+      tempCh.subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          tempCh.send({
+            type: "broadcast",
+            event: "session_declined",
+            payload: { senderId: currentUser?.id }
+          });
+          setTimeout(() => sb.removeChannel(tempCh), 400);
+        }
+      });
+    } catch (_) {}
+  }
+
+  function jumpToLivePartnerPage() {
+    if (!activeLiveSession) return;
+    const targetP = Math.max(1, Number(activeLiveSession.partnerPage) || 1);
+    if (typeof pageNum !== "undefined" && typeof renderActiveScorePage === "function") {
+      pageNum = targetP;
+      renderActiveScorePage();
+    }
+  }
+
+  function finalizeLiveSessionLocally(openRetentionDialog = true, customSub = "") {
+    const sess = activeLiveSession;
+    teardownActiveLiveChannel();
+    activeLiveSession = null;
+    renderLiveSessionPill();
+
+    if (sess && sess.prevInkColor) {
+      applyLiveInkColor(sess.prevInkColor);
+    }
+
+    if (openRetentionDialog && sess) {
+      openLiveSessionEndModal(customSub, sess);
+    }
+  }
+
+  function openLiveSessionEndModal(customSub = "", sessionOverride = null) {
+    const sess = sessionOverride || activeLiveSession;
+    if (!sess) return;
+    if (activeLiveSession && activeLiveSession.id === sess.id) {
+      teardownActiveLiveChannel();
+      activeLiveSession = null;
+      renderLiveSessionPill();
+      if (sess.prevInkColor) applyLiveInkColor(sess.prevInkColor);
+    }
+
+    pendingLiveRetentionSession = sess;
+    const partnerHandle = sess.partnerProfile?.username ? `@${sess.partnerProfile.username}` : "el compañero";
+
+    const subEl = document.getElementById("cadenzaLiveEndSub");
+    const myDot = document.getElementById("liveEndMyDot");
+    const partnerDot = document.getElementById("liveEndPartnerDot");
+    const partnerLbl = document.getElementById("liveEndPartnerLabel");
+    const partnerBtn = document.getElementById("btnLiveKeepPartnerOnly");
+
+    if (subEl) {
+      subEl.textContent =
+        customSub || `Elige qué anotaciones de esta sesión con ${partnerHandle} conservar:`;
+    }
+    if (myDot) myDot.style.background = sess.myColor;
+    if (partnerDot) partnerDot.style.background = sess.partnerColor;
+    if (partnerLbl) partnerLbl.textContent = partnerHandle;
+    if (partnerBtn) partnerBtn.textContent = `Solo las de ${partnerHandle}`;
+
+    document.getElementById("cadenzaLiveEndBackdrop")?.classList.remove("hidden");
+  }
+
+  async function requestEndLiveSession() {
+    if (!activeLiveSession) return;
+    const sb = getSupabaseClient();
+    const sess = activeLiveSession;
+
+    if (activeLiveChannel) {
+      try {
+        await activeLiveChannel.send({
+          type: "broadcast",
+          event: "session_ended",
+          payload: { senderId: currentUser?.id }
+        });
+      } catch (_) {}
+    }
+
+    if (sb) {
+      sb.from("live_sessions")
+        .update({ status: "ended", ended_at: new Date().toISOString() })
+        .eq("id", sess.id)
+        .then(() => {})
+        .catch(() => {});
+      if (sess.filePath) {
+        sb.storage.from(STORAGE_BUCKET).remove([sess.filePath]).catch(() => {});
+      }
+    }
+
+    openLiveSessionEndModal("", sess);
+  }
+
+  function resolveLiveSessionRetention(mode = "both") {
+    const sess = pendingLiveRetentionSession;
+    pendingLiveRetentionSession = null;
+    document.getElementById("cadenzaLiveEndBackdrop")?.classList.add("hidden");
+    if (!sess) return;
+
+    const prefix = `${Number(sess.scoreId)}:`;
+    let changed = false;
+
+    const filterCollection = (dict) => {
+      if (!dict || typeof dict !== "object") return;
+      Object.keys(dict).forEach((k) => {
+        if (!k.startsWith(prefix) || !Array.isArray(dict[k])) return;
+        const next = [];
+        for (const entry of dict[k]) {
+          if (!entry || entry.liveSessionId !== sess.id) {
+            next.push(entry);
+            continue;
+          }
+          if (mode === "mine" && entry.liveAuthor === "partner") {
+            changed = true;
+            continue;
+          }
+          if (mode === "partner" && entry.liveAuthor === "me") {
+            changed = true;
+            continue;
+          }
+          const clean = { ...entry };
+          delete clean.liveSessionId;
+          delete clean.liveAuthor;
+          next.push(clean);
+          changed = true;
+        }
+        dict[k] = next;
+      });
+    };
+
+    filterCollection(typeof studyPageStrokes !== "undefined" ? studyPageStrokes : null);
+    filterCollection(typeof studyPageMoldItems !== "undefined" ? studyPageMoldItems : null);
+
+    if (changed && typeof persistStudyAnnotationsToStorage === "function") {
+      persistStudyAnnotationsToStorage();
+    }
+    if (typeof redrawStudyCanvas === "function") redrawStudyCanvas();
+    if (typeof renderMoldLayer === "function") renderMoldLayer();
+
+    const summary =
+      mode === "mine"
+        ? "✓ Se conservaron solo tus anotaciones."
+        : mode === "partner"
+        ? `✓ Se conservaron solo las anotaciones de ${sess.partnerProfile?.username ? `@${sess.partnerProfile.username}` : "tu compañero"}.`
+        : "✓ Se conservaron las anotaciones de ambos músicos.";
+
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(summary, { duration: 4500 });
+    }
+  }
+
+  // API puente para hooks de app.js
+  window.CadenzaLiveSession = {
+    isActive: () => Boolean(activeLiveSession),
+    isActiveForScore: (scoreId) =>
+      Boolean(activeLiveSession && Number(activeLiveSession.scoreId) === Number(scoreId)),
+    getActiveMetaForScore: (scoreId) => {
+      if (!activeLiveSession || Number(activeLiveSession.scoreId) !== Number(scoreId)) return null;
+      return {
+        sessionId: activeLiveSession.id,
+        myColor: activeLiveSession.myColor,
+        partnerColor: activeLiveSession.partnerColor
+      };
+    },
+    emitStrokeAdd: (page, stroke) => {
+      if (!activeLiveChannel || !activeLiveSession || !currentUser) return;
+      activeLiveChannel.send({
+        type: "broadcast",
+        event: "stroke_add",
+        payload: { senderId: currentUser.id, page, stroke }
+      });
+    },
+    emitStrokeRemove: (page, strokeId) => {
+      if (!activeLiveChannel || !activeLiveSession || !currentUser) return;
+      activeLiveChannel.send({
+        type: "broadcast",
+        event: "stroke_remove",
+        payload: { senderId: currentUser.id, page, strokeId }
+      });
+    },
+    emitMoldAdd: (page, item) => {
+      if (!activeLiveChannel || !activeLiveSession || !currentUser) return;
+      activeLiveChannel.send({
+        type: "broadcast",
+        event: "mold_add",
+        payload: { senderId: currentUser.id, page, item }
+      });
+    },
+    emitMoldRemove: (page, moldId) => {
+      if (!activeLiveChannel || !activeLiveSession || !currentUser) return;
+      activeLiveChannel.send({
+        type: "broadcast",
+        event: "mold_remove",
+        payload: { senderId: currentUser.id, page, moldId }
+      });
+    },
+    notifyLocalPageChanged: (scoreId, newPage) => {
+      if (!activeLiveChannel || !activeLiveSession || !currentUser) return;
+      if (Number(activeLiveSession.scoreId) !== Number(scoreId)) return;
+      activeLiveChannel.send({
+        type: "broadcast",
+        event: "page_change",
+        payload: { senderId: currentUser.id, page: newPage }
+      });
+      activeLiveChannel
+        .track({
+          uid: currentUser.id,
+          username: currentProfile?.username || "",
+          page: newPage
+        })
+        .catch(() => {});
+    }
+  };
+
+  window.acceptLiveSessionInvite = acceptLiveSessionInvite;
+  window.declineLiveSessionInvite = declineLiveSessionInvite;
+  window.jumpToLivePartnerPage = jumpToLivePartnerPage;
+  window.requestEndLiveSession = requestEndLiveSession;
+  window.resolveLiveSessionRetention = resolveLiveSessionRetention;
+
   window.addEventListener("DOMContentLoaded", () => {
     initCadenzaCloud();
   });
@@ -1121,6 +1950,11 @@
     if (session?.user) {
       startIncomingTransfersSubscription();
       fetchPendingIncomingTransfers();
+      startLiveInvitesSubscription();
+      fetchPendingLiveInvites();
+      if (activeLiveSession) {
+        connectActiveLiveChannel(activeLiveSession);
+      }
     }
   }
 

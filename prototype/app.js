@@ -1903,6 +1903,9 @@ async function renderActiveScorePage() {
   if (typeof syncRehearsalContextBanner === "function") syncRehearsalContextBanner();
   if (typeof updateBookmarkButton === "function") updateBookmarkButton();
   if (typeof renderStudyPageScrubber === "function") renderStudyPageScrubber();
+  if (window.CadenzaLiveSession && typeof window.CadenzaLiveSession.notifyLocalPageChanged === "function") {
+    window.CadenzaLiveSession.notifyLocalPageChanged(activeScore?.id, pageNum);
+  }
 }
 
 // Caché en memoria de páginas PDF renderizadas (Fase C - N1) y cancelación segura de tareas activas
@@ -8855,6 +8858,16 @@ function createEditorialMoldElement(item, pageOffset = 0) {
   delBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
   delBtn.addEventListener("click", (e) => {
     e.stopPropagation();
+    const liveActive = Boolean(
+      window.CadenzaLiveSession &&
+        window.CadenzaLiveSession.isActiveForScore?.(activeScore?.id)
+    );
+    if (liveActive && item.liveAuthor === "partner") {
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner("Durante Anotaciones en vivo solo puedes borrar tus propias marcas.", { duration: 3200 });
+      }
+      return;
+    }
     activeAnnotationOffset = pageOffset;
     pushStudyUndoSnapshot(pageOffset);
     const key = getStudyPageKey(pageOffset);
@@ -8862,6 +8875,10 @@ function createEditorialMoldElement(item, pageOffset = 0) {
     if (selectedMoldId === item.id) selectedMoldId = null;
     renderMoldLayer();
     saveStudyAnnotationsForCurrentPage();
+    if (liveActive) {
+      const targetPage = Math.max(1, (pageNum || 1) + (pageOffset || 0));
+      window.CadenzaLiveSession.emitMoldRemove(targetPage, item.id);
+    }
   });
   el.appendChild(delBtn);
 
@@ -8945,7 +8962,13 @@ function createEditorialMoldElement(item, pageOffset = 0) {
   el.addEventListener("pointerup", () => {
     if (!dragging) return;
     dragging = false;
-    if (moved) saveStudyAnnotationsForCurrentPage();
+    if (moved) {
+      saveStudyAnnotationsForCurrentPage();
+      if (window.CadenzaLiveSession?.isActiveForScore?.(activeScore?.id) && item.liveAuthor !== "partner") {
+        const targetPage = Math.max(1, (pageNum || 1) + (pageOffset || 0));
+        window.CadenzaLiveSession.emitMoldAdd(targetPage, item);
+      }
+    }
   });
 
   // Doble toque / doble clic: edición inline directa (cero ventanas/modales)
@@ -9401,19 +9424,34 @@ function eraseAtPoint(pt, pageOffset = activeAnnotationOffset) {
   const curW = wrap && wrap.clientWidth > 20 ? wrap.clientWidth : 0;
   const curH = wrap && wrap.clientHeight > 20 ? wrap.clientHeight : 0;
 
+  const liveActive = Boolean(
+    window.CadenzaLiveSession &&
+      window.CadenzaLiveSession.isActiveForScore?.(activeScore?.id)
+  );
+  const targetPage = Math.max(1, (pageNum || 1) + (pageOffset || 0));
+  const removedStrokeIds = [];
+
   if (eraserMode === "stroke") {
     const filtered = list.filter((stroke) => {
+      if (liveActive && stroke.liveAuthor === "partner") return true;
       const scaled = getScaledStrokeForViewport(stroke, curW, curH);
       const hit = (scaled.points || []).some(
         (p) => Math.hypot(p.x - pt.x, p.y - pt.y) <= radius
       );
-      if (hit) changed = true;
+      if (hit) {
+        changed = true;
+        if (stroke.id) removedStrokeIds.push(stroke.id);
+      }
       return !hit;
     });
     if (changed) studyPageStrokes[key] = filtered;
   } else {
     const nextList = [];
     for (const stroke of list) {
+      if (liveActive && stroke.liveAuthor === "partner") {
+        nextList.push(stroke);
+        continue;
+      }
       let currentSeg = [];
       let strokeTouched = false;
       for (const p of stroke.points || []) {
@@ -9430,11 +9468,18 @@ function eraseAtPoint(pt, pageOffset = activeAnnotationOffset) {
       }
       if (!strokeTouched) {
         nextList.push(stroke);
-      } else if (currentSeg.length > 1) {
-        nextList.push({ ...stroke, id: `${stroke.id}-${nextList.length}`, points: currentSeg });
+      } else {
+        if (stroke.id) removedStrokeIds.push(stroke.id);
+        if (currentSeg.length > 1) {
+          nextList.push({ ...stroke, id: `${stroke.id}-${nextList.length}`, points: currentSeg });
+        }
       }
     }
     if (changed) studyPageStrokes[key] = nextList;
+  }
+
+  if (liveActive && removedStrokeIds.length > 0) {
+    removedStrokeIds.forEach((sid) => window.CadenzaLiveSession.emitStrokeRemove(targetPage, sid));
   }
 
   if (changed) redrawSingleFolioCanvas(pageOffset);
@@ -10112,13 +10157,25 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       }
 
       const key = getStudyPageKey(pageOffset);
+      if (!completed.id) {
+        completed.id = `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      }
       const { wrap: strokeWrap } = getFolioElements(pageOffset);
       if (strokeWrap && strokeWrap.clientWidth > 20 && strokeWrap.clientHeight > 20) {
         completed.refW = strokeWrap.clientWidth;
         completed.refH = strokeWrap.clientHeight;
       }
+      const liveMeta = window.CadenzaLiveSession?.getActiveMetaForScore?.(activeScore?.id);
+      if (liveMeta) {
+        completed.liveSessionId = liveMeta.sessionId;
+        completed.liveAuthor = "me";
+      }
       if (!studyPageStrokes[key]) studyPageStrokes[key] = [];
       studyPageStrokes[key].push(completed);
+      if (liveMeta) {
+        const targetPage = Math.max(1, (pageNum || 1) + (pageOffset || 0));
+        window.CadenzaLiveSession.emitStrokeAdd(targetPage, completed);
+      }
 
       const dpr = getDrawingCanvasDpr();
       const cache = ensureCommittedLayer(canvas.width, canvas.height, pageOffset);
@@ -10253,8 +10310,17 @@ function addMoldBadge(x, y, text, color, pageOffset = activeAnnotationOffset, op
     fontWeight: opts.fontWeight || (chosenFont ? chosenFont.fontWeight : "600"),
     letterSpacing: opts.letterSpacing || (chosenFont ? chosenFont.letterSpacing : "0.01em")
   };
+  const liveMeta = window.CadenzaLiveSession?.getActiveMetaForScore?.(activeScore?.id);
+  if (liveMeta) {
+    item.liveSessionId = liveMeta.sessionId;
+    item.liveAuthor = "me";
+  }
   studyPageMoldItems[key].push(item);
   renderMoldLayer();
+  if (liveMeta) {
+    const targetPage = Math.max(1, (pageNum || 1) + (pageOffset || 0));
+    window.CadenzaLiveSession.emitMoldAdd(targetPage, item);
+  }
 }
 
 function confirmClearStudyLayer() {
