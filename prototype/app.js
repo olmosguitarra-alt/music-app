@@ -90,22 +90,142 @@ let activeScore = scores[0];
 let activeWorkshopScoreId = null;
 let selectedWorkshopPages = new Set([1, 2]);
 let currentPdfDocInstance = null;
+let currentPdfLoadingTask = null;
 let pageNum = 1;
 
 // ==========================================================================
-// BASE DE DATOS PERSISTENTE EN TABLET (IndexedDB para PDFs Reales + Anotaciones Ilimitadas)
+// BASE DE DATOS PERSISTENTE EN TABLET (IndexedDB v3: Metadatos Ligeros + Blobs PDF Bajo Demanda)
 // ==========================================================================
 const DB_NAME = "AtrilRealPdfPilotDB";
+const DB_VERSION = 3;
 const STORE_NAME = "realPdfs";
+const PDF_BLOBS_STORE = "pdfBlobs";
 const ANNOTATIONS_IDB_STORE = "studyAnnotations";
+
+// Límites seguros de almacenamiento y umbrales de advertencia
+const PDF_MAX_FILE_SIZE_BYTES = 80 * 1024 * 1024; // 80 MB tope por PDF
+const PDF_WARN_FILE_SIZE_BYTES = 35 * 1024 * 1024; // 35 MB aviso preventivo
+const STORAGE_WARN_RATIO = 0.80; // 80% de cuota usada
+const STORAGE_CRITICAL_RATIO = 0.92; // 92% de cuota usada (bloqueo seguro)
+
+const cadenzaStorageState = {
+  persisted: null,
+  lastEstimate: null
+};
+
+function formatStorageBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+async function requestPersistentStorageIfAvailable() {
+  try {
+    if (navigator.storage && typeof navigator.storage.persisted === "function") {
+      let already = await navigator.storage.persisted();
+      if (!already && typeof navigator.storage.persist === "function") {
+        already = await navigator.storage.persist();
+      }
+      cadenzaStorageState.persisted = Boolean(already);
+      return cadenzaStorageState.persisted;
+    }
+  } catch (_) {}
+  cadenzaStorageState.persisted = false;
+  return false;
+}
+
+async function getStorageQuotaStatus() {
+  try {
+    if (navigator.storage && typeof navigator.storage.estimate === "function") {
+      const est = await navigator.storage.estimate();
+      const usage = Math.max(0, Number(est?.usage) || 0);
+      const quota = Math.max(0, Number(est?.quota) || 0);
+      const available = Math.max(0, quota - usage);
+      const ratio = quota > 0 ? usage / quota : 0;
+      const status = {
+        supported: quota > 0,
+        usage,
+        quota,
+        available,
+        ratio,
+        persisted: cadenzaStorageState.persisted
+      };
+      cadenzaStorageState.lastEstimate = status;
+      return status;
+    }
+  } catch (_) {}
+  return {
+    supported: false,
+    usage: 0,
+    quota: 0,
+    available: Infinity,
+    ratio: 0,
+    persisted: cadenzaStorageState.persisted
+  };
+}
+
+async function checkStorageBeforePdfSave(incomingBytesLength, fileLabel = "el archivo") {
+  const size = Math.max(0, Number(incomingBytesLength) || 0);
+  if (size > PDF_MAX_FILE_SIZE_BYTES) {
+    return {
+      ok: false,
+      code: "FILE_TOO_LARGE",
+      message: `"${fileLabel}" pesa ${formatStorageBytes(size)} y supera el límite seguro de ${formatStorageBytes(PDF_MAX_FILE_SIZE_BYTES)} por PDF.`
+    };
+  }
+
+  const quotaStatus = await getStorageQuotaStatus();
+  let warning = null;
+
+  if (size >= PDF_WARN_FILE_SIZE_BYTES) {
+    warning = `"${fileLabel}" es grande (${formatStorageBytes(size)}). Se guardó correctamente, pero considera comprimirlo si notas lentitud.`;
+  }
+
+  if (quotaStatus.supported && quotaStatus.quota > 0) {
+    const projectedUsage = quotaStatus.usage + size;
+    const projectedRatio = projectedUsage / quotaStatus.quota;
+
+    if (size > quotaStatus.available * 0.95 || projectedRatio >= STORAGE_CRITICAL_RATIO) {
+      return {
+        ok: false,
+        code: "QUOTA_EXCEEDED",
+        message: `Espacio casi lleno (${Math.round(quotaStatus.ratio * 100)}% usado · ${formatStorageBytes(quotaStatus.available)} libres). Libera partituras antes de guardar "${fileLabel}" (${formatStorageBytes(size)}).`
+      };
+    }
+
+    if (projectedRatio >= STORAGE_WARN_RATIO) {
+      warning = `Aviso de espacio: llevas ${Math.round(projectedRatio * 100)}% del almacenamiento usado (${formatStorageBytes(Math.max(0, quotaStatus.quota - projectedUsage))} libres).`;
+    }
+  }
+
+  return { ok: true, warning };
+}
+
+function isQuotaExceededError(err) {
+  if (!err) return false;
+  const name = String(err.name || "");
+  const msg = String(err.message || "");
+  return (
+    name === "QuotaExceededError" ||
+    name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+    err.code === 22 ||
+    err.code === 1014 ||
+    /quota/i.test(msg)
+  );
+}
 
 function openPilotDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 2);
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (e) => {
       const db = e.target.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(PDF_BLOBS_STORE)) {
+        db.createObjectStore(PDF_BLOBS_STORE, { keyPath: "id" });
       }
       if (!db.objectStoreNames.contains(ANNOTATIONS_IDB_STORE)) {
         db.createObjectStore(ANNOTATIONS_IDB_STORE, { keyPath: "id" });
@@ -116,48 +236,216 @@ function openPilotDb() {
   });
 }
 
-async function saveRealPdfToDb(scoreObj) {
+function normalizePdfBytesUint8(raw) {
+  if (!raw) return null;
+  if (raw instanceof Uint8Array) return raw;
+  if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
+  if (ArrayBuffer.isView(raw)) return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+  return null;
+}
+
+async function releaseCurrentPdfDocInstance() {
+  const prevTask = currentPdfLoadingTask;
+  const prevDoc = currentPdfDocInstance;
+  currentPdfLoadingTask = null;
+  currentPdfDocInstance = null;
+
+  if (typeof pdfRenderedPageCache !== "undefined" && pdfRenderedPageCache?.clear) {
+    pdfRenderedPageCache.clear();
+  }
+
+  if (prevDoc && typeof prevDoc.destroy === "function") {
+    try {
+      await prevDoc.destroy();
+    } catch (_) {}
+  } else if (prevTask && typeof prevTask.destroy === "function") {
+    try {
+      await prevTask.destroy();
+    } catch (_) {}
+  }
+}
+
+async function saveRealPdfToDb(scoreObj, explicitBytes = null) {
+  if (!scoreObj || scoreObj.id == null) return { ok: false };
+
+  const bytesToStore = normalizePdfBytesUint8(explicitBytes || scoreObj.pdfBytes);
+  let storageWarning = null;
+
+  if (bytesToStore) {
+    const check = await checkStorageBeforePdfSave(
+      bytesToStore.byteLength,
+      scoreObj.clean || scoreObj.title || scoreObj.rawFilename || "PDF"
+    );
+    if (!check.ok) {
+      const err = new Error(check.message);
+      err.code = check.code;
+      throw err;
+    }
+    storageWarning = check.warning;
+  }
+
+  const metaRecord = { ...scoreObj };
+  delete metaRecord.pdfBytes;
+  if (bytesToStore) {
+    metaRecord.fileSize = bytesToStore.byteLength;
+    metaRecord.hasPdfBlob = true;
+  } else if (metaRecord.isRealPdf && metaRecord.hasPdfBlob === undefined) {
+    metaRecord.hasPdfBlob = true;
+  }
+  metaRecord.storageUpdatedAt = Date.now();
+
   try {
     const db = await openPilotDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      tx.objectStore(STORE_NAME).put(scoreObj);
+    await new Promise((resolve, reject) => {
+      const stores = bytesToStore ? [STORE_NAME, PDF_BLOBS_STORE] : [STORE_NAME];
+      const tx = db.transaction(stores, "readwrite");
+      tx.objectStore(STORE_NAME).put(metaRecord);
+      if (bytesToStore) {
+        tx.objectStore(PDF_BLOBS_STORE).put({
+          id: Number(scoreObj.id),
+          bytes: bytesToStore,
+          size: bytesToStore.byteLength,
+          updatedAt: metaRecord.storageUpdatedAt
+        });
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("Error de escritura en IndexedDB"));
+      tx.onabort = () => reject(tx.error || new Error("Transacción cancelada en IndexedDB"));
+    });
+
+    // Mantener el objeto del catálogo ligero en RAM (sin retener pdfBytes)
+    if (bytesToStore) {
+      scoreObj.fileSize = bytesToStore.byteLength;
+      scoreObj.hasPdfBlob = true;
+    }
+    scoreObj.storageUpdatedAt = metaRecord.storageUpdatedAt;
+    if ("pdfBytes" in scoreObj) {
+      delete scoreObj.pdfBytes;
+    }
+
+    if (storageWarning && typeof showPilotBanner === "function") {
+      showPilotBanner(storageWarning, { duration: 7500 });
+    }
+    return { ok: true, warning: storageWarning };
+  } catch (err) {
+    if (isQuotaExceededError(err)) {
+      const qErr = new Error(
+        `No hay espacio suficiente en el dispositivo para guardar "${scoreObj.clean || scoreObj.title || "este PDF"}". Libera algunas partituras e inténtalo de nuevo.`
+      );
+      qErr.code = "QUOTA_EXCEEDED";
+      throw qErr;
+    }
+    console.warn("IndexedDB save error:", err);
+    throw err;
+  }
+}
+
+async function loadRealPdfBytesFromDb(scoreId) {
+  const numericId = Number(scoreId);
+  if (!Number.isFinite(numericId)) return null;
+  try {
+    const db = await openPilotDb();
+    // 1. Leer del store dedicado de binarios (v3)
+    const blobRecord = await new Promise((resolve) => {
+      const tx = db.transaction(PDF_BLOBS_STORE, "readonly");
+      const req = tx.objectStore(PDF_BLOBS_STORE).get(numericId);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+    if (blobRecord) {
+      if (blobRecord.bytes) {
+        const u8 = normalizePdfBytesUint8(blobRecord.bytes);
+        if (u8) return u8;
+      }
+      if (blobRecord.blob instanceof Blob) {
+        return new Uint8Array(await blobRecord.blob.arrayBuffer());
+      }
+    }
+
+    // 2. Respaldo legacy v2: si aún hubiera pdfBytes incrustados en realPdfs
+    const legacyRecord = await new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const req = tx.objectStore(STORE_NAME).get(numericId);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+    if (legacyRecord && legacyRecord.pdfBytes) {
+      const u8 = normalizePdfBytesUint8(legacyRecord.pdfBytes);
+      if (u8) return u8;
+    }
+    return null;
+  } catch (err) {
+    console.warn("IndexedDB load bytes warning:", err);
+    return null;
+  }
+}
+
+async function migrateLegacyPdfRecordToBlobStore(db, item) {
+  const bytes = normalizePdfBytesUint8(item?.pdfBytes);
+  if (!bytes) return item;
+
+  const lightItem = { ...item };
+  delete lightItem.pdfBytes;
+  lightItem.fileSize = bytes.byteLength;
+  lightItem.hasPdfBlob = true;
+  lightItem.storageUpdatedAt = lightItem.storageUpdatedAt || Date.now();
+
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction([STORE_NAME, PDF_BLOBS_STORE], "readwrite");
+      tx.objectStore(PDF_BLOBS_STORE).put({
+        id: Number(lightItem.id),
+        bytes,
+        size: bytes.byteLength,
+        updatedAt: lightItem.storageUpdatedAt
+      });
+      tx.objectStore(STORE_NAME).put(lightItem);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
   } catch (err) {
-    console.warn("IndexedDB save warning:", err);
+    console.warn(`Migración v2->v3 omitida para obra ${lightItem.id}:`, err);
   }
+  return lightItem;
 }
 
 async function loadSavedPdfsFromDb() {
   try {
     const db = await openPilotDb();
-    return new Promise((resolve) => {
+    const saved = await new Promise((resolve) => {
       const tx = db.transaction(STORE_NAME, "readonly");
       const req = tx.objectStore(STORE_NAME).getAll();
-      req.onsuccess = () => {
-        const saved = req.result || [];
-        saved.forEach((item) => {
-          if (!scores.some((s) => s.id === item.id)) {
-            scores.unshift(item);
-          }
-        });
-        resolve(saved.length);
-      };
-      req.onerror = () => resolve(0);
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
     });
+
+    for (const rawItem of saved) {
+      let item = rawItem;
+      if (item && item.pdfBytes) {
+        item = await migrateLegacyPdfRecordToBlobStore(db, item);
+      } else if (item && item.isRealPdf && item.hasPdfBlob === undefined) {
+        item.hasPdfBlob = true;
+      }
+      if (item && !scores.some((s) => s.id === item.id)) {
+        scores.unshift(item);
+      }
+    }
+    return saved.length;
   } catch {
     return 0;
   }
 }
 
 async function deleteRealPdfFromDb(scoreId) {
+  const numericId = Number(scoreId);
+  if (!Number.isFinite(numericId)) return;
   try {
     const db = await openPilotDb();
     return new Promise((resolve) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      tx.objectStore(STORE_NAME).delete(Number(scoreId));
+      const tx = db.transaction([STORE_NAME, PDF_BLOBS_STORE], "readwrite");
+      tx.objectStore(STORE_NAME).delete(numericId);
+      tx.objectStore(PDF_BLOBS_STORE).delete(numericId);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });
@@ -270,10 +558,12 @@ function inferMusicMetadataFromFilename(rawFilename) {
 }
 
 async function generatePdfThumbnailDataUrl(pdfBytes) {
-  if (!window.pdfjsLib) return null;
+  if (!window.pdfjsLib || !pdfBytes) return null;
+  let pdfDoc = null;
+  let loadingTask = null;
   try {
-    const loadingTask = window.pdfjsLib.getDocument({ data: pdfBytes.slice(0) });
-    const pdfDoc = await loadingTask.promise;
+    loadingTask = window.pdfjsLib.getDocument({ data: pdfBytes.slice(0) });
+    pdfDoc = await loadingTask.promise;
     const page = await pdfDoc.getPage(1);
     const viewport = page.getViewport({ scale: 0.6 });
     const canvas = document.createElement("canvas");
@@ -281,13 +571,24 @@ async function generatePdfThumbnailDataUrl(pdfBytes) {
     canvas.height = viewport.height;
     const ctx = canvas.getContext("2d");
     await page.render({ canvasContext: ctx, viewport }).promise;
-    return {
-      thumbUrl: canvas.toDataURL("image/jpeg", 0.82),
-      numPages: pdfDoc.numPages
-    };
+    const thumbUrl = canvas.toDataURL("image/jpeg", 0.82);
+    const numPages = pdfDoc.numPages;
+    canvas.width = 0;
+    canvas.height = 0;
+    return { thumbUrl, numPages };
   } catch (e) {
     console.warn("Error renderizando miniatura PDF:", e);
     return null;
+  } finally {
+    if (pdfDoc && typeof pdfDoc.destroy === "function") {
+      try {
+        await pdfDoc.destroy();
+      } catch (_) {}
+    } else if (loadingTask && typeof loadingTask.destroy === "function") {
+      try {
+        await loadingTask.destroy();
+      } catch (_) {}
+    }
   }
 }
 
@@ -295,9 +596,19 @@ async function handleRealPdfUpload(fileList) {
   if (!fileList || fileList.length === 0) return;
 
   startPdfLoadingAnimation();
+  const failedMessages = [];
+  let savedCount = 0;
+
   try {
     for (let i = 0; i < fileList.length; i++) {
       const file = fileList[i];
+      const preCheck = await checkStorageBeforePdfSave(file.size, file.name);
+      if (!preCheck.ok) {
+        failedMessages.push(preCheck.message);
+        if (preCheck.code === "QUOTA_EXCEEDED") break;
+        continue;
+      }
+
       const arrayBuffer = await file.arrayBuffer();
       const uint8 = new Uint8Array(arrayBuffer);
       const meta = inferMusicMetadataFromFilename(file.name);
@@ -320,20 +631,35 @@ async function handleRealPdfUpload(fileList) {
         tuning: "PDF Real",
         raw: isMessyName,
         isRealPdf: true,
-        pdfBytes: uint8,
+        hasPdfBlob: true,
+        fileSize: uint8.byteLength,
         thumbDataUrl: previewInfo ? previewInfo.thumbUrl : null,
         aiData: meta.aiData
       };
 
-      scores.unshift(newScore);
-      await saveRealPdfToDb(newScore);
+      try {
+        await saveRealPdfToDb(newScore, uint8);
+        scores.unshift(newScore);
+        savedCount++;
+      } catch (saveErr) {
+        failedMessages.push(saveErr?.message || `No se pudo guardar "${file.name}".`);
+        if (saveErr?.code === "QUOTA_EXCEEDED") break;
+      }
     }
 
-    document.getElementById("realPdfFileInput").value = "";
+    const fileInp = document.getElementById("realPdfFileInput");
+    if (fileInp) fileInp.value = "";
     const folderInp = document.getElementById("realPdfFolderInput");
     if (folderInp) folderInp.value = "";
-    renderLibrary();
-    renderSetlistDrawer();
+
+    if (savedCount > 0) {
+      refreshDynamicLibraryFilters();
+      renderLibrary();
+      renderSetlistDrawer();
+    }
+    if (failedMessages.length > 0) {
+      showPilotBanner(failedMessages[0], { duration: 8000 });
+    }
   } finally {
     stopPdfLoadingAnimation();
   }
@@ -465,12 +791,22 @@ function stopPdfLoadingAnimation() {
   }, 220);
 }
 
-function showPilotBanner(msg) {
+let pilotBannerTimer = null;
+
+function showPilotBanner(msg, opts = {}) {
   const banner = document.getElementById("pilotStatusBanner");
   if (!banner) return;
+  if (pilotBannerTimer) {
+    clearTimeout(pilotBannerTimer);
+    pilotBannerTimer = null;
+  }
   banner.textContent = msg;
   banner.classList.remove("hidden");
-  setTimeout(() => banner.classList.add("hidden"), 6500);
+  const duration = Number(opts?.duration) > 0 ? Number(opts.duration) : 6500;
+  pilotBannerTimer = setTimeout(() => {
+    banner.classList.add("hidden");
+    pilotBannerTimer = null;
+  }, duration);
 }
 
 // ==========================================================================
@@ -671,14 +1007,26 @@ async function openScoreById(scoreId, targetMode = "study", initialPage = 1) {
   switchMode("performer", { skipRender: true, targetPerfState: resolvedMode });
   loadMetronomePresetForScore(found.id);
 
-  if (found.isRealPdf && found.pdfBytes && window.pdfjsLib) {
-    const loadingTask = window.pdfjsLib.getDocument({ data: found.pdfBytes.slice(0) });
-    currentPdfDocInstance = await loadingTask.promise;
-    found.pageCount = currentPdfDocInstance.numPages;
-    pageNum = Math.max(1, Math.min(found.pageCount, pageNum));
+  await releaseCurrentPdfDocInstance();
+
+  if (found.isRealPdf && window.pdfjsLib) {
+    const bytes = found.pdfBytes || (await loadRealPdfBytesFromDb(found.id));
+    if (bytes) {
+      try {
+        currentPdfLoadingTask = window.pdfjsLib.getDocument({ data: bytes.slice(0) });
+        currentPdfDocInstance = await currentPdfLoadingTask.promise;
+        found.pageCount = currentPdfDocInstance.numPages;
+        pageNum = Math.max(1, Math.min(found.pageCount, pageNum));
+      } catch (err) {
+        console.warn("Error abriendo PDF real:", err);
+        await releaseCurrentPdfDocInstance();
+        showPilotBanner("No se pudo abrir este PDF. Puede estar dañado o protegido.", { duration: 7500 });
+      }
+    } else {
+      showPilotBanner("No se encontró el archivo PDF guardado en este dispositivo.", { duration: 7500 });
+    }
     await renderActiveScorePage();
   } else {
-    currentPdfDocInstance = null;
     await renderActiveScorePage();
   }
 }
@@ -1217,6 +1565,11 @@ async function openPdfModalById(scoreId) {
   activeWorkshopScoreId = s.id;
   const baseItems = ensureScorePageItems(s);
 
+  // Cargamos el binario del PDF bajo demanda desde IndexedDB (sin retenerlo en scores[])
+  const loadedPdfBytes = s.isRealPdf
+    ? s.pdfBytes || (await loadRealPdfBytesFromDb(s.id))
+    : null;
+
   // Construimos copia de trabajo en memoria (Flujo No Destructivo)
   pdfWorkshopDraft = {
     id: s.id,
@@ -1225,8 +1578,8 @@ async function openPdfModalById(scoreId) {
     period: s.period || "",
     group: s.group || "",
     tuning: s.tuning || "",
-    isRealPdf: Boolean(s.isRealPdf && s.pdfBytes),
-    pdfBytes: s.pdfBytes ? s.pdfBytes.slice(0) : null,
+    isRealPdf: Boolean(s.isRealPdf && loadedPdfBytes),
+    pdfBytes: loadedPdfBytes ? loadedPdfBytes.slice(0) : null,
     thumbDataUrl: s.thumbDataUrl || null,
     pageCount: baseItems.length,
     pages: `${baseItems.length} págs.`,
@@ -1430,12 +1783,14 @@ async function applyPdfMetadataChanges() {
     s.ensemble = dotacion;
     s.studyStatus = studyStatus;
     s.raw = false;
-    if (draft.pdfBytes) {
-      s.pdfBytes = draft.pdfBytes.slice(0);
-    }
     saveScoreMetadataOverride(s);
-    if (s.isRealPdf && s.pdfBytes) {
-      await saveRealPdfToDb(s);
+    if (s.isRealPdf) {
+      try {
+        await saveRealPdfToDb(s, draft.pdfBytes ? draft.pdfBytes.slice(0) : null);
+      } catch (err) {
+        triggerPdfToast(err?.message || "No se pudo guardar en almacenamiento");
+        return;
+      }
     }
     syncActiveReaderHeadersForScore(s);
   }
@@ -2932,7 +3287,8 @@ async function commitScannedPagesToWorkshop() {
         pageCount: pageItems.length,
         pageItems,
         isRealPdf: true,
-        pdfBytes,
+        hasPdfBlob: true,
+        fileSize: pdfBytes.byteLength,
         thumbDataUrl: preview?.thumbUrl || null,
         raw: false,
         aiData: {
@@ -2942,9 +3298,9 @@ async function commitScannedPagesToWorkshop() {
         }
       };
 
+      await saveRealPdfToDb(newScoreObj, pdfBytes);
       scores.unshift(newScoreObj);
       saveScoreMetadataOverride(newScoreObj);
-      await saveRealPdfToDb(newScoreObj);
       closePdfScanModal();
       refreshDynamicLibraryFilters();
       renderLibrary();
@@ -2952,6 +3308,7 @@ async function commitScannedPagesToWorkshop() {
       return;
     } catch (err) {
       console.warn("Error creando nuevo PDF escaneado:", err);
+      showPilotBanner(err?.message || "No se pudo guardar el documento escaneado.", { duration: 7500 });
       return;
     }
   }
@@ -3185,7 +3542,8 @@ async function confirmCreateNewDocument() {
       pageCount: count,
       pageItems,
       isRealPdf: true,
-      pdfBytes,
+      hasPdfBlob: true,
+      fileSize: pdfBytes.byteLength,
       thumbDataUrl: preview?.thumbUrl || null,
       raw: false,
       aiData: {
@@ -3195,9 +3553,9 @@ async function confirmCreateNewDocument() {
       }
     };
 
+    await saveRealPdfToDb(newScoreObj, pdfBytes);
     scores.unshift(newScoreObj);
     saveScoreMetadataOverride(newScoreObj);
-    await saveRealPdfToDb(newScoreObj);
 
     closeNewDocumentModal();
     refreshDynamicLibraryFilters();
@@ -3205,6 +3563,7 @@ async function confirmCreateNewDocument() {
     await openScoreById(newId, "study", 1);
   } catch (err) {
     console.warn("Error creando nuevo documento PDF:", err);
+    showPilotBanner(err?.message || "No se pudo guardar el nuevo documento.", { duration: 7500 });
   } finally {
     isPdfWorkshopBusy = false;
     if (btn) {
@@ -3296,16 +3655,22 @@ async function confirmSaveAsPdfCopy() {
       pageCount: clonedItems.length,
       pageItems: clonedItems,
       isRealPdf: Boolean(copyBytes),
-      pdfBytes: copyBytes,
+      hasPdfBlob: Boolean(copyBytes),
+      fileSize: copyBytes ? copyBytes.byteLength : 0,
       thumbDataUrl: copyThumb,
       raw: false
     };
 
+    if (newScoreObj.isRealPdf && copyBytes) {
+      try {
+        await saveRealPdfToDb(newScoreObj, copyBytes);
+      } catch (err) {
+        triggerPdfToast(err?.message || "No hay espacio suficiente para guardar la copia");
+        return;
+      }
+    }
     scores.unshift(newScoreObj);
     saveScoreMetadataOverride(newScoreObj);
-    if (newScoreObj.isRealPdf && newScoreObj.pdfBytes) {
-      await saveRealPdfToDb(newScoreObj);
-    }
 
     closePdfSaveAsModal();
     refreshDynamicLibraryFilters();
@@ -3860,15 +4225,21 @@ async function confirmCreateExtractedPdf() {
     pageCount: sortedPages.length,
     pageItems: extractedItems,
     isRealPdf: Boolean(extractedBytes),
-    pdfBytes: extractedBytes,
+    hasPdfBlob: Boolean(extractedBytes),
+    fileSize: extractedBytes ? extractedBytes.byteLength : 0,
     thumbDataUrl: extractedThumb,
     raw: false
   };
 
-  scores.unshift(newScoreObj);
-  if (newScoreObj.isRealPdf) {
-    await saveRealPdfToDb(newScoreObj);
+  if (newScoreObj.isRealPdf && extractedBytes) {
+    try {
+      await saveRealPdfToDb(newScoreObj, extractedBytes);
+    } catch (err) {
+      triggerPdfToast(err?.message || "No hay espacio suficiente para extraer este PDF");
+      return;
+    }
   }
+  scores.unshift(newScoreObj);
   try {
     const savedCustomMeta = JSON.parse(localStorage.getItem("cadenza_extracted_pdfs_meta") || "[]");
     savedCustomMeta.unshift({
@@ -3969,7 +4340,6 @@ async function commitAndSavePdfChanges() {
   s.ensemble = s.group;
   s.raw = false;
   s.isRealPdf = draft.isRealPdf;
-  s.pdfBytes = draft.pdfBytes ? draft.pdfBytes.slice(0) : null;
   s.thumbDataUrl = draft.thumbDataUrl || s.thumbDataUrl;
   s.pageItems = draft.pageItems.map((it) => {
     const cleanItem = { ...it };
@@ -3979,25 +4349,30 @@ async function commitAndSavePdfChanges() {
   s.pageCount = s.pageItems.length;
   s.pages = `${s.pageCount} págs.`;
 
+  const updatedBytes = draft.pdfBytes ? draft.pdfBytes.slice(0) : null;
+
   // Sincronizar automáticamente anotaciones, sellos y páginas favoritas con el nuevo orden de páginas
   remapStudyAnnotationsForScorePages(s.id, draft.pageItems);
 
   saveScoreMetadataOverride(s);
-  if (s.isRealPdf && s.pdfBytes) {
-    await saveRealPdfToDb(s);
+  if (s.isRealPdf && updatedBytes) {
+    try {
+      await saveRealPdfToDb(s, updatedBytes);
+    } catch (err) {
+      triggerPdfToast(err?.message || "No hay espacio suficiente para guardar los cambios");
+      return;
+    }
   }
   syncActiveReaderHeadersForScore(s);
 
   // Si la partitura editada es la activa en el visor (Estudio/Concierto), recargar su instancia PDF.js sin salir del visor
   if (typeof activeScore !== "undefined" && activeScore && activeScore.id === s.id) {
     activeScore = s;
-    if (typeof pdfRenderedPageCache !== "undefined" && pdfRenderedPageCache.clear) {
-      pdfRenderedPageCache.clear();
-    }
-    if (s.isRealPdf && s.pdfBytes && window.pdfjsLib) {
+    await releaseCurrentPdfDocInstance();
+    if (s.isRealPdf && updatedBytes && window.pdfjsLib) {
       try {
-        const loadingTask = window.pdfjsLib.getDocument({ data: s.pdfBytes.slice(0) });
-        currentPdfDocInstance = await loadingTask.promise;
+        currentPdfLoadingTask = window.pdfjsLib.getDocument({ data: updatedBytes.slice(0) });
+        currentPdfDocInstance = await currentPdfLoadingTask.promise;
         s.pageCount = currentPdfDocInstance.numPages;
       } catch (err) {
         console.warn("Error recargando visor con nuevo PDF:", err);
@@ -5862,9 +6237,11 @@ async function sendUserMessageToBach() {
 
 async function extractRealPdfTextAndMeta(pdfBytes) {
   if (!window.pdfjsLib || !pdfBytes) return { infoTitle: "", infoAuthor: "", page1Text: "" };
+  let pdfDoc = null;
+  let loadingTask = null;
   try {
-    const loadingTask = window.pdfjsLib.getDocument({ data: pdfBytes.slice(0) });
-    const pdfDoc = await loadingTask.promise;
+    loadingTask = window.pdfjsLib.getDocument({ data: pdfBytes.slice(0) });
+    pdfDoc = await loadingTask.promise;
     let infoTitle = "";
     let infoAuthor = "";
     try {
@@ -5883,6 +6260,16 @@ async function extractRealPdfTextAndMeta(pdfBytes) {
     return { infoTitle, infoAuthor, page1Text };
   } catch (_) {
     return { infoTitle: "", infoAuthor: "", page1Text: "" };
+  } finally {
+    if (pdfDoc && typeof pdfDoc.destroy === "function") {
+      try {
+        await pdfDoc.destroy();
+      } catch (_) {}
+    } else if (loadingTask && typeof loadingTask.destroy === "function") {
+      try {
+        await loadingTask.destroy();
+      } catch (_) {}
+    }
   }
 }
 
@@ -5957,7 +6344,8 @@ async function normalizeSingleScoreRecord(s) {
   }
 
   const rawName = s.rawFilename || s.title;
-  const pdfMeta = await extractRealPdfTextAndMeta(s.pdfBytes);
+  const pdfBytes = s.isRealPdf ? (s.pdfBytes || (await loadRealPdfBytesFromDb(s.id))) : null;
+  const pdfMeta = await extractRealPdfTextAndMeta(pdfBytes);
   const aiMeta = await normalizePdfMetadataWithGemini(rawName, pdfMeta, s.thumbDataUrl);
   const fallback = inferMusicMetadataFromFilename(rawName);
 
@@ -10085,16 +10473,20 @@ async function openProgramQuickPeek(e, scoreId) {
   }
 
   let thumbUrl = s.thumbDataUrl || null;
-  if (!thumbUrl && s.isRealPdf && s.pdfBytes && typeof generatePdfThumbnailDataUrl === "function") {
-    box.innerHTML = `<div class="prog-peek-loading">Renderizando primera página...</div>`;
-    modal.classList.remove("hidden");
-    try {
-      const prev = await generatePdfThumbnailDataUrl(s.pdfBytes);
-      if (prev && prev.thumbUrl) {
-        thumbUrl = prev.thumbUrl;
-        s.thumbDataUrl = thumbUrl;
-      }
-    } catch (_) {}
+  if (!thumbUrl && s.isRealPdf && typeof generatePdfThumbnailDataUrl === "function") {
+    const bytes = s.pdfBytes || (await loadRealPdfBytesFromDb(s.id));
+    if (bytes) {
+      box.innerHTML = `<div class="prog-peek-loading">Renderizando primera página...</div>`;
+      modal.classList.remove("hidden");
+      try {
+        const prev = await generatePdfThumbnailDataUrl(bytes);
+        if (prev && prev.thumbUrl) {
+          thumbUrl = prev.thumbUrl;
+          s.thumbDataUrl = thumbUrl;
+          saveRealPdfToDb(s).catch(() => {});
+        }
+      } catch (_) {}
+    }
   }
 
   if (thumbUrl) {
@@ -12012,6 +12404,8 @@ document.addEventListener("pointerdown", (e) => {
 }, true);
 
 window.addEventListener("DOMContentLoaded", async () => {
+  requestPersistentStorageIfAvailable();
+  getStorageQuotaStatus();
   await loadSavedPdfsFromDb();
   loadScoreMetadataOverrides();
   loadFavoritesState();
