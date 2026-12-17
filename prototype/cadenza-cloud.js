@@ -302,7 +302,12 @@
           return;
         }
 
-        const { data, error } = await sb.auth.signUp({ email, password });
+        const redirectUrl = `${window.location.origin}${window.location.pathname}`;
+        const { data, error } = await sb.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: redirectUrl }
+        });
         if (error) {
           setAuthMessage(error.message || "No se pudo crear la cuenta.", true);
           return;
