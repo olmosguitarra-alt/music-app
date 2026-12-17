@@ -681,9 +681,10 @@
     const moldsByPage = {};
     let hasAny = false;
 
-    const wrap = document.getElementById("performerWrap");
-    const fallbackW = wrap && wrap.clientWidth > 120 ? wrap.clientWidth : Math.min(820, window.innerWidth || 760);
-    const fallbackH = wrap && wrap.clientHeight > 120 ? wrap.clientHeight : Math.round(fallbackW * 1.414);
+    const fallbackRect =
+      typeof getActivePdfContentRect === "function"
+        ? getActivePdfContentRect(0)
+        : { x: 0, y: 0, w: Math.min(820, window.innerWidth || 760), h: Math.round(Math.min(820, window.innerWidth || 760) * 1.414) };
 
     if (typeof studyPageStrokes === "object" && studyPageStrokes) {
       Object.keys(studyPageStrokes).forEach((k) => {
@@ -691,8 +692,10 @@
           const p = k.slice(prefix.length);
           strokesByPage[p] = studyPageStrokes[k].map((s) => ({
             ...s,
-            refW: Number(s.refW) > 20 ? s.refW : fallbackW,
-            refH: Number(s.refH) > 20 ? s.refH : fallbackH
+            refX: Number(s.refW) > 20 ? (Number(s.refX) || 0) : fallbackRect.x,
+            refY: Number(s.refW) > 20 ? (Number(s.refY) || 0) : fallbackRect.y,
+            refW: Number(s.refW) > 20 ? s.refW : fallbackRect.w,
+            refH: Number(s.refH) > 20 ? s.refH : fallbackRect.h
           }));
           hasAny = true;
         }
@@ -705,8 +708,10 @@
           const p = k.slice(prefix.length);
           moldsByPage[p] = studyPageMoldItems[k].map((m) => ({
             ...m,
-            refW: Number(m.refW) > 20 ? m.refW : fallbackW,
-            refH: Number(m.refH) > 20 ? m.refH : fallbackH
+            refX: Number(m.refW) > 20 ? (Number(m.refX) || 0) : fallbackRect.x,
+            refY: Number(m.refW) > 20 ? (Number(m.refY) || 0) : fallbackRect.y,
+            refW: Number(m.refW) > 20 ? m.refW : fallbackRect.w,
+            refH: Number(m.refH) > 20 ? m.refH : fallbackRect.h
           }));
           hasAny = true;
         }

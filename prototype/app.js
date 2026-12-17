@@ -6407,36 +6407,11 @@ function renderAnnotationsOverlayPngBytes(strokes, molds, pdfPageW, pdfPageH) {
   const hasMolds = Array.isArray(molds) && molds.length > 0;
   if (!hasStrokes && !hasMolds) return null;
 
-  // Determinar espacio de coordenadas CSS de referencia usado al anotar
-  const wrap = document.getElementById("performerWrap");
-  let refW = wrap && wrap.clientWidth > 120 ? wrap.clientWidth : 0;
-  let refH = wrap && wrap.clientHeight > 120 ? wrap.clientHeight : 0;
-
-  if (!refW || !refH) {
-    const aspect = pdfPageW > 0 && pdfPageH > 0 ? pdfPageW / pdfPageH : 0.707;
-    refH = 920;
-    refW = Math.max(320, Math.round(refH * aspect));
-  }
-
-  // Asegurar que ningún trazo o molde quede recortado si se anotó en otra orientación/pantalla
-  let maxX = refW;
-  let maxY = refH;
-  if (hasStrokes) {
-    for (const s of strokes) {
-      for (const p of s.points || []) {
-        if (p.x > maxX) maxX = p.x + 12;
-        if (p.y > maxY) maxY = p.y + 12;
-      }
-    }
-  }
-  if (hasMolds) {
-    for (const m of molds) {
-      if ((m.x || 0) + 40 > maxX) maxX = (m.x || 0) + 80;
-      if ((m.y || 0) + 28 > maxY) maxY = (m.y || 0) + 40;
-    }
-  }
-  refW = maxX;
-  refH = maxY;
+  // El canvas de exportación representa exactamente la hoja PDF sin márgenes vacíos
+  const aspect = pdfPageW > 0 && pdfPageH > 0 ? pdfPageW / pdfPageH : 0.707;
+  const refH = 1000;
+  const refW = Math.max(320, Math.round(refH * aspect));
+  const targetRect = { x: 0, y: 0, w: refW, h: refH };
 
   const scale = 2;
   const canvas = document.createElement("canvas");
@@ -6445,15 +6420,15 @@ function renderAnnotationsOverlayPngBytes(strokes, molds, pdfPageW, pdfPageH) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-  // 1. Dibujar trazos escalados proporcionalmente al espacio del PDF
+  // 1. Dibujar trazos proyectados al rectángulo exacto de la página PDF
   if (hasStrokes && typeof renderStrokeToCtx === "function") {
     for (let i = 0; i < strokes.length; i++) {
-      const scaled = getScaledStrokeForViewport(strokes[i], refW, refH);
+      const scaled = getScaledStrokeForViewport(strokes[i], targetRect);
       renderStrokeToCtx(ctx, scaled);
     }
   }
 
-  // 2. Dibujar sellos y textos editoriales (moldItems) escalados proporcionalmente
+  // 2. Dibujar sellos y textos editoriales proyectados al rectángulo exacto de la página PDF
   if (hasMolds) {
     const chosenFont = typeof getSelectedSmartTextFont === "function" ? getSelectedSmartTextFont() : null;
     ctx.save();
@@ -6462,7 +6437,7 @@ function renderAnnotationsOverlayPngBytes(strokes, molds, pdfPageW, pdfPageH) {
     ctx.textBaseline = "top";
     for (const rawItem of molds) {
       if (!rawItem || !rawItem.text) continue;
-      const item = getScaledMoldForViewport(rawItem, refW, refH);
+      const item = getScaledMoldForViewport(rawItem, targetRect);
       const fSize = Number(item.fontSize) || 17.5;
       const fStyle = item.fontStyle || (chosenFont && chosenFont.fontStyle) || "normal";
       const fWeight = item.fontWeight || (chosenFont && chosenFont.fontWeight) || (item.isStamp ? "700" : "500");
@@ -8721,50 +8696,108 @@ function renderStrokeToCtx(ctx, stroke) {
   ctx.globalCompositeOperation = "source-over";
 }
 
-function getScaledStrokeForViewport(stroke, curW, curH) {
+function getActivePdfContentRect(pageOffset = 0) {
+  const { wrap, canvas } = getFolioElements(pageOffset);
+  const dpr = typeof getDrawingCanvasDpr === "function" ? getDrawingCanvasDpr() : 1;
+  const wrapW = (wrap && wrap.clientWidth > 20 ? wrap.clientWidth : canvas ? canvas.width / dpr : 0) || 0;
+  const wrapH = (wrap && wrap.clientHeight > 20 ? wrap.clientHeight : canvas ? canvas.height / dpr : 0) || 0;
+  if (wrapW <= 20 || wrapH <= 20) return { x: 0, y: 0, w: wrapW, h: wrapH };
+
+  const pdfCanvas = document.getElementById(
+    pageOffset === 1 ? "performerPdfRenderCanvasRight" : "performerPdfRenderCanvas"
+  );
+  if (pdfCanvas && !pdfCanvas.classList.contains("hidden") && pdfCanvas.width > 0 && pdfCanvas.height > 0) {
+    const pdfAspect = pdfCanvas.width / pdfCanvas.height;
+    const wrapAspect = wrapW / wrapH;
+    let pdfW, pdfH, pdfX, pdfY;
+    if (wrapAspect > pdfAspect) {
+      pdfH = wrapH;
+      pdfW = wrapH * pdfAspect;
+      pdfX = (wrapW - pdfW) / 2;
+      pdfY = 0;
+    } else {
+      pdfW = wrapW;
+      pdfH = wrapW / pdfAspect;
+      pdfX = 0;
+      pdfY = (wrapH - pdfH) / 2;
+    }
+    return { x: pdfX, y: pdfY, w: pdfW, h: pdfH };
+  }
+
+  return { x: 0, y: 0, w: wrapW, h: wrapH };
+}
+
+function getScaledStrokeForViewport(stroke, targetRectOrW, maybeH) {
   if (!stroke || !Array.isArray(stroke.points)) return stroke;
+  const rect =
+    typeof targetRectOrW === "object" && targetRectOrW !== null
+      ? targetRectOrW
+      : { x: 0, y: 0, w: Number(targetRectOrW) || 0, h: Number(maybeH) || 0 };
+
   const rw = Number(stroke.refW) || 0;
   const rh = Number(stroke.refH) || 0;
-  if (rw <= 20 || rh <= 20 || curW <= 20 || curH <= 20) return stroke;
-  if (Math.abs(rw - curW) <= 1 && Math.abs(rh - curH) <= 1) return stroke;
+  const rx = Number(stroke.refX) || 0;
+  const ry = Number(stroke.refY) || 0;
+  if (rw <= 20 || rh <= 20 || rect.w <= 20 || rect.h <= 20) return stroke;
+  if (
+    Math.abs(rx - rect.x) <= 0.5 &&
+    Math.abs(ry - rect.y) <= 0.5 &&
+    Math.abs(rw - rect.w) <= 0.5 &&
+    Math.abs(rh - rect.h) <= 0.5
+  ) {
+    return stroke;
+  }
 
-  const sx = curW / rw;
-  const sy = curH / rh;
-  const sw = (sx + sy) / 2;
+  const sx = rect.w / rw;
+  const sy = rect.h / rh;
+  const sw = Math.min(sx, sy);
   return {
     ...stroke,
-    width: (Number(stroke.width) || 2.2) * sw,
+    width: Math.max(0.6, (Number(stroke.width) || 2.2) * sw),
     points: stroke.points.map((pt) => ({
       ...pt,
-      x: pt.x * sx,
-      y: pt.y * sy
+      x: rect.x + (pt.x - rx) * sx,
+      y: rect.y + (pt.y - ry) * sy
     }))
   };
 }
 
-function getScaledMoldForViewport(item, curW, curH) {
+function getScaledMoldForViewport(item, targetRectOrW, maybeH) {
   if (!item) return item;
+  const rect =
+    typeof targetRectOrW === "object" && targetRectOrW !== null
+      ? targetRectOrW
+      : { x: 0, y: 0, w: Number(targetRectOrW) || 0, h: Number(maybeH) || 0 };
+
   const rw = Number(item.refW) || 0;
   const rh = Number(item.refH) || 0;
-  if (rw <= 20 || rh <= 20 || curW <= 20 || curH <= 20) return item;
-  if (Math.abs(rw - curW) <= 1 && Math.abs(rh - curH) <= 1) return item;
+  const rx = Number(item.refX) || 0;
+  const ry = Number(item.refY) || 0;
+  if (rw <= 20 || rh <= 20 || rect.w <= 20 || rect.h <= 20) return item;
+  if (
+    Math.abs(rx - rect.x) <= 0.5 &&
+    Math.abs(ry - rect.y) <= 0.5 &&
+    Math.abs(rw - rect.w) <= 0.5 &&
+    Math.abs(rh - rect.h) <= 0.5
+  ) {
+    return item;
+  }
 
-  const sx = curW / rw;
-  const sy = curH / rh;
+  const sx = rect.w / rw;
+  const sy = rect.h / rh;
   return {
     ...item,
-    x: (Number(item.x) || 0) * sx,
-    y: (Number(item.y) || 0) * sy,
-    fontSize: Math.max(9, (Number(item.fontSize) || 17.5) * sy)
+    x: rect.x + ((Number(item.x) || 0) - rx) * sx,
+    y: rect.y + ((Number(item.y) || 0) - ry) * sy,
+    fontSize: Math.max(8, (Number(item.fontSize) || 17.5) * Math.min(sx, sy))
   };
 }
 
 function redrawSingleFolioCanvas(pageOffset = 0) {
-  const { canvas, wrap } = getFolioElements(pageOffset);
+  const { canvas } = getFolioElements(pageOffset);
   if (!canvas || canvas.width === 0 || canvas.height === 0) return;
   const dpr = getDrawingCanvasDpr();
-  const curW = (wrap && wrap.clientWidth > 20 ? wrap.clientWidth : canvas.width / dpr) || 0;
-  const curH = (wrap && wrap.clientHeight > 20 ? wrap.clientHeight : canvas.height / dpr) || 0;
+  const pdfRect = getActivePdfContentRect(pageOffset);
   const ctx = canvas.getContext("2d");
   const cache = ensureCommittedLayer(canvas.width, canvas.height, pageOffset);
   const cCtx = cache.getContext("2d");
@@ -8777,7 +8810,7 @@ function redrawSingleFolioCanvas(pageOffset = 0) {
   const key = getStudyPageKey(pageOffset);
   const list = studyPageStrokes[key] || [];
   for (let i = 0; i < list.length; i++) {
-    renderStrokeToCtx(cCtx, getScaledStrokeForViewport(list[i], curW, curH));
+    renderStrokeToCtx(cCtx, getScaledStrokeForViewport(list[i], pdfRect));
   }
 
   ctx.save();
@@ -8819,10 +8852,8 @@ function selectMoldItem(moldId) {
 }
 
 function createEditorialMoldElement(item, pageOffset = 0) {
-  const { wrap } = getFolioElements(pageOffset);
-  const curW = wrap && wrap.clientWidth > 20 ? wrap.clientWidth : 0;
-  const curH = wrap && wrap.clientHeight > 20 ? wrap.clientHeight : 0;
-  const disp = getScaledMoldForViewport(item, curW, curH);
+  const pdfRect = getActivePdfContentRect(pageOffset);
+  const disp = getScaledMoldForViewport(item, pdfRect);
 
   const el = document.createElement("div");
   el.className = "mold-item editorial-note";
@@ -8934,7 +8965,8 @@ function createEditorialMoldElement(item, pageOffset = 0) {
     moved = false;
     startX = e.clientX;
     startY = e.clientY;
-    const liveDisp = getScaledMoldForViewport(item, curW, curH);
+    const liveRect = getActivePdfContentRect(pageOffset);
+    const liveDisp = getScaledMoldForViewport(item, liveRect);
     origX = liveDisp.x;
     origY = liveDisp.y;
   });
@@ -8946,15 +8978,18 @@ function createEditorialMoldElement(item, pageOffset = 0) {
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
     const nextX = origX + dx;
     const nextY = origY + dy;
+    const liveRect = getActivePdfContentRect(pageOffset);
+    if (liveRect.w > 20 && liveRect.h > 20) {
+      if (item.refH > 20 && Math.abs(item.refH - liveRect.h) > 0.5) {
+        item.fontSize = Math.max(8, (Number(item.fontSize) || 17.5) * (liveRect.h / item.refH));
+      }
+      item.refX = liveRect.x;
+      item.refY = liveRect.y;
+      item.refW = liveRect.w;
+      item.refH = liveRect.h;
+    }
     item.x = nextX;
     item.y = nextY;
-    if (curW > 20 && curH > 20) {
-      if (item.refH > 20 && Math.abs(item.refH - curH) > 1) {
-        item.fontSize = Math.max(9, (Number(item.fontSize) || 17.5) * (curH / item.refH));
-      }
-      item.refW = curW;
-      item.refH = curH;
-    }
     el.style.left = `${nextX}px`;
     el.style.top = `${nextY}px`;
   });
@@ -9420,9 +9455,7 @@ function eraseAtPoint(pt, pageOffset = activeAnnotationOffset) {
   const radius = 16;
   let changed = false;
 
-  const { wrap } = getFolioElements(pageOffset);
-  const curW = wrap && wrap.clientWidth > 20 ? wrap.clientWidth : 0;
-  const curH = wrap && wrap.clientHeight > 20 ? wrap.clientHeight : 0;
+  const pdfRect = getActivePdfContentRect(pageOffset);
 
   const liveActive = Boolean(
     window.CadenzaLiveSession &&
@@ -9434,7 +9467,7 @@ function eraseAtPoint(pt, pageOffset = activeAnnotationOffset) {
   if (eraserMode === "stroke") {
     const filtered = list.filter((stroke) => {
       if (liveActive && stroke.liveAuthor === "partner") return true;
-      const scaled = getScaledStrokeForViewport(stroke, curW, curH);
+      const scaled = getScaledStrokeForViewport(stroke, pdfRect);
       const hit = (scaled.points || []).some(
         (p) => Math.hypot(p.x - pt.x, p.y - pt.y) <= radius
       );
@@ -9611,13 +9644,15 @@ async function convertSmartBatchDirectly() {
 
   if (!studyPageMoldItems[key]) studyPageMoldItems[key] = [];
   const chosenFont = getSelectedSmartTextFont();
-  const { wrap: smartWrap } = getFolioElements(activeAnnotationOffset);
+  const smartRect = getActivePdfContentRect(activeAnnotationOffset);
   const newItem = {
     id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     x: cx,
     y: cy,
-    refW: smartWrap && smartWrap.clientWidth > 20 ? smartWrap.clientWidth : 0,
-    refH: smartWrap && smartWrap.clientHeight > 20 ? smartWrap.clientHeight : 0,
+    refX: smartRect.x,
+    refY: smartRect.y,
+    refW: smartRect.w,
+    refH: smartRect.h,
     text,
     color,
     fontSize: estSize,
@@ -10160,10 +10195,12 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       if (!completed.id) {
         completed.id = `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       }
-      const { wrap: strokeWrap } = getFolioElements(pageOffset);
-      if (strokeWrap && strokeWrap.clientWidth > 20 && strokeWrap.clientHeight > 20) {
-        completed.refW = strokeWrap.clientWidth;
-        completed.refH = strokeWrap.clientHeight;
+      const strokeRect = getActivePdfContentRect(pageOffset);
+      if (strokeRect.w > 20 && strokeRect.h > 20) {
+        completed.refX = strokeRect.x;
+        completed.refY = strokeRect.y;
+        completed.refW = strokeRect.w;
+        completed.refH = strokeRect.h;
       }
       const liveMeta = window.CadenzaLiveSession?.getActiveMetaForScore?.(activeScore?.id);
       if (liveMeta) {
@@ -10294,13 +10331,15 @@ function addMoldBadge(x, y, text, color, pageOffset = activeAnnotationOffset, op
   const key = getStudyPageKey(pageOffset);
   if (!studyPageMoldItems[key]) studyPageMoldItems[key] = [];
   const chosenFont = typeof getSelectedSmartTextFont === "function" ? getSelectedSmartTextFont() : null;
-  const { wrap: badgeWrap } = getFolioElements(pageOffset);
+  const badgeRect = getActivePdfContentRect(pageOffset);
   const item = {
     id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     x,
     y,
-    refW: badgeWrap && badgeWrap.clientWidth > 20 ? badgeWrap.clientWidth : 0,
-    refH: badgeWrap && badgeWrap.clientHeight > 20 ? badgeWrap.clientHeight : 0,
+    refX: badgeRect.x,
+    refY: badgeRect.y,
+    refW: badgeRect.w,
+    refH: badgeRect.h,
     text,
     color: color || inkColor,
     fontSize: opts.isStamp ? 19.5 : 17.5,
