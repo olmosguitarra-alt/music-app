@@ -18564,3 +18564,231 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
 .pdf-folder-ios-note strong {
   color: var(--text-primary);
 }
+
+
+/* ==========================================================================
+   BLOQUE 4: GESTOR DE ALMACENAMIENTO Y LIMPIEZA SEGURA
+   ========================================================================== */
+.settings-storage-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: rgba(127, 127, 127, 0.08);
+  border: 1px solid var(--glass-border);
+}
+
+.settings-storage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.settings-storage-summary {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.settings-storage-badge {
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 2px 7px;
+  flex-shrink: 0;
+}
+
+.settings-storage-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.18);
+  overflow: hidden;
+}
+
+.settings-storage-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+
+.settings-storage-fill.is-warn {
+  background: #d4943c;
+}
+
+.settings-storage-fill.is-crit {
+  background: #c9524a;
+}
+
+.storage-mgr-modal {
+  width: min(520px, 100%);
+  max-height: min(86dvh, 680px);
+}
+
+.storage-mgr-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(127, 127, 127, 0.08);
+  border: 1px solid var(--glass-border);
+}
+
+.storage-mgr-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.storage-mgr-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.storage-mgr-select {
+  background: rgba(127, 127, 127, 0.1);
+  color: var(--text-primary);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 0.79rem;
+  outline: none;
+  cursor: pointer;
+}
+
+.storage-mgr-link-btn {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-size: 0.79rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+
+.storage-mgr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 90px;
+  max-height: 250px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.storage-mgr-empty {
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  padding: 24px 12px;
+  border: 1px dashed var(--glass-border);
+  border-radius: 12px;
+}
+
+.storage-mgr-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(127, 127, 127, 0.07);
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.storage-mgr-row.is-selected {
+  border-color: var(--accent);
+  background: rgba(127, 127, 127, 0.14);
+}
+
+.storage-mgr-row input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.storage-mgr-row-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.storage-mgr-row-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.storage-mgr-row-meta {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.storage-mgr-ann-tag {
+  font-size: 0.69rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.storage-mgr-row-size {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.storage-mgr-status {
+  font-size: 0.78rem;
+  color: var(--accent);
+  background: rgba(127, 127, 127, 0.09);
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+
+.storage-mgr-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.storage-mgr-del-btn {
+  background: #b8443d;
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.storage-mgr-del-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .storage-mgr-footer {
+    flex-direction: column-reverse;
+  }
+  .storage-mgr-footer .pdf-submodal-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

@@ -454,6 +454,121 @@ async function deleteRealPdfFromDb(scoreId) {
   }
 }
 
+function scoreHasStudyAnnotations(scoreId) {
+  const prefix = `${Number(scoreId)}:`;
+  const hasStrokes =
+    typeof studyPageStrokes === "object" &&
+    studyPageStrokes &&
+    Object.keys(studyPageStrokes).some(
+      (k) => k.startsWith(prefix) && Array.isArray(studyPageStrokes[k]) && studyPageStrokes[k].length > 0
+    );
+  if (hasStrokes) return true;
+  const hasMolds =
+    typeof studyPageMoldItems === "object" &&
+    studyPageMoldItems &&
+    Object.keys(studyPageMoldItems).some(
+      (k) => k.startsWith(prefix) && Array.isArray(studyPageMoldItems[k]) && studyPageMoldItems[k].length > 0
+    );
+  if (hasMolds) return true;
+  if (
+    typeof studyBookmarks === "object" &&
+    studyBookmarks &&
+    Array.isArray(studyBookmarks[scoreId]) &&
+    studyBookmarks[scoreId].length > 0
+  ) {
+    return true;
+  }
+  return false;
+}
+
+async function purgeScoreReferences(scoreId, { removeAnnotations = false } = {}) {
+  const id = Number(scoreId);
+  const strId = String(id);
+  const prefix = `${id}:`;
+
+  if (typeof activeScore !== "undefined" && activeScore && Number(activeScore.id) === id) {
+    await releaseCurrentPdfDocInstance();
+  }
+
+  favoriteScoreIds.delete(id);
+  programsState.list.forEach((p) => {
+    p.scoreIds = p.scoreIds.filter((sid) => Number(sid) !== id);
+  });
+
+  if (typeof recentScoreTimes === "object" && recentScoreTimes && strId in recentScoreTimes) {
+    delete recentScoreTimes[strId];
+    try {
+      localStorage.setItem(RECENTS_STORAGE_KEY, JSON.stringify(recentScoreTimes));
+    } catch (_) {}
+  }
+
+  try {
+    const metaMap = JSON.parse(localStorage.getItem(SCORES_META_STORAGE_KEY) || "{}");
+    if (strId in metaMap) {
+      delete metaMap[strId];
+      localStorage.setItem(SCORES_META_STORAGE_KEY, JSON.stringify(metaMap));
+    }
+  } catch (_) {}
+
+  try {
+    const rawLast = localStorage.getItem("cadenza_last_studied");
+    if (rawLast) {
+      const parsedLast = JSON.parse(rawLast);
+      if (parsedLast && String(parsedLast.pdfId) === strId) {
+        localStorage.removeItem("cadenza_last_studied");
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const rawSess = localStorage.getItem(LAST_SESSION_STORAGE_KEY);
+    if (rawSess) {
+      const parsedSess = JSON.parse(rawSess);
+      if (parsedSess && String(parsedSess.pdfId) === strId) {
+        localStorage.removeItem(LAST_SESSION_STORAGE_KEY);
+      }
+    }
+  } catch (_) {}
+
+  if (removeAnnotations) {
+    let annChanged = false;
+    if (typeof studyPageStrokes === "object" && studyPageStrokes) {
+      Object.keys(studyPageStrokes).forEach((k) => {
+        if (k.startsWith(prefix)) {
+          delete studyPageStrokes[k];
+          annChanged = true;
+        }
+      });
+    }
+    if (typeof studyPageMoldItems === "object" && studyPageMoldItems) {
+      Object.keys(studyPageMoldItems).forEach((k) => {
+        if (k.startsWith(prefix)) {
+          delete studyPageMoldItems[k];
+          annChanged = true;
+        }
+      });
+    }
+    if (annChanged && typeof persistStudyAnnotationsToStorage === "function") {
+      persistStudyAnnotationsToStorage();
+    }
+
+    if (typeof studyBookmarks === "object" && studyBookmarks && (id in studyBookmarks || strId in studyBookmarks)) {
+      delete studyBookmarks[id];
+      delete studyBookmarks[strId];
+      if (typeof saveStudyBookmarksToStorage === "function") {
+        saveStudyBookmarksToStorage();
+      }
+    }
+
+    if (typeof rehearsalPassagesByScore === "object" && rehearsalPassagesByScore && strId in rehearsalPassagesByScore) {
+      delete rehearsalPassagesByScore[strId];
+      if (typeof saveRehearsalPassagesState === "function") {
+        saveRehearsalPassagesState();
+      }
+    }
+  }
+}
+
 async function deleteScoreFromLibrary(scoreId) {
   const id = Number(scoreId);
   const idx = scores.findIndex((s) => s.id === id);
@@ -466,26 +581,14 @@ async function deleteScoreFromLibrary(scoreId) {
   if (target.isRealPdf) {
     await deleteRealPdfFromDb(id);
   }
-  favoriteScoreIds.delete(id);
+  await purgeScoreReferences(id, { removeAnnotations: false });
   saveFavoritesState();
-
-  programsState.list.forEach((p) => {
-    p.scoreIds = p.scoreIds.filter((sid) => sid !== id);
-  });
   saveProgramsState();
 
-  try {
-    const rawLast = localStorage.getItem("cadenza_last_studied");
-    if (rawLast) {
-      const parsedLast = JSON.parse(rawLast);
-      if (parsedLast && String(parsedLast.pdfId) === String(id)) {
-        localStorage.removeItem("cadenza_last_studied");
-      }
-    }
-  } catch (_) {}
-
+  refreshDynamicLibraryFilters();
   renderLibrary();
   renderSetlistDrawer();
+  refreshSettingsStorageWidget();
 }
 
 // ==========================================================================
@@ -5408,6 +5511,419 @@ function toggleSettingsDrawer(forceState) {
   if (!drw) return;
   const shouldOpen = typeof forceState === "boolean" ? forceState : drw.classList.contains("hidden");
   drw.classList.toggle("hidden", !shouldOpen);
+  if (shouldOpen) {
+    refreshSettingsStorageWidget();
+  }
+}
+
+// ==========================================================================
+// BLOQUE 4: GESTOR DE ALMACENAMIENTO Y LIMPIEZA SEGURA
+// ==========================================================================
+let storageManagerSelectedIds = new Set();
+
+function getLibraryPdfStorageStats() {
+  const realPdfs = scores.filter((s) => s && s.isRealPdf);
+  const totalBytes = realPdfs.reduce((acc, s) => acc + (Number(s.fileSize) || 0), 0);
+  return { count: realPdfs.length, totalBytes, realPdfs };
+}
+
+function applyStorageBarVisual(barEl, ratio) {
+  if (!barEl) return;
+  const pct = Math.max(0, Math.min(100, Math.round((Number(ratio) || 0) * 100)));
+  barEl.style.width = `${pct}%`;
+  barEl.classList.toggle("is-warn", ratio >= STORAGE_WARN_RATIO && ratio < STORAGE_CRITICAL_RATIO);
+  barEl.classList.toggle("is-crit", ratio >= STORAGE_CRITICAL_RATIO);
+}
+
+async function refreshSettingsStorageWidget() {
+  const summaryEl = document.getElementById("settingsStorageSummary");
+  const badgeEl = document.getElementById("settingsStoragePersistBadge");
+  const barEl = document.getElementById("settingsStorageBarFill");
+  if (!summaryEl && !barEl) return;
+
+  const { count, totalBytes } = getLibraryPdfStorageStats();
+  const quota = await getStorageQuotaStatus();
+
+  if (summaryEl) {
+    const baseText = `${formatStorageBytes(totalBytes)} en ${count} ${count === 1 ? "PDF" : "PDFs"}`;
+    if (quota.supported && quota.quota > 0) {
+      const pct = Math.round(quota.ratio * 100);
+      summaryEl.textContent = `${baseText} · ${formatStorageBytes(quota.available)} libres (${pct}% usado)`;
+    } else {
+      summaryEl.textContent = baseText;
+    }
+  }
+
+  if (badgeEl) {
+    badgeEl.classList.toggle("hidden", !quota.persisted);
+  }
+
+  if (barEl) {
+    const visualRatio =
+      quota.supported && quota.quota > 0
+        ? quota.ratio
+        : Math.min(1, totalBytes / (250 * 1024 * 1024));
+    applyStorageBarVisual(barEl, visualRatio);
+  }
+}
+
+async function openStorageManagerModal() {
+  toggleSettingsDrawer(false);
+  storageManagerSelectedIds.clear();
+  const noteEl = document.getElementById("storageMgrStatusNote");
+  if (noteEl) {
+    noteEl.textContent = "";
+    noteEl.classList.add("hidden");
+  }
+  const annCheck = document.getElementById("storageMgrDeleteAnnotationsCheck");
+  if (annCheck) annCheck.checked = false;
+
+  await renderStorageManagerOverview();
+  renderStorageManagerList();
+  document.getElementById("storageManagerBackdrop")?.classList.remove("hidden");
+}
+
+function closeStorageManagerModal() {
+  storageManagerSelectedIds.clear();
+  document.getElementById("storageManagerBackdrop")?.classList.add("hidden");
+}
+
+async function renderStorageManagerOverview() {
+  const subEl = document.getElementById("storageMgrSub");
+  const metricsEl = document.getElementById("storageMgrMetrics");
+  const barEl = document.getElementById("storageMgrBarFill");
+  const { count, totalBytes } = getLibraryPdfStorageStats();
+  const quota = await getStorageQuotaStatus();
+
+  if (subEl) {
+    subEl.textContent =
+      count === 0
+        ? "Aún no tienes archivos PDF reales guardados en este dispositivo."
+        : `${count} ${count === 1 ? "partitura PDF" : "partituras PDF"} · ${formatStorageBytes(totalBytes)} en total`;
+  }
+
+  if (metricsEl) {
+    const pills = [`PDFs: ${formatStorageBytes(totalBytes)}`];
+    if (quota.supported && quota.quota > 0) {
+      pills.push(`Disponible: ${formatStorageBytes(quota.available)}`);
+      pills.push(`Uso total: ${Math.round(quota.ratio * 100)}%`);
+    }
+    if (quota.persisted) {
+      pills.push("Almacenamiento protegido");
+    }
+    metricsEl.innerHTML = pills
+      .map((txt) => `<span class="pdf-folder-stat-pill">${escapeHtmlSafe(txt)}</span>`)
+      .join("");
+  }
+
+  const visualRatio =
+    quota.supported && quota.quota > 0
+      ? quota.ratio
+      : Math.min(1, totalBytes / (250 * 1024 * 1024));
+  applyStorageBarVisual(barEl, visualRatio);
+}
+
+function renderStorageManagerList() {
+  const listEl = document.getElementById("storageMgrList");
+  if (!listEl) return;
+  const sortMode = document.getElementById("storageMgrSortSelect")?.value || "size_desc";
+  const { realPdfs } = getLibraryPdfStorageStats();
+
+  const sorted = [...realPdfs].sort((a, b) => {
+    if (sortMode === "recent_desc") {
+      return (Number(b.storageUpdatedAt || b.id) || 0) - (Number(a.storageUpdatedAt || a.id) || 0);
+    }
+    if (sortMode === "name_asc") {
+      return String(a.clean || a.title || "").localeCompare(String(b.clean || b.title || ""), "es");
+    }
+    return (Number(b.fileSize) || 0) - (Number(a.fileSize) || 0);
+  });
+
+  if (sorted.length === 0) {
+    listEl.innerHTML = `<div class="storage-mgr-empty">No hay PDFs importados para gestionar.</div>`;
+    updateStorageManagerActionButtons();
+    return;
+  }
+
+  listEl.innerHTML = sorted
+    .map((s) => {
+      const checked = storageManagerSelectedIds.has(Number(s.id));
+      const hasAnn = scoreHasStudyAnnotations(s.id);
+      const sizeStr = s.fileSize ? formatStorageBytes(s.fileSize) : "—";
+      const pagesStr = s.pages || (s.pageCount ? `${s.pageCount} págs.` : "");
+      return `
+        <label class="storage-mgr-row ${checked ? "is-selected" : ""}">
+          <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleStorageManagerScore(${Number(s.id)})" />
+          <div class="storage-mgr-row-info">
+            <span class="storage-mgr-row-title">${escapeHtmlSafe(s.clean || s.title || s.rawFilename || "Partitura")}</span>
+            <span class="storage-mgr-row-meta">
+              <span>${escapeHtmlSafe(s.composer || "Sin compositor")}</span>
+              ${pagesStr ? `<span>· ${escapeHtmlSafe(pagesStr)}</span>` : ""}
+              ${hasAnn ? `<span class="storage-mgr-ann-tag">✎ Anotada</span>` : ""}
+            </span>
+          </div>
+          <span class="storage-mgr-row-size">${escapeHtmlSafe(sizeStr)}</span>
+        </label>
+      `;
+    })
+    .join("");
+
+  updateStorageManagerActionButtons();
+}
+
+function toggleStorageManagerScore(scoreId) {
+  const id = Number(scoreId);
+  if (storageManagerSelectedIds.has(id)) storageManagerSelectedIds.delete(id);
+  else storageManagerSelectedIds.add(id);
+  renderStorageManagerList();
+}
+
+function toggleSelectAllStoragePdfs() {
+  const { realPdfs } = getLibraryPdfStorageStats();
+  if (realPdfs.length === 0) return;
+  if (storageManagerSelectedIds.size >= realPdfs.length) {
+    storageManagerSelectedIds.clear();
+  } else {
+    storageManagerSelectedIds = new Set(realPdfs.map((s) => Number(s.id)));
+  }
+  renderStorageManagerList();
+}
+
+function updateStorageManagerActionButtons() {
+  const { realPdfs } = getLibraryPdfStorageStats();
+  const toggleBtn = document.getElementById("btnStorageToggleAll");
+  const delBtn = document.getElementById("btnStorageDeleteSelected");
+
+  if (toggleBtn) {
+    toggleBtn.disabled = realPdfs.length === 0;
+    toggleBtn.textContent =
+      realPdfs.length > 0 && storageManagerSelectedIds.size >= realPdfs.length
+        ? "Limpiar selección"
+        : "Seleccionar todos";
+  }
+
+  let selectedBytes = 0;
+  let selectedCount = 0;
+  for (const s of realPdfs) {
+    if (storageManagerSelectedIds.has(Number(s.id))) {
+      selectedCount++;
+      selectedBytes += Number(s.fileSize) || 0;
+    }
+  }
+
+  if (delBtn) {
+    delBtn.disabled = selectedCount === 0;
+    delBtn.textContent =
+      selectedCount === 0
+        ? "Eliminar seleccionadas"
+        : `Eliminar ${selectedCount} (${formatStorageBytes(selectedBytes)})`;
+  }
+}
+
+function setStorageManagerStatus(msg) {
+  const noteEl = document.getElementById("storageMgrStatusNote");
+  if (!noteEl) return;
+  if (!msg) {
+    noteEl.textContent = "";
+    noteEl.classList.add("hidden");
+    return;
+  }
+  noteEl.textContent = msg;
+  noteEl.classList.remove("hidden");
+}
+
+async function deleteSelectedFromStorageManager() {
+  const ids = [...storageManagerSelectedIds];
+  if (ids.length === 0) return;
+
+  const removeAnnotations = Boolean(document.getElementById("storageMgrDeleteAnnotationsCheck")?.checked);
+  let freedBytes = 0;
+  ids.forEach((id) => {
+    const found = scores.find((s) => Number(s.id) === id);
+    if (found) freedBytes += Number(found.fileSize) || 0;
+  });
+
+  const annNote = removeAnnotations
+    ? "También se eliminarán sus anotaciones y marcadores."
+    : "Sus anotaciones se conservarán por si vuelves a importar la obra.";
+
+  const ok = window.confirm(
+    `¿Eliminar ${ids.length} ${ids.length === 1 ? "PDF seleccionado" : "PDFs seleccionados"} (${formatStorageBytes(freedBytes)})?\n\n${annNote}`
+  );
+  if (!ok) return;
+
+  for (const id of ids) {
+    const idx = scores.findIndex((s) => Number(s.id) === id);
+    if (idx !== -1) {
+      const target = scores[idx];
+      scores.splice(idx, 1);
+      if (target.isRealPdf) await deleteRealPdfFromDb(id);
+    }
+    await purgeScoreReferences(id, { removeAnnotations });
+  }
+
+  storageManagerSelectedIds.clear();
+  saveFavoritesState();
+  saveProgramsState();
+  refreshDynamicLibraryFilters();
+  renderLibrary();
+  renderSetlistDrawer();
+  await renderStorageManagerOverview();
+  renderStorageManagerList();
+  await refreshSettingsStorageWidget();
+  setStorageManagerStatus(
+    `✓ ${ids.length} ${ids.length === 1 ? "PDF eliminado" : "PDFs eliminados"} (${formatStorageBytes(freedBytes)} liberados).`
+  );
+}
+
+async function cleanupOrphanStorageData() {
+  const validIds = new Set(scores.map((s) => Number(s.id)));
+  let removedBlobs = 0;
+  let removedEntries = 0;
+
+  // 1. Limpiar caché de páginas renderizadas en memoria
+  if (typeof pdfRenderedPageCache !== "undefined" && pdfRenderedPageCache?.clear) {
+    pdfRenderedPageCache.clear();
+  }
+
+  // 2. Eliminar blobs huérfanos en IndexedDB (pdfBlobs cuyo id ya no está en scores)
+  try {
+    const db = await openPilotDb();
+    const orphanBlobIds = await new Promise((resolve) => {
+      const tx = db.transaction(PDF_BLOBS_STORE, "readonly");
+      const req = tx.objectStore(PDF_BLOBS_STORE).getAllKeys();
+      req.onsuccess = () => {
+        const keys = req.result || [];
+        resolve(keys.filter((k) => !validIds.has(Number(k))));
+      };
+      req.onerror = () => resolve([]);
+    });
+
+    if (orphanBlobIds.length > 0) {
+      await new Promise((resolve) => {
+        const tx = db.transaction(PDF_BLOBS_STORE, "readwrite");
+        const store = tx.objectStore(PDF_BLOBS_STORE);
+        orphanBlobIds.forEach((k) => store.delete(k));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+      removedBlobs = orphanBlobIds.length;
+    }
+  } catch (_) {}
+
+  // 3. Limpiar anotaciones, marcadores, pasajes, recientes y metadatos huérfanos
+  let annChanged = false;
+  if (typeof studyPageStrokes === "object" && studyPageStrokes) {
+    Object.keys(studyPageStrokes).forEach((k) => {
+      const sid = Number(String(k).split(":")[0]);
+      if (Number.isFinite(sid) && !validIds.has(sid)) {
+        delete studyPageStrokes[k];
+        removedEntries++;
+        annChanged = true;
+      }
+    });
+  }
+  if (typeof studyPageMoldItems === "object" && studyPageMoldItems) {
+    Object.keys(studyPageMoldItems).forEach((k) => {
+      const sid = Number(String(k).split(":")[0]);
+      if (Number.isFinite(sid) && !validIds.has(sid)) {
+        delete studyPageMoldItems[k];
+        removedEntries++;
+        annChanged = true;
+      }
+    });
+  }
+  if (annChanged && typeof persistStudyAnnotationsToStorage === "function") {
+    persistStudyAnnotationsToStorage();
+  }
+
+  if (typeof studyBookmarks === "object" && studyBookmarks) {
+    let bmChanged = false;
+    Object.keys(studyBookmarks).forEach((k) => {
+      const sid = Number(k);
+      if (Number.isFinite(sid) && !validIds.has(sid)) {
+        delete studyBookmarks[k];
+        removedEntries++;
+        bmChanged = true;
+      }
+    });
+    if (bmChanged && typeof saveStudyBookmarksToStorage === "function") {
+      saveStudyBookmarksToStorage();
+    }
+  }
+
+  if (typeof rehearsalPassagesByScore === "object" && rehearsalPassagesByScore) {
+    let rpChanged = false;
+    Object.keys(rehearsalPassagesByScore).forEach((k) => {
+      const sid = Number(k);
+      if (Number.isFinite(sid) && !validIds.has(sid)) {
+        delete rehearsalPassagesByScore[k];
+        removedEntries++;
+        rpChanged = true;
+      }
+    });
+    if (rpChanged && typeof saveRehearsalPassagesState === "function") {
+      saveRehearsalPassagesState();
+    }
+  }
+
+  if (typeof recentScoreTimes === "object" && recentScoreTimes) {
+    let recChanged = false;
+    Object.keys(recentScoreTimes).forEach((k) => {
+      const sid = Number(k);
+      if (Number.isFinite(sid) && !validIds.has(sid)) {
+        delete recentScoreTimes[k];
+        removedEntries++;
+        recChanged = true;
+      }
+    });
+    if (recChanged) {
+      try {
+        localStorage.setItem(RECENTS_STORAGE_KEY, JSON.stringify(recentScoreTimes));
+      } catch (_) {}
+    }
+  }
+
+  try {
+    const metaMap = JSON.parse(localStorage.getItem(SCORES_META_STORAGE_KEY) || "{}");
+    let metaChanged = false;
+    Object.keys(metaMap).forEach((k) => {
+      const sid = Number(k);
+      if (Number.isFinite(sid) && !validIds.has(sid)) {
+        delete metaMap[k];
+        removedEntries++;
+        metaChanged = true;
+      }
+    });
+    if (metaChanged) {
+      localStorage.setItem(SCORES_META_STORAGE_KEY, JSON.stringify(metaMap));
+    }
+  } catch (_) {}
+
+  // 4. Limpiar referencias rotas en programas sin tocar programas válidos
+  let progChanged = false;
+  programsState.list.forEach((p) => {
+    const before = p.scoreIds.length;
+    p.scoreIds = p.scoreIds.filter((sid) => validIds.has(Number(sid)));
+    if (p.scoreIds.length !== before) {
+      removedEntries += before - p.scoreIds.length;
+      progChanged = true;
+    }
+  });
+  if (progChanged) {
+    saveProgramsState();
+    renderSetlistDrawer();
+  }
+
+  await renderStorageManagerOverview();
+  await refreshSettingsStorageWidget();
+
+  const totalCleaned = removedBlobs + removedEntries;
+  setStorageManagerStatus(
+    totalCleaned > 0
+      ? `✓ Limpieza completada: ${totalCleaned} ${totalCleaned === 1 ? "registro huérfano eliminado" : "registros huérfanos eliminados"}.`
+      : "✓ Tu biblioteca ya estaba limpia. Caché temporal renovada."
+  );
 }
 
 function resetLibraryViewportScroll() {
@@ -13041,14 +13557,13 @@ async function deleteSelectedScores() {
       scores.splice(idx, 1);
       if (target.isRealPdf) await deleteRealPdfFromDb(id);
     }
-    favoriteScoreIds.delete(id);
-    programsState.list.forEach((p) => {
-      p.scoreIds = p.scoreIds.filter((sid) => sid !== id);
-    });
+    await purgeScoreReferences(id, { removeAnnotations: false });
   }
   saveFavoritesState();
   saveProgramsState();
+  refreshDynamicLibraryFilters();
   renderSetlistDrawer();
+  refreshSettingsStorageWidget();
   exitMultiSelectMode();
 }
 
