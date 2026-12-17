@@ -777,15 +777,15 @@
         resolvedRecipientProfile = found;
       }
 
-      if (activeShareCloudAction === "live") {
-        await startLiveSessionAsHost(targetScore, resolvedRecipientProfile);
-        return;
-      }
-
       const targetScore =
         typeof window.getSharePdfTargetScore === "function" ? window.getSharePdfTargetScore() : null;
       if (!targetScore || !targetScore.isRealPdf) {
-        setShareLookupFeedback("Solo se pueden enviar archivos PDF reales.", true);
+        setShareLookupFeedback("Solo se pueden compartir archivos PDF reales.", true);
+        return;
+      }
+
+      if (activeShareCloudAction === "live") {
+        await startLiveSessionAsHost(targetScore, resolvedRecipientProfile);
         return;
       }
 
