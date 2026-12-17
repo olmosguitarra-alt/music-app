@@ -15262,7 +15262,8 @@ body.palette-cadenza {
 }
 
 #mode-performer .perf-quick-cut-btn,
-#mode-performer .perf-editor-shortcut {
+#mode-performer .perf-editor-shortcut,
+#mode-performer .perf-share-shortcut {
   pointer-events: auto;
   width: 30px;
   height: 30px;
@@ -15283,19 +15284,22 @@ body.palette-cadenza {
 }
 
 #mode-performer .perf-quick-cut-btn:hover,
-#mode-performer .perf-editor-shortcut:hover {
+#mode-performer .perf-editor-shortcut:hover,
+#mode-performer .perf-share-shortcut:hover {
   background: color-mix(in srgb, var(--accent) 14%, var(--card-bg)) !important;
   border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-border));
   color: var(--accent);
 }
 
 #mode-performer .perf-quick-cut-btn:active,
-#mode-performer .perf-editor-shortcut:active {
+#mode-performer .perf-editor-shortcut:active,
+#mode-performer .perf-share-shortcut:active {
   transform: scale(0.95);
 }
 
 #mode-performer .perf-quick-cut-btn .v-ico,
-#mode-performer .perf-editor-shortcut .v-ico {
+#mode-performer .perf-editor-shortcut .v-ico,
+#mode-performer .perf-share-shortcut .v-ico {
   width: 14.5px;
   height: 14.5px;
   stroke-width: 1.5;
@@ -16151,6 +16155,7 @@ body.palette-cadenza {
 
   #mode-performer .perf-back-btn,
   #mode-performer #btnStudyFullEditor.perf-editor-shortcut,
+  #mode-performer #btnStudySharePdf.perf-share-shortcut,
   #mode-performer #btnStudyQuickPdfEdit.perf-quick-cut-btn {
     width: 28px !important;
     height: 28px !important;
@@ -18791,4 +18796,107 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
     width: 100%;
     justify-content: center;
   }
+}
+
+
+/* ==========================================================================
+   COMPARTIR / EXPORTAR PDF CON ANOTACIONES (POPOVER MINIMALISTA)
+   ========================================================================== */
+.pdf-share-popover {
+  position: fixed;
+  width: min(256px, calc(100vw - 24px));
+  background: var(--card-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 15px;
+  padding: 12px 13px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  z-index: 4550;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pdf-share-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pdf-share-title {
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pdf-share-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: rgba(127, 127, 127, 0.09);
+  cursor: pointer;
+}
+
+.pdf-share-toggle input {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+}
+
+.pdf-share-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pdf-share-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: rgba(127, 127, 127, 0.08);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color 0.16s ease, opacity 0.16s ease;
+}
+
+.pdf-share-action-btn:hover {
+  background: rgba(127, 127, 127, 0.16);
+}
+
+.pdf-share-action-btn.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+
+.pdf-share-action-btn.primary:hover {
+  opacity: 0.92;
+}
+
+.pdf-share-action-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.pdf-share-status {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  text-align: center;
 }

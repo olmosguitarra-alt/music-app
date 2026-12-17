@@ -6251,6 +6251,7 @@ function renderWorkActionsMenuItems(menu, id) {
   const aiHead = buildMonochromeBachHeadSvg();
   const addSvg = `<svg viewBox="0 0 24 24" class="v-ico"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
   const cutSvg = `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="6.5" r="2.5"/><circle cx="5.5" cy="17.5" r="2.5"/><path d="M7.6 7.8 21 18.8"/><path d="M7.6 16.2 21 5.2"/><circle cx="12.4" cy="12" r="0.7" fill="currentColor" stroke="none"/></svg>`;
+  const shareSvg = `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>`;
   const trashSvg = `<svg viewBox="0 0 24 24" class="v-ico"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
 
   menu.classList.remove("is-prog-mode");
@@ -6267,12 +6268,310 @@ function renderWorkActionsMenuItems(menu, id) {
       ${cutSvg}
       <span>Editar PDF</span>
     </button>
+    <button type="button" class="wa-menu-item wa-share-pdf-btn" onclick="openSharePdfFromWorkMenu(event, ${id})">
+      ${shareSvg}
+      <span>Compartir</span>
+    </button>
     <button type="button" class="wa-menu-item wa-danger" onclick="closeWorkActionsMenu(); deleteScoreFromLibrary(${id})">
       ${trashSvg}
       <span>Eliminar</span>
     </button>
   `;
 }
+
+// ==========================================================================
+// COMPARTIR / EXPORTAR PDF REAL CON ANOTACIONES ESTAMPADAS
+// ==========================================================================
+let sharePdfTargetScoreId = null;
+let sharePdfBusy = false;
+
+function openSharePdfFromWorkMenu(e, scoreId) {
+  if (e) e.stopPropagation();
+  const menuEl = document.getElementById("workActionsMenu");
+  const rect = menuEl ? menuEl.getBoundingClientRect() : null;
+  closeWorkActionsMenu();
+  openSharePdfPopover(null, scoreId, rect);
+}
+
+function closeSharePdfPopover() {
+  const pop = document.getElementById("pdfSharePopover");
+  if (pop) pop.classList.add("hidden");
+  sharePdfTargetScoreId = null;
+}
+
+function openSharePdfPopover(e, scoreIdOverride = null, anchorRect = null) {
+  if (e) e.stopPropagation();
+  const pop = document.getElementById("pdfSharePopover");
+  if (!pop) return;
+
+  const target =
+    scoreIdOverride != null
+      ? scores.find((s) => Number(s.id) === Number(scoreIdOverride))
+      : typeof activeScore !== "undefined"
+      ? activeScore
+      : null;
+
+  if (!target) return;
+
+  // Toggle si se pulsa de nuevo el mismo botón
+  if (!pop.classList.contains("hidden") && Number(sharePdfTargetScoreId) === Number(target.id)) {
+    closeSharePdfPopover();
+    return;
+  }
+
+  if (!target.isRealPdf) {
+    showPilotBanner("Esta obra es una demostración interactiva. Importa un PDF real para compartirlo o exportarlo.");
+    return;
+  }
+
+  sharePdfTargetScoreId = Number(target.id);
+  const titleEl = document.getElementById("pdfShareTitle");
+  const annWrap = document.getElementById("pdfShareAnnToggleWrap");
+  const annCheck = document.getElementById("pdfShareIncludeAnnCheck");
+  const statusEl = document.getElementById("pdfShareStatusText");
+
+  const hasAnn = scoreHasStudyAnnotations(target.id);
+  if (titleEl) titleEl.textContent = target.clean || target.title || "Partitura";
+  if (annWrap) annWrap.classList.toggle("hidden", !hasAnn);
+  if (annCheck) annCheck.checked = hasAnn;
+  if (statusEl) {
+    statusEl.textContent = "";
+    statusEl.classList.add("hidden");
+  }
+
+  pop.classList.remove("hidden");
+
+  const refRect = anchorRect || (e && e.currentTarget ? e.currentTarget.getBoundingClientRect() : null);
+  const popW = Math.min(256, window.innerWidth - 24);
+  const popH = Math.max(140, pop.offsetHeight || 160);
+  if (refRect) {
+    const left = Math.max(12, Math.min(window.innerWidth - popW - 12, refRect.left));
+    let top = refRect.bottom + 8;
+    if (top + popH > window.innerHeight - 20) {
+      top = Math.max(12, refRect.top - popH - 8);
+    }
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+  } else {
+    pop.style.left = `${Math.max(12, Math.round((window.innerWidth - popW) / 2))}px`;
+    pop.style.top = `${Math.max(64, Math.round((window.innerHeight - popH) / 2))}px`;
+  }
+}
+
+function dataUrlToUint8Array(dataUrl) {
+  const base64 = String(dataUrl || "").split(",")[1] || "";
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function renderAnnotationsOverlayPngBytes(strokes, molds, pdfPageW, pdfPageH) {
+  const hasStrokes = Array.isArray(strokes) && strokes.length > 0;
+  const hasMolds = Array.isArray(molds) && molds.length > 0;
+  if (!hasStrokes && !hasMolds) return null;
+
+  // Determinar espacio de coordenadas CSS de referencia usado al anotar
+  const wrap = document.getElementById("performerWrap");
+  let refW = wrap && wrap.clientWidth > 120 ? wrap.clientWidth : 0;
+  let refH = wrap && wrap.clientHeight > 120 ? wrap.clientHeight : 0;
+
+  if (!refW || !refH) {
+    const aspect = pdfPageW > 0 && pdfPageH > 0 ? pdfPageW / pdfPageH : 0.707;
+    refH = 920;
+    refW = Math.max(320, Math.round(refH * aspect));
+  }
+
+  // Asegurar que ningún trazo o molde quede recortado si se anotó en otra orientación/pantalla
+  let maxX = refW;
+  let maxY = refH;
+  if (hasStrokes) {
+    for (const s of strokes) {
+      for (const p of s.points || []) {
+        if (p.x > maxX) maxX = p.x + 12;
+        if (p.y > maxY) maxY = p.y + 12;
+      }
+    }
+  }
+  if (hasMolds) {
+    for (const m of molds) {
+      if ((m.x || 0) + 40 > maxX) maxX = (m.x || 0) + 80;
+      if ((m.y || 0) + 28 > maxY) maxY = (m.y || 0) + 40;
+    }
+  }
+  refW = maxX;
+  refH = maxY;
+
+  const scale = 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(refW * scale));
+  canvas.height = Math.max(1, Math.round(refH * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+
+  // 1. Dibujar trazos con la misma función de tinta del visor
+  if (hasStrokes && typeof renderStrokeToCtx === "function") {
+    for (let i = 0; i < strokes.length; i++) {
+      renderStrokeToCtx(ctx, strokes[i]);
+    }
+  }
+
+  // 2. Dibujar sellos y textos editoriales (moldItems)
+  if (hasMolds) {
+    const chosenFont = typeof getSelectedSmartTextFont === "function" ? getSelectedSmartTextFont() : null;
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.textBaseline = "top";
+    for (const item of molds) {
+      if (!item || !item.text) continue;
+      const fSize = Number(item.fontSize) || 17.5;
+      const fStyle = item.fontStyle || (chosenFont && chosenFont.fontStyle) || "normal";
+      const fWeight = item.fontWeight || (chosenFont && chosenFont.fontWeight) || (item.isStamp ? "700" : "500");
+      const fFamily = item.fontFamily || (chosenFont && chosenFont.fontFamily) || "Georgia, serif";
+      ctx.font = `${fStyle} ${fWeight} ${fSize}px ${fFamily}`;
+      ctx.fillStyle = item.color || (typeof inkColor !== "undefined" ? inkColor : "#1b1c1f");
+      ctx.fillText(String(item.text), Number(item.x) || 0, Number(item.y) || 0);
+    }
+    ctx.restore();
+  }
+
+  const dataUrl = canvas.toDataURL("image/png");
+  canvas.width = 0;
+  canvas.height = 0;
+  return dataUrlToUint8Array(dataUrl);
+}
+
+async function buildExportPdfBytesForScore(score, { includeAnnotations = true } = {}) {
+  const baseBytes = score.pdfBytes || (await loadRealPdfBytesFromDb(score.id));
+  if (!baseBytes) {
+    throw new Error("No se encontró el archivo PDF guardado en este dispositivo.");
+  }
+
+  if (!includeAnnotations || !window.PDFLib || !scoreHasStudyAnnotations(score.id)) {
+    return baseBytes.slice(0);
+  }
+
+  const pdfDoc = await window.PDFLib.PDFDocument.load(baseBytes.slice(0));
+  const pages = pdfDoc.getPages();
+  let stampedAny = false;
+
+  for (let i = 0; i < pages.length; i++) {
+    const pNum = i + 1;
+    const key = `${score.id}:${pNum}`;
+    const strokes = (typeof studyPageStrokes === "object" && studyPageStrokes && studyPageStrokes[key]) || [];
+    const molds = (typeof studyPageMoldItems === "object" && studyPageMoldItems && studyPageMoldItems[key]) || [];
+    if (strokes.length === 0 && molds.length === 0) continue;
+
+    const page = pages[i];
+    const { width, height } = page.getSize();
+    const pngBytes = renderAnnotationsOverlayPngBytes(strokes, molds, width, height);
+    if (!pngBytes) continue;
+
+    const pngImage = await pdfDoc.embedPng(pngBytes);
+    page.drawImage(pngImage, {
+      x: 0,
+      y: 0,
+      width,
+      height
+    });
+    stampedAny = true;
+  }
+
+  return stampedAny ? await pdfDoc.save() : baseBytes.slice(0);
+}
+
+function triggerPdfBlobDownload(uint8, filename) {
+  const blob = new Blob([uint8], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+async function executeShareOrDownloadPdf(mode = "share") {
+  if (sharePdfBusy || sharePdfTargetScoreId == null) return;
+  const target = scores.find((s) => Number(s.id) === Number(sharePdfTargetScoreId));
+  if (!target) {
+    closeSharePdfPopover();
+    return;
+  }
+
+  const includeAnnotations = Boolean(document.getElementById("pdfShareIncludeAnnCheck")?.checked);
+  const hasAnn = scoreHasStudyAnnotations(target.id);
+  const willStamp = includeAnnotations && hasAnn;
+
+  const shareBtn = document.getElementById("btnPdfShareNative");
+  const dlBtn = document.getElementById("btnPdfShareDownload");
+  const statusEl = document.getElementById("pdfShareStatusText");
+
+  sharePdfBusy = true;
+  if (shareBtn) shareBtn.disabled = true;
+  if (dlBtn) dlBtn.disabled = true;
+  if (statusEl) {
+    statusEl.textContent = willStamp ? "Preparando PDF con anotaciones..." : "Preparando PDF...";
+    statusEl.classList.remove("hidden");
+  }
+
+  try {
+    const outBytes = await buildExportPdfBytesForScore(target, { includeAnnotations: willStamp });
+    const rawBase = String(target.clean || target.title || "Partitura")
+      .replace(/[\\/:*?"<>|]+/g, " ")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    const filename = `${rawBase || "Partitura"}${willStamp ? " (anotado)" : ""}.pdf`;
+
+    if (mode === "share" && typeof navigator.share === "function") {
+      const pdfFile = new File([outBytes], filename, { type: "application/pdf" });
+      if (typeof navigator.canShare === "function" && navigator.canShare({ files: [pdfFile] })) {
+        try {
+          await navigator.share({
+            files: [pdfFile],
+            title: target.clean || target.title || "Partitura Cadenza"
+          });
+          closeSharePdfPopover();
+          return;
+        } catch (shareErr) {
+          if (shareErr && shareErr.name === "AbortError") {
+            closeSharePdfPopover();
+            return;
+          }
+          // Si el share nativo falla, caer a descarga directa
+        }
+      }
+    }
+
+    triggerPdfBlobDownload(outBytes, filename);
+    closeSharePdfPopover();
+    showPilotBanner(
+      willStamp ? `✓ PDF guardado con anotaciones (${filename}).` : `✓ PDF guardado (${filename}).`,
+      { duration: 4500 }
+    );
+  } catch (err) {
+    console.warn("Error exportando/compartiendo PDF:", err);
+    if (statusEl) {
+      statusEl.textContent = err?.message || "No se pudo generar el PDF.";
+      statusEl.classList.remove("hidden");
+    }
+  } finally {
+    sharePdfBusy = false;
+    if (shareBtn) shareBtn.disabled = false;
+    if (dlBtn) dlBtn.disabled = false;
+  }
+}
+
+document.addEventListener("click", (e) => {
+  const pop = document.getElementById("pdfSharePopover");
+  if (!pop || pop.classList.contains("hidden")) return;
+  if (pop.contains(e.target) || e.target.closest("#btnStudySharePdf")) return;
+  closeSharePdfPopover();
+});
 
 function returnToWorkActionsMenu(e) {
   if (e) e.stopPropagation();
