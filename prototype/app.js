@@ -6325,6 +6325,8 @@ function openSharePdfPopover(e, scoreIdOverride = null, anchorRect = null) {
   }
 
   sharePdfTargetScoreId = Number(target.id);
+  document.getElementById("pdfShareMainView")?.classList.remove("hidden");
+  document.getElementById("pdfShareUserView")?.classList.add("hidden");
   const titleEl = document.getElementById("pdfShareTitle");
   const annWrap = document.getElementById("pdfShareAnnToggleWrap");
   const annCheck = document.getElementById("pdfShareIncludeAnnCheck");
@@ -6565,6 +6567,11 @@ async function executeShareOrDownloadPdf(mode = "share") {
     if (dlBtn) dlBtn.disabled = false;
   }
 }
+
+window.getSharePdfTargetScore = function () {
+  if (sharePdfTargetScoreId == null) return null;
+  return scores.find((s) => Number(s.id) === Number(sharePdfTargetScoreId)) || null;
+};
 
 document.addEventListener("click", (e) => {
   const pop = document.getElementById("pdfSharePopover");

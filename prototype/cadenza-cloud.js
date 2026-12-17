@@ -7,12 +7,24 @@
   const RECENT_CONTACTS_KEY = "cadenza_cloud_recent_contacts_v1";
   const USERNAME_REGEX = /^[a-z0-9._]{3,24}$/;
 
+  const STORAGE_BUCKET = "cadenza-transfers";
+
   let sbClient = null;
   let currentUser = null;
   let currentProfile = null;
   let authMode = "login"; // 'login' | 'signup' | 'username'
   let authBusy = false;
   let pendingPostAuthAction = null;
+
+  // Estado de Fase 2: Enviar a usuario + Recepción instantánea
+  let activeShareCloudAction = "send"; // 'send' | 'live'
+  let resolvedRecipientProfile = null;
+  let lookupDebounceTimer = null;
+  let sendTransferBusy = false;
+  let incomingTransferQueue = [];
+  let incomingToastBusy = false;
+  let incomingTransfersChannel = null;
+  const senderProfileCache = new Map();
 
   function getSupabaseClient() {
     if (sbClient) return sbClient;
@@ -114,16 +126,26 @@
       currentUser = data?.session?.user || null;
       if (currentUser) {
         await loadCurrentUserProfile();
+        startIncomingTransfersSubscription();
+        fetchPendingIncomingTransfers();
       } else {
         currentProfile = null;
         renderSettingsAccountWidget();
       }
 
       sb.auth.onAuthStateChange(async (_event, session) => {
+        const prevUid = currentUser?.id || null;
         currentUser = session?.user || null;
         if (currentUser) {
           await loadCurrentUserProfile();
+          if (currentUser.id !== prevUid || !incomingTransfersChannel) {
+            startIncomingTransfersSubscription();
+            fetchPendingIncomingTransfers();
+          }
         } else {
+          stopIncomingTransfersSubscription();
+          incomingTransferQueue = [];
+          renderIncomingTransferToast();
           currentProfile = null;
           renderSettingsAccountWidget();
         }
@@ -353,6 +375,9 @@
 
   async function signOutCadenzaCloud() {
     const sb = getSupabaseClient();
+    stopIncomingTransfersSubscription();
+    incomingTransferQueue = [];
+    renderIncomingTransferToast();
     if (!sb) return;
     try {
       await sb.auth.signOut();
@@ -400,27 +425,556 @@
     } catch (_) {}
   }
 
+  // ========================================================================
+  // FASE 2: ENVIAR A USUARIO + RECEPCIÓN INSTANTÁNEA (GUARDAR / OMITIR)
+  // ========================================================================
+  function showSharePdfMainView() {
+    document.getElementById("pdfShareUserView")?.classList.add("hidden");
+    document.getElementById("pdfShareMainView")?.classList.remove("hidden");
+  }
+
+  function setShareLookupFeedback(msg, isError = false) {
+    const el = document.getElementById("pdfShareLookupMsg");
+    if (!el) return;
+    if (!msg) {
+      el.textContent = "";
+      el.classList.add("hidden");
+      el.classList.remove("is-error");
+      return;
+    }
+    el.textContent = msg;
+    el.classList.toggle("is-error", Boolean(isError));
+    el.classList.remove("hidden");
+  }
+
+  function renderShareRecentChips() {
+    const wrap = document.getElementById("pdfShareRecentChips");
+    if (!wrap) return;
+    const contacts = getRecentCadenzaContacts();
+    if (contacts.length === 0) {
+      wrap.innerHTML = "";
+      wrap.classList.add("hidden");
+      return;
+    }
+    wrap.innerHTML = contacts
+      .map(
+        (c) =>
+          `<button type="button" class="pdf-share-recent-chip" onclick="selectRecentRecipientChip('${String(c.username).replace(/'/g, "")}')">@${c.username}</button>`
+      )
+      .join("");
+    wrap.classList.remove("hidden");
+  }
+
+  function openShareToUserView(actionKey = "send") {
+    activeShareCloudAction = actionKey === "live" ? "live" : "send";
+    resolvedRecipientProfile = null;
+
+    const titleEl = document.getElementById("pdfShareUserViewTitle");
+    const submitBtn = document.getElementById("btnPdfShareSendNow");
+    const inp = document.getElementById("pdfShareRecipientInput");
+
+    if (titleEl) {
+      titleEl.textContent =
+        activeShareCloudAction === "live" ? "Anotaciones en vivo" : "Enviar a usuario";
+    }
+    if (submitBtn) {
+      submitBtn.textContent = activeShareCloudAction === "live" ? "Invitar a sesión" : "Enviar";
+      submitBtn.disabled = true;
+    }
+    if (inp) inp.value = "";
+    setShareLookupFeedback("");
+    renderShareRecentChips();
+
+    document.getElementById("pdfShareMainView")?.classList.add("hidden");
+    document.getElementById("pdfShareUserView")?.classList.remove("hidden");
+    setTimeout(() => inp?.focus(), 30);
+  }
+
+  function selectRecentRecipientChip(username) {
+    const inp = document.getElementById("pdfShareRecipientInput");
+    if (inp) {
+      inp.value = username;
+      onShareRecipientInputChanged(username, true);
+    }
+  }
+
+  function onShareRecipientInputChanged(rawVal, immediate = false) {
+    const clean = sanitizeUsername(rawVal);
+    resolvedRecipientProfile = null;
+    const submitBtn = document.getElementById("btnPdfShareSendNow");
+    if (submitBtn) submitBtn.disabled = true;
+
+    if (lookupDebounceTimer) {
+      clearTimeout(lookupDebounceTimer);
+      lookupDebounceTimer = null;
+    }
+
+    if (!clean) {
+      setShareLookupFeedback("");
+      return;
+    }
+    if (clean.length < 3) {
+      setShareLookupFeedback("Escribe al menos 3 caracteres.");
+      return;
+    }
+    if (!isValidUsername(clean)) {
+      setShareLookupFeedback("Solo letras, números, punto o guion bajo.", true);
+      return;
+    }
+    if (currentProfile?.username && clean === currentProfile.username) {
+      setShareLookupFeedback("Ese es tu propio @usuario.", true);
+      return;
+    }
+
+    const runLookup = async () => {
+      setShareLookupFeedback("Buscando...");
+      const found = await lookupCadenzaUserByUsername(clean);
+      const currentInput = sanitizeUsername(document.getElementById("pdfShareRecipientInput")?.value || "");
+      if (currentInput !== clean) return;
+
+      if (!found) {
+        resolvedRecipientProfile = null;
+        setShareLookupFeedback(`No existe @${clean} en Cadenza.`, true);
+        if (submitBtn) submitBtn.disabled = true;
+        return;
+      }
+      if (currentUser && found.id === currentUser.id) {
+        resolvedRecipientProfile = null;
+        setShareLookupFeedback("Ese es tu propio @usuario.", true);
+        if (submitBtn) submitBtn.disabled = true;
+        return;
+      }
+
+      resolvedRecipientProfile = found;
+      const label = found.display_name && found.display_name !== found.username
+        ? `✓ ${found.display_name} (@${found.username})`
+        : `✓ @${found.username}`;
+      setShareLookupFeedback(label, false);
+      if (submitBtn) submitBtn.disabled = false;
+    };
+
+    if (immediate) runLookup();
+    else lookupDebounceTimer = setTimeout(runLookup, 260);
+  }
+
+  function collectEditableAnnotationsForScore(scoreId) {
+    const prefix = `${Number(scoreId)}:`;
+    const strokesByPage = {};
+    const moldsByPage = {};
+    let hasAny = false;
+
+    if (typeof studyPageStrokes === "object" && studyPageStrokes) {
+      Object.keys(studyPageStrokes).forEach((k) => {
+        if (k.startsWith(prefix) && Array.isArray(studyPageStrokes[k]) && studyPageStrokes[k].length > 0) {
+          const p = k.slice(prefix.length);
+          strokesByPage[p] = studyPageStrokes[k];
+          hasAny = true;
+        }
+      });
+    }
+
+    if (typeof studyPageMoldItems === "object" && studyPageMoldItems) {
+      Object.keys(studyPageMoldItems).forEach((k) => {
+        if (k.startsWith(prefix) && Array.isArray(studyPageMoldItems[k]) && studyPageMoldItems[k].length > 0) {
+          const p = k.slice(prefix.length);
+          moldsByPage[p] = studyPageMoldItems[k];
+          hasAny = true;
+        }
+      });
+    }
+
+    if (!hasAny) return null;
+    return { strokesByPage, moldsByPage };
+  }
+
+  function applyIncomingAnnotationsToScore(newScoreId, annotationsJson) {
+    if (!annotationsJson || typeof annotationsJson !== "object") return;
+    let changed = false;
+
+    if (annotationsJson.strokesByPage && typeof studyPageStrokes === "object") {
+      Object.entries(annotationsJson.strokesByPage).forEach(([p, arr]) => {
+        if (Array.isArray(arr) && arr.length > 0) {
+          studyPageStrokes[`${newScoreId}:${p}`] = JSON.parse(JSON.stringify(arr));
+          changed = true;
+        }
+      });
+    }
+
+    if (annotationsJson.moldsByPage && typeof studyPageMoldItems === "object") {
+      Object.entries(annotationsJson.moldsByPage).forEach(([p, arr]) => {
+        if (Array.isArray(arr) && arr.length > 0) {
+          studyPageMoldItems[`${newScoreId}:${p}`] = JSON.parse(JSON.stringify(arr));
+          changed = true;
+        }
+      });
+    }
+
+    if (changed && typeof persistStudyAnnotationsToStorage === "function") {
+      persistStudyAnnotationsToStorage();
+    }
+  }
+
+  async function submitShareToUserForm(e) {
+    if (e) e.preventDefault();
+    if (sendTransferBusy) return;
+
+    const sb = getSupabaseClient();
+    if (!sb || !currentUser || !currentProfile?.username) {
+      openCadenzaAuthModal("login");
+      return;
+    }
+
+    const rawInput = document.getElementById("pdfShareRecipientInput")?.value || "";
+    const clean = sanitizeUsername(rawInput);
+    if (!resolvedRecipientProfile || resolvedRecipientProfile.username !== clean) {
+      const found = await lookupCadenzaUserByUsername(clean);
+      if (!found || found.id === currentUser.id) {
+        setShareLookupFeedback("Ingresa un @usuario válido de Cadenza.", true);
+        return;
+      }
+      resolvedRecipientProfile = found;
+    }
+
+    if (activeShareCloudAction === "live") {
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner("Anotaciones en vivo se activará en la siguiente fase (Fase 3).");
+      }
+      if (typeof closeSharePdfPopover === "function") closeSharePdfPopover();
+      return;
+    }
+
+    const targetScore =
+      typeof window.getSharePdfTargetScore === "function" ? window.getSharePdfTargetScore() : null;
+    if (!targetScore || !targetScore.isRealPdf) {
+      setShareLookupFeedback("Solo se pueden enviar archivos PDF reales.", true);
+      return;
+    }
+
+    const submitBtn = document.getElementById("btnPdfShareSendNow");
+    sendTransferBusy = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Enviando...";
+    }
+    setShareLookupFeedback("Subiendo partitura...");
+
+    try {
+      const pdfBytes =
+        targetScore.pdfBytes ||
+        (typeof loadRealPdfBytesFromDb === "function"
+          ? await loadRealPdfBytesFromDb(targetScore.id)
+          : null);
+
+      if (!pdfBytes || pdfBytes.byteLength === 0) {
+        throw new Error("No se encontró el archivo PDF en este dispositivo.");
+      }
+
+      const includeAnn = Boolean(document.getElementById("pdfShareIncludeAnnCheck")?.checked);
+      const annotationsPayload = includeAnn ? collectEditableAnnotationsForScore(targetScore.id) : null;
+
+      const safeFileSlug = String(targetScore.clean || targetScore.title || "partitura")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9._-]+/g, "_")
+        .slice(0, 64);
+      const storagePath = `${currentUser.id}/${resolvedRecipientProfile.id}/${Date.now()}_${safeFileSlug || "partitura"}.pdf`;
+
+      const pdfBlob = new Blob([pdfBytes], { type: "application/pdf" });
+      const { error: uploadErr } = await sb.storage
+        .from(STORAGE_BUCKET)
+        .upload(storagePath, pdfBlob, {
+          contentType: "application/pdf",
+          upsert: false
+        });
+
+      if (uploadErr) {
+        throw new Error(uploadErr.message || "No se pudo subir el PDF.");
+      }
+
+      const { error: insertErr } = await sb.from("pdf_transfers").insert({
+        sender_id: currentUser.id,
+        recipient_id: resolvedRecipientProfile.id,
+        score_title: targetScore.clean || targetScore.title || "Partitura",
+        composer: targetScore.composer || "",
+        file_path: storagePath,
+        file_size: pdfBytes.byteLength,
+        page_count: targetScore.pageCount || 1,
+        has_annotations: Boolean(annotationsPayload),
+        annotations_json: annotationsPayload,
+        status: "pending"
+      });
+
+      if (insertErr) {
+        // Limpiar archivo si falló el registro en tabla
+        sb.storage.from(STORAGE_BUCKET).remove([storagePath]).catch(() => {});
+        throw new Error(insertErr.message || "No se pudo registrar el envío.");
+      }
+
+      rememberCadenzaContact(resolvedRecipientProfile);
+      const sentTo = resolvedRecipientProfile.username;
+      if (typeof closeSharePdfPopover === "function") closeSharePdfPopover();
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(`✓ "${targetScore.clean || targetScore.title}" enviada a @${sentTo}.`);
+      }
+    } catch (err) {
+      setShareLookupFeedback(err?.message || "No se pudo enviar la partitura.", true);
+    } finally {
+      sendTransferBusy = false;
+      if (submitBtn) {
+        submitBtn.textContent = "Enviar";
+        submitBtn.disabled = !resolvedRecipientProfile;
+      }
+    }
+  }
+
+  async function resolveSenderProfile(senderId) {
+    if (!senderId) return { username: "usuario", display_name: "Un músico" };
+    if (senderProfileCache.has(senderId)) return senderProfileCache.get(senderId);
+    const sb = getSupabaseClient();
+    if (!sb) return { username: "usuario", display_name: "Un músico" };
+    try {
+      const { data } = await sb
+        .from("profiles")
+        .select("id, username, display_name")
+        .eq("id", senderId)
+        .maybeSingle();
+      if (data) {
+        senderProfileCache.set(senderId, data);
+        return data;
+      }
+    } catch (_) {}
+    return { username: "usuario", display_name: "Un músico" };
+  }
+
+  async function enqueueIncomingTransfer(row) {
+    if (!row || !row.id || row.status !== "pending") return;
+    if (incomingTransferQueue.some((item) => item.id === row.id)) return;
+    const sender = await resolveSenderProfile(row.sender_id);
+    incomingTransferQueue.push({ ...row, _sender: sender });
+    renderIncomingTransferToast();
+  }
+
+  async function fetchPendingIncomingTransfers() {
+    const sb = getSupabaseClient();
+    if (!sb || !currentUser) return;
+    try {
+      const { data, error } = await sb
+        .from("pdf_transfers")
+        .select("*")
+        .eq("recipient_id", currentUser.id)
+        .eq("status", "pending")
+        .order("created_at", { ascending: true })
+        .limit(10);
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          await enqueueIncomingTransfer(row);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function startIncomingTransfersSubscription() {
+    const sb = getSupabaseClient();
+    if (!sb || !currentUser) return;
+    stopIncomingTransfersSubscription();
+
+    incomingTransfersChannel = sb
+      .channel(`cadenza-transfers-${currentUser.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "pdf_transfers",
+          filter: `recipient_id=eq.${currentUser.id}`
+        },
+        (payload) => {
+          if (payload?.new) {
+            enqueueIncomingTransfer(payload.new);
+          }
+        }
+      )
+      .subscribe();
+  }
+
+  function stopIncomingTransfersSubscription() {
+    const sb = getSupabaseClient();
+    if (sb && incomingTransfersChannel) {
+      try {
+        sb.removeChannel(incomingTransfersChannel);
+      } catch (_) {}
+    }
+    incomingTransfersChannel = null;
+  }
+
+  function renderIncomingTransferToast() {
+    const toast = document.getElementById("cadenzaIncomingToast");
+    if (!toast) return;
+    if (incomingTransferQueue.length === 0) {
+      toast.classList.add("hidden");
+      return;
+    }
+
+    const current = incomingTransferQueue[0];
+    const senderLabel = current._sender?.username ? `@${current._sender.username}` : "Un músico";
+    const titleEl = document.getElementById("cadenzaIncomingTitle");
+    const metaEl = document.getElementById("cadenzaIncomingMeta");
+    const acceptBtn = document.getElementById("btnIncomingAccept");
+    const dismissBtn = document.getElementById("btnIncomingDismiss");
+
+    if (titleEl) {
+      titleEl.textContent = `${senderLabel} te envió «${current.score_title}»`;
+    }
+    if (metaEl) {
+      const sizeStr =
+        typeof formatStorageBytes === "function" ? formatStorageBytes(current.file_size || 0) : "";
+      const parts = [
+        sizeStr,
+        current.has_annotations ? "✎ Con anotaciones" : "",
+        incomingTransferQueue.length > 1 ? `1 de ${incomingTransferQueue.length}` : ""
+      ].filter(Boolean);
+      metaEl.textContent = parts.join(" · ");
+    }
+    if (acceptBtn) {
+      acceptBtn.disabled = incomingToastBusy;
+      acceptBtn.textContent = incomingToastBusy ? "Guardando..." : "Guardar";
+    }
+    if (dismissBtn) {
+      dismissBtn.disabled = incomingToastBusy;
+    }
+
+    toast.classList.remove("hidden");
+  }
+
+  async function acceptIncomingPdfTransfer() {
+    if (incomingToastBusy || incomingTransferQueue.length === 0) return;
+    const sb = getSupabaseClient();
+    const item = incomingTransferQueue[0];
+    if (!sb || !item) return;
+
+    incomingToastBusy = true;
+    renderIncomingTransferToast();
+
+    try {
+      // 1. Verificar cuota antes de descargar/guardar
+      if (typeof checkStorageBeforePdfSave === "function" && item.file_size) {
+        const preCheck = await checkStorageBeforePdfSave(item.file_size, item.score_title);
+        if (!preCheck.ok) {
+          throw new Error(preCheck.message);
+        }
+      }
+
+      // 2. Descargar PDF desde Storage privado
+      const { data: blob, error: dlErr } = await sb.storage
+        .from(STORAGE_BUCKET)
+        .download(item.file_path);
+      if (dlErr || !blob) {
+        throw new Error("El archivo ya no está disponible o expiró.");
+      }
+
+      const uint8 = new Uint8Array(await blob.arrayBuffer());
+      const inspection =
+        typeof inspectPdfBytesForImport === "function"
+          ? await inspectPdfBytesForImport(uint8)
+          : { ok: true, numPages: item.page_count || 1, thumbUrl: null };
+      if (!inspection.ok) {
+        throw new Error(inspection.errorMessage || "El PDF recibido está dañado.");
+      }
+
+      const contentHash =
+        typeof computePdfContentHash === "function" ? await computePdfContentHash(uint8) : "";
+      const inferred =
+        typeof inferMusicMetadataFromFilename === "function"
+          ? inferMusicMetadataFromFilename(`${item.score_title}.pdf`)
+          : { composer: item.composer || "Compositor por clasificar", period: "Siglo XX", group: "Guitarra Sola", aiData: {} };
+
+      const newId =
+        typeof generateUniqueScoreId === "function" ? generateUniqueScoreId() : Date.now();
+      const numPages = inspection.numPages || item.page_count || 1;
+      const senderHandle = item._sender?.username ? `@${item._sender.username}` : "otro usuario";
+
+      const newScore = {
+        id: newId,
+        title: item.score_title,
+        clean: item.score_title,
+        rawFilename: `${item.score_title}.pdf`,
+        subtitle: `Recibido de ${senderHandle}`,
+        composer: item.composer || inferred.composer,
+        period: inferred.period,
+        group: inferred.group,
+        program: "Recibidos en Cadenza",
+        pages: `${numPages} ${numPages === 1 ? "pág." : "págs."}`,
+        pageCount: numPages,
+        tuning: "PDF Real",
+        raw: false,
+        isRealPdf: true,
+        hasPdfBlob: true,
+        fileSize: uint8.byteLength,
+        contentHash,
+        thumbDataUrl: inspection.thumbUrl || null,
+        aiData: inferred.aiData
+      };
+
+      await saveRealPdfToDb(newScore, uint8);
+      scores.unshift(newScore);
+
+      if (item.has_annotations && item.annotations_json) {
+        applyIncomingAnnotationsToScore(newId, item.annotations_json);
+      }
+
+      // 3. Marcar como aceptado y limpiar archivo temporal de Storage
+      await sb.from("pdf_transfers").update({ status: "accepted" }).eq("id", item.id);
+      sb.storage.from(STORAGE_BUCKET).remove([item.file_path]).catch(() => {});
+
+      incomingTransferQueue.shift();
+      if (typeof refreshDynamicLibraryFilters === "function") refreshDynamicLibraryFilters();
+      if (typeof renderLibrary === "function") renderLibrary();
+      if (typeof renderSetlistDrawer === "function") renderSetlistDrawer();
+      if (typeof refreshSettingsStorageWidget === "function") refreshSettingsStorageWidget();
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(`✓ "${item.score_title}" guardada en tu biblioteca.`);
+      }
+    } catch (err) {
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(err?.message || "No se pudo guardar la partitura recibida.", { duration: 7500 });
+      }
+    } finally {
+      incomingToastBusy = false;
+      renderIncomingTransferToast();
+    }
+  }
+
+  async function dismissIncomingPdfTransfer() {
+    if (incomingToastBusy || incomingTransferQueue.length === 0) return;
+    const sb = getSupabaseClient();
+    const item = incomingTransferQueue.shift();
+    renderIncomingTransferToast();
+    if (!sb || !item) return;
+
+    try {
+      await sb.from("pdf_transfers").update({ status: "dismissed" }).eq("id", item.id);
+      sb.storage.from(STORAGE_BUCKET).remove([item.file_path]).catch(() => {});
+    } catch (_) {}
+  }
+
   function handleShareCloudOptionClick(featureKey) {
-    if (typeof closeSharePdfPopover === "function") closeSharePdfPopover();
     if (!currentUser || !currentProfile?.username) {
+      if (typeof closeSharePdfPopover === "function") closeSharePdfPopover();
       openCadenzaAuthModal("login", () => {
         if (typeof showPilotBanner === "function") {
-          showPilotBanner(
-            featureKey === "live"
-              ? "Cuenta lista. En la siguiente fase activaremos Anotaciones en vivo."
-              : "Cuenta lista. En la siguiente fase activaremos Enviar a usuario."
-          );
+          showPilotBanner(`✓ Cuenta lista (@${currentProfile.username}). Vuelve a tocar Compartir para continuar.`);
         }
       });
       return;
     }
-    if (typeof showPilotBanner === "function") {
-      showPilotBanner(
-        featureKey === "live"
-          ? `Sesión lista (@${currentProfile.username}). Siguiente paso: activar Anotaciones en vivo.`
-          : `Sesión lista (@${currentProfile.username}). Siguiente paso: activar Enviar a usuario.`
-      );
+
+    if (featureKey === "send") {
+      openShareToUserView("send");
+      return;
     }
+
+    // Fase 3: Anotaciones en vivo
+    openShareToUserView("live");
   }
 
   // Exponer API pública limpia para app.js e index.html
@@ -441,6 +995,12 @@
   window.submitCadenzaAuthForm = submitCadenzaAuthForm;
   window.signOutCadenzaCloud = signOutCadenzaCloud;
   window.handleShareCloudOptionClick = handleShareCloudOptionClick;
+  window.showSharePdfMainView = showSharePdfMainView;
+  window.onShareRecipientInputChanged = onShareRecipientInputChanged;
+  window.selectRecentRecipientChip = selectRecentRecipientChip;
+  window.submitShareToUserForm = submitShareToUserForm;
+  window.acceptIncomingPdfTransfer = acceptIncomingPdfTransfer;
+  window.dismissIncomingPdfTransfer = dismissIncomingPdfTransfer;
 
   window.addEventListener("DOMContentLoaded", () => {
     initCadenzaCloud();

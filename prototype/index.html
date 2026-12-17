@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=142" />
+  <link rel="manifest" href="manifest.json?v=143" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236b172b'/%3E%3Cpath d='M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4' stroke='%23f7efe7' stroke-opacity='.45' stroke-width='1.5' fill='none'/%3E%3Ctext x='18' y='45' font-family='Georgia,serif' font-size='38' fill='%23fcf8f4'%3EC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=142" />
+  <link rel="stylesheet" href="styles.css?v=143" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -1592,7 +1592,7 @@
     <div class="settings-section">
       <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
       <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V142 (Network-First)</span>
+        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V143 (Network-First)</span>
         <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
           <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Instalar Cadenza en este dispositivo</span>
@@ -1989,36 +1989,72 @@
     </div>
   </div>
 
-  <!-- POPOVER MINIMALISTA PARA COMPARTIR / EXPORTAR PDF CON ANOTACIONES -->
+  <!-- POPOVER MINIMALISTA PARA COMPARTIR / EXPORTAR / ENVIAR A USUARIO -->
   <div class="pdf-share-popover hidden" id="pdfSharePopover" role="dialog" aria-label="Compartir PDF" onclick="event.stopPropagation()">
-    <div class="pdf-share-head">
-      <span class="pdf-share-title" id="pdfShareTitle">Partitura</span>
-      <button type="button" class="btn-bare-x" onclick="closeSharePdfPopover()" aria-label="Cerrar">✕</button>
+    <!-- Vista 1: Opciones principales de Compartir -->
+    <div id="pdfShareMainView" class="pdf-share-view">
+      <div class="pdf-share-head">
+        <span class="pdf-share-title" id="pdfShareTitle">Partitura</span>
+        <button type="button" class="btn-bare-x" onclick="closeSharePdfPopover()" aria-label="Cerrar">✕</button>
+      </div>
+      <label class="pdf-share-toggle hidden" id="pdfShareAnnToggleWrap">
+        <input type="checkbox" id="pdfShareIncludeAnnCheck" checked />
+        <span>Incluir anotaciones</span>
+      </label>
+      <div class="pdf-share-actions">
+        <button type="button" class="pdf-share-action-btn primary" id="btnPdfShareNative" onclick="executeShareOrDownloadPdf('share')">
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>Compartir</span>
+        </button>
+        <button type="button" class="pdf-share-action-btn" id="btnPdfShareDownload" onclick="executeShareOrDownloadPdf('download')">
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Guardar PDF</span>
+        </button>
+        <div class="pdf-share-divider" role="separator"></div>
+        <button type="button" class="pdf-share-action-btn" id="btnPdfShareToUser" onclick="handleShareCloudOptionClick('send')">
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 21 15 17 19"/><line x1="21" y1="15" x2="14" y2="15"/></svg>
+          <span>Enviar a usuario</span>
+        </button>
+        <button type="button" class="pdf-share-action-btn" id="btnPdfShareLive" onclick="handleShareCloudOptionClick('live')">
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/><circle cx="19" cy="19" r="2.2" fill="currentColor" stroke="none"/></svg>
+          <span>Anotaciones en vivo</span>
+        </button>
+      </div>
+      <span class="pdf-share-status hidden" id="pdfShareStatusText"></span>
     </div>
-    <label class="pdf-share-toggle hidden" id="pdfShareAnnToggleWrap">
-      <input type="checkbox" id="pdfShareIncludeAnnCheck" checked />
-      <span>Incluir anotaciones</span>
-    </label>
-    <div class="pdf-share-actions">
-      <button type="button" class="pdf-share-action-btn primary" id="btnPdfShareNative" onclick="executeShareOrDownloadPdf('share')">
-        <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-        <span>Compartir</span>
-      </button>
-      <button type="button" class="pdf-share-action-btn" id="btnPdfShareDownload" onclick="executeShareOrDownloadPdf('download')">
-        <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span>Guardar PDF</span>
-      </button>
-      <div class="pdf-share-divider" role="separator"></div>
-      <button type="button" class="pdf-share-action-btn" id="btnPdfShareToUser" onclick="handleShareCloudOptionClick('send')">
-        <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 21 15 17 19"/><line x1="21" y1="15" x2="14" y2="15"/></svg>
-        <span>Enviar a usuario</span>
-      </button>
-      <button type="button" class="pdf-share-action-btn" id="btnPdfShareLive" onclick="handleShareCloudOptionClick('live')">
-        <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/><circle cx="19" cy="19" r="2.2" fill="currentColor" stroke="none"/></svg>
-        <span>Anotaciones en vivo</span>
-      </button>
+
+    <!-- Vista 2: Seleccionar @usuario para Enviar o Invitar -->
+    <form id="pdfShareUserView" class="pdf-share-view hidden" onsubmit="submitShareToUserForm(event)">
+      <div class="pdf-share-head">
+        <button type="button" class="pdf-share-back-btn" onclick="showSharePdfMainView()" aria-label="Volver">
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <span class="pdf-share-title" id="pdfShareUserViewTitle">Enviar a usuario</span>
+        <button type="button" class="btn-bare-x" onclick="closeSharePdfPopover()" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="cadenza-at-input-wrap">
+        <span class="cadenza-at-prefix">@</span>
+        <input type="text" id="pdfShareRecipientInput" class="pdf-submodal-input cadenza-at-input" placeholder="nombre.usuario" autocomplete="off" maxlength="24" oninput="onShareRecipientInputChanged(this.value)" />
+      </div>
+      <span class="pdf-share-lookup-msg hidden" id="pdfShareLookupMsg"></span>
+      <div class="pdf-share-recents hidden" id="pdfShareRecentChips"></div>
+      <button type="submit" class="pdf-share-action-btn primary" id="btnPdfShareSendNow" disabled>Enviar</button>
+    </form>
+  </div>
+
+  <!-- AVISO INSTANTÁNEO DISCRETO DE PARTITURA RECIBIDA (FASE 2: GUARDAR / OMITIR) -->
+  <div class="cadenza-incoming-toast hidden" id="cadenzaIncomingToast" role="status" aria-live="polite">
+    <div class="cadenza-inc-ico" aria-hidden="true">
+      <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="12" x2="12" y2="18"/><polyline points="9 15 12 18 15 15"/></svg>
     </div>
-    <span class="pdf-share-status hidden" id="pdfShareStatusText"></span>
+    <div class="cadenza-inc-body">
+      <div class="cadenza-inc-title" id="cadenzaIncomingTitle">Nueva partitura recibida</div>
+      <div class="cadenza-inc-meta" id="cadenzaIncomingMeta"></div>
+    </div>
+    <div class="cadenza-inc-actions">
+      <button type="button" class="cadenza-inc-btn" id="btnIncomingDismiss" onclick="dismissIncomingPdfTransfer()">Omitir</button>
+      <button type="button" class="cadenza-inc-btn primary" id="btnIncomingAccept" onclick="acceptIncomingPdfTransfer()">Guardar</button>
+    </div>
   </div>
 
   <!-- MODAL MINIMALISTA DE CUENTA Y @USUARIO (FASE 1 CADENZA CLOUD) -->
@@ -2070,7 +2106,7 @@
     <span class="pdf-loading-text">Cargando...</span>
   </div>
 
-  <script src="app.js?v=142"></script>
-  <script src="cadenza-cloud.js?v=142"></script>
+  <script src="app.js?v=143"></script>
+  <script src="cadenza-cloud.js?v=143"></script>
 </body>
 </html>

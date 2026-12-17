@@ -19007,3 +19007,162 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   color: #e06c64;
   background: rgba(201, 82, 74, 0.14);
 }
+
+
+/* ==========================================================================
+   CADENZA CLOUD — FASE 2: ENVIAR A USUARIO Y AVISO INSTANTÁNEO
+   ========================================================================== */
+.pdf-share-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pdf-share-back-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pdf-share-back-btn:hover {
+  background: rgba(127, 127, 127, 0.14);
+  color: var(--text-primary);
+}
+
+.pdf-share-lookup-msg {
+  font-size: 0.75rem;
+  color: var(--accent);
+  line-height: 1.3;
+  margin-top: -4px;
+}
+
+.pdf-share-lookup-msg.is-error {
+  color: #e06c64;
+}
+
+.pdf-share-recents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pdf-share-recent-chip {
+  font-size: 0.73rem;
+  color: var(--text-primary);
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 3px 9px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pdf-share-recent-chip:hover {
+  border-color: var(--accent);
+  background: rgba(127, 127, 127, 0.2);
+}
+
+.cadenza-incoming-toast {
+  position: fixed;
+  top: calc(max(12px, env(safe-area-inset-top, 0px)) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 24px));
+  background: var(--card-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 15px;
+  padding: 11px 13px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  z-index: 4700;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--text-primary);
+}
+
+.cadenza-inc-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(127, 127, 127, 0.12);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cadenza-inc-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cadenza-inc-title {
+  font-size: 0.83rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cadenza-inc-meta {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cadenza-inc-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cadenza-inc-btn {
+  border: 1px solid var(--glass-border);
+  background: rgba(127, 127, 127, 0.1);
+  color: var(--text-primary);
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cadenza-inc-btn.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+
+.cadenza-inc-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+@media (max-width: 540px) {
+  .cadenza-incoming-toast {
+    flex-wrap: wrap;
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + 48px);
+  }
+  .cadenza-inc-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
