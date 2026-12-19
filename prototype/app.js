@@ -5515,6 +5515,7 @@ function toggleSettingsDrawer(forceState) {
   if (!drw) return;
   const shouldOpen = typeof forceState === "boolean" ? forceState : drw.classList.contains("hidden");
   drw.classList.toggle("hidden", !shouldOpen);
+  document.getElementById("settingsDrawerBackdrop")?.classList.toggle("hidden", !shouldOpen);
   if (shouldOpen) {
     refreshSettingsStorageWidget();
     if (typeof refreshPedalSettingsUI === "function") refreshPedalSettingsUI();
@@ -15460,7 +15461,7 @@ document.addEventListener("pointerdown", (e) => {
     { id: "sharedFilterMenu", trigger: ".filter-dd-btn", close: () => closeSharedFilterMenu() },
     { id: "progScoreSuggestions", trigger: "#progScoreSearchWrap", close: () => document.getElementById("progScoreSuggestions")?.classList.add("hidden") },
     { id: "importPdfMenu", trigger: "#importPopoverWrap", close: () => document.getElementById("importPdfMenu")?.classList.add("hidden") },
-    { id: "settingsDrawer", trigger: "#btnSettingsDrawer", close: () => document.getElementById("settingsDrawer")?.classList.add("hidden") },
+    { id: "settingsDrawer", trigger: "#btnSettingsDrawer", close: () => toggleSettingsDrawer(false) },
     { id: "brushPopover", trigger: "#btnBrushStyle", close: () => document.getElementById("brushPopover")?.classList.add("hidden") },
     { id: "stampPopover", trigger: "#btnStamps", close: () => { if (studyTool !== "stamp") document.getElementById("stampPopover")?.classList.add("hidden"); } },
     { id: "metronomePopover", trigger: "#metroLiveChip", close: () => { document.getElementById("metronomePopover")?.classList.add("hidden"); if (activePerformerContext === "rehearse") { activePerformerContext = "read"; syncPerformerContextButtonsUI(); } } },
