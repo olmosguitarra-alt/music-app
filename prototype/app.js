@@ -13634,11 +13634,18 @@ function syncRehearsalContextBanner() {
   if (pageEl) {
     pageEl.textContent = `Pág. ${pageNum || 1}`;
   }
+  const startVal = metroTrainerBaseBpm || metroBpm;
+  const goal = metroTrainerMode === "ladder" ? metroLadderTarget : metroBpm;
+  const arrowEl = document.querySelector("#rehearsalTempoGoalPill .rcb-arrow");
+  const showProgression = startVal !== goal;
   if (startLbl) {
-    startLbl.textContent = String(metroTrainerBaseBpm || metroBpm);
+    startLbl.textContent = String(startVal);
+    startLbl.classList.toggle("hidden", !showProgression);
+  }
+  if (arrowEl) {
+    arrowEl.classList.toggle("hidden", !showProgression);
   }
   if (targetLbl) {
-    const goal = metroTrainerMode === "ladder" ? metroLadderTarget : metroBpm;
     targetLbl.textContent = `${goal} BPM`;
   }
   renderRehearsalPassagesList();
@@ -14478,8 +14485,10 @@ function cycleTunerPresetFreq() {
 function renderTunerInstrumentIcon() {
   const inst = TUNER_INSTRUMENTS[tunerInstIndex] || TUNER_INSTRUMENTS[0];
   const wrap = document.getElementById("tunerInstrumentIcon");
+  const lbl = document.getElementById("tunerInstrumentLabel");
   const btn = document.getElementById("btnTunerInstrument");
   if (wrap) wrap.innerHTML = inst.svg;
+  if (lbl) lbl.textContent = inst.name || "Guitarra";
   if (btn) btn.title = `Instrumento: ${inst.name}`;
 }
 

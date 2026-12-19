@@ -19869,3 +19869,186 @@ body.palette-velvet #settingsDrawer select option {
   background: #1e1c1a;
   color: #f5efe6;
 }
+
+/* ==========================================================================
+   BLOQUE 3 UI/UX — POPOVERS Y MODALES UNIFICADOS (METRÓNOMO, AFINADOR, SELLOS)
+   ========================================================================== */
+
+/* 1. Sistema unificado de ventanas flotantes y popovers */
+#mode-performer .perf-utility-popover,
+#mode-performer .concepts-popover,
+#bookmarksPopover,
+#layoutOptionsPopover {
+  border-radius: 18px !important;
+  background: var(--popover-surface, var(--card-bg)) !important;
+  border: 1px solid var(--drawer-card-border, var(--glass-border)) !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.20), 0 4px 14px rgba(0, 0, 0, 0.08) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border, rgba(128, 128, 128, 0.24)) transparent;
+}
+
+#mode-performer .perf-utility-popover::-webkit-scrollbar,
+#mode-performer .concepts-popover::-webkit-scrollbar,
+#stampPopover #stampGrid::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+#mode-performer .perf-utility-popover::-webkit-scrollbar-thumb,
+#mode-performer .concepts-popover::-webkit-scrollbar-thumb,
+#stampPopover #stampGrid::-webkit-scrollbar-thumb {
+  background: var(--control-border, rgba(128, 128, 128, 0.28));
+  border-radius: 999px;
+}
+
+/* 2. Metrónomo: cero desborde horizontal en PC y móvil (pulsos centrados en sub-fila limpia) */
+#metronomePopover.metro-pro-popover {
+  width: min(332px, calc(100vw - 24px)) !important;
+  max-width: calc(100vw - 24px) !important;
+  overflow-x: hidden !important;
+  padding: 14px 14px 15px !important;
+}
+
+#metronomePopover .metro-pop-head {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px 10px !important;
+}
+
+#metronomePopover .metro-beats-strip {
+  flex: 1 0 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-wrap: wrap !important;
+  gap: 7px !important;
+  padding: 6px 8px !important;
+  border-radius: 10px;
+  background: var(--control-surface, rgba(32, 28, 25, 0.05));
+}
+
+#metronomePopover .rehearsal-context-banner .rcb-work-info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#metronomePopover .rehearsal-context-banner #rehearsalWorkTitle {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#metronomePopover .metro-pills-group {
+  flex-wrap: wrap !important;
+}
+
+/* 3. Afinador: cabecera editorial, contraste nítido en ♭ / ♯ y etiquetas claras */
+#tunerPopover.tuner-clip-popover {
+  width: min(278px, calc(100vw - 24px)) !important;
+  padding: 12px 14px 14px !important;
+}
+
+.tuner-popover-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--drawer-card-border, var(--glass-border));
+}
+
+.tuner-popover-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
+
+.tuner-close-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--control-surface, rgba(32, 28, 25, 0.06));
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tuner-close-btn:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+#tunerPopover .tuner-fork-icon-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  width: auto !important;
+  padding: 0 10px !important;
+  border-radius: 999px !important;
+}
+
+.tuner-fork-lbl {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+#tunerPopover .tuner-acc-sym {
+  opacity: 0.88 !important;
+  font-weight: 700 !important;
+  color: var(--text-primary) !important;
+}
+
+#tunerPopover .tuner-main-note {
+  opacity: 0.94 !important;
+}
+
+#tunerPopover .tuner-instrument-cycle-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  padding: 7px 12px !important;
+  border-radius: 11px !important;
+  background: var(--control-surface, rgba(32, 28, 25, 0.06)) !important;
+  color: var(--text-primary) !important;
+}
+
+.tuner-inst-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* 4. Sellos: grid limpio con scroll fino y sin recorte brusco */
+#stampPopover #stampGrid {
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border, rgba(128, 128, 128, 0.25)) transparent;
+  padding-right: 2px;
+  padding-bottom: 6px;
+}
+
+/* 5. Jerarquía editorial clara en botones de todos los modales */
+.pdf-submodal-card,
+.pdf-dup-modal,
+.new-doc-modal-card {
+  border-radius: 20px !important;
+  background: var(--drawer-surface, var(--card-bg)) !important;
+  border: 1px solid var(--drawer-card-border, var(--glass-border)) !important;
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.28) !important;
+}
+
+.pdf-submodal-btn.accent {
+  font-weight: 700 !important;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 28%, transparent);
+}
