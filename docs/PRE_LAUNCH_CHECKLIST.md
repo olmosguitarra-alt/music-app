@@ -19,3 +19,20 @@ Lista de verificación obligatoria antes de abrir Cadenza al público general (5
   - Registro, confirmación de correo y elección de `@usuario`.
   - Importación de PDFs individuales, múltiples y carpetas.
   - Compartir archivo, Guardar PDF con anotaciones, Enviar a usuario y Anotaciones en vivo.
+
+## 4. Etapa Beta Cerrada (antes de invitar a los primeros 20–50 músicos)
+*Activar justo después de completar los puntos centrales del Issue #2 (stylus, pedal Bluetooth, BachGPT, limpieza del Modo Editor y revisión de menús).*
+- [ ] **Perfil musical ligero en `public.profiles`** (2 selecciones rápidas y opcionales al crear cuenta):
+  - `primary_instrument` (Guitarra, Piano, Cuerdas, Vientos, Canto, Otro).
+  - `musical_role` (Estudiante, Maestro, Concertista/Profesional, Aficionado).
+- [ ] **Métricas ligeras y anónimas de uso (`public.usage_events` + `last_seen_at`):**
+  - Registrar retención (última visita y días activos), tipo de dispositivo (iPad, tablet Android, celular, PC), cantidad aproximada de PDFs (nunca el contenido de las partituras) y uso por módulo (*Estudio, Concierto, Anotar, Editor PDF, Escáner, Pedal Bluetooth, Metrónomo, Enviar a usuario, Anotaciones en vivo, BachGPT*).
+- [ ] **Aviso breve de privacidad:** explicar claramente que los PDFs personales viven en el dispositivo del músico y solo se transfieren temporalmente al compartirlos o usar sesiones en vivo.
+
+## 5. Etapa Lanzamiento y Monetización (tras validar uso recurrente semanal)
+*Activar cuando haya 50–150+ músicos activos recurrentes y datos reales de qué funciones generan más valor.*
+- [ ] **Tabla `public.subscriptions` y arquitectura Freemium:**
+  - **Plan Gratuito:** biblioteca local, lector Estudio/Concierto, herramientas base y tope mensual razonable en funciones de nube (crecimiento viral vía envíos e invitaciones).
+  - **Plan Pro / Maestro:** *Anotaciones en vivo* ilimitadas, sincronización en la nube de anotaciones/programas entre dispositivos propios, **BachGPT** avanzado y herramientas pro.
+  - **Plan Academias / Ensambles (mediano plazo):** cuentas grupales para conservatorios y directores.
+- [ ] Integrar pasarela de pagos (ej. Stripe) y pasar el proyecto de Supabase a **Plan Pro** cuando la base activa lo justifique.
