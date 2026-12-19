@@ -5249,7 +5249,7 @@ function switchMode(mode, opts = {}) {
   document.querySelectorAll(".canvas-view").forEach((v) => v.classList.remove("active"));
   document.getElementById(`mode-${targetView}`)?.classList.add("active");
 
-  document.body.classList.remove("writing-focus");
+  document.body.classList.remove("writing-focus", "study-immersion");
   document.getElementById("dockRevealHandle")?.classList.add("hidden");
 
   document.body.classList.toggle("mode-library-active", targetView === "library");
@@ -5296,7 +5296,7 @@ function setPerformanceMode(modeState, opts = {}) {
   }
 
   document.body.classList.toggle("mode-concert-active", nextState === "concert");
-  document.body.classList.remove("writing-focus");
+  document.body.classList.remove("writing-focus", "study-immersion");
   syncMonolithicBottomCapsule(nextState === "study");
 
   if (nextState === "concert") {
@@ -5959,7 +5959,7 @@ function closeProgramsSlideView() {
 }
 
 function revealBottomNavDock() {
-  document.body.classList.remove("writing-focus");
+  document.body.classList.remove("writing-focus", "study-immersion");
   document.getElementById("dockRevealHandle")?.classList.add("hidden");
 }
 
@@ -9768,6 +9768,7 @@ function toggleToolRailCollapse(forceOpen) {
   if (performer) performer.classList.toggle("rail-open-drawing", shouldOpen);
 
   if (shouldOpen) {
+    document.body.classList.remove("study-immersion");
     activePerformerContext = "annotate";
     syncPerformerContextButtonsUI();
     resetToolRailInactivityTimer();
@@ -11998,6 +11999,39 @@ function scheduleConcertAutoHide() {
 
 let lastPageSwipeTimestamp = 0;
 
+function setStudyImmersion(active) {
+  const enable = Boolean(active) && performanceMode === "study" && !isWritingAllowed();
+  document.body.classList.toggle("study-immersion", enable);
+  if (enable) {
+    toggleBachGptChat(false);
+    document.getElementById("brushPopover")?.classList.add("hidden");
+    document.getElementById("stampPopover")?.classList.add("hidden");
+    document.getElementById("metronomePopover")?.classList.add("hidden");
+    document.getElementById("performerListenPopover")?.classList.add("hidden");
+    document.getElementById("bookmarksPopover")?.classList.add("hidden");
+    document.getElementById("layoutOptionsPopover")?.classList.add("hidden");
+    if (typeof closeTunerPopoverAndStop === "function") closeTunerPopoverAndStop();
+  }
+}
+
+function hasOpenPerformerOverlay() {
+  const ids = [
+    "metronomePopover",
+    "tunerPopover",
+    "performerListenPopover",
+    "bookmarksPopover",
+    "layoutOptionsPopover",
+    "brushPopover",
+    "stampPopover",
+    "settingsDrawer",
+    "bachChatWindow"
+  ];
+  return ids.some((id) => {
+    const el = document.getElementById(id);
+    return el && !el.classList.contains("hidden");
+  });
+}
+
 function handlePerformerStageTap(e) {
   if (isWritingAllowed()) return;
   if (performance.now() - lastPageSwipeTimestamp < 320) return;
@@ -12014,6 +12048,16 @@ function handlePerformerStageTap(e) {
   }
   if (xRatio >= 0.65) {
     turnPage(1);
+    return;
+  }
+
+  // En Modo Estudio: 1 toque en el tercio central despeja/restaura la pantalla (estilo forScore / Apple Books)
+  if (performanceMode === "study") {
+    if (!document.body.classList.contains("study-immersion") && hasOpenPerformerOverlay()) {
+      return;
+    }
+    const willHide = !document.body.classList.contains("study-immersion");
+    setStudyImmersion(willHide);
     return;
   }
 
@@ -16098,6 +16142,13 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     e.stopPropagation();
     cancelPedalLearnMode();
+    return;
+  }
+
+  // Restaurar controles al pulsar Escape en pantalla despejada de Modo Estudio
+  if (e.key === "Escape" && document.body.classList.contains("study-immersion")) {
+    e.preventDefault();
+    setStudyImmersion(false);
     return;
   }
 
