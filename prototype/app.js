@@ -7979,7 +7979,13 @@ const PRE_PEN_PALM_RETRO_MS = 280; // Si la palma apoya justo antes del stylus, 
 const PALM_CONTACT_MAX_DIM_PX = 24; // Contacto táctil ancho típico de palma/canto de mano
 const PALM_CONTACT_MAX_AREA = 420;
 
+const ERASER_PREFS_STORAGE_KEY = "cadenza_eraser_prefs_v1";
+const ERASER_SIZE_RADII = { sm: 8, md: 16, lg: 30 };
+
 let eraserMode = "stroke"; // 'stroke' | 'pixel'
+let eraserSize = "md"; // 'sm' | 'md' | 'lg'
+let eraserOnlyMarker = false;
+let eraserIncludeMolds = true;
 let writingInputMode = "auto"; // 'auto' (Auto-Palma) | 'pen' (Solo Stylus) | 'all' (Stylus y dedo)
 let strictPenMode = false;
 let fingerDrawAllowed = true;
@@ -7988,11 +7994,74 @@ let lastPenActivityAt = 0;
 const activePenPointerIds = new Set();
 let lastCommittedTouchStrokeMeta = null;
 
-function setEraserMode(mode, btn) {
-  eraserMode = mode === "pixel" ? "pixel" : "stroke";
+function getEraserRadius() {
+  return ERASER_SIZE_RADII[eraserSize] || 16;
+}
+
+function saveEraserPrefs() {
+  try {
+    localStorage.setItem(
+      ERASER_PREFS_STORAGE_KEY,
+      JSON.stringify({
+        mode: eraserMode,
+        size: eraserSize,
+        onlyMarker: eraserOnlyMarker,
+        includeMolds: eraserIncludeMolds
+      })
+    );
+  } catch (_) {}
+}
+
+function syncEraserControlsUI() {
   document.getElementById("btnEraserStroke")?.classList.toggle("active", eraserMode === "stroke");
   document.getElementById("btnEraserPixel")?.classList.toggle("active", eraserMode === "pixel");
+  document.getElementById("btnEraserSm")?.classList.toggle("active", eraserSize === "sm");
+  document.getElementById("btnEraserMd")?.classList.toggle("active", eraserSize === "md");
+  document.getElementById("btnEraserLg")?.classList.toggle("active", eraserSize === "lg");
+  const chkMarker = document.getElementById("chkEraserOnlyMarker");
+  if (chkMarker) chkMarker.checked = eraserOnlyMarker;
+  const chkMolds = document.getElementById("chkEraserIncludeMolds");
+  if (chkMolds) chkMolds.checked = eraserIncludeMolds;
+}
+
+function loadEraserPrefs() {
+  try {
+    const raw = localStorage.getItem(ERASER_PREFS_STORAGE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p.mode === "stroke" || p.mode === "pixel") eraserMode = p.mode;
+      if (p.size === "sm" || p.size === "md" || p.size === "lg") eraserSize = p.size;
+      if (typeof p.onlyMarker === "boolean") eraserOnlyMarker = p.onlyMarker;
+      if (typeof p.includeMolds === "boolean") eraserIncludeMolds = p.includeMolds;
+    }
+  } catch (_) {}
+  syncEraserControlsUI();
+}
+
+function setEraserMode(mode, btn) {
+  eraserMode = mode === "pixel" ? "pixel" : "stroke";
+  syncEraserControlsUI();
   if (btn) btn.classList.add("active");
+  saveEraserPrefs();
+}
+
+function setEraserSize(size, btn) {
+  eraserSize = size === "sm" || size === "lg" ? size : "md";
+  syncEraserControlsUI();
+  if (btn) btn.classList.add("active");
+  saveEraserPrefs();
+}
+
+function setEraserOnlyMarker(enabled) {
+  eraserOnlyMarker = Boolean(enabled);
+  syncEraserControlsUI();
+  saveEraserPrefs();
+}
+
+function setEraserIncludeMolds(enabled) {
+  eraserIncludeMolds = Boolean(enabled);
+  syncEraserControlsUI();
+  saveEraserPrefs();
 }
 
 function setWritingInputMode(mode, btn, opts = {}) {
@@ -8055,9 +8124,18 @@ function registerPenActivity(e) {
   }
 }
 
+function shouldOneFingerTouchPan(e) {
+  if (!e || e.pointerType !== "touch") return false;
+  if (zoomScale <= 1.02) return false;
+  if (isPalmLikeTouchEvent(e)) return false;
+  if (!isWritingAllowed()) return true;
+  return writingInputMode === "pen" || (writingInputMode === "auto" && penHardwareDetected);
+}
+
 function shouldRejectTouchForWriting(e) {
   if (!e || e.pointerType !== "touch") return false;
   if (isMultiTouchPinching) return true;
+  if (shouldOneFingerTouchPan(e)) return true;
   if (writingInputMode === "pen" || strictPenMode || !fingerDrawAllowed) return true;
   if (writingInputMode === "auto") {
     if (activePenPointerIds.size > 0) return true;
@@ -9722,6 +9800,7 @@ async function jumpToPage(targetPage) {
 
 function setStudyTool(tool) {
   const wasAlreadySmartText = studyTool === "smarttext" && tool === "smarttext";
+  const wasAlreadyEraser = studyTool === "eraser" && tool === "eraser";
   studyTool = tool;
   selectedStamp = null;
   if (tool !== "smarttext") dismissSmartInkBox();
@@ -9736,7 +9815,11 @@ function setStudyTool(tool) {
   document.getElementById("btnStamps")?.classList.remove("active");
   document.getElementById("btnBrushStyle")?.classList.remove("active");
   document.getElementById("stampPopover")?.classList.add("hidden");
-  document.getElementById("brushPopover")?.classList.add("hidden");
+  if (wasAlreadyEraser) {
+    document.getElementById("brushPopover")?.classList.toggle("hidden");
+  } else {
+    document.getElementById("brushPopover")?.classList.add("hidden");
+  }
   if (tool === "smarttext") {
     const fontPop = document.getElementById("smartFontPopover");
     const shouldShowFontMenu = wasAlreadySmartText ? Boolean(fontPop && fontPop.classList.contains("hidden")) : true;
@@ -9967,13 +10050,61 @@ function showSmartInkCandidateBar(moldItem, candidates, pageOffset = 0) {
   smartInkBarHideTimer = setTimeout(hideSmartInkCandidateBar, 6000);
 }
 
-function eraseAtPoint(pt, pageOffset = activeAnnotationOffset) {
-  const key = getStudyPageKey(pageOffset);
-  const list = studyPageStrokes[key];
-  if (!list || list.length === 0) return false;
-  const radius = 16;
-  let changed = false;
+function distPointToSegment(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 0.0001) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
 
+function subdivideStrokeForPrecisionErase(pts, maxStep = 3.2) {
+  if (!pts || pts.length <= 1) return pts || [];
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d > maxStep) {
+      const steps = Math.min(40, Math.ceil(d / maxStep));
+      for (let s = 1; s < steps; s++) {
+        const t = s / steps;
+        out.push({
+          x: a.x + (b.x - a.x) * t,
+          y: a.y + (b.y - a.y) * t,
+          p: (a.p || 0.6) + ((b.p || 0.6) - (a.p || 0.6)) * t,
+          tilt: (a.tilt || 0) + ((b.tilt || 0) - (a.tilt || 0)) * t,
+          t: a.t || 0
+        });
+      }
+    }
+    out.push(b);
+  }
+  return out;
+}
+
+function buildEraserSweepSamples(fromPt, toPt, radius) {
+  if (!fromPt) return [toPt];
+  const dist = Math.hypot(toPt.x - fromPt.x, toPt.y - fromPt.y);
+  const step = Math.max(3.5, radius * 0.42);
+  if (dist <= step) return [toPt];
+  const count = Math.min(48, Math.ceil(dist / step));
+  const samples = [];
+  for (let i = 1; i <= count; i++) {
+    const t = i / count;
+    samples.push({
+      x: fromPt.x + (toPt.x - fromPt.x) * t,
+      y: fromPt.y + (toPt.y - fromPt.y) * t
+    });
+  }
+  return samples;
+}
+
+function eraseSegmentOnPage(fromPt, toPt, pageOffset = activeAnnotationOffset) {
+  const key = getStudyPageKey(pageOffset);
+  const radius = getEraserRadius();
+  const samples = buildEraserSweepSamples(fromPt, toPt, radius);
   const pdfRect = getActivePdfContentRect(pageOffset);
 
   const liveActive = Boolean(
@@ -9981,36 +10112,139 @@ function eraseAtPoint(pt, pageOffset = activeAnnotationOffset) {
       window.CadenzaLiveSession.isActiveForScore?.(activeScore?.id)
   );
   const targetPage = Math.max(1, (pageNum || 1) + (pageOffset || 0));
+
+  let strokesChanged = false;
+  let moldsChanged = false;
   const removedStrokeIds = [];
 
-  if (eraserMode === "stroke") {
-    const filtered = list.filter((stroke) => {
-      if (liveActive && stroke.liveAuthor === "partner") return true;
-      const scaled = getScaledStrokeForViewport(stroke, pdfRect);
-      const hit = (scaled.points || []).some(
-        (p) => Math.hypot(p.x - pt.x, p.y - pt.y) <= radius
-      );
-      if (hit) {
-        changed = true;
-        if (stroke.id) removedStrokeIds.push(stroke.id);
-      }
-      return !hit;
-    });
-    if (changed) studyPageStrokes[key] = filtered;
-  } else {
-    const nextList = [];
-    for (const stroke of list) {
-      if (liveActive && stroke.liveAuthor === "partner") {
-        nextList.push(stroke);
-        continue;
-      }
-      const scaled = getScaledStrokeForViewport(stroke, pdfRect);
-      let currentSeg = [];
-      let strokeTouched = false;
-      for (const p of scaled.points || []) {
-        if (Math.hypot(p.x - pt.x, p.y - pt.y) <= radius) {
-          strokeTouched = true;
-          changed = true;
+  // 1. Borrado de trazos (detección exacta por segmento + barrido continuo + recorte limpio)
+  const list = studyPageStrokes[key];
+  if (Array.isArray(list) && list.length > 0) {
+    let sweepMinX = Infinity, sweepMinY = Infinity, sweepMaxX = -Infinity, sweepMaxY = -Infinity;
+    for (const s of samples) {
+      if (s.x < sweepMinX) sweepMinX = s.x;
+      if (s.y < sweepMinY) sweepMinY = s.y;
+      if (s.x > sweepMaxX) sweepMaxX = s.x;
+      if (s.y > sweepMaxY) sweepMaxY = s.y;
+    }
+
+    if (eraserMode === "stroke") {
+      const filtered = list.filter((stroke) => {
+        if (liveActive && stroke.liveAuthor === "partner") return true;
+        if (eraserOnlyMarker && stroke.tool !== "marker") return true;
+        const scaled = getScaledStrokeForViewport(stroke, pdfRect);
+        const pts = scaled.points || [];
+        if (pts.length === 0) return true;
+
+        const halfW =
+          stroke.tool === "marker"
+            ? Math.max(7, (scaled.baseWidth || 2.4) * 2.6)
+            : Math.max(1.5, (scaled.baseWidth || 2.4) * 0.65);
+        const hitRadius = radius + halfW;
+
+        let hit = false;
+        if (pts.length === 1) {
+          hit = samples.some((sp) => Math.hypot(pts[0].x - sp.x, pts[0].y - sp.y) <= hitRadius);
+        } else {
+          outer: for (let i = 1; i < pts.length; i++) {
+            const a = pts[i - 1];
+            const b = pts[i];
+            // Descarte rápido por bounding box del segmento
+            if (
+              Math.max(a.x, b.x) < sweepMinX - hitRadius ||
+              Math.min(a.x, b.x) > sweepMaxX + hitRadius ||
+              Math.max(a.y, b.y) < sweepMinY - hitRadius ||
+              Math.min(a.y, b.y) > sweepMaxY + hitRadius
+            ) {
+              continue;
+            }
+            for (const sp of samples) {
+              if (distPointToSegment(sp.x, sp.y, a.x, a.y, b.x, b.y) <= hitRadius) {
+                hit = true;
+                break outer;
+              }
+            }
+          }
+        }
+        if (hit) {
+          strokesChanged = true;
+          if (stroke.id) removedStrokeIds.push(stroke.id);
+        }
+        return !hit;
+      });
+      if (strokesChanged) studyPageStrokes[key] = filtered;
+    } else {
+      const nextList = [];
+      for (const stroke of list) {
+        if (liveActive && stroke.liveAuthor === "partner") {
+          nextList.push(stroke);
+          continue;
+        }
+        if (eraserOnlyMarker && stroke.tool !== "marker") {
+          nextList.push(stroke);
+          continue;
+        }
+        const scaled = getScaledStrokeForViewport(stroke, pdfRect);
+        const rawPts = scaled.points || [];
+        if (rawPts.length === 0) {
+          nextList.push(stroke);
+          continue;
+        }
+
+        // Descarte rápido por bounding box del trazo completo antes de subdividir
+        let sMinX = Infinity, sMinY = Infinity, sMaxX = -Infinity, sMaxY = -Infinity;
+        for (const p of rawPts) {
+          if (p.x < sMinX) sMinX = p.x;
+          if (p.y < sMinY) sMinY = p.y;
+          if (p.x > sMaxX) sMaxX = p.x;
+          if (p.y > sMaxY) sMaxY = p.y;
+        }
+        const hitPad = radius + (stroke.tool === "marker" ? 12 : 4);
+        if (
+          sMaxX < sweepMinX - hitPad ||
+          sMinX > sweepMaxX + hitPad ||
+          sMaxY < sweepMinY - hitPad ||
+          sMinY > sweepMaxY + hitPad
+        ) {
+          nextList.push(stroke);
+          continue;
+        }
+
+        // Subdividir para recortes circulares limpios y suaves
+        const densePts = subdivideStrokeForPrecisionErase(rawPts, 3.0);
+        let currentSeg = [];
+        let strokeTouched = false;
+        for (const p of densePts) {
+          let erased = false;
+          for (const sp of samples) {
+            if (Math.hypot(p.x - sp.x, p.y - sp.y) <= radius) {
+              erased = true;
+              break;
+            }
+          }
+          if (erased) {
+            strokeTouched = true;
+            strokesChanged = true;
+            if (currentSeg.length > 1) {
+              nextList.push({
+                ...scaled,
+                id: `${stroke.id}-${nextList.length}`,
+                refX: pdfRect.x,
+                refY: pdfRect.y,
+                refW: pdfRect.w,
+                refH: pdfRect.h,
+                points: currentSeg
+              });
+            }
+            currentSeg = [];
+          } else {
+            currentSeg.push(p);
+          }
+        }
+        if (!strokeTouched) {
+          nextList.push(stroke);
+        } else {
+          if (stroke.id) removedStrokeIds.push(stroke.id);
           if (currentSeg.length > 1) {
             nextList.push({
               ...scaled,
@@ -10022,37 +10256,73 @@ function eraseAtPoint(pt, pageOffset = activeAnnotationOffset) {
               points: currentSeg
             });
           }
-          currentSeg = [];
-        } else {
-          currentSeg.push(p);
         }
       }
-      if (!strokeTouched) {
-        nextList.push(stroke);
-      } else {
-        if (stroke.id) removedStrokeIds.push(stroke.id);
-        if (currentSeg.length > 1) {
-          nextList.push({
-            ...scaled,
-            id: `${stroke.id}-${nextList.length}`,
-            refX: pdfRect.x,
-            refY: pdfRect.y,
-            refW: pdfRect.w,
-            refH: pdfRect.h,
-            points: currentSeg
-          });
+      if (strokesChanged) studyPageStrokes[key] = nextList;
+    }
+  }
+
+  // 2. Borrado de sellos y textos moldeados si está habilitado
+  if (eraserIncludeMolds && !eraserOnlyMarker) {
+    const molds = studyPageMoldItems[key];
+    if (Array.isArray(molds) && molds.length > 0) {
+      const { canvas, moldLayer } = getFolioElements(pageOffset);
+      const cRect = canvas?.getBoundingClientRect();
+      const kept = molds.filter((item) => {
+        if (liveActive && item.liveAuthor === "partner") return true;
+        let box = null;
+        if (moldLayer && cRect) {
+          const el = moldLayer.querySelector(`.mold-item[data-mold-id="${item.id}"]`);
+          if (el) {
+            const r = el.getBoundingClientRect();
+            const scale = zoomScale || 1;
+            box = {
+              left: (r.left - cRect.left) / scale,
+              top: (r.top - cRect.top) / scale,
+              right: (r.right - cRect.left) / scale,
+              bottom: (r.bottom - cRect.top) / scale
+            };
+          }
         }
+        if (!box) {
+          const disp = getScaledMoldForViewport(item, pdfRect);
+          const halfW = Math.max(14, (String(item.text || "").length * (disp.fontSize || 16)) * 0.34);
+          const halfH = Math.max(12, (disp.fontSize || 16) * 0.65);
+          box = { left: disp.x - halfW, right: disp.x + halfW, top: disp.y - halfH, bottom: disp.y + halfH };
+        }
+        const hit = samples.some(
+          (sp) =>
+            sp.x >= box.left - radius * 0.6 &&
+            sp.x <= box.right + radius * 0.6 &&
+            sp.y >= box.top - radius * 0.6 &&
+            sp.y <= box.bottom + radius * 0.6
+        );
+        if (hit) {
+          moldsChanged = true;
+          if (selectedMoldId === item.id) selectedMoldId = null;
+          if (liveActive && item.id) {
+            window.CadenzaLiveSession.emitMoldRemove?.(targetPage, item.id);
+          }
+        }
+        return !hit;
+      });
+      if (moldsChanged) {
+        studyPageMoldItems[key] = kept;
+        renderMoldLayer();
       }
     }
-    if (changed) studyPageStrokes[key] = nextList;
   }
 
   if (liveActive && removedStrokeIds.length > 0) {
     removedStrokeIds.forEach((sid) => window.CadenzaLiveSession.emitStrokeRemove(targetPage, sid));
   }
 
-  if (changed) redrawSingleFolioCanvas(pageOffset);
-  return changed;
+  if (strokesChanged) redrawSingleFolioCanvas(pageOffset);
+  return strokesChanged || moldsChanged;
+}
+
+function eraseAtPoint(pt, pageOffset = activeAnnotationOffset) {
+  return eraseSegmentOnPage(pt, pt, pageOffset);
 }
 
 function scheduleSmartInkBox() {
@@ -10426,6 +10696,7 @@ let pdfZoomSharpTimer = null;
 let isMultiTouchPinching = false;
 
 function applyFolioTransform() {
+  const isZoomed = zoomScale > 1.02;
   const layer = document.getElementById("folioTransformLayer");
   if (layer) {
     layer.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoomScale})`;
@@ -10434,6 +10705,9 @@ function applyFolioTransform() {
   if (layerRight) {
     layerRight.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoomScale})`;
   }
+  document.getElementById("performerSpreadWrap")?.classList.toggle("is-folio-zoomed", isZoomed);
+  document.getElementById("performerWrap")?.classList.toggle("is-folio-zoomed", isZoomed);
+  document.getElementById("performerWrapRight")?.classList.toggle("is-folio-zoomed", isZoomed);
 }
 
 function resetFolioZoom() {
@@ -10481,11 +10755,15 @@ function initFolioZoomAndPan() {
   let singleFingerPanId = null;
   let singleFingerLast = null;
 
-  const canOneFingerPanWithStylus = (e) => {
+  const canSinglePointerPan = (e) => {
     if (zoomScale <= 1.02) return false;
-    if (activeTouches.size !== 1) return false;
-    if (isPalmLikeTouchEvent(e)) return false;
-    return writingInputMode === "pen" || (writingInputMode === "auto" && penHardwareDetected);
+    if (e.pointerType === "touch") {
+      return activeTouches.size === 1 && shouldOneFingerTouchPan(e);
+    }
+    if (e.pointerType === "mouse" && !isWritingAllowed() && e.button === 0) {
+      return true;
+    }
+    return false;
   };
 
   const getActiveBoundsWrap = () => {
@@ -10512,18 +10790,23 @@ function initFolioZoomAndPan() {
 
   stage.addEventListener("pointerdown", (e) => {
     // 1 Stylus nunca activa zoom ni paneo
-    if (e.pointerType !== "touch") return;
-    activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (e.pointerType === "pen") return;
+    if (e.target.closest("button, input, select, .floating-bottom-bar, .concepts-popover, .perf-utility-popover")) return;
 
-    if (activeTouches.size === 1 && canOneFingerPanWithStylus(e)) {
-      singleFingerPanId = e.pointerId;
-      singleFingerLast = { x: e.clientX, y: e.clientY };
-    } else {
-      singleFingerPanId = null;
-      singleFingerLast = null;
+    if (e.pointerType === "touch") {
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
 
-    if (activeTouches.size >= 2) {
+    if (canSinglePointerPan(e)) {
+      singleFingerPanId = e.pointerId;
+      singleFingerLast = { x: e.clientX, y: e.clientY };
+      if (e.pointerType === "touch") {
+        e.preventDefault();
+      }
+      return;
+    }
+
+    if (e.pointerType === "touch" && activeTouches.size >= 2) {
       isMultiTouchPinching = true;
       wasPinching = true;
       singleFingerPanId = null;
@@ -10536,11 +10819,13 @@ function initFolioZoomAndPan() {
   }, { capture: true });
 
   stage.addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "touch" || !activeTouches.has(e.pointerId)) return;
-    activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (e.pointerType === "pen") return;
+    if (e.pointerType === "touch" && activeTouches.has(e.pointerId)) {
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
 
-    // Paneo cómodo con 1 dedo cuando la hoja tiene zoom y el usuario está escribiendo con stylus (estilo forScore)
-    if (activeTouches.size === 1 && singleFingerPanId === e.pointerId && singleFingerLast && zoomScale > 1.02) {
+    // Paneo fluido con 1 dedo (en zoom, Modo Lectura, Solo Stylus o Auto-Palma) o ratón en Modo Lectura
+    if (singleFingerPanId === e.pointerId && singleFingerLast && zoomScale > 1.02 && activeTouches.size <= 1) {
       e.preventDefault();
       panX += e.clientX - singleFingerLast.x;
       panY += e.clientY - singleFingerLast.y;
@@ -10550,7 +10835,7 @@ function initFolioZoomAndPan() {
       return;
     }
 
-    if (activeTouches.size >= 2) {
+    if (e.pointerType === "touch" && activeTouches.size >= 2) {
       e.preventDefault();
       const pts = Array.from(activeTouches.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
@@ -10579,8 +10864,10 @@ function initFolioZoomAndPan() {
   }, { capture: true });
 
   const endTouch = (e) => {
-    if (e.pointerType !== "touch") return;
-    activeTouches.delete(e.pointerId);
+    if (e.pointerType === "pen") return;
+    if (e.pointerType === "touch") {
+      activeTouches.delete(e.pointerId);
+    }
     if (singleFingerPanId === e.pointerId) {
       singleFingerPanId = null;
       singleFingerLast = null;
@@ -10588,6 +10875,14 @@ function initFolioZoomAndPan() {
     if (activeTouches.size < 2) {
       lastDist = 0;
       lastMid = null;
+      if (activeTouches.size === 1 && zoomScale > 1.02) {
+        // Al levantar un dedo tras hacer pinch-to-zoom, permitir seguir moviendo la hoja con el dedo restante
+        const [remId, remPos] = Array.from(activeTouches.entries())[0];
+        if (!isWritingAllowed() || writingInputMode === "pen" || (writingInputMode === "auto" && penHardwareDetected)) {
+          singleFingerPanId = remId;
+          singleFingerLast = { x: remPos.x, y: remPos.y };
+        }
+      }
       if (activeTouches.size === 0) {
         isMultiTouchPinching = false;
       }
@@ -10702,7 +10997,7 @@ function trySnapActiveStrokeShape(stroke) {
   return null;
 }
 
-function renderEraserGuideOnCanvas(canvas, pt, pageOffset = 0, radius = 16) {
+function renderEraserGuideOnCanvas(canvas, pt, pageOffset = 0, radius = getEraserRadius()) {
   if (!canvas || !pt) return;
   const dpr = getDrawingCanvasDpr();
   const ctx = canvas.getContext("2d");
@@ -10717,11 +11012,15 @@ function renderEraserGuideOnCanvas(canvas, pt, pageOffset = 0, radius = 16) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.beginPath();
   ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(180, 70, 58, 0.10)";
+  ctx.fillStyle = eraserOnlyMarker ? "rgba(212, 175, 55, 0.16)" : "rgba(180, 70, 58, 0.09)";
   ctx.fill();
+  // Anillo interior claro + anillo exterior definido (visible sobre papel blanco y sobre tinta oscura)
+  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+  ctx.stroke();
   ctx.lineWidth = 1.25;
-  ctx.setLineDash([4, 3]);
-  ctx.strokeStyle = "rgba(140, 47, 39, 0.72)";
+  ctx.setLineDash(eraserMode === "pixel" ? [3, 2.5] : []);
+  ctx.strokeStyle = eraserOnlyMarker ? "rgba(168, 124, 14, 0.88)" : "rgba(140, 47, 39, 0.82)";
   ctx.stroke();
   ctx.restore();
 }
@@ -10734,6 +11033,8 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
   let activePointerType = null;
   let stylusEraserOverride = false;
   let eraserUndoPushed = false;
+  let lastEraserPt = null;
+  let eraserHoverVisible = false;
   let lastPt = null;
   let lastPressure = 0.62;
   let lastTilt = 0;
@@ -10941,15 +11242,16 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     if (studyTool === "eraser" || stylusEraserOverride) {
       drawing = true;
       eraserUndoPushed = false;
+      lastEraserPt = pt;
       const beforeSnapshot = clonePageSnapshot(pageOffset);
-      if (eraseAtPoint(pt, pageOffset)) {
+      if (eraseSegmentOnPage(pt, pt, pageOffset)) {
         const key = getStudyPageKey(pageOffset);
         if (!studyUndoStacks[key]) studyUndoStacks[key] = [];
         studyUndoStacks[key].push(beforeSnapshot);
         if (studyUndoStacks[key].length > 30) studyUndoStacks[key].shift();
         eraserUndoPushed = true;
       }
-      renderEraserGuideOnCanvas(canvas, pt, pageOffset, 16);
+      renderEraserGuideOnCanvas(canvas, pt, pageOffset, getEraserRadius());
       return;
     }
 
@@ -11001,7 +11303,22 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     if (e.pointerType === "pen") {
       registerPenActivity(e);
     }
-    if (!drawing || e.pointerId !== activePointerId) return;
+    if (!drawing) {
+      // Previsualización en vivo del tamaño exacto del borrador al acercar el stylus o pasar el cursor
+      if (
+        isWritingAllowed() &&
+        studyTool === "eraser" &&
+        (e.pointerType === "pen" || e.pointerType === "mouse")
+      ) {
+        eraserHoverVisible = true;
+        renderEraserGuideOnCanvas(canvas, getPt(e), pageOffset, getEraserRadius());
+      } else if (eraserHoverVisible) {
+        eraserHoverVisible = false;
+        redrawSingleFolioCanvas(pageOffset);
+      }
+      return;
+    }
+    if (e.pointerId !== activePointerId) return;
     if (isMultiTouchPinching) {
       cancelActiveStroke();
       return;
@@ -11018,7 +11335,7 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       const ePt = getPt(e);
       if (!eraserUndoPushed) {
         const beforeSnapshot = clonePageSnapshot(pageOffset);
-        if (eraseAtPoint(ePt, pageOffset)) {
+        if (eraseSegmentOnPage(lastEraserPt || ePt, ePt, pageOffset)) {
           const key = getStudyPageKey(pageOffset);
           if (!studyUndoStacks[key]) studyUndoStacks[key] = [];
           studyUndoStacks[key].push(beforeSnapshot);
@@ -11026,9 +11343,10 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
           eraserUndoPushed = true;
         }
       } else {
-        eraseAtPoint(ePt, pageOffset);
+        eraseSegmentOnPage(lastEraserPt || ePt, ePt, pageOffset);
       }
-      renderEraserGuideOnCanvas(canvas, ePt, pageOffset, 16);
+      lastEraserPt = ePt;
+      renderEraserGuideOnCanvas(canvas, ePt, pageOffset, getEraserRadius());
       return;
     }
     if (!activeStroke) return;
@@ -11119,6 +11437,7 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
 
     if (wasStylusEraser && !activeStroke) {
       // Limpiar la guía circular del borrador al levantar la punta
+      lastEraserPt = null;
       redrawSingleFolioCanvas(pageOffset);
       lastPt = null;
       resetToolRailInactivityTimer();
@@ -11241,6 +11560,10 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
   const penHover = (e) => {
     if (e.pointerType === "pen") {
       registerPenActivity(e);
+    }
+    if (e.type === "pointerleave" && eraserHoverVisible && !drawing) {
+      eraserHoverVisible = false;
+      redrawSingleFolioCanvas(pageOffset);
     }
   };
 
@@ -15189,6 +15512,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   loadSmartTextFontPref();
   loadWritingInputModePref();
   loadToolBrushProfiles();
+  loadEraserPrefs();
   loadProgramsState();
   await loadStudyAnnotationsFromStorage();
   initBachGptWidget();

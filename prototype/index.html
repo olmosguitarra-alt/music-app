@@ -865,10 +865,25 @@
         <input type="range" id="brushOpacityRange" min="25" max="100" step="5" value="100" oninput="setBrushOpacity(this.value)" />
       </div>
       <div class="brush-pop-section">
-        <span class="brush-pop-label">Modo borrador</span>
+        <span class="brush-pop-label">Borrador</span>
         <div class="popover-segmented">
           <button type="button" class="p-seg active" id="btnEraserStroke" onclick="setEraserMode('stroke', this)">Por trazo</button>
           <button type="button" class="p-seg" id="btnEraserPixel" onclick="setEraserMode('pixel', this)">Precisión</button>
+        </div>
+        <div class="popover-segmented cols-3" style="margin-top:6px;">
+          <button type="button" class="p-seg" id="btnEraserSm" onclick="setEraserSize('sm', this)">Chico</button>
+          <button type="button" class="p-seg active" id="btnEraserMd" onclick="setEraserSize('md', this)">Medio</button>
+          <button type="button" class="p-seg" id="btnEraserLg" onclick="setEraserSize('lg', this)">Grande</button>
+        </div>
+        <div class="eraser-quick-toggles">
+          <label class="eraser-toggle-row">
+            <input type="checkbox" id="chkEraserOnlyMarker" onchange="setEraserOnlyMarker(this.checked)" />
+            <span>Solo resaltador</span>
+          </label>
+          <label class="eraser-toggle-row">
+            <input type="checkbox" id="chkEraserIncludeMolds" checked onchange="setEraserIncludeMolds(this.checked)" />
+            <span>Incluir sellos y texto</span>
+          </label>
         </div>
       </div>
       <div class="brush-pop-section">
