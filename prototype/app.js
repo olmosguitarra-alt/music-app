@@ -7973,9 +7973,20 @@ let inkColor = "#201c19";
 let autoMold = false;
 let selectedStamp = null;
 
+const WRITING_INPUT_MODE_STORAGE_KEY = "cadenza_writing_input_mode_v1";
+const PEN_PALM_GUARD_MS = 2200; // Ventana de rechazo de palma tras detectar stylus (hover o trazo)
+const PRE_PEN_PALM_RETRO_MS = 280; // Si la palma apoya justo antes del stylus, descartar la mancha
+const PALM_CONTACT_MAX_DIM_PX = 24; // Contacto táctil ancho típico de palma/canto de mano
+const PALM_CONTACT_MAX_AREA = 420;
+
 let eraserMode = "stroke"; // 'stroke' | 'pixel'
+let writingInputMode = "auto"; // 'auto' (Auto-Palma) | 'pen' (Solo Stylus) | 'all' (Stylus y dedo)
 let strictPenMode = false;
 let fingerDrawAllowed = true;
+let penHardwareDetected = false;
+let lastPenActivityAt = 0;
+const activePenPointerIds = new Set();
+let lastCommittedTouchStrokeMeta = null;
 
 function setEraserMode(mode, btn) {
   eraserMode = mode === "pixel" ? "pixel" : "stroke";
@@ -7984,12 +7995,104 @@ function setEraserMode(mode, btn) {
   if (btn) btn.classList.add("active");
 }
 
-function setFingerDrawAllowed(allowed, btn) {
-  fingerDrawAllowed = Boolean(allowed);
-  strictPenMode = !fingerDrawAllowed;
-  document.getElementById("btnPalmAuto")?.classList.toggle("active", !fingerDrawAllowed);
-  document.getElementById("btnPalmFinger")?.classList.toggle("active", fingerDrawAllowed);
+function setWritingInputMode(mode, btn, opts = {}) {
+  const normalized = mode === "pen" || mode === "all" ? mode : "auto";
+  writingInputMode = normalized;
+  strictPenMode = normalized === "pen";
+  fingerDrawAllowed = normalized !== "pen";
+
+  document.getElementById("btnPalmAuto")?.classList.toggle("active", normalized === "auto");
+  document.getElementById("btnPalmPen")?.classList.toggle("active", normalized === "pen");
+  document.getElementById("btnPalmFinger")?.classList.toggle("active", normalized === "all");
   if (btn) btn.classList.add("active");
+
+  if (!opts.silent) {
+    try {
+      localStorage.setItem(WRITING_INPUT_MODE_STORAGE_KEY, normalized);
+    } catch (_) {}
+    const fl = document.getElementById("performerFooterLeft");
+    if (fl && performanceMode === "study") {
+      const labels = {
+        auto: "Modo Estudio • Auto-Palma activo",
+        pen: "Modo Estudio • Solo Stylus activo",
+        all: "Modo Estudio • Stylus y dedo activos"
+      };
+      fl.textContent = labels[normalized];
+    }
+  }
+}
+
+function loadWritingInputModePref() {
+  let saved = "auto";
+  try {
+    const raw = localStorage.getItem(WRITING_INPUT_MODE_STORAGE_KEY);
+    if (raw === "auto" || raw === "pen" || raw === "all") saved = raw;
+  } catch (_) {}
+  setWritingInputMode(saved, null, { silent: true });
+}
+
+function setFingerDrawAllowed(allowed, btn) {
+  setWritingInputMode(allowed ? "all" : "pen", btn);
+}
+
+function isPalmLikeTouchEvent(e) {
+  if (!e || e.pointerType !== "touch") return false;
+  const w = Number(e.width) || 0;
+  const h = Number(e.height) || 0;
+  if (w >= PALM_CONTACT_MAX_DIM_PX || h >= PALM_CONTACT_MAX_DIM_PX) return true;
+  if (w > 1 && h > 1 && w * h >= PALM_CONTACT_MAX_AREA) return true;
+  return false;
+}
+
+function registerPenActivity(e) {
+  if (!e || e.pointerType !== "pen") return;
+  penHardwareDetected = true;
+  lastPenActivityAt = performance.now();
+  if (e.type === "pointerdown") {
+    activePenPointerIds.add(e.pointerId);
+  } else if (e.type === "pointerup" || e.type === "pointercancel" || e.type === "pointerleave") {
+    activePenPointerIds.delete(e.pointerId);
+  }
+}
+
+function shouldRejectTouchForWriting(e) {
+  if (!e || e.pointerType !== "touch") return false;
+  if (isMultiTouchPinching) return true;
+  if (writingInputMode === "pen" || strictPenMode || !fingerDrawAllowed) return true;
+  if (writingInputMode === "auto") {
+    if (activePenPointerIds.size > 0) return true;
+    if (penHardwareDetected && performance.now() - lastPenActivityAt < PEN_PALM_GUARD_MS) return true;
+    if (isPalmLikeTouchEvent(e)) return true;
+  }
+  return false;
+}
+
+function discardRecentAccidentalPalmTouch() {
+  // 1. Cancelar cualquier trazo táctil aún en curso (palma que apoyó instantes antes del stylus)
+  window.dispatchEvent(new CustomEvent("cadenza:cancel-active-stroke", { detail: { reason: "pen-takeover", onlyTouch: true } }));
+
+  // 2. Si hace <= 280ms se cerró un toque táctil muy corto/pequeño (típica mancha de apoyo de palma), retirarlo
+  const meta = lastCommittedTouchStrokeMeta;
+  if (!meta) return;
+  lastCommittedTouchStrokeMeta = null;
+  if (performance.now() - meta.committedAt > PRE_PEN_PALM_RETRO_MS) return;
+  if (meta.pathLen > 28 && meta.pointCount > 12) return;
+
+  const list = studyPageStrokes[meta.key];
+  if (!Array.isArray(list) || list.length === 0) return;
+  const idx = list.findIndex((s) => s && s.id === meta.strokeId);
+  if (idx === -1) return;
+
+  list.splice(idx, 1);
+  const undoStack = studyUndoStacks[meta.key];
+  if (Array.isArray(undoStack) && undoStack.length > 0) {
+    undoStack.pop();
+  }
+  if (meta.liveActive && window.CadenzaLiveSession?.emitStrokeRemove) {
+    window.CadenzaLiveSession.emitStrokeRemove(meta.targetPage, meta.strokeId);
+  }
+  redrawSingleFolioCanvas(meta.pageOffset);
+  saveStudyAnnotationsForCurrentPage();
 }
 
 function switchStampTab(key, btn) {
@@ -10087,6 +10190,8 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
   let drawing = false;
   let activeStroke = null;
   let activePointerId = null;
+  let activePointerType = null;
+  let eraserUndoPushed = false;
   let lastPt = null;
   let lastPressure = 0.65;
   let rafDrawPending = false;
@@ -10131,22 +10236,44 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     ctx.restore();
   };
 
-  // Si el usuario apoya un segundo dedo para hacer pinch-to-zoom, cancelar el trazo en curso sin manchar la partitura
-  window.addEventListener("cadenza:cancel-active-stroke", () => {
-    if (!drawing) return;
+  const cancelActiveStroke = () => {
+    if (!drawing && !activeStroke) return;
+    if (activePointerId !== null) {
+      try {
+        if (canvas.hasPointerCapture?.(activePointerId)) {
+          canvas.releasePointerCapture(activePointerId);
+        }
+      } catch (_) {}
+    }
     drawing = false;
     activePointerId = null;
+    activePointerType = null;
     activeStroke = null;
+    eraserUndoPushed = false;
     lastPt = null;
     redrawSingleFolioCanvas(pageOffset);
+  };
+
+  // Si el usuario apoya un segundo dedo (zoom) o aterriza el stylus sobre un toque de palma, cancelar sin manchar
+  window.addEventListener("cadenza:cancel-active-stroke", (ev) => {
+    if (!drawing && !activeStroke) return;
+    if (ev?.detail?.onlyTouch && activePointerType !== "touch") return;
+    cancelActiveStroke();
   });
 
   const down = (e) => {
+    if (e.pointerType === "pen") {
+      registerPenActivity(e);
+      if (writingInputMode === "auto") {
+        discardRecentAccidentalPalmTouch();
+      }
+    }
     if (!isWritingAllowed()) return;
     if (isMultiTouchPinching) return;
+    if (shouldRejectTouchForWriting(e)) return;
 
-    // Permitir escritura tanto con stylus como con el dedo (salvo que el usuario elija explícitamente "Solo Stylus")
-    if ((strictPenMode || !fingerDrawAllowed) && e.pointerType === "touch") return;
+    // Si ya hay un trazo de stylus en curso, ignorar cualquier otro puntero secundario
+    if (drawing && activePointerType === "pen" && e.pointerId !== activePointerId) return;
 
     activeAnnotationOffset = pageOffset;
     if (selectedMoldId) selectMoldItem(null);
@@ -10159,6 +10286,7 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     activePointerId = e.pointerId;
+    activePointerType = e.pointerType;
 
     document.body.classList.add("writing-focus");
     document.getElementById("dockRevealHandle")?.classList.remove("hidden");
@@ -10168,19 +10296,29 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     document.getElementById("layoutOptionsPopover")?.classList.add("hidden");
 
     const pt = getPt(e);
-    pushStudyUndoSnapshot(pageOffset);
 
     if (studyTool === "stamp" || selectedStamp) {
+      pushStudyUndoSnapshot(pageOffset);
       const stampText = selectedStamp || "mf";
       studyTool = "stamp";
       addMoldBadge(pt.x, pt.y, stampText, inkColor, pageOffset, { isStamp: true });
       saveStudyAnnotationsForCurrentPage();
+      activePointerId = null;
+      activePointerType = null;
       return;
     }
 
     if (studyTool === "eraser") {
       drawing = true;
-      eraseAtPoint(pt, pageOffset);
+      eraserUndoPushed = false;
+      const beforeSnapshot = clonePageSnapshot(pageOffset);
+      if (eraseAtPoint(pt, pageOffset)) {
+        const key = getStudyPageKey(pageOffset);
+        if (!studyUndoStacks[key]) studyUndoStacks[key] = [];
+        studyUndoStacks[key].push(beforeSnapshot);
+        if (studyUndoStacks[key].length > 30) studyUndoStacks[key].shift();
+        eraserUndoPushed = true;
+      }
       return;
     }
 
@@ -10217,15 +10355,35 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
   };
 
   const move = (e) => {
+    if (e.pointerType === "pen") {
+      registerPenActivity(e);
+    }
     if (!drawing || e.pointerId !== activePointerId) return;
-    if (isMultiTouchPinching) return;
+    if (isMultiTouchPinching) {
+      cancelActiveStroke();
+      return;
+    }
     if (!isWritingAllowed()) return;
-    if ((strictPenMode || !fingerDrawAllowed) && e.pointerType === "touch") return;
+    if (activePointerType === "touch" && shouldRejectTouchForWriting(e)) {
+      cancelActiveStroke();
+      return;
+    }
 
     e.preventDefault();
 
     if (studyTool === "eraser") {
-      eraseAtPoint(getPt(e), pageOffset);
+      if (!eraserUndoPushed) {
+        const beforeSnapshot = clonePageSnapshot(pageOffset);
+        if (eraseAtPoint(getPt(e), pageOffset)) {
+          const key = getStudyPageKey(pageOffset);
+          if (!studyUndoStacks[key]) studyUndoStacks[key] = [];
+          studyUndoStacks[key].push(beforeSnapshot);
+          if (studyUndoStacks[key].length > 30) studyUndoStacks[key].shift();
+          eraserUndoPushed = true;
+        }
+      } else {
+        eraseAtPoint(getPt(e), pageOffset);
+      }
       return;
     }
     if (!activeStroke) return;
@@ -10259,13 +10417,27 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
   };
 
   const up = (e) => {
+    if (e.pointerType === "pen") {
+      registerPenActivity(e);
+    }
     if (!drawing || (activePointerId !== null && e.pointerId !== activePointerId)) return;
+    const finishedPointerType = activePointerType;
     drawing = false;
     activePointerId = null;
+    activePointerType = null;
+    eraserUndoPushed = false;
 
     if (activeStroke) {
       const completed = activeStroke;
       activeStroke = null;
+
+      // Si el contacto táctil se ensanchó como palma en modo Auto-Palma, descartarlo sin manchar
+      if (finishedPointerType === "touch" && writingInputMode === "auto" && isPalmLikeTouchEvent(e)) {
+        redrawSingleFolioCanvas(pageOffset);
+        lastPt = null;
+        resetToolRailInactivityTimer();
+        return;
+      }
 
       if (tryApplyPenGesture(completed, pageOffset)) {
         if (smartInkTimer) {
@@ -10280,6 +10452,7 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       }
 
       const key = getStudyPageKey(pageOffset);
+      pushStudyUndoSnapshot(pageOffset);
       if (!completed.id) {
         completed.id = `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       }
@@ -10297,6 +10470,29 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       }
       if (!studyPageStrokes[key]) studyPageStrokes[key] = [];
       studyPageStrokes[key].push(completed);
+
+      let pathLen = 0;
+      for (let i = 1; i < completed.points.length; i++) {
+        pathLen += Math.hypot(
+          completed.points[i].x - completed.points[i - 1].x,
+          completed.points[i].y - completed.points[i - 1].y
+        );
+      }
+      if (finishedPointerType === "touch") {
+        lastCommittedTouchStrokeMeta = {
+          key,
+          pageOffset,
+          strokeId: completed.id,
+          committedAt: performance.now(),
+          pathLen,
+          pointCount: completed.points.length,
+          liveActive: Boolean(liveMeta),
+          targetPage: Math.max(1, (pageNum || 1) + (pageOffset || 0))
+        };
+      } else {
+        lastCommittedTouchStrokeMeta = null;
+      }
+
       if (liveMeta) {
         const targetPage = Math.max(1, (pageNum || 1) + (pageOffset || 0));
         window.CadenzaLiveSession.emitStrokeAdd(targetPage, completed);
@@ -10327,10 +10523,26 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     saveStudyAnnotationsForCurrentPage();
   };
 
+  const cancel = (e) => {
+    if (e.pointerType === "pen") {
+      registerPenActivity(e);
+    }
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
+    cancelActiveStroke();
+  };
+
+  const penHover = (e) => {
+    if (e.pointerType === "pen") {
+      registerPenActivity(e);
+    }
+  };
+
+  canvas.addEventListener("pointerenter", penHover);
+  canvas.addEventListener("pointerleave", penHover);
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerup", up);
-  canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("pointercancel", cancel);
 }
 
 function initStudyInteraction() {
@@ -10349,7 +10561,9 @@ function initStudyInteraction() {
   ].forEach(({ wrap, offset }) => {
     if (!wrap) return;
     wrap.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "pen") registerPenActivity(e);
       if (!isWritingAllowed() || isMultiTouchPinching) return;
+      if (shouldRejectTouchForWriting(e)) return;
       if (e.target.closest(".mold-item, button")) return;
       if (e.target.id === "performerCanvas" || e.target.id === "performerCanvasRight") return;
       if (studyTool === "stamp" || selectedStamp) {
@@ -14266,6 +14480,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   loadStudyBookmarksFromStorage();
   loadPdfCoverPrefsFromStorage();
   loadSmartTextFontPref();
+  loadWritingInputModePref();
   loadProgramsState();
   await loadStudyAnnotationsFromStorage();
   initBachGptWidget();

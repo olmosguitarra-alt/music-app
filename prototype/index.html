@@ -868,9 +868,10 @@
       </div>
       <div class="brush-pop-section">
         <span class="brush-pop-label">Entrada de escritura</span>
-        <div class="popover-segmented">
-          <button type="button" class="p-seg" id="btnPalmAuto" onclick="setFingerDrawAllowed(false, this)">Solo Stylus</button>
-          <button type="button" class="p-seg active" id="btnPalmFinger" onclick="setFingerDrawAllowed(true, this)">Stylus y dedo</button>
+        <div class="popover-segmented cols-3">
+          <button type="button" class="p-seg active" id="btnPalmAuto" onclick="setWritingInputMode('auto', this)" title="Rechaza palma automáticamente al detectar stylus">Auto-Palma</button>
+          <button type="button" class="p-seg" id="btnPalmPen" onclick="setWritingInputMode('pen', this)" title="Ignora toques con dedo; solo permite lápiz óptico">Solo Stylus</button>
+          <button type="button" class="p-seg" id="btnPalmFinger" onclick="setWritingInputMode('all', this)" title="Permite escribir libremente con stylus y dedo">Dedo</button>
         </div>
       </div>
     </div>

@@ -1692,6 +1692,17 @@ body.palette-linen .pdf-page-canvas {
   border-radius: 12px;
 }
 
+.popover-segmented.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.popover-segmented.cols-3 .p-seg {
+  padding: 7px 4px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .p-seg {
   background: transparent;
   border: none;
@@ -16446,6 +16457,10 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
 #mode-performer.is-study-mode.rail-open-drawing #performerCanvas,
 #mode-performer.is-study-mode.rail-open-drawing #performerCanvasRight {
   pointer-events: auto !important;
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
 }
 
 /* 3. Punto 3: Cabeceras de arrastre táctil fluido (dedo o stylus) para Sellos, Metrónomo y Audio de estudio */
