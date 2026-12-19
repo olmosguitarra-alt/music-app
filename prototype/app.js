@@ -9692,11 +9692,181 @@ function setupStudyCanvas() {
 }
 
 // Smart Ink Box state
+const SMART_INK_CONVERT_DELAY_MS = 1050;
 let smartBatchId = null;
+let smartBatchPageOffset = 0;
 let smartBatchStartTime = 0;
 let smartInkTimer = null;
 let smartInkBBox = null;
 let editingMoldItem = null;
+let smartInkBarHideTimer = null;
+
+const SMART_INK_MUSICAL_CANONICAL = {
+  ppp: "ppp", pp: "pp", p: "p", mp: "mp", mf: "mf", f: "f", ff: "ff", fff: "fff",
+  fp: "fp", sf: "sf", sfz: "sfz", rfz: "rfz", sffz: "sffz",
+  rit: "rit.", "rit.": "rit.", ritard: "rit.",
+  rall: "rall.", "rall.": "rall.",
+  accel: "accel.", "accel.": "accel.",
+  "a tempo": "a tempo", atempo: "a tempo",
+  rubato: "rubato", molto: "molto", poco: "poco", piu: "più", "più": "più", meno: "meno", subito: "subito",
+  cresc: "cresc.", "cresc.": "cresc.", dim: "dim.", "dim.": "dim.", decresc: "decresc.", "decresc.": "decresc.",
+  dolce: "dolce", espress: "espress.", "espress.": "espress.", legato: "legato", staccato: "staccato",
+  marcato: "marcato", tenuto: "tenuto", cantabile: "cantabile", "sotto voce": "sotto voce",
+  pesante: "pesante", leggiero: "leggiero",
+  pizz: "pizz.", "pizz.": "pizz.", arco: "arco",
+  "sul tasto": "sul tasto", "sul pont": "sul pont.", "sul pont.": "sul pont.",
+  "con sord": "con sord.", "con sord.": "con sord.", "senza sord": "senza sord.", "senza sord.": "senza sord.",
+  div: "div.", "div.": "div.", unis: "unis.", "unis.": "unis.",
+  md: "m.d.", "m.d": "m.d.", "m.d.": "m.d.",
+  ms: "m.s.", "m.s": "m.s.", "m.s.": "m.s.",
+  ped: "Ped.", "ped.": "Ped.", sim: "sim.", "sim.": "sim.", loco: "loco",
+  "8va": "8va", "8vb": "8vb",
+  "c.i": "C.I", "c.ii": "C.II", "c.iii": "C.III", "c.iv": "C.IV", "c.v": "C.V",
+  "c.vi": "C.VI", "c.vii": "C.VII", "c.viii": "C.VIII", "c.ix": "C.IX"
+};
+
+function normalizeAndRankMusicalCandidates(rawCandidates) {
+  const seen = new Set();
+  const musicalHits = [];
+  const regularHits = [];
+
+  for (const raw of rawCandidates || []) {
+    const clean = String(raw || "").trim();
+    if (!clean) continue;
+    const low = clean.toLowerCase();
+    const canon = SMART_INK_MUSICAL_CANONICAL[low];
+    if (canon) {
+      if (!seen.has(canon)) {
+        seen.add(canon);
+        musicalHits.push(canon);
+      }
+      if (clean !== canon && !seen.has(clean)) {
+        seen.add(clean);
+        regularHits.push(clean);
+      }
+    } else if (!seen.has(clean)) {
+      seen.add(clean);
+      regularHits.push(clean);
+    }
+  }
+
+  return [...musicalHits, ...regularHits].slice(0, 5);
+}
+
+function hideSmartInkCandidateBar() {
+  if (smartInkBarHideTimer) {
+    clearTimeout(smartInkBarHideTimer);
+    smartInkBarHideTimer = null;
+  }
+  const bar = document.getElementById("smartInkCandidateBar");
+  if (bar) bar.classList.add("hidden");
+}
+
+function showSmartInkCandidateBar(moldItem, candidates, pageOffset = 0) {
+  hideSmartInkCandidateBar();
+  if (!moldItem) return;
+  let bar = document.getElementById("smartInkCandidateBar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "smartInkCandidateBar";
+    bar.className = "smart-ink-candidate-bar hidden";
+    bar.addEventListener("pointerdown", (e) => e.stopPropagation());
+    document.body.appendChild(bar);
+  }
+
+  const key = getStudyPageKey(pageOffset);
+  const opts = (Array.isArray(candidates) && candidates.length > 0 ? candidates : [moldItem.text]).slice(0, 4);
+
+  const applyNewText = (nextText) => {
+    const clean = String(nextText || "").trim();
+    if (!clean) return;
+    const list = studyPageMoldItems[key] || [];
+    const target = list.find((m) => m.id === moldItem.id);
+    if (!target) {
+      hideSmartInkCandidateBar();
+      return;
+    }
+    target.text = clean;
+    renderMoldLayer();
+    saveStudyAnnotationsForCurrentPage();
+    bar.querySelectorAll(".smart-ink-chip[data-cand]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.cand === clean);
+    });
+    if (smartInkBarHideTimer) clearTimeout(smartInkBarHideTimer);
+    smartInkBarHideTimer = setTimeout(hideSmartInkCandidateBar, 3500);
+  };
+
+  bar.innerHTML = "";
+  opts.forEach((cand) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `smart-ink-chip${cand === moldItem.text ? " active" : ""}`;
+    btn.dataset.cand = cand;
+    btn.textContent = cand;
+    btn.addEventListener("click", () => applyNewText(cand));
+    bar.appendChild(btn);
+  });
+
+  const editBtn = document.createElement("button");
+  editBtn.type = "button";
+  editBtn.className = "smart-ink-chip icon-btn";
+  editBtn.title = "Editar texto manualmente";
+  editBtn.textContent = "✎";
+  editBtn.addEventListener("click", () => {
+    if (smartInkBarHideTimer) clearTimeout(smartInkBarHideTimer);
+    bar.innerHTML = "";
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "smart-ink-quick-input";
+    inp.value = moldItem.text;
+    const okBtn = document.createElement("button");
+    okBtn.type = "button";
+    okBtn.className = "smart-ink-chip active";
+    okBtn.textContent = "OK";
+    const commitEdit = () => {
+      applyNewText(inp.value);
+      hideSmartInkCandidateBar();
+    };
+    okBtn.addEventListener("click", commitEdit);
+    inp.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") commitEdit();
+      if (ev.key === "Escape") hideSmartInkCandidateBar();
+    });
+    bar.appendChild(inp);
+    bar.appendChild(okBtn);
+    inp.focus();
+    inp.select();
+  });
+  bar.appendChild(editBtn);
+
+  const undoBtn = document.createElement("button");
+  undoBtn.type = "button";
+  undoBtn.className = "smart-ink-chip icon-btn";
+  undoBtn.title = "Deshacer conversión y mantener tinta original";
+  undoBtn.textContent = "↩";
+  undoBtn.addEventListener("click", () => {
+    hideSmartInkCandidateBar();
+    if (typeof undoStudyAction === "function") undoStudyAction();
+  });
+  bar.appendChild(undoBtn);
+
+  // Posicionar la barra discretamente debajo (o arriba si está cerca del borde inferior) del texto recién creado
+  const { moldLayer } = getFolioElements(pageOffset);
+  const el = moldLayer?.querySelector(`.mold-item[data-mold-id="${moldItem.id}"]`);
+  if (el) {
+    const r = el.getBoundingClientRect();
+    const cx = Math.max(96, Math.min(window.innerWidth - 96, r.left + r.width / 2));
+    const preferBelow = r.bottom + 54 < window.innerHeight;
+    bar.style.left = `${cx}px`;
+    bar.style.top = `${preferBelow ? r.bottom + 10 : Math.max(12, r.top - 44)}px`;
+  } else {
+    bar.style.left = `${Math.round(window.innerWidth / 2)}px`;
+    bar.style.top = `${Math.round(window.innerHeight * 0.78)}px`;
+  }
+
+  bar.classList.remove("hidden");
+  smartInkBarHideTimer = setTimeout(hideSmartInkCandidateBar, 6000);
+}
 
 function eraseAtPoint(pt, pageOffset = activeAnnotationOffset) {
   const key = getStudyPageKey(pageOffset);
@@ -9771,9 +9941,13 @@ function eraseAtPoint(pt, pageOffset = activeAnnotationOffset) {
 
 function scheduleSmartInkBox() {
   if (smartInkTimer) clearTimeout(smartInkTimer);
+  const fl = document.getElementById("performerFooterLeft");
+  if (fl && performanceMode === "study" && studyTool === "smarttext") {
+    fl.textContent = "Texto inteligente • Convirtiendo al pausar…";
+  }
   smartInkTimer = setTimeout(() => {
     convertSmartBatchDirectly();
-  }, 700);
+  }, SMART_INK_CONVERT_DELAY_MS);
 }
 
 async function recognizeHandwritingInk(inkStrokes, width, height) {
@@ -9794,18 +9968,23 @@ async function recognizeHandwritingInk(inkStrokes, width, height) {
     }]
   };
 
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 3500) : null;
   try {
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: controller ? controller.signal : undefined
     });
     const data = await res.json();
-    if (data[0] === "SUCCESS" && data[1]?.[0]?.[1]?.length > 0) {
-      return data[1][0][1][0];
+    if (data[0] === "SUCCESS" && Array.isArray(data[1]?.[0]?.[1]) && data[1][0][1].length > 0) {
+      return normalizeAndRankMusicalCandidates(data[1][0][1].slice(0, 6));
     }
   } catch (err) {
     console.warn("Fallo en reconocimiento online, usando fallback local:", err);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
   return null;
 }
@@ -9816,46 +9995,56 @@ function recognizeHandwritingFallback(batchStrokes, minX, minY, maxX, maxY) {
   const ratio = w / h;
 
   // Signo horizontal corto (ej. tenuto / guion)
-  if (batchStrokes.length === 1 && ratio > 2.4 && h < 18) return "—";
+  if (batchStrokes.length === 1 && ratio > 2.4 && h < 20) return ["—", "-"];
 
-  // Análisis geométrico básico por cuadrantes para digitaciones (0-5) y dinámicas (p, f, m)
+  // Análisis geométrico offline para digitaciones (0-5), dinámicas (p, f, m) y articulaciones (>, V)
   if (batchStrokes.length === 1) {
     const pts = batchStrokes[0].points || [];
     if (pts.length >= 4) {
       const start = pts[0];
+      const mid = pts[Math.floor(pts.length / 2)];
       const end = pts[pts.length - 1];
       const closedDist = Math.hypot(end.x - start.x, end.y - start.y);
       const diag = Math.hypot(w, h);
       const startTop = (start.y - minY) / h < 0.35;
       const endBottom = (end.y - minY) / h > 0.65;
+      const endTop = (end.y - minY) / h < 0.38;
 
-      // Bucle cerrado -> 0
-      if (closedDist < diag * 0.28 && ratio >= 0.45 && ratio <= 1.25) return "0";
-      // Trazo vertical descendente -> 1
-      if (ratio < 0.38 && startTop && endBottom) return "1";
+      // Bucle cerrado -> 0 / o
+      if (closedDist < diag * 0.28 && ratio >= 0.45 && ratio <= 1.25) return ["0", "o", "O"];
+      // Trazo vertical descendente -> 1 / i
+      if (ratio < 0.38 && startTop && endBottom) return ["1", "i", "I"];
+      // Acento '>' (empieza arriba izq, pico derecha al medio, termina abajo izq)
+      if ((mid.x - minX) / w > 0.72 && (start.x - minX) / w < 0.4 && (end.x - minX) / w < 0.4 && endBottom) {
+        return [">", "3"];
+      }
+      // Respiración 'V' (empieza arriba izq, pico abajo al medio, termina arriba der)
+      if (startTop && endTop && (mid.y - minY) / h > 0.72) return ["V", "v"];
       // Curva superior hacia base derecha -> 2
-      if (startTop && endBottom && (end.x - minX) / w > 0.55 && (start.x - minX) / w < 0.6) return "2";
+      if (startTop && endBottom && (end.x - minX) / w > 0.55 && (start.x - minX) / w < 0.6) return ["2", "3", "5"];
       // Bucle superior + cola -> p
-      if (startTop && endBottom && (end.x - minX) / w < 0.45) return "p";
+      if (startTop && endBottom && (end.x - minX) / w < 0.45) return ["p", "f", "1"];
     }
   }
 
   if (batchStrokes.length === 2) {
-    // Dos trazos cruzados o en ángulo -> 4 o f
-    if (ratio < 0.85) return "4";
-    return "+";
+    if (ratio < 0.85) return ["4", "f", "t"];
+    return ["+", "f", "mf"];
   }
 
-  if (batchStrokes.length === 3) return "m";
-  return "Texto";
+  if (batchStrokes.length === 3) return ["m", "mf", "mp"];
+  return ["mf", "p", "f"];
 }
 
-async function convertSmartBatchDirectly() {
-  const targetBatchId = smartBatchId;
+async function convertSmartBatchDirectly(forcedBatchId = null, forcedOffset = null) {
+  const targetBatchId = forcedBatchId || smartBatchId;
+  const targetOffset = typeof forcedOffset === "number" ? forcedOffset : smartBatchPageOffset;
   if (!targetBatchId) return;
-  smartBatchId = null;
+  if (smartBatchId === targetBatchId) {
+    smartBatchId = null;
+  }
 
-  const key = getStudyPageKey();
+  const key = getStudyPageKey(targetOffset);
   const allStrokes = studyPageStrokes[key] || [];
   const batchStrokes = allStrokes.filter((s) => s.smartBatchId === targetBatchId);
   if (batchStrokes.length === 0) return;
@@ -9884,17 +10073,21 @@ async function convertSmartBatchDirectly() {
     stroke.points.map((p, idx) => (typeof p.t === "number" ? p.t : idx * 16))
   ]);
 
-  const recognizedText = await recognizeHandwritingInk(inkData, boxW, boxH);
-  const text = recognizedText || recognizeHandwritingFallback(batchStrokes, minX, minY, maxX, maxY);
+  const onlineCandidates = await recognizeHandwritingInk(inkData, boxW, boxH);
+  const candidates =
+    Array.isArray(onlineCandidates) && onlineCandidates.length > 0
+      ? onlineCandidates
+      : recognizeHandwritingFallback(batchStrokes, minX, minY, maxX, maxY);
+  const text = candidates[0] || "mf";
 
-  pushStudyUndoSnapshot();
+  pushStudyUndoSnapshot(targetOffset);
   const currentStrokes = studyPageStrokes[key] || [];
   studyPageStrokes[key] = currentStrokes.filter((s) => s.smartBatchId !== targetBatchId);
-  redrawStudyCanvas();
+  redrawSingleFolioCanvas(targetOffset);
 
   if (!studyPageMoldItems[key]) studyPageMoldItems[key] = [];
   const chosenFont = getSelectedSmartTextFont();
-  const smartRect = getActivePdfContentRect(activeAnnotationOffset);
+  const smartRect = getActivePdfContentRect(targetOffset);
   const newItem = {
     id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     x: cx,
@@ -9915,6 +10108,12 @@ async function convertSmartBatchDirectly() {
   selectedMoldId = newItem.id;
   renderMoldLayer();
   saveStudyAnnotationsForCurrentPage();
+  showSmartInkCandidateBar(newItem, candidates, targetOffset);
+
+  const fl = document.getElementById("performerFooterLeft");
+  if (fl && performanceMode === "study" && studyTool === "smarttext") {
+    fl.textContent = `Modo Estudio • Texto convertido: "${text}"`;
+  }
 }
 
 function dismissSmartInkBox() {
@@ -9924,6 +10123,7 @@ function dismissSmartInkBox() {
   }
   smartBatchId = null;
   smartInkBBox = null;
+  hideSmartInkCandidateBar();
 }
 
 function tryApplyPenGesture(stroke, pageOffset = activeAnnotationOffset) {
@@ -9996,13 +10196,16 @@ function tryApplyPenGesture(stroke, pageOffset = activeAnnotationOffset) {
 
     // Gesto 1: Tachar para Borrar (Scratch-out / Zigzag horizontal >= 2 inversiones)
     if (hReversals >= 2 && w >= 16) {
-      pushStudyUndoSnapshot();
+      pushStudyUndoSnapshot(pageOffset);
       studyPageMoldItems[key] = items.filter((m) => m.id !== item.id);
       if (selectedMoldId === item.id) selectedMoldId = null;
       renderMoldLayer();
       saveStudyAnnotationsForCurrentPage();
       return true;
     }
+
+    // En modo Smart Ink (trazo libre a texto), no interceptar letras/números cercanos como acentos o puntuación
+    if (stroke.tool === "smarttext") continue;
 
     // Gesto 2: Insertar Espacio (Línea vertical descendente | entre letras)
     if (h >= 12 && h > w * 1.75 && dyTotal > 8 && cx > box.left + 4 && cx < box.right - 4) {
@@ -10390,6 +10593,7 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     if (selectedMoldId) selectMoldItem(null);
 
     resetToolRailInactivityTimer();
+    hideSmartInkCandidateBar();
     if (smartInkTimer) {
       clearTimeout(smartInkTimer);
       smartInkTimer = null;
@@ -10435,9 +10639,18 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       return;
     }
 
-    if (studyTool === "smarttext" && !smartBatchId) {
-      smartBatchId = `sb-${Date.now()}`;
-      smartBatchStartTime = performance.now();
+    if (studyTool === "smarttext") {
+      if (smartBatchId && smartBatchPageOffset !== pageOffset) {
+        const prevId = smartBatchId;
+        const prevOff = smartBatchPageOffset;
+        smartBatchId = null;
+        convertSmartBatchDirectly(prevId, prevOff);
+      }
+      if (!smartBatchId) {
+        smartBatchId = `sb-${Date.now()}`;
+        smartBatchPageOffset = pageOffset;
+        smartBatchStartTime = performance.now();
+      }
     }
 
     const now = performance.now();
