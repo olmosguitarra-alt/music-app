@@ -1508,25 +1508,11 @@ body.palette-linen .pdf-page-canvas {
 .folio-title span { font-size: 12px; font-style: italic; opacity: 0.8; }
 .folio-meta { font-size: 11.5px; font-style: italic; opacity: 0.72; white-space: nowrap; }
 
-.badge-engraving {
-  font-family: -apple-system, sans-serif;
-  font-style: normal;
-  font-weight: 600;
-  background: rgba(0, 0, 0, 0.07);
-  padding: 3px 9px;
-  border-radius: 99px;
-}
-
 .folio-staff-area {
   flex: 1;
   position: relative;
   width: 100%;
   overflow: hidden;
-}
-
-.staffpad-grid-bg {
-  background-image: radial-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 1px);
-  background-size: 22px 22px;
 }
 
 .svg-layer { width: 100%; height: 100%; }
@@ -1817,32 +1803,6 @@ body.palette-linen .pdf-page-canvas {
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-}
-
-.sp-group {
-  display: flex;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.sp-note-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: transparent;
-  border: none;
-  color: var(--text-primary);
-  font-size: 19px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.sp-note-btn.active {
-  background: var(--text-primary);
-  color: var(--bg-canvas);
 }
 
 .rail-divider-v {
@@ -5280,28 +5240,6 @@ body.concert-immersion #mode-concert .floating-bottom-bar {
   padding: 74px 20px 76px !important;
 }
 
-/* Editor: dock en la parte superior entre Cadenza y el engranaje */
-#mode-editor .staffpad-dock {
-  top: max(14px, env(safe-area-inset-top)) !important;
-  bottom: auto !important;
-  left: 50% !important;
-  transform: translateX(-50%) !important;
-  max-width: calc(100vw - 340px);
-  height: 42px;
-  padding: 4px 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  z-index: 70;
-}
-
-#mode-editor .staffpad-dock::-webkit-scrollbar {
-  display: none;
-}
-
-#mode-editor .full-bleed-canvas {
-  padding: 74px 24px 78px !important;
-}
-
 @media (max-width: 900px) {
   .floating-hud-top {
     left: 12px;
@@ -5333,13 +5271,11 @@ body.concert-immersion #mode-concert .floating-bottom-bar {
     display: none;
   }
   #mode-study .concepts-tool-rail,
-  #mode-editor .staffpad-dock,
   #mode-concert .floating-bottom-bar {
     top: 58px !important;
     max-width: calc(100vw - 20px) !important;
   }
   #mode-study .full-bleed-canvas,
-  #mode-editor .full-bleed-canvas,
   #mode-concert .concert-stage {
     padding-top: 110px !important;
   }
@@ -5352,11 +5288,6 @@ body.concert-immersion #mode-concert .floating-bottom-bar {
 /* V38: evitar que la barra de Editor toque el subtítulo de obra en cabecera */
 body:not(.mode-library-active) .cadenza-brand-text .hud-piece-name {
   display: none;
-}
-
-#mode-editor .staffpad-dock {
-  gap: 4px;
-  padding: 3px 8px;
 }
 
 /* ==========================================================================
@@ -5412,7 +5343,6 @@ body:not(.mode-library-active) .cadenza-brand-text .hud-piece-name {
 
 @media (max-width: 900px) {
   #mode-study .concepts-tool-rail,
-  #mode-editor .staffpad-dock,
   #mode-concert .floating-bottom-bar {
     top: max(12px, env(safe-area-inset-top)) !important;
     left: calc(50% + 44px) !important;
@@ -5422,12 +5352,10 @@ body:not(.mode-library-active) .cadenza-brand-text .hud-piece-name {
     scrollbar-width: none;
   }
   #mode-study .concepts-tool-rail::-webkit-scrollbar,
-  #mode-editor .staffpad-dock::-webkit-scrollbar,
   #mode-concert .floating-bottom-bar::-webkit-scrollbar {
     display: none;
   }
   #mode-study .full-bleed-canvas,
-  #mode-editor .full-bleed-canvas,
   #mode-concert .concert-stage {
     padding-top: 74px !important;
   }
@@ -5530,7 +5458,6 @@ body:not(.mode-library-active) .cadenza-brand-text .hud-piece-name {
     height: 34px !important;
   }
   #mode-study .concepts-tool-rail,
-  #mode-editor .staffpad-dock,
   #mode-concert .floating-bottom-bar {
     top: max(10px, env(safe-area-inset-top)) !important;
     left: 136px !important;
@@ -5543,7 +5470,6 @@ body:not(.mode-library-active) .cadenza-brand-text .hud-piece-name {
     padding: 2px 6px !important;
   }
   #mode-study .full-bleed-canvas,
-  #mode-editor .full-bleed-canvas,
   #mode-concert .concert-stage {
     padding: 56px 10px 72px !important;
   }
@@ -11688,12 +11614,6 @@ body.mode-performer-active #importPopoverWrap {
   opacity: 0.55;
 }
 
-.perf-editor-shortcut {
-  width: 34px;
-  padding: 0;
-  justify-content: center;
-}
-
 /* Chips vivos de Metrónomo y Afinador */
 .perf-live-chip {
   display: inline-flex;
@@ -12408,7 +12328,6 @@ body.concert-immersion #mode-performer.is-concert-mode .concert-only-bar {
 }
 
 #mode-performer .perf-back-btn,
-#mode-performer .perf-editor-shortcut,
 #mode-performer .perf-mode-switch,
 #mode-performer .perf-live-chip,
 #mode-performer .perf-layout-btn,
@@ -12444,17 +12363,6 @@ body.concert-immersion #mode-performer.is-concert-mode .concert-only-bar {
 }
 
 #mode-performer .perf-back-btn .v-ico {
-  width: 14px;
-  height: 14px;
-}
-
-#mode-performer .perf-editor-shortcut {
-  width: 30px;
-  height: 30px;
-  border-radius: 11px;
-}
-
-#mode-performer .perf-editor-shortcut .v-ico {
   width: 14px;
   height: 14px;
 }
@@ -15432,7 +15340,6 @@ body.palette-cadenza {
 }
 
 #mode-performer .perf-quick-cut-btn,
-#mode-performer .perf-editor-shortcut,
 #mode-performer .perf-share-shortcut {
   pointer-events: auto;
   width: 30px;
@@ -15454,7 +15361,6 @@ body.palette-cadenza {
 }
 
 #mode-performer .perf-quick-cut-btn:hover,
-#mode-performer .perf-editor-shortcut:hover,
 #mode-performer .perf-share-shortcut:hover {
   background: color-mix(in srgb, var(--accent) 14%, var(--card-bg)) !important;
   border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-border));
@@ -15462,13 +15368,11 @@ body.palette-cadenza {
 }
 
 #mode-performer .perf-quick-cut-btn:active,
-#mode-performer .perf-editor-shortcut:active,
 #mode-performer .perf-share-shortcut:active {
   transform: scale(0.95);
 }
 
 #mode-performer .perf-quick-cut-btn .v-ico,
-#mode-performer .perf-editor-shortcut .v-ico,
 #mode-performer .perf-share-shortcut .v-ico {
   width: 14.5px;
   height: 14.5px;
@@ -15833,8 +15737,7 @@ body.palette-cadenza {
 }
 
 @media (max-width: 600px) {
-  #mode-performer .perf-quick-cut-btn,
-  #mode-performer .perf-editor-shortcut {
+  #mode-performer .perf-quick-cut-btn {
     width: 28px;
     height: 28px;
     border-radius: 10px;
@@ -15970,7 +15873,6 @@ body.palette-cadenza {
 
   #mode-performer .perf-back-btn,
   #mode-performer .perf-quick-cut-btn,
-  #mode-performer .perf-editor-shortcut,
   #mode-performer .perf-layout-btn {
     width: 28px !important;
     height: 28px !important;
@@ -16047,24 +15949,6 @@ body.palette-cadenza {
     height: min(460px, calc(100dvh - 118px)) !important;
     max-height: calc(100dvh - 118px) !important;
     border-radius: 18px !important;
-  }
-
-  /* 5.7 Barra inferior del Modo Editor (.staffpad-dock) en móvil: deslizable horizontal sin recorte */
-  #mode-editor .staffpad-dock {
-    left: 10px !important;
-    right: 10px !important;
-    transform: none !important;
-    width: auto !important;
-    max-width: calc(100vw - 20px) !important;
-    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 44px) !important;
-    overflow-x: auto !important;
-    justify-content: flex-start !important;
-    scrollbar-width: none;
-    padding: 4px 8px !important;
-  }
-
-  #mode-editor .staffpad-dock::-webkit-scrollbar {
-    display: none;
   }
 }
 
@@ -16324,7 +16208,6 @@ body.palette-cadenza {
   }
 
   #mode-performer .perf-back-btn,
-  #mode-performer #btnStudyFullEditor.perf-editor-shortcut,
   #mode-performer #btnStudySharePdf.perf-share-shortcut,
   #mode-performer #btnStudyQuickPdfEdit.perf-quick-cut-btn {
     width: 28px !important;

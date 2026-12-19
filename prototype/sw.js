@@ -1,5 +1,5 @@
-// Cadenza Service Worker V151 — Compatible con navegadores móviles (Android Chrome / iOS Safari)
-const CACHE_NAME = "cadenza-runtime-v151";
+// Cadenza Service Worker V152 — Compatible con navegadores móviles (Android Chrome / iOS Safari)
+const CACHE_NAME = "cadenza-runtime-v152";
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"

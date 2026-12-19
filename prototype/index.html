@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=151" />
+  <link rel="manifest" href="manifest.json?v=152" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236b172b'/%3E%3Cpath d='M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4' stroke='%23f7efe7' stroke-opacity='.45' stroke-width='1.5' fill='none'/%3E%3Ctext x='18' y='45' font-family='Georgia,serif' font-size='38' fill='%23fcf8f4'%3EC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=151" />
+  <link rel="stylesheet" href="styles.css?v=152" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -600,9 +600,6 @@
           <button type="button" class="perf-back-btn" onclick="switchMode('library')" title="Volver a Biblioteca" aria-label="Volver a Biblioteca">
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
             <span>Biblioteca</span>
-          </button>
-          <button type="button" class="perf-util-btn perf-editor-shortcut" id="btnStudyFullEditor" onclick="switchMode('editor')" title="Abrir en Modo Editor" aria-label="Modo Editor">
-            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9M3 12h6M3 16h13M3 20h18"/><path d="M13.5 14.5L19.5 4.5l2.5 1.5-6 10-3 1.5z"/></svg>
           </button>
           <button type="button" class="perf-util-btn perf-share-shortcut" id="btnStudySharePdf" onclick="openSharePdfPopover(event)" title="Compartir / Exportar PDF" aria-label="Compartir PDF">
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
@@ -1270,69 +1267,6 @@
   </main>
 
   <!-- =================================================================== -->
-  <!-- 4. MODO EDITOR (StaffPad + Sibelius Touch)                          -->
-  <!-- =================================================================== -->
-  <main id="mode-editor" class="canvas-view">
-    <div class="full-bleed-canvas">
-      <div class="score-folio staffpad-folio">
-        <div class="folio-header">
-          <span class="folio-meta">6ª en Re • ♩ = 68</span>
-          <div class="folio-title">
-            <h2 contenteditable="true">Preludio en Re menor</h2>
-            <span>Traza en el pentagrama para previsualizar notación y tablatura</span>
-          </div>
-          <span class="folio-meta badge-engraving" id="editorStatusPill">✦ StaffPad Ink → Molde (Prototipo)</span>
-        </div>
-
-        <div class="folio-staff-area staffpad-grid-bg" id="editorWrap">
-          <div id="editorSvg" class="svg-layer"></div>
-          <canvas id="editorCanvas" class="draw-layer"></canvas>
-        </div>
-
-        <div class="folio-footer">
-          <span>Notación + Tablatura Dinámica (Propuesta visual)</span>
-          <span>Voz 1</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="glass-pill floating-bottom-bar staffpad-dock">
-      <div class="sp-group">
-        <button class="sp-note-btn" onclick="pickDuration('𝅝', 'Redonda', this)" title="Redonda">𝅝</button>
-        <button class="sp-note-btn" onclick="pickDuration('𝅗𝅥', 'Blanca', this)" title="Blanca">𝅗𝅥</button>
-        <button class="sp-note-btn active" onclick="pickDuration('♩', 'Negra', this)" title="Negra">♩</button>
-        <button class="sp-note-btn" onclick="pickDuration('♪', 'Corchea', this)" title="Corchea">♪</button>
-        <button class="sp-note-btn" onclick="pickDuration('♬', 'Semicorchea', this)" title="Semicorchea">♬</button>
-      </div>
-
-      <div class="rail-divider-v"></div>
-
-      <div class="sp-group">
-        <button class="sp-note-btn" onclick="pickAccidental('♯', this)" title="Sostenido">♯</button>
-        <button class="sp-note-btn" onclick="pickAccidental('♭', this)" title="Bemol">♭</button>
-        <button class="sp-note-btn" onclick="pickAccidental('♮', this)" title="Becuadro">♮</button>
-      </div>
-
-      <div class="rail-divider-v"></div>
-
-      <button class="bar-token-btn" onclick="insertSampleChord()">＋ Cejilla / Acorde</button>
-
-      <button class="bar-icon-btn" onclick="undoEditorNote()" title="Deshacer última nota">
-        <svg viewBox="0 0 24 24" class="v-ico"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
-      </button>
-
-      <button class="bar-pill-cta play" onclick="playEditorNotes()">
-        <svg viewBox="0 0 24 24" class="v-ico"><polygon points="5 3 19 12 5 21 5 3" fill="currentColor"/></svg>
-        <span>Escuchar</span>
-      </button>
-
-      <button class="bar-icon-btn" onclick="resetEditorNotes()" title="Restablecer compás">
-        <svg viewBox="0 0 24 24" class="v-ico"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-      </button>
-    </div>
-  </main>
-
-  <!-- =================================================================== -->
   <!-- BACHGPT SIMPLIFICADO (Avatar Pixel Art 8-Bits, sin barras saturadas)-->
   <!-- =================================================================== -->
   <div class="bachgpt-widget-root" id="bachWidgetRoot">
@@ -1420,7 +1354,7 @@
 
   </div>
 
-  <!-- DOCK INFERIOR CENTRADO: 4 MODOS (SOLO ICONOS) + BACHGPT EN ESQUINA DERECHA -->
+  <!-- DOCK INFERIOR CENTRADO: BIBLIOTECA Y PARTITURA (SOLO ICONOS) + BACHGPT EN ESQUINA DERECHA -->
   <div class="bottom-nav-dock" id="bottomNavDock">
     <nav class="glass-pill mode-segmented bottom-mode-capsule" aria-label="Modos de la aplicación">
       <button class="seg-btn active" data-mode="library" data-label="Biblioteca"
@@ -1442,16 +1376,6 @@
         <svg viewBox="0 0 24 24" class="v-ico">
           <ellipse cx="8.5" cy="17.5" rx="3.2" ry="2.4" transform="rotate(-18 8.5 17.5)"/>
           <path d="M11.5 16.8V4.5c2.2 1.2 4.6 2.3 5.1 5 .3 1.6-.4 3-1.4 3.9"/>
-        </svg>
-      </button>
-      <button class="seg-btn" data-mode="editor" data-label="Editor"
-              onclick="switchMode('editor')"
-              onpointerdown="startModeLongPress(this)" onpointerup="endModeLongPress()" onpointerleave="endModeLongPress()" onpointercancel="endModeLongPress()"
-              title="Editor" aria-label="Editor">
-        <!-- Pentagrama con lápiz diagonal -->
-        <svg viewBox="0 0 24 24" class="v-ico">
-          <path d="M3 8h9M3 12h6M3 16h13M3 20h18"/>
-          <path d="M13.5 14.5L19.5 4.5l2.5 1.5-6 10-3 1.5z"/>
         </svg>
       </button>
     </nav>
@@ -1650,7 +1574,7 @@
     <div class="settings-section">
       <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
       <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V151 (Network-First)</span>
+        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V152 (Network-First)</span>
         <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
           <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Instalar Cadenza en este dispositivo</span>
@@ -2222,7 +2146,7 @@
     <span class="pdf-loading-text">Cargando...</span>
   </div>
 
-  <script src="app.js?v=151"></script>
-  <script src="cadenza-cloud.js?v=151"></script>
+  <script src="app.js?v=152"></script>
+  <script src="cadenza-cloud.js?v=152"></script>
 </body>
 </html>

@@ -5241,6 +5241,9 @@ function switchMode(mode, opts = {}) {
     targetView = "performer";
     targetPerfState = mode;
   }
+  if (targetView !== "library" && targetView !== "performer") {
+    targetView = "library";
+  }
 
   document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === targetView));
   document.querySelectorAll(".canvas-view").forEach((v) => v.classList.remove("active"));
@@ -5262,8 +5265,6 @@ function switchMode(mode, opts = {}) {
       renderContinueStudyingBanner();
     }
   }
-
-  if (targetView === "editor") setTimeout(setupEditorCanvas, 40);
 }
 
 function setPerformanceMode(modeState, opts = {}) {
@@ -7247,15 +7248,14 @@ function openBachGptGeneralMode(forceReset = false) {
 
 function askBachGeneral(topic) {
   if (topic === "app-guide") {
-    appendUserMessage("Maestro Bach, explícame cómo funciona la aplicación y sus 4 modos.");
+    appendUserMessage("Maestro Bach, explícame cómo funciona la aplicación y sus modos.");
     setTimeout(() => {
       appendBachMessage(
         `<strong>🧭 Guía de la App por tu Kapellmeister:</strong><br>
-        ¡Ja, natürlich! Esta aplicación tiene <strong>4 modos principales</strong> en la barra superior:<br>
-        1. <strong>Biblioteca</strong>: Importa tus PDFs reales con <em>"＋ Importar PDF"</em>, alterna entre vista <em>Folio</em> y <em>Lista</em>, usa el taller <em>✂</em> para particionar páginas, o toca mi rostro de 8 bits en cada partitura para hablar exclusivamente de esa obra.<br>
+        ¡Ja, natürlich! Esta aplicación se organiza en <strong>3 flujos principales</strong>:<br>
+        1. <strong>Biblioteca</strong>: Importa tus PDFs reales con <em>"＋ Importar PDF"</em>, alterna entre vista <em>Folio</em> y <em>Lista</em>, usa el taller <em>✂</em> para editar y organizar páginas PDF, o toca mi rostro de 8 bits en cada partitura para hablar exclusivamente de esa obra.<br>
         2. <strong>Estudio</strong>: Lee tu partitura en Hoja Parada, escribe con el lápiz óptico, usa <em>"✦ A Molde"</em> para volver limpio tu trazo y estampa sellos de digitación.<br>
-        3. <strong>Concierto</strong>: Lectura limpia al 100% con <em>Escucha Activa</em> para cambio automático de página.<br>
-        4. <strong>Editor</strong>: Dibuja notas a mano en el pentagrama y conviértelas a notación grabada de molde con tablatura.`
+        3. <strong>Concierto</strong>: Lectura limpia al 100% con <em>Escucha Activa</em> y compatibilidad con pedal Bluetooth para cambio de página.`
       );
     }, 220);
   } else if (topic === "harmony") {
@@ -7682,8 +7682,8 @@ async function sendUserMessageToBach() {
     extraLinksHtml = `<div class="bach-links-stack"><a href="${searchUrl}" target="_blank" rel="noopener noreferrer" class="bach-chat-link">▶ Buscar "${text}" sobre ${title} en YouTube ↗</a></div>`;
   } else {
     ctxInstruction =
-      `Estás en el Modo de Consulta General en la pantalla principal de la app 'Atril'. ` +
-      `Puedes responder consultas abiertas de teoría musical, armonía, contrapunto, historia, técnica de guitarra clásica u otros instrumentos, o explicar cómo funciona la aplicación 'Atril' (sus 4 modos: Biblioteca con Taller PDF, Estudio con trazo a molde y sellos, Concierto con seguimiento de audio, y Editor estilo StaffPad/Sibelius).`;
+      `Estás en el Modo de Consulta General en la pantalla principal de la app 'Cadenza'. ` +
+      `Puedes responder consultas abiertas de teoría musical, armonía, contrapunto, historia, técnica de guitarra clásica u otros instrumentos, o explicar cómo funciona la aplicación 'Cadenza' (Biblioteca con Editor de PDF, Modo Estudio con anotaciones y sellos, y Modo Concierto con lectura limpia y pedal Bluetooth).`;
     const ytQuery = encodeURIComponent(text + " classical music guitar");
     extraLinksHtml = `<div class="bach-links-stack"><a href="https://www.youtube.com/results?search_query=${ytQuery}" target="_blank" rel="noopener noreferrer" class="bach-chat-link">▶ Ver referencias en YouTube sobre "${text}" ↗</a></div>`;
   }
@@ -11445,199 +11445,6 @@ function clearExternalStudyAudio() {
 }
 
 // ==========================================================================
-// 4. MODO EDITOR
-// ==========================================================================
-let editorNotes = [
-  { x: 155, y: 120, finger: "p", acc: "" },
-  { x: 265, y: 100, finger: "i", acc: "" },
-  { x: 375, y: 90, finger: "m", acc: "♭" },
-  { x: 485, y: 80, finger: "a", acc: "", barre: "C.III" }
-];
-let currentAcc = "";
-let currentDur = "♩";
-
-function renderEditorSvg() {
-  const container = document.getElementById("editorSvg");
-  if (!container) return;
-
-  let svg = `<svg viewBox="0 0 820 760" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">`;
-
-  [0, 1].forEach((sys) => {
-    const yTop = 75 + sys * 340;
-    const yTab = yTop + 130;
-
-    [155, 265, 375, 485, 595, 705].forEach((gx) => {
-      svg += `<line x1="${gx}" y1="${yTop - 15}" x2="${gx}" y2="${yTab + 75}" stroke="currentColor" stroke-width="0.6" stroke-dasharray="3,5" opacity="0.22"/>`;
-    });
-
-    for (let i = 0; i < 5; i++) {
-      svg += `<line x1="40" y1="${yTop + i * 15}" x2="780" y2="${yTop + i * 15}" stroke="currentColor" stroke-width="1.35"/>`;
-    }
-    for (let s = 0; s < 6; s++) {
-      svg += `<line x1="40" y1="${yTab + s * 13}" x2="780" y2="${yTab + s * 13}" stroke="currentColor" stroke-width="0.95" opacity="0.45"/>`;
-    }
-
-    svg += `<text x="48" y="${yTop + 50}" font-size="58" font-family="serif" fill="currentColor">𝄞</text>`;
-    svg += `<text x="52" y="${yTab + 38}" font-size="15" font-family="sans-serif" font-weight="bold" fill="currentColor" opacity="0.55">TAB</text>`;
-  });
-
-  editorNotes.forEach((n, idx) => {
-    const sys = idx < 6 ? 0 : 1;
-    const yOffset = sys * 340;
-    const ny = n.y + yOffset;
-    const nx = sys === 0 ? n.x : n.x - 450;
-    const yTab = 75 + yOffset + 130;
-
-    if (n.barre) {
-      svg += `<text x="${nx - 14}" y="${58 + yOffset}" font-size="13.5" font-weight="bold" font-family="serif" fill="#23426e">${n.barre} ───</text>`;
-    }
-    if (n.acc) {
-      svg += `<text x="${nx - 24}" y="${ny + 7}" font-size="22" font-family="serif" fill="#23426e">${n.acc}</text>`;
-    }
-
-    svg += `<ellipse cx="${nx}" cy="${ny}" rx="8.8" ry="6.3" transform="rotate(-20 ${nx} ${ny})" fill="currentColor"/>`;
-    svg += `<line x1="${nx + 7.8}" y1="${ny}" x2="${nx + 7.8}" y2="${ny - 42}" stroke="currentColor" stroke-width="1.9"/>`;
-
-    if (n.finger) {
-      svg += `<text x="${nx - 17}" y="${ny - 10}" font-size="13.5" font-weight="bold" font-family="Georgia, serif" fill="#8c4a38">${n.finger}</text>`;
-    }
-
-    const fret = (idx * 2 + 2) % 8;
-    const sLine = yTab + (idx % 4) * 13;
-    svg += `<rect x="${nx - 8}" y="${sLine - 8}" width="16" height="16" fill="var(--paper-bg)"/>`;
-    svg += `<text x="${nx - 4}" y="${sLine + 4}" font-size="12.5" font-weight="bold" font-family="sans-serif" fill="currentColor">${fret}</text>`;
-  });
-
-  svg += `</svg>`;
-  container.innerHTML = svg;
-}
-
-function setupEditorCanvas() {
-  const canvas = document.getElementById("editorCanvas");
-  const wrap = document.getElementById("editorWrap");
-  if (!canvas || !wrap) return;
-  canvas.width = wrap.clientWidth;
-  canvas.height = wrap.clientHeight;
-  renderEditorSvg();
-}
-
-function initEditorInteraction() {
-  const canvas = document.getElementById("editorCanvas");
-  if (!canvas) return;
-  let drawing = false;
-  let last = { x: 0, y: 0 };
-
-  const getPt = (e) => {
-    const r = canvas.getBoundingClientRect();
-    const cx = e.touches ? e.touches[0].clientX : e.clientX;
-    const cy = e.touches ? e.touches[0].clientY : e.clientY;
-    return { x: cx - r.left, y: cy - r.top };
-  };
-
-  const down = (e) => {
-    e.preventDefault();
-    document.body.classList.add("writing-focus");
-    document.getElementById("dockRevealHandle")?.classList.remove("hidden");
-    drawing = true;
-    last = getPt(e);
-  };
-
-  const move = (e) => {
-    if (!drawing) return;
-    e.preventDefault();
-    const pt = getPt(e);
-    const ctx = canvas.getContext("2d");
-    ctx.beginPath();
-    ctx.moveTo(last.x, last.y);
-    ctx.lineTo(pt.x, pt.y);
-    ctx.strokeStyle = "#23426e";
-    ctx.lineWidth = 2.8;
-    ctx.lineCap = "round";
-    ctx.stroke();
-    last = pt;
-  };
-
-  const up = () => {
-    if (!drawing) return;
-    drawing = false;
-    setTimeout(() => {
-      canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
-      const nextX = 155 + (editorNotes.length % 6) * 110;
-      const rawY = (last.y / canvas.height) * 760;
-      const snappedY = Math.max(75, Math.min(135, Math.round((rawY % 340) / 7.5) * 7.5));
-      const fingers = ["p", "i", "m", "a", "1", "2", "3", "4"];
-      editorNotes.push({
-        x: nextX,
-        y: snappedY,
-        finger: fingers[editorNotes.length % fingers.length],
-        acc: currentAcc
-      });
-      renderEditorSvg();
-      document.getElementById("editorStatusPill").textContent = `✦ Grabado (${currentDur} ${currentAcc})`;
-    }, 240);
-  };
-
-  canvas.addEventListener("mousedown", down);
-  canvas.addEventListener("mousemove", move);
-  window.addEventListener("mouseup", up);
-  canvas.addEventListener("touchstart", down, { passive: false });
-  canvas.addEventListener("touchmove", move, { passive: false });
-  window.addEventListener("touchend", up);
-}
-
-function pickDuration(sym, name, btn) {
-  currentDur = sym;
-  document.querySelectorAll(".sp-note-btn").forEach((b) => {
-    if (["𝅝", "𝅗𝅥", "♩", "♪", "♬"].includes(b.textContent)) b.classList.remove("active");
-  });
-  btn.classList.add("active");
-}
-
-function pickAccidental(acc, btn) {
-  currentAcc = currentAcc === acc ? "" : acc;
-  btn.classList.toggle("active", currentAcc === acc);
-}
-
-function insertSampleChord() {
-  const x = 155 + (editorNotes.length % 6) * 110;
-  editorNotes.push({ x, y: 85, finger: "1", acc: currentAcc, barre: "C.V" });
-  editorNotes.push({ x, y: 105, finger: "3", acc: "" });
-  renderEditorSvg();
-}
-
-function resetEditorNotes() {
-  editorNotes = editorNotes.slice(0, 2);
-  renderEditorSvg();
-}
-
-function playEditorNotes() {
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return;
-  const ctx = new AudioCtx();
-  const freqs = [293.66, 440, 523.25, 659.25, 587.33, 698.46];
-  editorNotes.forEach((_, i) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.value = freqs[i % freqs.length];
-    const t = ctx.currentTime + i * 0.34;
-    gain.gain.setValueAtTime(0.2, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.31);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.32);
-  });
-}
-
-function undoEditorNote() {
-  if (editorNotes.length > 0) {
-    editorNotes.pop();
-    renderEditorSvg();
-  }
-}
-
-// ==========================================================================
 // 5. PROGRAMAS DE CONCIERTO (SETLISTS) & QUICK-PEN EN ESCENARIO
 // ==========================================================================
 const PROGRAMS_STORAGE_KEY = "atrilProgramsV13";
@@ -14481,9 +14288,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   const perfSvg = document.getElementById("performerSvg");
   if (perfSvg) perfSvg.innerHTML = buildPortraitScoreSvg(-1);
   initStudyInteraction();
-  initEditorInteraction();
   setupStudyCanvas();
-  setupEditorCanvas();
   renderStudyPageScrubber();
   updateBookmarkButton();
   autoAdaptLayoutForTabletOrientation(true);
@@ -15061,7 +14866,6 @@ async function handleViewportOrOrientationChange(forceOrientationCheck = false) 
     setupStudyCanvas();
     restoreStudyAnnotationsForCurrentPage();
   }
-  setupEditorCanvas();
   return layoutChanged;
 }
 
