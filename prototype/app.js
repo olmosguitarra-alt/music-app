@@ -13979,117 +13979,170 @@ function setMetronomeCountIn(bars, btn) {
   }
 }
 
-// Síntesis acústica especializada Web Audio API (Cero latencia, cero archivos externos)
+// Bus maestro del metrónomo con limitador suave (máximo volumen limpio sin distorsión)
+let metroMasterInputNode = null;
+let metroMasterCtxRef = null;
+
+function getMetronomeMasterBus(ctx) {
+  if (metroMasterInputNode && metroMasterCtxRef === ctx) {
+    return metroMasterInputNode;
+  }
+  const masterGain = ctx.createGain();
+  masterGain.gain.setValueAtTime(1.45, ctx.currentTime);
+
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.setValueAtTime(-4, ctx.currentTime);
+  limiter.knee.setValueAtTime(6, ctx.currentTime);
+  limiter.ratio.setValueAtTime(12, ctx.currentTime);
+  limiter.attack.setValueAtTime(0.001, ctx.currentTime);
+  limiter.release.setValueAtTime(0.045, ctx.currentTime);
+
+  masterGain.connect(limiter);
+  limiter.connect(ctx.destination);
+
+  metroMasterInputNode = masterGain;
+  metroMasterCtxRef = ctx;
+  return masterGain;
+}
+
+// Síntesis acústica especializada Web Audio API (Cero latencia, alta proyección y cero distorsión)
 function scheduleMetronomeGrain(ctx, time, accentLevel, isSubdivision, isCountIn) {
   if (metroSound === "silent" || accentLevel === 0) return;
 
-  // Ganancia y frecuencia base según jerarquía rítmica
-  let freq = 820;
-  let peakGain = 0.22;
+  const out = getMetronomeMasterBus(ctx);
+
+  // Ganancia y frecuencia base con alta proyección para ambientes con ruido o ensamble
+  let freq = 860;
+  let peakGain = 0.68;
 
   if (isCountIn) {
-    freq = 1240;
-    peakGain = 0.18;
+    freq = 1320;
+    peakGain = 0.62;
   } else if (isSubdivision) {
-    freq = 620;
-    peakGain = 0.085;
-  } else if (accentLevel === 3) {
-    freq = 1120;
+    freq = 660;
     peakGain = 0.34;
+  } else if (accentLevel === 3) {
+    freq = 1220;
+    peakGain = 0.96;
   } else if (accentLevel === 2) {
-    freq = 920;
-    peakGain = 0.24;
+    freq = 960;
+    peakGain = 0.74;
   } else {
-    freq = 760;
-    peakGain = 0.16;
+    freq = 790;
+    peakGain = 0.54;
   }
 
+  // Micro-transitorio de presencia (2.4–3.6 kHz, 4ms) para que el pulso corte sobre el instrumento
+  const addPresenceTransient = (amount = 0.35, centerHz = 2800) => {
+    const snap = ctx.createBufferSource();
+    snap.buffer = getMetronomeNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(accentLevel === 3 ? centerHz * 1.2 : centerHz, time);
+    bp.Q.setValueAtTime(2.0, time);
+    const sGain = ctx.createGain();
+    sGain.gain.setValueAtTime(peakGain * amount, time);
+    sGain.gain.exponentialRampToValueAtTime(0.001, time + 0.008);
+    snap.connect(bp);
+    bp.connect(sGain);
+    sGain.connect(out);
+    snap.start(time);
+    snap.stop(time + 0.01);
+  };
+
   if (metroSound === "wood") {
-    // Madera Lutier (Clave / Woodblock resonante con ataque percusivo cálido)
+    // Madera Lutier (Clave / Woodblock resonante de alta proyección)
     const osc = ctx.createOscillator();
     const subOsc = ctx.createOscillator();
     const gain = ctx.createGain();
 
     osc.type = "triangle";
     subOsc.type = "sine";
-    osc.frequency.setValueAtTime(freq * 1.15, time);
-    osc.frequency.exponentialRampToValueAtTime(freq * 0.86, time + 0.028);
+    osc.frequency.setValueAtTime(freq * 1.18, time);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.86, time + 0.032);
 
     subOsc.frequency.setValueAtTime(freq * 0.72, time);
     gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.linearRampToValueAtTime(peakGain, time + 0.002);
-    gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.036);
+    gain.gain.linearRampToValueAtTime(peakGain, time + 0.0015);
+    gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.044);
 
     osc.connect(gain);
     subOsc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.start(time);
     subOsc.start(time);
-    osc.stop(time + 0.04);
-    subOsc.stop(time + 0.04);
+    osc.stop(time + 0.048);
+    subOsc.stop(time + 0.048);
+    addPresenceTransient(0.42, 2650);
   } else if (metroSound === "mech") {
-    // Mecánico Wittner (Transitorio de escape metálico + cuerpo de caja de madera)
+    // Mecánico Wittner (Transitorio metálico potente + cuerpo de madera)
     const noise = ctx.createBufferSource();
     noise.buffer = getMetronomeNoiseBuffer(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = "bandpass";
-    filter.frequency.setValueAtTime(accentLevel === 3 ? 2100 : 1550, time);
-    filter.Q.setValueAtTime(3.2, time);
+    filter.frequency.setValueAtTime(accentLevel === 3 ? 2450 : 1800, time);
+    filter.Q.setValueAtTime(2.6, time);
 
     const nGain = ctx.createGain();
-    nGain.gain.setValueAtTime(peakGain * 1.1, time);
-    nGain.gain.exponentialRampToValueAtTime(0.001, time + 0.025);
+    nGain.gain.setValueAtTime(peakGain * 1.2, time);
+    nGain.gain.exponentialRampToValueAtTime(0.001, time + 0.028);
 
     const bodyOsc = ctx.createOscillator();
     const bGain = ctx.createGain();
     bodyOsc.type = "triangle";
-    bodyOsc.frequency.setValueAtTime(accentLevel === 3 ? 640 : 480, time);
-    bGain.gain.setValueAtTime(peakGain * 0.55, time);
-    bGain.gain.exponentialRampToValueAtTime(0.001, time + 0.022);
+    bodyOsc.frequency.setValueAtTime(accentLevel === 3 ? 720 : 520, time);
+    bGain.gain.setValueAtTime(peakGain * 0.68, time);
+    bGain.gain.exponentialRampToValueAtTime(0.001, time + 0.025);
 
     noise.connect(filter);
     filter.connect(nGain);
-    nGain.connect(ctx.destination);
+    nGain.connect(out);
 
     bodyOsc.connect(bGain);
-    bGain.connect(ctx.destination);
+    bGain.connect(out);
 
     noise.start(time);
-    noise.stop(time + 0.03);
+    noise.stop(time + 0.032);
     bodyOsc.start(time);
-    bodyOsc.stop(time + 0.026);
+    bodyOsc.stop(time + 0.028);
   } else if (metroSound === "soft") {
-    // Fieltro Suave (Ideal para estudio nocturno o pasajes pianissimo)
+    // Fieltro Suave (Cálido pero con presencia clara y sin perderse)
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sine";
-    const softFreq = freq * 0.62;
+    const softFreq = freq * 0.65;
     osc.frequency.setValueAtTime(softFreq, time);
-    osc.frequency.exponentialRampToValueAtTime(softFreq * 0.78, time + 0.05);
+    osc.frequency.exponentialRampToValueAtTime(softFreq * 0.80, time + 0.052);
 
     gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.linearRampToValueAtTime(peakGain * 0.85, time + 0.005);
-    gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.055);
+    gain.gain.linearRampToValueAtTime(peakGain * 0.88, time + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.058);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.start(time);
-    osc.stop(time + 0.06);
+    osc.stop(time + 0.062);
   } else {
-    // Estudio Seco (Click de alta definición)
+    // Estudio Seco (Click de máxima definición y corte en ambientes ruidosos)
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(freq * 1.35, time);
-    osc.frequency.exponentialRampToValueAtTime(320, time + 0.016);
+    osc.type = "square";
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(3800, time);
 
-    gain.gain.setValueAtTime(peakGain, time);
-    gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.018);
+    osc.frequency.setValueAtTime(freq * 1.4, time);
+    osc.frequency.exponentialRampToValueAtTime(380, time + 0.018);
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.gain.setValueAtTime(peakGain * 0.82, time);
+    gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.022);
+
+    osc.connect(lp);
+    lp.connect(gain);
+    gain.connect(out);
     osc.start(time);
-    osc.stop(time + 0.02);
+    osc.stop(time + 0.025);
+    addPresenceTransient(0.50, 3200);
   }
 }
 
