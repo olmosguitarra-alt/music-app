@@ -8646,7 +8646,7 @@ let committedLayerCanvas = null;
 let committedLayerCanvasRight = null;
 
 function getDrawingCanvasDpr() {
-  return Math.min(2.25, Math.max(1.25, window.devicePixelRatio || 1.5));
+  return Math.min(3, Math.max(1.5, window.devicePixelRatio || 1.5));
 }
 
 function ensureCommittedLayer(width, height, pageOffset = 0) {
@@ -8671,10 +8671,13 @@ function ensureCommittedLayer(width, height, pageOffset = 0) {
   return committedLayerCanvas;
 }
 
-function calcDynamicWidth(baseWidth, pressure) {
-  // Curva de tinta profesional (tipo StaffPad / GoodNotes): núcleo firme y bordes nítidos de alta densidad
-  const p = Math.max(0.18, Math.min(1.0, pressure || 0.65));
-  return baseWidth * (0.58 + 0.92 * Math.pow(p, 0.82));
+function calcDynamicWidth(baseWidth, pressure, tool = "pen") {
+  // Curva de tinta profesional tipo forScore / Apple PencilKit: fluida, expresiva y sin saltos bruscos
+  const p = Math.max(0.12, Math.min(1.0, pressure || 0.62));
+  if (tool === "pencil") {
+    return baseWidth * (0.44 + 0.86 * Math.pow(p, 0.92));
+  }
+  return baseWidth * (0.50 + 0.92 * Math.pow(p, 0.85));
 }
 
 function applyStrokeContextStyle(ctx, stroke) {
@@ -8683,32 +8686,43 @@ function applyStrokeContextStyle(ctx, stroke) {
   ctx.imageSmoothingEnabled = true;
   if (stroke.tool === "marker") {
     ctx.globalCompositeOperation = "multiply";
-    ctx.globalAlpha = 0.38;
+    ctx.globalAlpha = 0.34;
     ctx.fillStyle = stroke.color || "#d4af37";
     ctx.strokeStyle = stroke.color || "#d4af37";
-    return Math.max(14, (stroke.baseWidth || 2.4) * 5.5);
+    return Math.max(14, (stroke.baseWidth || 2.4) * 5.2);
   }
   if (stroke.tool === "pencil") {
     ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = Math.min(0.84, (stroke.opacity ?? 1) * 0.84);
+    ctx.globalAlpha = Math.min(0.86, (stroke.opacity ?? 1) * 0.86);
     ctx.fillStyle = stroke.color || "#201c19";
     ctx.strokeStyle = stroke.color || "#201c19";
-    return (stroke.baseWidth || 2.2) * 0.92;
+    return (stroke.baseWidth || 2.2) * 0.90;
   }
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha = Math.min(1.0, Math.max(0.25, stroke.opacity ?? 1.0));
   ctx.fillStyle = stroke.color || "#23426e";
   ctx.strokeStyle = stroke.color || "#23426e";
-  return (stroke.baseWidth || 2.4) * 1.12;
+  return (stroke.baseWidth || 2.4) * 1.08;
 }
 
 function subdivideStrokeSpine(pts) {
   if (pts.length <= 2) return pts;
-  const spine = [pts[0]];
-  for (let i = 1; i < pts.length - 1; i++) {
-    const p0 = pts[i - 1];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
+  // Filtrar puntos casi duplicados para evitar normales degeneradas en curvas cerradas
+  const clean = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const prev = clean[clean.length - 1];
+    const cur = pts[i];
+    if (i === pts.length - 1 || Math.hypot(cur.x - prev.x, cur.y - prev.y) >= 0.35) {
+      clean.push(cur);
+    }
+  }
+  if (clean.length <= 2) return clean;
+
+  const spine = [clean[0]];
+  for (let i = 1; i < clean.length - 1; i++) {
+    const p0 = clean[i - 1];
+    const p1 = clean[i];
+    const p2 = clean[i + 1];
     const m1x = (p0.x + p1.x) / 2;
     const m1y = (p0.y + p1.y) / 2;
     const m1p = (p0.p + p1.p) / 2;
@@ -8717,7 +8731,7 @@ function subdivideStrokeSpine(pts) {
     const m2p = (p1.p + p2.p) / 2;
 
     const dist = Math.hypot(m2x - m1x, m2y - m1y);
-    const steps = Math.max(2, Math.min(14, Math.ceil(dist / 1.8)));
+    const steps = Math.max(2, Math.min(12, Math.ceil(dist / 1.5)));
     for (let s = 1; s <= steps; s++) {
       const t = s / steps;
       const it = 1 - t;
@@ -8728,7 +8742,7 @@ function subdivideStrokeSpine(pts) {
       });
     }
   }
-  spine.push(pts[pts.length - 1]);
+  spine.push(clean[clean.length - 1]);
   return spine;
 }
 
@@ -8738,7 +8752,7 @@ function renderStrokeToCtx(ctx, stroke) {
   const baseW = applyStrokeContextStyle(ctx, stroke);
 
   if (pts.length === 1) {
-    const r = Math.max(0.8, calcDynamicWidth(baseW, pts[0].p) / 2);
+    const r = Math.max(0.75, calcDynamicWidth(baseW, pts[0].p, stroke.tool) / 2);
     ctx.beginPath();
     ctx.arc(pts[0].x, pts[0].y, r, 0, Math.PI * 2);
     ctx.fill();
@@ -8747,56 +8761,117 @@ function renderStrokeToCtx(ctx, stroke) {
     return;
   }
 
-  // Subdividir en espina Bézier continua y dibujar cinta poligonal única + borde micro-sellado para nitidez de tinta real
-  const spine = subdivideStrokeSpine(pts);
-  const leftPts = [];
-  const rightPts = [];
+  // Resaltador (marker): trazo uniforme continuo con mezcla multiply sin manchas por solapamiento
+  if (stroke.tool === "marker") {
+    ctx.lineWidth = baseW;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    if (pts.length === 2) {
+      ctx.lineTo(pts[1].x, pts[1].y);
+    } else {
+      for (let i = 1; i < pts.length - 1; i++) {
+        const mx = (pts[i].x + pts[i + 1].x) / 2;
+        const my = (pts[i].y + pts[i + 1].y) / 2;
+        ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+      }
+      ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+    return;
+  }
 
-  for (let i = 0; i < spine.length; i++) {
-    const cur = spine[i];
+  // Pluma / Lápiz / Texto inteligente: espina Bézier suave + normales suavizadas + afilado orgánico en puntas
+  const spine = subdivideStrokeSpine(pts);
+  const n = spine.length;
+  const cumLen = new Array(n);
+  cumLen[0] = 0;
+  for (let i = 1; i < n; i++) {
+    cumLen[i] = cumLen[i - 1] + Math.hypot(spine[i].x - spine[i - 1].x, spine[i].y - spine[i - 1].y);
+  }
+  const totalLen = cumLen[n - 1];
+  const useTaper = totalLen > 12;
+  const taperIn = Math.min(8, totalLen * 0.16);
+  const taperOut = Math.min(14, totalLen * 0.24);
+
+  // Calcular tangentes suavizadas para evitar picos o cruces en curvas cerradas (bucles, digitaciones, ligaduras)
+  const rawTx = new Array(n);
+  const rawTy = new Array(n);
+  let lastTx = 1;
+  let lastTy = 0;
+  for (let i = 0; i < n; i++) {
     const prev = spine[Math.max(0, i - 1)];
-    const next = spine[Math.min(spine.length - 1, i + 1)];
-    let dx = next.x - prev.x;
-    let dy = next.y - prev.y;
-    const len = Math.hypot(dx, dy) || 1;
-    dx /= len;
-    dy /= len;
-    const nx = -dy;
-    const ny = dx;
-    const hw = calcDynamicWidth(baseW, cur.p) / 2;
-    leftPts.push({ x: cur.x + nx * hw, y: cur.y + ny * hw });
-    rightPts.push({ x: cur.x - nx * hw, y: cur.y - ny * hw });
+    const next = spine[Math.min(n - 1, i + 1)];
+    const dx = next.x - prev.x;
+    const dy = next.y - prev.y;
+    const len = Math.hypot(dx, dy);
+    if (len > 0.001) {
+      lastTx = dx / len;
+      lastTy = dy / len;
+    }
+    rawTx[i] = lastTx;
+    rawTy[i] = lastTy;
+  }
+
+  const leftPts = new Array(n);
+  const rightPts = new Array(n);
+  const halfWidths = new Array(n);
+
+  for (let i = 0; i < n; i++) {
+    // Promediar tangente con vecinos inmediatos para giros suaves sin pliegues
+    let tx = rawTx[i] * 2;
+    let ty = rawTy[i] * 2;
+    if (i > 0) { tx += rawTx[i - 1]; ty += rawTy[i - 1]; }
+    if (i < n - 1) { tx += rawTx[i + 1]; ty += rawTy[i + 1]; }
+    const tLen = Math.hypot(tx, ty) || 1;
+    tx /= tLen;
+    ty /= tLen;
+    const nx = -ty;
+    const ny = tx;
+
+    let taper = 1;
+    if (useTaper) {
+      const dStart = cumLen[i];
+      const dEnd = totalLen - dStart;
+      if (dStart < taperIn) {
+        const u = dStart / taperIn;
+        const s = u * u * (3 - 2 * u);
+        taper = Math.min(taper, 0.68 + 0.32 * s);
+      }
+      if (dEnd < taperOut) {
+        const u = dEnd / taperOut;
+        const s = u * u * (3 - 2 * u);
+        taper = Math.min(taper, 0.42 + 0.58 * s);
+      }
+    }
+
+    const hw = Math.max(0.32, (calcDynamicWidth(baseW, spine[i].p, stroke.tool) * taper) / 2);
+    halfWidths[i] = hw;
+    leftPts[i] = { x: spine[i].x + nx * hw, y: spine[i].y + ny * hw };
+    rightPts[i] = { x: spine[i].x - nx * hw, y: spine[i].y - ny * hw };
   }
 
   ctx.beginPath();
   ctx.moveTo(leftPts[0].x, leftPts[0].y);
-  for (let i = 1; i < leftPts.length; i++) {
+  for (let i = 1; i < n; i++) {
     ctx.lineTo(leftPts[i].x, leftPts[i].y);
   }
-  const endCur = spine[spine.length - 1];
-  const endR = calcDynamicWidth(baseW, endCur.p) / 2;
-  const endAngle = Math.atan2(
-    rightPts[rightPts.length - 1].y - endCur.y,
-    rightPts[rightPts.length - 1].x - endCur.x
-  );
+  const endCur = spine[n - 1];
+  const endR = halfWidths[n - 1];
+  const endAngle = Math.atan2(rightPts[n - 1].y - endCur.y, rightPts[n - 1].x - endCur.x);
   ctx.arc(endCur.x, endCur.y, endR, endAngle + Math.PI, endAngle, false);
 
-  for (let i = rightPts.length - 1; i >= 0; i--) {
+  for (let i = n - 1; i >= 0; i--) {
     ctx.lineTo(rightPts[i].x, rightPts[i].y);
   }
   const startCur = spine[0];
-  const startR = calcDynamicWidth(baseW, startCur.p) / 2;
+  const startR = halfWidths[0];
   const startAngle = Math.atan2(leftPts[0].y - startCur.y, leftPts[0].x - startCur.x);
   ctx.arc(startCur.x, startCur.y, startR, startAngle + Math.PI, startAngle, false);
 
   ctx.closePath();
   ctx.fill();
-
-  // Sellar el contorno con un micro-trazo del mismo color para eliminar bordes débiles o difuminados
-  if (stroke.tool !== "marker") {
-    ctx.lineWidth = 0.45;
-    ctx.stroke();
-  }
 
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "source-over";
@@ -10191,27 +10266,54 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
   let activeStroke = null;
   let activePointerId = null;
   let activePointerType = null;
+  let stylusEraserOverride = false;
   let eraserUndoPushed = false;
   let lastPt = null;
-  let lastPressure = 0.65;
+  let lastPressure = 0.62;
+  let predictedPreviewPts = [];
   let rafDrawPending = false;
 
   const getPt = (e) => getDocPtFromClient(e.clientX, e.clientY, pageOffset);
 
-  const computePressure = (e, pt) => {
+  const isStylusEraserEvent = (e) =>
+    e.pointerType === "pen" && (e.button === 5 || (typeof e.buttons === "number" && (e.buttons & 32) === 32));
+
+  // Estabilizador adaptativo por velocidad: suave en micro-curvas lentas, respuesta directa en trazos rápidos
+  const smoothInputPoint = (rawPt, prevPt, now) => {
+    if (!prevPt) return rawPt;
+    const dt = Math.max(4, now - prevPt.t);
+    const dist = Math.hypot(rawPt.x - prevPt.x, rawPt.y - prevPt.y);
+    const vel = dist / dt; // px/ms
+    const vNorm = Math.max(0, Math.min(1, (vel - 0.14) / 1.05));
+    const alpha = 0.46 + vNorm * 0.44; // 0.46 (lento y estable) -> 0.90 (rápido sin latencia)
+    return {
+      x: prevPt.x + (rawPt.x - prevPt.x) * alpha,
+      y: prevPt.y + (rawPt.y - prevPt.y) * alpha
+    };
+  };
+
+  const computePressure = (e, pt, now = performance.now()) => {
+    let vel = 0;
+    if (lastPt) {
+      const dt = Math.max(4, now - lastPt.t);
+      const dist = Math.hypot(pt.x - lastPt.x, pt.y - lastPt.y);
+      vel = dist / dt;
+    }
+
     if (e.pointerType === "pen" && typeof e.pressure === "number" && e.pressure > 0) {
-      lastPressure = Math.max(0.22, Math.min(1.0, e.pressure));
+      // Suavizar la presión real del stylus y combinar con un leve adelgazamiento por velocidad (sensación forScore)
+      const penP = Math.max(0.14, Math.min(1.0, e.pressure));
+      const velBias = Math.max(0.84, Math.min(1.04, 1.03 - vel * 0.08));
+      const target = Math.max(0.14, Math.min(1.0, penP * velBias));
+      lastPressure = lastPt ? lastPressure * 0.56 + target * 0.44 : target;
       return lastPressure;
     }
-    const now = performance.now();
+
     if (!lastPt) {
-      lastPressure = 0.68;
+      lastPressure = 0.65;
       return lastPressure;
     }
-    const dt = Math.max(4, now - lastPt.t);
-    const dist = Math.hypot(pt.x - lastPt.x, pt.y - lastPt.y);
-    const vel = dist / dt;
-    const raw = Math.max(0.32, Math.min(0.92, 0.90 - vel * 0.18));
+    const raw = Math.max(0.28, Math.min(0.92, 0.88 - vel * 0.17));
     lastPressure = lastPressure * 0.62 + raw * 0.38;
     return lastPressure;
   };
@@ -10232,7 +10334,14 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     if (liveRemoteInProgressStrokes.size > 0) {
       renderRemoteLivePreviewsOnCtx(ctx, pageOffset);
     }
-    renderStrokeToCtx(ctx, activeStroke);
+    if (predictedPreviewPts.length > 0 && activeStroke.tool !== "marker") {
+      renderStrokeToCtx(ctx, {
+        ...activeStroke,
+        points: activeStroke.points.concat(predictedPreviewPts)
+      });
+    } else {
+      renderStrokeToCtx(ctx, activeStroke);
+    }
     ctx.restore();
   };
 
@@ -10248,8 +10357,10 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     drawing = false;
     activePointerId = null;
     activePointerType = null;
+    stylusEraserOverride = false;
     activeStroke = null;
     eraserUndoPushed = false;
+    predictedPreviewPts = [];
     lastPt = null;
     redrawSingleFolioCanvas(pageOffset);
   };
@@ -10287,6 +10398,8 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     activePointerId = e.pointerId;
     activePointerType = e.pointerType;
+    stylusEraserOverride = isStylusEraserEvent(e);
+    predictedPreviewPts = [];
 
     document.body.classList.add("writing-focus");
     document.getElementById("dockRevealHandle")?.classList.remove("hidden");
@@ -10297,7 +10410,7 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
 
     const pt = getPt(e);
 
-    if (studyTool === "stamp" || selectedStamp) {
+    if (!stylusEraserOverride && (studyTool === "stamp" || selectedStamp)) {
       pushStudyUndoSnapshot(pageOffset);
       const stampText = selectedStamp || "mf";
       studyTool = "stamp";
@@ -10308,7 +10421,7 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       return;
     }
 
-    if (studyTool === "eraser") {
+    if (studyTool === "eraser" || stylusEraserOverride) {
       drawing = true;
       eraserUndoPushed = false;
       const beforeSnapshot = clonePageSnapshot(pageOffset);
@@ -10327,9 +10440,11 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
       smartBatchStartTime = performance.now();
     }
 
-    const p = computePressure(e, pt);
-    const relT = studyTool === "smarttext" ? Math.max(0, Math.round(performance.now() - smartBatchStartTime)) : 0;
-    lastPt = { x: pt.x, y: pt.y, p, t: performance.now() };
+    const now = performance.now();
+    lastPt = null;
+    const p = computePressure(e, pt, now);
+    const relT = studyTool === "smarttext" ? Math.max(0, Math.round(now - smartBatchStartTime)) : 0;
+    lastPt = { x: pt.x, y: pt.y, p, t: now };
     const startRect = getActivePdfContentRect(pageOffset);
     activeStroke = {
       id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -10371,7 +10486,7 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
 
     e.preventDefault();
 
-    if (studyTool === "eraser") {
+    if (studyTool === "eraser" || stylusEraserOverride) {
       if (!eraserUndoPushed) {
         const beforeSnapshot = clonePageSnapshot(pageOffset);
         if (eraseAtPoint(getPt(e), pageOffset)) {
@@ -10390,15 +10505,34 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
 
     const events = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [e];
     let added = false;
-    for (const ev of events) {
-      const pt = getPt(ev);
-      // Umbral sub-píxel de 0.55px para eliminar latencia del stylus y capturar micro-curvas al instante
+    const baseNow = performance.now();
+    for (let idx = 0; idx < events.length; idx++) {
+      const ev = events[idx];
+      const rawPt = getPt(ev);
+      if (lastPt && Math.hypot(rawPt.x - lastPt.x, rawPt.y - lastPt.y) < 0.75) continue;
+      const evNow = typeof ev.timeStamp === "number" && ev.timeStamp > 0 ? ev.timeStamp : baseNow;
+      const pt = smoothInputPoint(rawPt, lastPt, evNow);
       if (lastPt && Math.hypot(pt.x - lastPt.x, pt.y - lastPt.y) < 0.55) continue;
-      const p = computePressure(ev, pt);
-      const relT = studyTool === "smarttext" ? Math.max(0, Math.round(performance.now() - smartBatchStartTime)) : 0;
-      lastPt = { x: pt.x, y: pt.y, p, t: performance.now() };
+      const p = computePressure(ev, pt, evNow);
+      const relT = studyTool === "smarttext" ? Math.max(0, Math.round(baseNow - smartBatchStartTime)) : 0;
+      lastPt = { x: pt.x, y: pt.y, p, t: evNow };
       activeStroke.points.push({ x: pt.x, y: pt.y, p, t: relT });
       added = true;
+    }
+
+    // Predicción visual en vivo para stylus (latencia casi cero sin alterar los puntos guardados)
+    predictedPreviewPts = [];
+    if (e.pointerType === "pen" && typeof e.getPredictedEvents === "function" && lastPt) {
+      const preds = e.getPredictedEvents();
+      let prevPred = lastPt;
+      for (let i = 0; i < Math.min(2, preds.length); i++) {
+        const prPt = getPt(preds[i]);
+        const d = Math.hypot(prPt.x - prevPred.x, prPt.y - prevPred.y);
+        if (d > 0.6 && d < 28) {
+          predictedPreviewPts.push({ x: prPt.x, y: prPt.y, p: lastPressure });
+          prevPred = prPt;
+        }
+      }
     }
 
     if (added) {
@@ -10422,12 +10556,21 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     }
     if (!drawing || (activePointerId !== null && e.pointerId !== activePointerId)) return;
     const finishedPointerType = activePointerType;
+    const wasStylusEraser = stylusEraserOverride;
     drawing = false;
     activePointerId = null;
     activePointerType = null;
+    stylusEraserOverride = false;
     eraserUndoPushed = false;
+    predictedPreviewPts = [];
 
-    if (activeStroke) {
+    if (activeStroke && !wasStylusEraser) {
+      // Anclar el punto final exacto al levantar la punta para que el trazo nunca quede corto
+      const endPt = getPt(e);
+      if (lastPt && Math.hypot(endPt.x - lastPt.x, endPt.y - lastPt.y) >= 0.8) {
+        const relT = studyTool === "smarttext" ? Math.max(0, Math.round(performance.now() - smartBatchStartTime)) : 0;
+        activeStroke.points.push({ x: endPt.x, y: endPt.y, p: Math.max(0.18, lastPressure * 0.82), t: relT });
+      }
       const completed = activeStroke;
       activeStroke = null;
 
