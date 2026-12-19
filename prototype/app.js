@@ -575,7 +575,13 @@ async function deleteScoreFromLibrary(scoreId) {
   if (idx === -1) return;
   const target = scores[idx];
   const label = target.clean || target.title;
-  if (!window.confirm(`¿Eliminar "${label}" de tu biblioteca?`)) return;
+  const ok = await openCadenzaConfirm({
+    title: "Eliminar obra",
+    message: `¿Eliminar "${label}" de tu biblioteca?`,
+    confirmLabel: "Eliminar",
+    danger: true
+  });
+  if (!ok) return;
 
   scores.splice(idx, 1);
   if (target.isRealPdf) {
@@ -589,6 +595,7 @@ async function deleteScoreFromLibrary(scoreId) {
   renderLibrary();
   renderSetlistDrawer();
   refreshSettingsStorageWidget();
+  showCadenzaToast(`"${label}" eliminada de tu biblioteca`, { duration: 3000 });
 }
 
 // ==========================================================================
@@ -5755,9 +5762,12 @@ async function deleteSelectedFromStorageManager() {
     ? "También se eliminarán sus anotaciones y marcadores."
     : "Sus anotaciones se conservarán por si vuelves a importar la obra.";
 
-  const ok = window.confirm(
-    `¿Eliminar ${ids.length} ${ids.length === 1 ? "PDF seleccionado" : "PDFs seleccionados"} (${formatStorageBytes(freedBytes)})?\n\n${annNote}`
-  );
+  const ok = await openCadenzaConfirm({
+    title: "Liberar almacenamiento",
+    message: `¿Eliminar ${ids.length} ${ids.length === 1 ? "PDF seleccionado" : "PDFs seleccionados"} (${formatStorageBytes(freedBytes)})? ${annNote}`,
+    confirmLabel: "Eliminar",
+    danger: true
+  });
   if (!ok) return;
 
   for (const id of ids) {
@@ -9395,6 +9405,7 @@ function createEditorialMoldElement(item, pageOffset = 0) {
 
 function saveStudyAnnotationsForCurrentPage() {
   persistStudyAnnotationsToStorage();
+  notifySilentSave("Guardado");
 }
 
 function restoreStudyAnnotationsForCurrentPage() {
@@ -9583,6 +9594,7 @@ function togglePageBookmark() {
     studyBookmarks[sId].add(pageNum);
   }
   saveStudyBookmarksToStorage();
+  notifySilentSave("Guardado");
   updateBookmarkButton();
   renderStudyPageScrubber();
   const pop = document.getElementById("bookmarksPopover");
@@ -11712,11 +11724,16 @@ function addMoldBadge(x, y, text, color, pageOffset = activeAnnotationOffset, op
 }
 
 function confirmClearStudyLayer() {
-  if (window.confirm("¿Limpiar todas las anotaciones de esta página?")) {
-    pushStudyUndoSnapshot();
-    clearStudyLayer();
-    saveStudyAnnotationsForCurrentPage();
-  }
+  pushStudyUndoSnapshot();
+  clearStudyLayer();
+  saveStudyAnnotationsForCurrentPage();
+  showCadenzaToast("Anotaciones de esta página limpiadas", {
+    actionLabel: "Deshacer",
+    onAction: () => {
+      undoStudyAction();
+      showCadenzaToast("Anotaciones restauradas", { duration: 2400 });
+    }
+  });
 }
 
 function clearStudyLayer() {
@@ -12868,27 +12885,52 @@ function confirmNewProgram() {
   renderSetlistDrawer();
 }
 
-function renameActiveProgramPrompt() {
+async function renameActiveProgramPrompt() {
   const prog = getActiveProgram();
   if (!prog) return;
-  const next = window.prompt("Nuevo nombre para el programa:", prog.name);
+  const next = await openCadenzaPrompt({
+    title: "Renombrar programa",
+    message: "Escribe el nuevo nombre para este programa:",
+    defaultValue: prog.name,
+    placeholder: "Nombre del programa",
+    confirmLabel: "Guardar"
+  });
   if (!next || !next.trim()) return;
   prog.name = next.trim();
   prog.updatedAt = Date.now();
   saveProgramsState();
   renderSetlistDrawer();
+  showCadenzaToast(`Programa renombrado a "${prog.name}"`, { duration: 2600 });
 }
 
 function deleteActiveProgramPrompt() {
   const prog = getActiveProgram();
   if (!prog) return;
-  if (!window.confirm(`¿Eliminar el programa "${prog.name}"?`)) return;
+  const removedIndex = programsState.list.findIndex((p) => p.id === prog.id);
+  const removedCopy = JSON.parse(JSON.stringify(prog));
+  const prevActiveId = programsState.activeId;
+  const prevScoreIdx = activeProgramScoreIndex;
+
   programsState.list = programsState.list.filter((p) => p.id !== prog.id);
   programsState.activeId = programsState.list[0] ? programsState.list[0].id : null;
   activeProgramScoreIndex = 0;
   saveProgramsState();
   refreshProgramRecentSnapshot();
   renderSetlistDrawer();
+
+  showCadenzaToast(`Programa "${removedCopy.name}" eliminado`, {
+    actionLabel: "Deshacer",
+    onAction: () => {
+      const insertAt = removedIndex >= 0 && removedIndex <= programsState.list.length ? removedIndex : programsState.list.length;
+      programsState.list.splice(insertAt, 0, removedCopy);
+      programsState.activeId = prevActiveId || removedCopy.id;
+      activeProgramScoreIndex = prevScoreIdx || 0;
+      saveProgramsState();
+      refreshProgramRecentSnapshot();
+      renderSetlistDrawer();
+      showCadenzaToast(`Programa "${removedCopy.name}" restaurado`, { duration: 2400 });
+    }
+  });
 }
 
 function quickAddSelectedScoreToProgram() {
@@ -15344,7 +15386,13 @@ function updateMultiSelectBar() {
 async function deleteSelectedScores() {
   const count = selectedScoreIds.size;
   if (count === 0) return;
-  if (!window.confirm(`¿Eliminar ${count} ${count === 1 ? "obra seleccionada" : "obras seleccionadas"} de tu biblioteca?`)) return;
+  const ok = await openCadenzaConfirm({
+    title: "Eliminar obras seleccionadas",
+    message: `¿Eliminar ${count} ${count === 1 ? "obra seleccionada" : "obras seleccionadas"} de tu biblioteca?`,
+    confirmLabel: "Eliminar",
+    danger: true
+  });
+  if (!ok) return;
 
   const idsToDelete = [...selectedScoreIds];
   for (const id of idsToDelete) {
@@ -15362,6 +15410,10 @@ async function deleteSelectedScores() {
   renderSetlistDrawer();
   refreshSettingsStorageWidget();
   exitMultiSelectMode();
+  showCadenzaToast(
+    count === 1 ? "1 obra eliminada de tu biblioteca" : `${count} obras eliminadas de tu biblioteca`,
+    { duration: 3000 }
+  );
 }
 
 function openProgramQuickMenuForSelection(e) {
@@ -16435,3 +16487,220 @@ async function forceRefreshCadenzaVersion() {
   } catch (_) {}
   window.location.reload();
 }
+
+// ==========================================================================
+// BLOQUE 5 UI/UX — TOASTS GLOBALES CON "DESHACER", INDICADOR SILENCIOSO DE
+// GUARDADO Y DIÁLOGOS EDITORIALES PROPIOS (CERO ALERTAS GRISES DEL NAVEGADOR)
+// ==========================================================================
+let cadenzaToastTimer = null;
+let cadenzaToastHideTimer = null;
+let cadenzaToastActionCb = null;
+
+function dismissCadenzaToast() {
+  const el = document.getElementById("cadenzaToast");
+  if (cadenzaToastTimer) {
+    clearTimeout(cadenzaToastTimer);
+    cadenzaToastTimer = null;
+  }
+  if (cadenzaToastHideTimer) {
+    clearTimeout(cadenzaToastHideTimer);
+    cadenzaToastHideTimer = null;
+  }
+  cadenzaToastActionCb = null;
+  if (!el) return;
+  el.classList.remove("is-visible");
+  cadenzaToastHideTimer = setTimeout(() => {
+    el.classList.add("hidden");
+  }, 240);
+}
+
+function showCadenzaToast(message, opts = {}) {
+  const el = document.getElementById("cadenzaToast");
+  const msgEl = document.getElementById("cadenzaToastMsg");
+  const icoEl = document.getElementById("cadenzaToastIco");
+  const actBtn = document.getElementById("cadenzaToastAction");
+  if (!el || !msgEl) return;
+
+  if (cadenzaToastTimer) clearTimeout(cadenzaToastTimer);
+  if (cadenzaToastHideTimer) clearTimeout(cadenzaToastHideTimer);
+
+  msgEl.textContent = String(message || "");
+  if (icoEl) icoEl.textContent = opts.icon || "✓";
+
+  const hasAction = Boolean(opts.actionLabel && typeof opts.onAction === "function");
+  cadenzaToastActionCb = hasAction ? opts.onAction : null;
+  if (actBtn) {
+    if (hasAction) {
+      actBtn.textContent = opts.actionLabel;
+      actBtn.classList.remove("hidden");
+      actBtn.onclick = () => {
+        const cb = cadenzaToastActionCb;
+        dismissCadenzaToast();
+        if (typeof cb === "function") cb();
+      };
+    } else {
+      actBtn.classList.add("hidden");
+      actBtn.onclick = null;
+    }
+  }
+
+  el.classList.remove("hidden");
+  // Forzar reflow para disparar transición orgánica
+  void el.offsetWidth;
+  el.classList.add("is-visible");
+
+  const duration = typeof opts.duration === "number" ? opts.duration : hasAction ? 5800 : 3400;
+  cadenzaToastTimer = setTimeout(() => {
+    dismissCadenzaToast();
+  }, Math.max(1500, duration));
+}
+
+let silentSaveHideTimer = null;
+let silentSaveFadeTimer = null;
+let lastSilentSaveTs = 0;
+
+function notifySilentSave(label = "Guardado") {
+  const pill = document.getElementById("cadenzaSilentSavePill");
+  const txt = document.getElementById("cadenzaSilentSaveText");
+  if (!pill) return;
+  const isStudyVisible =
+    document.body.classList.contains("mode-performer-active") &&
+    !document.body.classList.contains("mode-concert-active");
+  if (!isStudyVisible) return;
+
+  const now = performance.now();
+  if (now - lastSilentSaveTs < 280) {
+    if (silentSaveHideTimer) clearTimeout(silentSaveHideTimer);
+    silentSaveHideTimer = setTimeout(() => {
+      pill.classList.remove("is-visible");
+      if (silentSaveFadeTimer) clearTimeout(silentSaveFadeTimer);
+      silentSaveFadeTimer = setTimeout(() => pill.classList.add("hidden"), 260);
+    }, 1700);
+    return;
+  }
+  lastSilentSaveTs = now;
+
+  if (txt) txt.textContent = label || "Guardado";
+  if (silentSaveHideTimer) clearTimeout(silentSaveHideTimer);
+  if (silentSaveFadeTimer) clearTimeout(silentSaveFadeTimer);
+
+  pill.classList.remove("hidden");
+  void pill.offsetWidth;
+  pill.classList.add("is-visible");
+
+  silentSaveHideTimer = setTimeout(() => {
+    pill.classList.remove("is-visible");
+    silentSaveFadeTimer = setTimeout(() => {
+      pill.classList.add("hidden");
+    }, 260);
+  }, 1700);
+}
+
+let cadenzaDialogResolver = null;
+let cadenzaDialogMode = "confirm"; // 'confirm' | 'prompt'
+
+function openCadenzaDialogInternal(mode, opts = {}) {
+  const backdrop = document.getElementById("cadenzaDialogBackdrop");
+  const titleEl = document.getElementById("cadenzaDialogTitle");
+  const msgEl = document.getElementById("cadenzaDialogMsg");
+  const icoEl = document.getElementById("cadenzaDialogIco");
+  const inpWrap = document.getElementById("cadenzaDialogInputWrap");
+  const inpEl = document.getElementById("cadenzaDialogInput");
+  const cancelBtn = document.getElementById("cadenzaDialogCancelBtn");
+  const confirmBtn = document.getElementById("cadenzaDialogConfirmBtn");
+
+  if (!backdrop || !titleEl || !msgEl || !confirmBtn) {
+    return Promise.resolve(mode === "confirm" ? false : null);
+  }
+
+  if (cadenzaDialogResolver) {
+    const prev = cadenzaDialogResolver;
+    cadenzaDialogResolver = null;
+    prev(cadenzaDialogMode === "confirm" ? false : null);
+  }
+
+  cadenzaDialogMode = mode;
+  titleEl.textContent = opts.title || "Confirmar";
+  msgEl.textContent = opts.message || "";
+  if (icoEl) icoEl.textContent = opts.icon || (opts.danger ? "!" : "✦");
+  if (cancelBtn) cancelBtn.textContent = opts.cancelLabel || "Cancelar";
+  confirmBtn.textContent = opts.confirmLabel || "Aceptar";
+  confirmBtn.classList.toggle("is-danger", Boolean(opts.danger));
+
+  if (inpWrap && inpEl) {
+    if (mode === "prompt") {
+      inpWrap.classList.remove("hidden");
+      inpEl.value = opts.defaultValue || "";
+      inpEl.placeholder = opts.placeholder || "";
+      inpEl.onkeydown = (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          confirmCadenzaDialog();
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          resolveCadenzaDialog(null);
+        }
+      };
+    } else {
+      inpWrap.classList.add("hidden");
+      inpEl.onkeydown = null;
+    }
+  }
+
+  backdrop.classList.remove("hidden");
+
+  setTimeout(() => {
+    if (mode === "prompt" && inpEl) {
+      inpEl.focus();
+      inpEl.select();
+    } else {
+      confirmBtn.focus();
+    }
+  }, 30);
+
+  return new Promise((resolve) => {
+    cadenzaDialogResolver = resolve;
+  });
+}
+
+function openCadenzaConfirm(opts = {}) {
+  return openCadenzaDialogInternal("confirm", opts);
+}
+
+function openCadenzaPrompt(opts = {}) {
+  return openCadenzaDialogInternal("prompt", opts);
+}
+
+function confirmCadenzaDialog() {
+  if (cadenzaDialogMode === "prompt") {
+    const inpEl = document.getElementById("cadenzaDialogInput");
+    resolveCadenzaDialog(inpEl ? inpEl.value : "");
+  } else {
+    resolveCadenzaDialog(true);
+  }
+}
+
+function resolveCadenzaDialog(val) {
+  const backdrop = document.getElementById("cadenzaDialogBackdrop");
+  if (backdrop) backdrop.classList.add("hidden");
+  const resolver = cadenzaDialogResolver;
+  const mode = cadenzaDialogMode;
+  cadenzaDialogResolver = null;
+  if (typeof resolver === "function") {
+    resolver(mode === "confirm" ? Boolean(val) : val);
+  }
+}
+
+window.addEventListener("keydown", (e) => {
+  const backdrop = document.getElementById("cadenzaDialogBackdrop");
+  if (!backdrop || backdrop.classList.contains("hidden")) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    resolveCadenzaDialog(null);
+  } else if (e.key === "Enter" && cadenzaDialogMode === "confirm") {
+    e.preventDefault();
+    e.stopPropagation();
+    confirmCadenzaDialog();
+  }
+}, true);
