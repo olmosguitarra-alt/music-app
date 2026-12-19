@@ -19478,3 +19478,132 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
 #performerWrapRight.is-folio-zoomed {
   touch-action: none !important;
 }
+
+/* ==========================================================================
+   BLOQUE 1 UI/UX — CERO COLISIONES Y ALINEACIÓN EDITORIAL (BIBLIOTECA + ESTUDIO)
+   ========================================================================== */
+
+/* 1. Biblioteca: evitar choque del subtítulo con la barra Buscar... */
+body.mode-library-active #hudPieceTitle,
+#mode-library.active ~ .floating-hud-top #hudPieceTitle {
+  display: none !important;
+}
+
+.floating-hud-top .hud-piece-name {
+  max-width: min(200px, 22vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 2. Biblioteca: aire simétrico en botón Programas > */
+.lib-filter-bar .programs-inline-btn {
+  padding-right: 15px !important;
+  gap: 5px;
+}
+
+/* 3. Biblioteca: cuadrícula alineada 100% con el ancho de Continuar estudiando */
+@media (min-width: 900px) {
+  #libraryCatalogContainer .folio-grid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)) !important;
+    gap: 20px !important;
+    width: 100% !important;
+  }
+}
+
+/* 4. Tarjetas de partitura más limpias: badge fijo en esquina superior derecha de portada */
+.folio-preview-sheet {
+  position: relative;
+}
+
+.folio-corner-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+  padding: 2px 7px !important;
+  border-radius: 999px !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.folio-card-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.folio-card-title > span:first-child {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.3;
+}
+
+/* 5. Modo Estudio: reservar aire superior e inferior para que las píldoras jamás tapen título ni pie */
+#mode-performer.is-study-mode .performer-stage {
+  padding-top: 64px !important;
+  padding-bottom: 74px !important;
+  box-sizing: border-box !important;
+}
+
+#mode-performer.is-study-mode .performer-spread-wrap {
+  height: 100% !important;
+  max-height: 100% !important;
+  gap: 14px !important;
+}
+
+#mode-performer.is-study-mode .score-folio .folio-header {
+  padding: 10px 18px 8px !important;
+  gap: 12px !important;
+}
+
+#mode-performer.is-study-mode .score-folio .folio-footer {
+  padding: 8px 18px 10px !important;
+}
+
+/* 6. Simetría y alineación del grupo superior izquierdo en Modo Estudio:
+      En escritorio/tablet, una sola fila horizontal limpia (igual que la derecha) para no tapar nunca la partitura ni la pluma */
+@media (min-width: 769px) {
+  #mode-performer.is-study-mode .perf-top-left {
+    flex-direction: row !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 7px !important;
+  }
+
+  #mode-performer.is-study-mode .perf-tool-rail-shell,
+  #mode-performer.is-study-mode #performerToolRail {
+    top: 76px !important;
+  }
+}
+
+#mode-performer.is-study-mode .perf-top-left-row {
+  display: flex;
+  align-items: center;
+  gap: 7px !important;
+}
+
+#mode-performer.is-study-mode .perf-top-left .perf-back-btn,
+#mode-performer.is-study-mode .perf-top-left .perf-share-shortcut,
+#mode-performer.is-study-mode .perf-top-left .perf-star-chip,
+#mode-performer.is-study-mode .perf-top-left .perf-layout-chip,
+#mode-performer.is-study-mode .perf-top-left .perf-quick-cut-btn {
+  height: 36px !important;
+  min-height: 36px !important;
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  #mode-performer.is-study-mode .performer-stage {
+    padding-top: 58px !important;
+    padding-bottom: 76px !important;
+  }
+}

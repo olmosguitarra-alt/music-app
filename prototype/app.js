@@ -6134,12 +6134,24 @@ function buildMonochromeBachHeadSvg() {
   return `<svg viewBox="0 0 16 12" class="bach-head-mono-svg" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">${rects}</svg>`;
 }
 
+function formatCleanScoreTitle(rawTitle) {
+  let t = String(rawTitle || "").trim();
+  if (!t) return "Sin título";
+  t = t
+    .replace(/^\s*[\(\[]\s*(partition|partitura|score|pdf)\s*[\)\]]\s*[-–—:]?\s*/i, "")
+    .replace(/\.pdf\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return t || String(rawTitle || "").trim();
+}
+
 function buildFolioCardHtml(s) {
+  const cleanTitle = formatCleanScoreTitle(s.clean || s.title);
   const previewInner = s.thumbDataUrl
     ? `<img src="${s.thumbDataUrl}" alt="Portada PDF" class="real-pdf-thumb-img" />`
     : `
         <div class="folio-preview-head">
-          <strong>${s.clean || s.title}</strong>
+          <strong>${cleanTitle}</strong>
           <small>${s.composer}</small>
         </div>
         <div class="mini-staves">
@@ -6159,9 +6171,12 @@ function buildFolioCardHtml(s) {
   const chkHtml = multiSelectMode
     ? `<span class="multi-select-chk ${isSelected ? "checked" : ""}">${isSelected ? '<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>' : ""}</span>`
     : "";
-  const statusBadge = s.studyStatus
-    ? `<span class="study-status-badge" data-status="${s.studyStatus}">${s.studyStatus}</span>`
-    : "";
+  const cornerBadge =
+    s.raw && !s.isRealPdf
+      ? `<span class="folio-corner-badge raw-badge">PDF</span>`
+      : s.studyStatus
+        ? `<span class="folio-corner-badge study-status-badge" data-status="${s.studyStatus}">${s.studyStatus}</span>`
+        : "";
 
   return `
     <article class="folio-card ${isSelected ? "is-selected" : ""}"
@@ -6172,14 +6187,13 @@ function buildFolioCardHtml(s) {
              onpointerleave="cancelScoreLongPress()">
       ${chkHtml}
       <div class="folio-preview-sheet ${s.thumbDataUrl ? "has-real-thumb" : ""}">
+        ${cornerBadge}
         ${previewInner}
       </div>
 
       <div class="folio-card-body">
         <div class="folio-card-title">
-          <span>${s.title}</span>
-          ${statusBadge}
-          ${s.raw && !s.isRealPdf ? `<span class="raw-badge">PDF Crudo</span>` : ""}
+          <span>${cleanTitle}</span>
         </div>
         <span class="folio-card-sub">${s.composer}</span>
         ${showSub ? `<span class="folio-card-detail">${s.subtitle}</span>` : ""}
@@ -6196,6 +6210,7 @@ function buildFolioCardHtml(s) {
 }
 
 function buildListRowHtml(s) {
+  const cleanTitle = formatCleanScoreTitle(s.clean || s.title);
   const showSub = s.subtitle && !s.isRealPdf && !s.subtitle.startsWith("Archivo PDF de tu Tablet");
   const dotsSvg = `<svg viewBox="0 0 24 24" class="v-ico"><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>`;
 
@@ -6217,9 +6232,9 @@ function buildListRowHtml(s) {
       ${chkHtml}
       <div class="list-col-main">
         <div class="list-title-line">
-          <strong class="list-work-title">${s.title}</strong>
+          <strong class="list-work-title">${cleanTitle}</strong>
           ${statusBadge}
-          ${s.raw && !s.isRealPdf ? `<span class="raw-badge">PDF Crudo</span>` : ""}
+          ${s.raw && !s.isRealPdf ? `<span class="raw-badge">PDF</span>` : ""}
         </div>
         <span class="list-work-subtitle">${s.composer}${showSub ? ` — <em>${s.subtitle}</em>` : ""}</span>
       </div>
