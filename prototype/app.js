@@ -5516,6 +5516,9 @@ function toggleSettingsDrawer(forceState) {
   drw.classList.toggle("hidden", !shouldOpen);
   if (shouldOpen) {
     refreshSettingsStorageWidget();
+    if (typeof refreshPedalSettingsUI === "function") refreshPedalSettingsUI();
+  } else {
+    if (typeof cancelPedalLearnMode === "function") cancelPedalLearnMode();
   }
 }
 
@@ -10615,33 +10618,56 @@ function syncHalfPageVisual() {
   wrap.classList.remove("half-page-bottom");
 }
 
-async function turnPage(dir) {
-  saveStudyAnnotationsForCurrentPage();
-  resetFolioZoom();
-  triggerPageTurnFlash(dir);
-  triggerFolioTurnAnimation(dir);
+async function turnPage(dir, opts = {}) {
+  if (!activeScore) return false;
   const total = activeScore.pageCount || 10;
   const coverShown = isScoreCoverShown();
   const coverAlone = isScoreCoverAlone();
   const minPage = !coverShown && total > 1 ? 2 : 1;
 
-  halfPagePhase = 0;
-  syncHalfPageVisual();
-
   const isTwoPages = layouts[layoutIdx] === "2 Págs";
+  let nextPageNum = pageNum;
   if (isTwoPages && coverShown && coverAlone) {
     if (dir > 0) {
-      pageNum = pageNum === 1 ? Math.min(total, 2) : Math.min(total, pageNum + 2);
+      nextPageNum = pageNum === 1 ? Math.min(total, 2) : Math.min(total, pageNum + 2);
     } else {
-      pageNum = pageNum <= 2 ? 1 : Math.max(1, pageNum - 2);
+      nextPageNum = pageNum <= 2 ? 1 : Math.max(1, pageNum - 2);
     }
   } else {
     const step = isTwoPages ? 2 : 1;
-    pageNum = Math.max(minPage, Math.min(total, pageNum + dir * step));
+    nextPageNum = Math.max(minPage, Math.min(total, pageNum + dir * step));
   }
+
+  // En límite de obra dentro de Modo Concierto: si el pedal tiene activado el salto de repertorio, avanzar/retroceder de obra
+  if (nextPageNum === pageNum) {
+    if (opts && opts.fromPedal && typeof pedalConfig !== "undefined" && pedalConfig.setlistAutoNext && performanceMode === "concert") {
+      const prog = typeof getActiveProgram === "function" ? getActiveProgram() : null;
+      if (prog && Array.isArray(prog.scoreIds) && prog.scoreIds.length > 1) {
+        const curIdx = prog.scoreIds.indexOf(activeScore.id);
+        const idx = curIdx >= 0 ? curIdx : activeProgramScoreIndex;
+        const targetIdx = idx + (dir > 0 ? 1 : -1);
+        if (targetIdx >= 0 && targetIdx < prog.scoreIds.length) {
+          activeProgramScoreIndex = idx;
+          await stepProgramPiece(dir > 0 ? 1 : -1);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  saveStudyAnnotationsForCurrentPage();
+  resetFolioZoom();
+  triggerPageTurnFlash(dir);
+  triggerFolioTurnAnimation(dir);
+
+  halfPagePhase = 0;
+  syncHalfPageVisual();
+  pageNum = nextPageNum;
 
   await renderActiveScorePage();
   showConcertPageToast();
+  return true;
 }
 
 function updateLayoutButtonIcon() {
@@ -14473,51 +14499,555 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
 });
 
-// Soporte nativo para Pedales Bluetooth de Atril (PageFlip, AirTurn, iRig) y Atajos de Teclado (Fase A - O1)
-window.addEventListener("keydown", (e) => {
-  const activeTag = (document.activeElement?.tagName || "").toUpperCase();
-  const isEditingInput =
-    activeTag === "INPUT" ||
-    activeTag === "TEXTAREA" ||
-    activeTag === "SELECT" ||
-    document.activeElement?.isContentEditable;
-  if (isEditingInput) return;
+// ==========================================================================
+// MOTOR UNIVERSAL DE PEDAL BLUETOOTH (HID + SCROLL + WEB MIDI) — ISSUE #2
+// ==========================================================================
+const PEDAL_CONFIG_STORAGE_KEY = "cadenza_pedal_config_v1";
+const DEFAULT_PEDAL_CONFIG = {
+  enabled: true,
+  invert: false,
+  debounceMs: 280,
+  wheelMode: false,
+  setlistAutoNext: true,
+  customNext: null, // { type: "key"|"midi", id: string, label: string }
+  customPrev: null  // { type: "key"|"midi", id: string, label: string }
+};
+
+function loadPedalConfig() {
+  try {
+    const raw = localStorage.getItem(PEDAL_CONFIG_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_PEDAL_CONFIG };
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_PEDAL_CONFIG,
+      enabled: parsed.enabled !== false,
+      invert: Boolean(parsed.invert),
+      debounceMs: [160, 280, 450].includes(Number(parsed.debounceMs)) ? Number(parsed.debounceMs) : 280,
+      wheelMode: Boolean(parsed.wheelMode),
+      setlistAutoNext: parsed.setlistAutoNext !== false,
+      customNext: parsed.customNext && parsed.customNext.id ? parsed.customNext : null,
+      customPrev: parsed.customPrev && parsed.customPrev.id ? parsed.customPrev : null
+    };
+  } catch {
+    return { ...DEFAULT_PEDAL_CONFIG };
+  }
+}
+
+let pedalConfig = loadPedalConfig();
+let pedalLearnTarget = null; // null | "prev" | "next"
+let lastPedalTriggerAt = 0;
+let suppressedPedalKeyUpId = null;
+let pedalLastTesterInfo = null; // { label, actionLabel, matched, ts }
+let pedalMidiAccess = null;
+let pedalMidiConnectedCount = 0;
+
+function savePedalConfig() {
+  try {
+    localStorage.setItem(PEDAL_CONFIG_STORAGE_KEY, JSON.stringify(pedalConfig));
+  } catch {
+    // Ignorar cuota llena en modo privado
+  }
+}
+
+function isEditingTextElement(el) {
+  if (!el) return false;
+  const tag = (el.tagName || "").toUpperCase();
+  if (tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable) return true;
+  if (tag === "INPUT") {
+    const type = (el.type || "text").toLowerCase();
+    return !["checkbox", "radio", "button", "submit", "range"].includes(type);
+  }
+  return false;
+}
+
+function isAnyBlockingModalOpen() {
+  const selectors = [
+    ".modal-backdrop:not(.hidden)",
+    ".pdf-submodal-backdrop:not(.hidden)",
+    ".cadenza-modal-backdrop:not(.hidden)",
+    ".auth-modal-backdrop:not(.hidden)"
+  ];
+  for (const sel of selectors) {
+    if (document.querySelector(sel)) return true;
+  }
+  return false;
+}
+
+function isSettingsDrawerOpen() {
+  const drw = document.getElementById("settingsDrawer");
+  return Boolean(drw && !drw.classList.contains("hidden"));
+}
+
+function extractPedalKeySignature(e) {
+  const rawKey = typeof e.key === "string" ? e.key : "";
+  const rawCode = typeof e.code === "string" ? e.code : "";
+  const kc = Number(e.keyCode || e.which || 0);
+
+  // Ignorar teclas modificadoras puras
+  if (["Shift", "Control", "Alt", "Meta", "CapsLock", "Tab"].includes(rawKey)) {
+    return null;
+  }
+
+  // Normalización profunda (soporta Android/iOS donde e.key puede llegar como "Unidentified" o vacío)
+  if (rawKey === "ArrowRight" || rawKey === "Right" || rawCode === "ArrowRight" || kc === 39) {
+    return { type: "key", id: "key:ArrowRight", label: "Flecha Derecha (→)", defaultDir: 1 };
+  }
+  if (rawKey === "ArrowLeft" || rawKey === "Left" || rawCode === "ArrowLeft" || kc === 37) {
+    return { type: "key", id: "key:ArrowLeft", label: "Flecha Izquierda (←)", defaultDir: -1 };
+  }
+  if (rawKey === "ArrowDown" || rawKey === "Down" || rawCode === "ArrowDown" || kc === 40) {
+    return { type: "key", id: "key:ArrowDown", label: "Flecha Abajo (↓)", defaultDir: 1 };
+  }
+  if (rawKey === "ArrowUp" || rawKey === "Up" || rawCode === "ArrowUp" || kc === 38) {
+    return { type: "key", id: "key:ArrowUp", label: "Flecha Arriba (↑)", defaultDir: -1 };
+  }
+  if (rawKey === "PageDown" || rawCode === "PageDown" || kc === 34) {
+    return { type: "key", id: "key:PageDown", label: "AvPág (PageDown)", defaultDir: 1 };
+  }
+  if (rawKey === "PageUp" || rawCode === "PageUp" || kc === 33) {
+    return { type: "key", id: "key:PageUp", label: "RePág (PageUp)", defaultDir: -1 };
+  }
+  if (rawKey === " " || rawKey === "Spacebar" || rawCode === "Space" || kc === 32) {
+    if (e.shiftKey) {
+      return { type: "key", id: "key:Shift+Space", label: "Shift + Espacio", defaultDir: -1 };
+    }
+    return { type: "key", id: "key:Space", label: "Espacio", defaultDir: 1 };
+  }
+  if (rawKey === "Enter" || rawCode === "Enter" || rawCode === "NumpadEnter" || kc === 13) {
+    return { type: "key", id: "key:Enter", label: "Enter", defaultDir: 1 };
+  }
+  if (rawKey === "Backspace" || rawCode === "Backspace" || kc === 8) {
+    return { type: "key", id: "key:Backspace", label: "Retroceso (Backspace)", defaultDir: -1 };
+  }
+  if (
+    rawKey === "MediaTrackNext" ||
+    rawCode === "MediaTrackNext" ||
+    kc === 176 ||
+    rawKey === "AudioVolumeUp" ||
+    rawKey === "VolumeUp" ||
+    rawCode === "AudioVolumeUp" ||
+    kc === 175 ||
+    kc === 183 ||
+    rawKey === "BrowserForward" ||
+    kc === 167
+  ) {
+    const label =
+      rawKey.includes("Volume") || kc === 175 || kc === 183
+        ? "Subir Volumen"
+        : rawKey === "BrowserForward" || kc === 167
+          ? "Adelante (Navegador)"
+          : "Pista Siguiente";
+    return { type: "key", id: `key:${rawCode || rawKey || kc}`, label, defaultDir: 1 };
+  }
+  if (
+    rawKey === "MediaTrackPrevious" ||
+    rawCode === "MediaTrackPrevious" ||
+    kc === 177 ||
+    rawKey === "AudioVolumeDown" ||
+    rawKey === "VolumeDown" ||
+    rawCode === "AudioVolumeDown" ||
+    kc === 174 ||
+    kc === 182 ||
+    rawKey === "BrowserBack" ||
+    kc === 166
+  ) {
+    const label =
+      rawKey.includes("Volume") || kc === 174 || kc === 182
+        ? "Bajar Volumen"
+        : rawKey === "BrowserBack" || kc === 166
+          ? "Atrás (Navegador)"
+          : "Pista Anterior";
+    return { type: "key", id: `key:${rawCode || rawKey || kc}`, label, defaultDir: -1 };
+  }
+
+  // Cualquier otra tecla (útil para "Aprender pedal" con pedales genéricos que envían letras, números o códigos raros)
+  if (rawCode && rawCode !== "Unidentified") {
+    const displayKey = rawKey && rawKey !== "Unidentified" ? rawKey.toUpperCase() : rawCode;
+    return { type: "key", id: `code:${rawCode}`, label: `Tecla ${displayKey}`, defaultDir: 0 };
+  }
+  if (rawKey && rawKey !== "Unidentified") {
+    return { type: "key", id: `key:${rawKey.toLowerCase()}`, label: `Tecla ${rawKey.toUpperCase()}`, defaultDir: 0 };
+  }
+  if (kc > 0) {
+    return { type: "key", id: `kc:${kc}`, label: `Código #${kc}`, defaultDir: 0 };
+  }
+  return null;
+}
+
+function resolvePedalSignalDirection(sig) {
+  if (!sig) return 0;
+  let dir = 0;
+
+  if (pedalConfig.customNext && pedalConfig.customNext.id === sig.id) {
+    dir = 1;
+  } else if (pedalConfig.customPrev && pedalConfig.customPrev.id === sig.id) {
+    dir = -1;
+  } else {
+    dir = sig.defaultDir || 0;
+  }
+
+  if (dir !== 0 && pedalConfig.invert) {
+    dir = -dir;
+  }
+  return dir;
+}
+
+function updatePedalTesterDisplay(label, dir, customMessage = null) {
+  const statusEl = document.getElementById("pedalTesterStatus");
+  if (!statusEl) return;
+  if (customMessage) {
+    statusEl.textContent = customMessage;
+    statusEl.classList.remove("is-hit", "is-warn");
+    statusEl.classList.add("is-learning");
+    return;
+  }
+  statusEl.classList.remove("is-learning");
+  if (!label) {
+    statusEl.textContent = "Pisa tu pedal aquí para verificar que Cadenza recibe la señal.";
+    statusEl.classList.remove("is-hit", "is-warn");
+    return;
+  }
+  if (dir > 0) {
+    statusEl.textContent = `✓ ${label} → Avanzar página`;
+    statusEl.classList.add("is-hit");
+    statusEl.classList.remove("is-warn");
+  } else if (dir < 0) {
+    statusEl.textContent = `✓ ${label} → Retroceder página`;
+    statusEl.classList.add("is-hit");
+    statusEl.classList.remove("is-warn");
+  } else {
+    statusEl.textContent = `Señal detectada: ${label} (sin asignar — usa los botones de abajo)`;
+    statusEl.classList.remove("is-hit");
+    statusEl.classList.add("is-warn");
+  }
+}
+
+function triggerPedalActionFromSignal(sig, sourceEvent = null) {
+  if (!sig) return false;
+
+  // 1. Si estamos en modo "Aprender pedal", guardar esta señal y salir
+  if (pedalLearnTarget) {
+    if (sourceEvent && typeof sourceEvent.preventDefault === "function") {
+      sourceEvent.preventDefault();
+      sourceEvent.stopPropagation();
+    }
+    const binding = { type: sig.type, id: sig.id, label: sig.label };
+    if (pedalLearnTarget === "next") {
+      pedalConfig.customNext = binding;
+      if (pedalConfig.customPrev && pedalConfig.customPrev.id === binding.id) {
+        pedalConfig.customPrev = null;
+      }
+    } else {
+      pedalConfig.customPrev = binding;
+      if (pedalConfig.customNext && pedalConfig.customNext.id === binding.id) {
+        pedalConfig.customNext = null;
+      }
+    }
+    const assignedSide = pedalLearnTarget === "next" ? "Avanzar" : "Retroceder";
+    pedalLearnTarget = null;
+    savePedalConfig();
+    refreshPedalSettingsUI();
+    updatePedalTesterDisplay(binding.label, assignedSide === "Avanzar" ? 1 : -1);
+    return true;
+  }
+
+  const dir = resolvePedalSignalDirection(sig);
+
+  // 2. Si el cajón de Configuración está abierto, alimentar el probador en vivo sin mover la partitura
+  if (isSettingsDrawerOpen()) {
+    pedalLastTesterInfo = { label: sig.label, dir, ts: Date.now() };
+    updatePedalTesterDisplay(sig.label, dir);
+    if (dir !== 0 && sourceEvent && typeof sourceEvent.preventDefault === "function") {
+      sourceEvent.preventDefault();
+      sourceEvent.stopPropagation();
+    }
+    return dir !== 0;
+  }
+
+  // 3. Ejecución normal en Modo Estudio / Modo Concierto
+  if (!pedalConfig.enabled || dir === 0) return false;
+  if (isAnyBlockingModalOpen()) return false;
 
   const performerView = document.getElementById("mode-performer");
+  if (!performerView || !performerView.classList.contains("active")) return false;
+
+  if (sourceEvent && typeof sourceEvent.preventDefault === "function") {
+    sourceEvent.preventDefault();
+    sourceEvent.stopPropagation();
+  }
+
+  // Evitar que un botón enfocado en la barra se dispare con Espacio o Enter
+  const activeEl = document.activeElement;
+  if (activeEl && activeEl !== document.body && !isEditingTextElement(activeEl) && typeof activeEl.blur === "function") {
+    activeEl.blur();
+  }
+
+  // Protección anti-rebote profesional
+  const now = performance.now();
+  if (now - lastPedalTriggerAt < (pedalConfig.debounceMs || 280)) {
+    return true;
+  }
+  lastPedalTriggerAt = now;
+
+  turnPage(dir, { fromPedal: true });
+  return true;
+}
+
+function refreshPedalSettingsUI() {
+  const toggleEnabled = document.getElementById("pedalEnabledToggle");
+  const badgeEl = document.getElementById("pedalStatusBadge");
+  const invertToggle = document.getElementById("pedalInvertToggle");
+  const setlistToggle = document.getElementById("pedalSetlistAutoToggle");
+  const wheelToggle = document.getElementById("pedalWheelModeToggle");
+  const debounceSel = document.getElementById("pedalDebounceSelect");
+  const btnLearnPrev = document.getElementById("btnPedalLearnPrev");
+  const btnLearnNext = document.getElementById("btnPedalLearnNext");
+  const lblPrev = document.getElementById("pedalPrevBindingLabel");
+  const lblNext = document.getElementById("pedalNextBindingLabel");
+  const btnReset = document.getElementById("btnPedalResetBindings");
+  const midiWrap = document.getElementById("pedalMidiRow");
+  const midiBtn = document.getElementById("btnConnectMidiPedal");
+
+  if (toggleEnabled) toggleEnabled.checked = Boolean(pedalConfig.enabled);
+  if (badgeEl) {
+    badgeEl.textContent = pedalConfig.enabled ? "Activo" : "Pausado";
+    badgeEl.classList.toggle("is-off", !pedalConfig.enabled);
+  }
+  if (invertToggle) invertToggle.checked = Boolean(pedalConfig.invert);
+  if (setlistToggle) setlistToggle.checked = Boolean(pedalConfig.setlistAutoNext);
+  if (wheelToggle) wheelToggle.checked = Boolean(pedalConfig.wheelMode);
+  if (debounceSel) debounceSel.value = String(pedalConfig.debounceMs || 280);
+
+  if (lblPrev) {
+    lblPrev.textContent = pedalLearnTarget === "prev"
+      ? "Pisa el pedal…"
+      : (pedalConfig.customPrev ? pedalConfig.customPrev.label : "Automático");
+  }
+  if (lblNext) {
+    lblNext.textContent = pedalLearnTarget === "next"
+      ? "Pisa el pedal…"
+      : (pedalConfig.customNext ? pedalConfig.customNext.label : "Automático");
+  }
+  if (btnLearnPrev) btnLearnPrev.classList.toggle("is-learning", pedalLearnTarget === "prev");
+  if (btnLearnNext) btnLearnNext.classList.toggle("is-learning", pedalLearnTarget === "next");
+  if (btnReset) {
+    btnReset.classList.toggle("hidden", !pedalConfig.customPrev && !pedalConfig.customNext);
+  }
+
+  if (midiWrap) {
+    const hasWebMidi = typeof navigator !== "undefined" && typeof navigator.requestMIDIAccess === "function";
+    midiWrap.classList.toggle("hidden", !hasWebMidi);
+  }
+  if (midiBtn && pedalMidiAccess) {
+    midiBtn.textContent = pedalMidiConnectedCount > 0
+      ? `MIDI conectado (${pedalMidiConnectedCount})`
+      : "MIDI activo (sin pedal detectado)";
+  }
+}
+
+function togglePedalEnabled(checked) {
+  pedalConfig.enabled = Boolean(checked);
+  savePedalConfig();
+  refreshPedalSettingsUI();
+}
+
+function togglePedalInvert(checked) {
+  pedalConfig.invert = Boolean(checked);
+  savePedalConfig();
+  refreshPedalSettingsUI();
+}
+
+function togglePedalSetlistAuto(checked) {
+  pedalConfig.setlistAutoNext = Boolean(checked);
+  savePedalConfig();
+  refreshPedalSettingsUI();
+}
+
+function togglePedalWheelMode(checked) {
+  pedalConfig.wheelMode = Boolean(checked);
+  savePedalConfig();
+  refreshPedalSettingsUI();
+}
+
+function setPedalDebounceMs(val) {
+  const num = Number(val);
+  pedalConfig.debounceMs = [160, 280, 450].includes(num) ? num : 280;
+  savePedalConfig();
+  refreshPedalSettingsUI();
+}
+
+function startPedalLearnMode(side) {
+  if (pedalLearnTarget === side) {
+    cancelPedalLearnMode();
+    return;
+  }
+  pedalLearnTarget = side === "prev" ? "prev" : "next";
+  refreshPedalSettingsUI();
+  updatePedalTesterDisplay(
+    null,
+    0,
+    pedalLearnTarget === "next"
+      ? "Esperando señal… pisa ahora el pedal para AVANZAR página (Esc para cancelar)."
+      : "Esperando señal… pisa ahora el pedal para RETROCEDER página (Esc para cancelar)."
+  );
+}
+
+function cancelPedalLearnMode() {
+  if (!pedalLearnTarget) return;
+  pedalLearnTarget = null;
+  refreshPedalSettingsUI();
+  updatePedalTesterDisplay(null, 0);
+}
+
+function resetPedalCustomBindings() {
+  pedalConfig.customNext = null;
+  pedalConfig.customPrev = null;
+  pedalLearnTarget = null;
+  savePedalConfig();
+  refreshPedalSettingsUI();
+  updatePedalTesterDisplay(null, 0);
+}
+
+function bindMidiPedalInputs() {
+  if (!pedalMidiAccess) return;
+  let count = 0;
+  pedalMidiAccess.inputs.forEach((input) => {
+    count += 1;
+    input.onmidimessage = (msg) => {
+      const data = msg && msg.data;
+      if (!data || data.length < 2) return;
+      const status = data[0] & 0xf0;
+      const d1 = data[1];
+      const d2 = data.length > 2 ? data[2] : 127;
+
+      let sig = null;
+      if (status === 0x90 && d2 > 0) {
+        sig = { type: "midi", id: `midi:note:${d1}`, label: `MIDI Nota ${d1}`, defaultDir: 0 };
+      } else if (status === 0xb0 && d2 >= 64) {
+        // CC 64 (Sustain) suele usarse como avanzar por defecto
+        sig = { type: "midi", id: `midi:cc:${d1}`, label: `MIDI CC ${d1}`, defaultDir: d1 === 64 ? 1 : 0 };
+      } else if (status === 0xc0) {
+        sig = { type: "midi", id: `midi:pc:${d1}`, label: `MIDI Programa ${d1}`, defaultDir: 0 };
+      }
+      if (sig) {
+        triggerPedalActionFromSignal(sig, null);
+      }
+    };
+  });
+  pedalMidiConnectedCount = count;
+  refreshPedalSettingsUI();
+}
+
+async function connectMidiPedal() {
+  if (typeof navigator === "undefined" || typeof navigator.requestMIDIAccess !== "function") {
+    updatePedalTesterDisplay(null, 0, "Este navegador no soporta MIDI; usa tu pedal en modo teclado Bluetooth.");
+    return;
+  }
+  try {
+    pedalMidiAccess = await navigator.requestMIDIAccess();
+    bindMidiPedalInputs();
+    pedalMidiAccess.onstatechange = () => bindMidiPedalInputs();
+    updatePedalTesterDisplay(
+      null,
+      0,
+      pedalMidiConnectedCount > 0
+        ? `✓ MIDI listo (${pedalMidiConnectedCount} dispositivo${pedalMidiConnectedCount > 1 ? "s" : ""}). Pisa tu pedal para probar o asignar.`
+        : "MIDI activado. Conecta tu pedal MIDI y písalo aquí para probar."
+    );
+  } catch {
+    updatePedalTesterDisplay(null, 0, "No se concedió permiso MIDI. Puedes usar tu pedal en modo teclado Bluetooth.");
+  }
+}
+
+// Listener principal en fase de captura para máxima compatibilidad en tablet, móvil y escritorio
+window.addEventListener("keydown", (e) => {
+  if (isEditingTextElement(document.activeElement)) return;
+
+  // Cancelar modo aprendizaje con Escape
+  if (pedalLearnTarget && e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    cancelPedalLearnMode();
+    return;
+  }
+
+  // Atajos de teclado de edición (Ctrl+Z / Ctrl+Y / Metrónomo M) solo en Performer y sin modales
+  const performerView = document.getElementById("mode-performer");
+  const isPerformerActive = Boolean(performerView && performerView.classList.contains("active"));
+  if (!pedalLearnTarget && !isSettingsDrawerOpen() && !isAnyBlockingModalOpen() && isPerformerActive) {
+    if ((e.ctrlKey || e.metaKey) && e.key && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) redoStudyAction();
+      else undoStudyAction();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key && e.key.toLowerCase() === "y") {
+      e.preventDefault();
+      redoStudyAction();
+      return;
+    }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key && e.key.toLowerCase() === "m" && performanceMode === "study") {
+      e.preventDefault();
+      toggleMetronomePlay();
+      return;
+    }
+  }
+
+  // No interceptar combinaciones con Ctrl / Alt / Meta (excepto Shift+Espacio)
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+  const sig = extractPedalKeySignature(e);
+  if (!sig) return;
+
+  // Bloquear repetición continua si el pie se queda apoyado en el pedal
+  if (e.repeat) {
+    const dir = resolvePedalSignalDirection(sig);
+    if (dir !== 0 && (isPerformerActive || isSettingsDrawerOpen())) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    return;
+  }
+
+  const handled = triggerPedalActionFromSignal(sig, e);
+  if (handled && (sig.id === "key:Space" || sig.id === "key:Enter")) {
+    suppressedPedalKeyUpId = sig.id;
+  }
+}, true);
+
+// Evitar que keyup de Espacio/Enter dispare clicks fantasma en botones enfocados
+window.addEventListener("keyup", (e) => {
+  if (!suppressedPedalKeyUpId) return;
+  const sig = extractPedalKeySignature(e);
+  if (sig && sig.id === suppressedPedalKeyUpId) {
+    e.preventDefault();
+    e.stopPropagation();
+    suppressedPedalKeyUpId = null;
+  }
+}, true);
+
+// Soporte opcional para pedales genéricos que funcionan en modo Rueda / Scroll
+window.addEventListener("wheel", (e) => {
+  if (!pedalConfig.enabled || !pedalConfig.wheelMode) return;
+  if (isAnyBlockingModalOpen() || isSettingsDrawerOpen()) return;
+  const performerView = document.getElementById("mode-performer");
   if (!performerView || !performerView.classList.contains("active")) return;
+  if (typeof folioZoom === "number" && folioZoom > 1.02) return;
 
-  // Deshacer / Rehacer con Ctrl+Z / Ctrl+Y en Modo Ensayo
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-    e.preventDefault();
-    if (e.shiftKey) redoStudyAction();
-    else undoStudyAction();
-    return;
-  }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
-    e.preventDefault();
-    redoStudyAction();
-    return;
-  }
+  const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+  if (Math.abs(delta) < 4) return;
 
-  // Pedal Derecho / Avanzar página
-  if (e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && !e.shiftKey)) {
-    e.preventDefault();
-    turnPage(1);
-    return;
-  }
+  const sig = {
+    type: "wheel",
+    id: delta > 0 ? "wheel:down" : "wheel:up",
+    label: delta > 0 ? "Scroll Abajo" : "Scroll Arriba",
+    defaultDir: delta > 0 ? 1 : -1
+  };
+  triggerPedalActionFromSignal(sig, e);
+}, { passive: false });
 
-  // Pedal Izquierdo / Retroceder página
-  if (e.key === "ArrowLeft" || e.key === "PageUp" || (e.key === " " && e.shiftKey)) {
-    e.preventDefault();
-    turnPage(-1);
-    return;
-  }
-
-  // Alternar Metrónomo con tecla M en Modo Ensayo
-  if (e.key.toLowerCase() === "m" && performanceMode === "study") {
-    e.preventDefault();
-    toggleMetronomePlay();
-  }
+document.addEventListener("DOMContentLoaded", () => {
+  refreshPedalSettingsUI();
 });
 
 async function handleViewportOrOrientationChange(forceOrientationCheck = false) {
