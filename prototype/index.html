@@ -853,6 +853,11 @@
       </div>
       <div class="brush-pop-section">
         <span class="brush-pop-label">Grosor: <strong id="brushWidthLabel">2.4 px</strong></span>
+        <div class="popover-segmented cols-3" style="margin-bottom:6px;">
+          <button type="button" class="p-seg" id="btnWidthFine" onclick="setBrushWidthPreset(1.6)">Fino</button>
+          <button type="button" class="p-seg active" id="btnWidthMed" onclick="setBrushWidthPreset(2.4)">Medio</button>
+          <button type="button" class="p-seg" id="btnWidthThick" onclick="setBrushWidthPreset(4.0)">Grueso</button>
+        </div>
         <input type="range" id="brushWidthRange" min="1.2" max="8" step="0.4" value="2.4" oninput="setBrushWidth(this.value)" />
       </div>
       <div class="brush-pop-section">
