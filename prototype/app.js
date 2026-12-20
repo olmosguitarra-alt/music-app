@@ -5761,10 +5761,22 @@ function loadAppearancePrefs() {
 }
 
 function setLibraryViewMode(mode) {
-  libraryViewMode = mode;
-  document.getElementById("btnViewFolio").classList.toggle("active", mode === "folio");
-  document.getElementById("btnViewList").classList.toggle("active", mode === "list");
+  libraryViewMode = mode === "list" ? "list" : "folio";
+  const singleBtn = document.getElementById("btnViewToggle");
+  if (singleBtn) {
+    const isList = libraryViewMode === "list";
+    singleBtn.classList.toggle("is-list", isList);
+    singleBtn.setAttribute("aria-pressed", isList ? "true" : "false");
+    singleBtn.title = isList ? "Cambiar a vista Tarjeta" : "Cambiar a vista Lista";
+    singleBtn.setAttribute("aria-label", singleBtn.title);
+  }
+  document.getElementById("btnViewFolio")?.classList.toggle("active", libraryViewMode === "folio");
+  document.getElementById("btnViewList")?.classList.toggle("active", libraryViewMode === "list");
   renderLibrary();
+}
+
+function toggleLibraryViewMode() {
+  setLibraryViewMode(libraryViewMode === "list" ? "folio" : "list");
 }
 
 let selectedComposerFilter = "all";

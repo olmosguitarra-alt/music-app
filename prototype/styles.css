@@ -24291,7 +24291,123 @@ body.pdf-paper-dark #mode-performer #performerSvg {
 @media (prefers-reduced-motion: reduce) {
   .cz-theme-morph-svg *,
   .cz-morph-play *,
-  .cz-morph-layout * {
+  .cz-morph-layout *,
+  .cz-morph-view * {
     transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   BOTÓN ÚNICO MORPHING VISTA BIBLIOTECA (⊞ ↔ ☰) + ALINEACIÓN MÓVIL SIN SOLAPE
+   ========================================================================== */
+body .lib-unified-row .view-toggle-pill.view-toggle-single {
+  gap: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+body .lib-unified-row .view-toggle-pill.view-toggle-single .vt-single-btn {
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: var(--text-secondary) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+body .lib-unified-row .view-toggle-pill.view-toggle-single .vt-single-btn::after {
+  display: none !important;
+}
+
+body .lib-unified-row .view-toggle-pill.view-toggle-single .vt-single-btn:hover {
+  color: var(--text-primary) !important;
+  background: var(--glass-bg) !important;
+}
+
+.cz-morph-view {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cz-morph-view svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.cz-morph-view .cz-mv-grid,
+.cz-morph-view .cz-mv-list {
+  transform-origin: 12px 12px;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+
+.cz-morph-view .cz-mv-grid {
+  transform: scale(1) rotate(0deg);
+  opacity: 1;
+}
+
+.cz-morph-view .cz-mv-list {
+  transform: scale(0.65) rotate(-10deg);
+  opacity: 0;
+}
+
+.vt-single-btn.is-list .cz-mv-grid {
+  transform: scale(0.65) rotate(10deg);
+  opacity: 0;
+}
+
+.vt-single-btn.is-list .cz-mv-list {
+  transform: scale(1) rotate(0deg);
+  opacity: 1;
+}
+
+/* Escritorio / Tablet: dejar sitio limpio al botón Sol/Luna a la izquierda del engranaje */
+@media (min-width: 641px) {
+  body .lib-unified-row .view-toggle-pill.view-toggle-single {
+    right: 110px !important;
+  }
+}
+
+/* Celular (<= 640px): 3 iconos compactos alineados en fila sin solape con el buscador */
+@media (max-width: 640px) {
+  .hud-right-cluster {
+    gap: 2px !important;
+  }
+
+  .hud-right-cluster .btn-gear-minimal {
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  body .lib-unified-row .view-toggle-pill.view-toggle-single {
+    top: max(8px, env(safe-area-inset-top)) !important;
+    right: 84px !important;
+    width: 34px !important;
+    max-width: 34px !important;
+    height: 34px !important;
+  }
+
+  body .lib-unified-row .view-toggle-pill.view-toggle-single .vt-btn.vt-single-btn {
+    width: 34px !important;
+    max-width: 34px !important;
+    min-width: 34px !important;
+    flex: 0 0 34px !important;
+    height: 34px !important;
+  }
+
+  body .lib-unified-row .glass-search {
+    left: 122px !important;
+    right: 124px !important;
+    top: max(8px, env(safe-area-inset-top)) !important;
+    height: 34px !important;
   }
 }
