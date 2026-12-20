@@ -13870,34 +13870,114 @@ function formatRehearsalTimer(sec) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+let metroLadderGoalNotified = false;
+
+function syncMetroTrainerLiveStatus(liveOpts = {}) {
+  const banner = document.getElementById("metroTrainerLiveBanner");
+  const textEl = document.getElementById("metroTrainerLiveText");
+  const resetBtn = document.getElementById("btnMetroResetBase");
+  const progTrack = document.getElementById("metroLadderProgressTrack");
+  const progFill = document.getElementById("metroLadderProgressFill");
+  const simpleBadge = document.getElementById("metroSimpleTrainerBadge");
+
+  if (simpleBadge) {
+    if (metroTrainerMode === "ladder") {
+      simpleBadge.textContent = `+${metroLadderStep}/${metroLadderBars}c`;
+      simpleBadge.classList.remove("hidden");
+    } else if (metroTrainerMode === "mute") {
+      simpleBadge.textContent = `${metroMutePlayBars}+${metroMuteSilentBars}m`;
+      simpleBadge.classList.remove("hidden");
+    } else {
+      simpleBadge.classList.add("hidden");
+    }
+  }
+
+  if (!banner || !textEl) return;
+
+  if (liveOpts.isCountIn) {
+    banner.classList.remove("hidden", "is-muted-state");
+    banner.classList.add("is-countin-state");
+    textEl.textContent = `Pre-cuenta · Compás ${liveOpts.countInBar || 1}`;
+    if (resetBtn) resetBtn.classList.add("hidden");
+    if (progTrack) progTrack.classList.add("hidden");
+    return;
+  }
+
+  banner.classList.remove("is-countin-state");
+
+  if (metroTrainerMode === "ladder") {
+    const startVal = metroTrainerBaseBpm || metroBpm;
+    const goal = metroLadderTarget || metroBpm;
+    const span = Math.max(1, goal - startVal);
+    const pct = goal <= startVal ? 100 : Math.max(0, Math.min(100, Math.round(((metroBpm - startVal) / span) * 100)));
+    banner.classList.remove("hidden", "is-muted-state");
+    textEl.textContent =
+      metroBpm >= goal && goal > startVal
+        ? `✓ Meta alcanzada · ${goal} BPM`
+        : `Progresivo · ${startVal} → ${goal} BPM`;
+    if (resetBtn) resetBtn.classList.toggle("hidden", metroBpm === startVal);
+    if (progTrack) progTrack.classList.remove("hidden");
+    if (progFill) progFill.style.width = `${pct}%`;
+    return;
+  }
+
+  if (metroTrainerMode === "mute") {
+    banner.classList.remove("hidden");
+    if (resetBtn) resetBtn.classList.add("hidden");
+    if (progTrack) progTrack.classList.add("hidden");
+    if (metroIsPlaying) {
+      const cycle = metroMutePlayBars + metroMuteSilentBars;
+      const pos = metroBarCount % cycle;
+      const isSilent = typeof liveOpts.isMutedByTrainer === "boolean" ? liveOpts.isMutedByTrainer : pos >= metroMutePlayBars;
+      banner.classList.toggle("is-muted-state", isSilent);
+      textEl.textContent = isSilent
+        ? `En silencio · ${pos - metroMutePlayBars + 1}/${metroMuteSilentBars} (mantén el pulso)`
+        : `Sonando · ${pos + 1}/${metroMutePlayBars}`;
+    } else {
+      banner.classList.remove("is-muted-state");
+      textEl.textContent = `Compás Mudo · ${metroMutePlayBars} suena / ${metroMuteSilentBars} calla`;
+    }
+    return;
+  }
+
+  banner.classList.add("hidden");
+  banner.classList.remove("is-muted-state");
+}
+
+function renderWorkPracticeSummary() {
+  const el = document.getElementById("metroWorkPracticeSummary");
+  if (!el || !activeScore) return;
+  try {
+    const raw = localStorage.getItem(REHEARSAL_SESSIONS_STORAGE_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todayMs = todayStart.getTime();
+    const relevant = list.filter((s) => Number(s.scoreId) === Number(activeScore.id));
+    if (relevant.length === 0) {
+      el.classList.add("hidden");
+      return;
+    }
+    const todaySec = relevant
+      .filter((s) => Number(s.timestamp || 0) >= todayMs)
+      .reduce((acc, s) => acc + (Number(s.durationSec) || 0), 0);
+    const maxBpm = relevant.reduce((mx, s) => Math.max(mx, Number(s.endBpm) || Number(s.startBpm) || 0), 0);
+    const minStr = todaySec >= 60 ? `${Math.round(todaySec / 60)} min` : todaySec > 0 ? `${todaySec} s` : "";
+    const parts = [];
+    if (minStr) parts.push(`Esta obra hoy: ${minStr}`);
+    else parts.push(`Sesiones en esta obra: ${relevant.length}`);
+    if (maxBpm > 0) parts.push(`Máx. ${maxBpm} BPM`);
+    el.textContent = parts.join(" · ");
+    el.classList.remove("hidden");
+  } catch (_) {
+    el.classList.add("hidden");
+  }
+}
+
 function syncRehearsalContextBanner() {
-  const titleEl = document.getElementById("rehearsalWorkTitle");
-  const pageEl = document.getElementById("rehearsalPageLabel");
-  const startLbl = document.getElementById("rehearsalStartBpmLbl");
-  const targetLbl = document.getElementById("rehearsalTargetBpmLbl");
-  if (titleEl && activeScore) {
-    const shortComp = (activeScore.composer || "").split("(")[0].trim();
-    const displayTitle = activeScore.clean || activeScore.title;
-    titleEl.textContent = shortComp ? `${shortComp} — ${displayTitle}` : displayTitle;
-  }
-  if (pageEl) {
-    pageEl.textContent = `Pág. ${pageNum || 1}`;
-  }
-  const startVal = metroTrainerBaseBpm || metroBpm;
-  const goal = metroTrainerMode === "ladder" ? metroLadderTarget : metroBpm;
-  const arrowEl = document.querySelector("#rehearsalTempoGoalPill .rcb-arrow");
-  const showProgression = startVal !== goal;
-  if (startLbl) {
-    startLbl.textContent = String(startVal);
-    startLbl.classList.toggle("hidden", !showProgression);
-  }
-  if (arrowEl) {
-    arrowEl.classList.toggle("hidden", !showProgression);
-  }
-  if (targetLbl) {
-    targetLbl.textContent = `${goal} BPM`;
-  }
+  syncMetroTrainerLiveStatus();
   renderRehearsalPassagesList();
+  renderWorkPracticeSummary();
 }
 
 function renderRehearsalPassagesList() {
@@ -13911,27 +13991,50 @@ function renderRehearsalPassagesList() {
   }
   listEl.innerHTML = items
     .map(
-      (p, idx) => `
-      <div class="rp-item" onclick="loadRehearsalPassage(${idx})" title="Cargar este pasaje (ir a Pág. ${p.page} a ${p.currentBpm} BPM)">
+      (p, idx) => {
+        const titleTxt = p.label ? escapeHtmlSafe(p.label) : `Pág. ${p.page}`;
+        const metaParts = [];
+        if (p.label) metaParts.push(`Pág. ${p.page}`);
+        if (p.meter) metaParts.push(p.meter);
+        metaParts.push(`${p.startBpm} → ${p.targetBpm} BPM`);
+        return `
+      <div class="rp-item" onclick="loadRehearsalPassage(${idx})" title="Cargar pasaje (Pág. ${p.page}, ${p.meter || metroMeter}, ${p.currentBpm} BPM)">
         <div class="rp-item-main">
-          <strong>Pág. ${p.page}</strong>
-          <span>${p.startBpm} → ${p.targetBpm} BPM</span>
+          <strong>${titleTxt}</strong>
+          <span>${metaParts.join(" · ")}</span>
         </div>
         <button type="button" class="rp-del-btn" onclick="deleteRehearsalPassage(event, ${idx})" aria-label="Eliminar pasaje">✕</button>
       </div>
-    `
+    `;
+      }
     )
     .join("");
 }
 
-function addRehearsalPassageForCurrentPage() {
+async function addRehearsalPassageForCurrentPage() {
   const sId = activeScore ? String(activeScore.id) : "1";
+  const curPage = pageNum || 1;
+  let label = "";
+  if (typeof openCadenzaPrompt === "function") {
+    const res = await openCadenzaPrompt({
+      title: "Guardar pasaje de estudio",
+      message: `Guarda Pág. ${curPage} (${metroMeter} · ${metroBpm} BPM) con un nombre opcional:`,
+      defaultValue: `Pág. ${curPage}`,
+      placeholder: "Ej. c. 14–20 o Arpegios",
+      confirmLabel: "Guardar"
+    });
+    if (res === null) return;
+    label = String(res || "").trim();
+  }
   if (!rehearsalPassagesByScore[sId]) rehearsalPassagesByScore[sId] = [];
   const startBpm = metroTrainerBaseBpm || metroBpm;
   const targetBpm = metroTrainerMode === "ladder" ? metroLadderTarget : Math.min(240, metroBpm + 12);
   rehearsalPassagesByScore[sId].unshift({
     id: `rp-${Date.now()}`,
-    page: pageNum || 1,
+    label: label && label !== `Pág. ${curPage}` ? label : "",
+    page: curPage,
+    meter: metroMeter,
+    subdiv: metroSubdiv,
     startBpm,
     currentBpm: metroBpm,
     targetBpm,
@@ -13939,6 +14042,9 @@ function addRehearsalPassageForCurrentPage() {
   });
   saveRehearsalPassagesState();
   renderRehearsalPassagesList();
+  if (typeof showCadenzaToast === "function") {
+    showCadenzaToast(`Pasaje guardado (${label || `Pág. ${curPage}`})`, { duration: 2400 });
+  }
 }
 
 async function loadRehearsalPassage(idx) {
@@ -13950,6 +14056,14 @@ async function loadRehearsalPassage(idx) {
   metroLadderTarget = p.targetBpm || 108;
   const targetInp = document.getElementById("metroLadderTarget");
   if (targetInp) targetInp.value = String(metroLadderTarget);
+  if (p.meter) setMetronomeMeter(p.meter);
+  if (p.subdiv !== undefined) {
+    metroSubdiv = p.subdiv;
+    const subMap = { 1: "♩", 2: "♫", 3: "3", 4: "♬", dotted: "♩.♪" };
+    document.querySelectorAll("#metroSubdivGroup .metro-pill-btn").forEach((b) => {
+      b.classList.toggle("active", b.textContent.trim() === subMap[metroSubdiv]);
+    });
+  }
   setMetronomeBpm(p.currentBpm || p.startBpm || 76);
   if (p.page && p.page !== pageNum) {
     await jumpToPage(p.page);
@@ -13982,6 +14096,7 @@ function recordCompletedRehearsalSession() {
     });
     if (list.length > 60) list.length = 60;
     localStorage.setItem(REHEARSAL_SESSIONS_STORAGE_KEY, JSON.stringify(list));
+    renderWorkPracticeSummary();
   } catch (_) {}
 }
 
@@ -14142,9 +14257,24 @@ function setMetronomeBpm(val, { fromTrainer = false } = {}) {
 }
 
 function resetMetronomeTrainerBase() {
+  metroBarCount = 0;
+  metroLadderGoalNotified = false;
   if (metroTrainerMode === "ladder" && metroBpm !== metroTrainerBaseBpm) {
     setMetronomeBpm(metroTrainerBaseBpm);
+    if (typeof showCadenzaToast === "function") {
+      showCadenzaToast(`Tempo reiniciado a ${metroTrainerBaseBpm} BPM`, { duration: 2200 });
+    }
   }
+  syncMetroTrainerLiveStatus();
+}
+
+function stepMetroLadderTarget(delta) {
+  const inp = document.getElementById("metroLadderTarget");
+  const next = Math.max(40, Math.min(240, (metroLadderTarget || 108) + delta));
+  metroLadderTarget = next;
+  if (inp) inp.value = String(next);
+  metroLadderGoalNotified = false;
+  updateMetronomeTrainerParams();
 }
 
 function stepMetronomeBpm(delta) {
@@ -14615,11 +14745,17 @@ function advanceMetronomeNote() {
         metroCountInRemainingBars--;
       } else {
         metroBarCount++;
-        // Evaluar Escalera Progresiva al inicio de un nuevo compás
+        // Evaluar modo Progresivo al inicio de un nuevo compás
         if (metroTrainerMode === "ladder" && metroBarCount > 0 && metroBarCount % metroLadderBars === 0) {
           if (metroBpm < metroLadderTarget) {
             const nextBpm = Math.min(metroLadderTarget, metroBpm + metroLadderStep);
             setMetronomeBpm(nextBpm, { fromTrainer: true });
+            if (nextBpm >= metroLadderTarget && !metroLadderGoalNotified) {
+              metroLadderGoalNotified = true;
+              if (typeof showCadenzaToast === "function") {
+                showCadenzaToast(`Meta alcanzada: ${metroLadderTarget} BPM`, { duration: 3200 });
+              }
+            }
           }
         }
       }
@@ -14654,9 +14790,14 @@ function runMetronomeScheduler() {
     }
 
     const delayMs = Math.max(0, (metroNextNoteTime - ctx.currentTime) * 1000);
+    const snapCountInBar = isCountIn ? Math.max(1, metroCountInBars - metroCountInRemainingBars + 1) : 0;
+    const snapMuted = isMutedByTrainer;
     setTimeout(() => {
       if (metroIsPlaying) {
         triggerMetronomeVisualPulse(beatIdx, accent, isSub);
+        if (beatIdx === 0 && !isSub) {
+          syncMetroTrainerLiveStatus({ isCountIn, countInBar: snapCountInBar, isMutedByTrainer: snapMuted });
+        }
       }
     }, delayMs);
 
@@ -14685,6 +14826,7 @@ function toggleMetronomePlay() {
     if (simpleBtn) simpleBtn.textContent = "▶";
     if (chip) chip.classList.remove("active");
     if (timerPill) timerPill.classList.remove("is-running");
+    syncMetroTrainerLiveStatus();
     return;
   }
 
@@ -14707,8 +14849,10 @@ function toggleMetronomePlay() {
   metroCurrentBeat = 0;
   metroCurrentSub = 0;
   metroBarCount = 0;
+  metroLadderGoalNotified = false;
   metroCountInRemainingBars = metroCountInBars;
   metroNextNoteTime = ctx.currentTime + 0.03;
+  syncMetroTrainerLiveStatus({ isCountIn: metroCountInRemainingBars > 0, countInBar: 1 });
 
   runMetronomeScheduler();
   metroLookaheadTimer = setInterval(runMetronomeScheduler, 25);

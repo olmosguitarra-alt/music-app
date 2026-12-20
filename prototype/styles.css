@@ -21761,6 +21761,118 @@ body.live-viewer-mode #mode-performer.is-study-mode #fountainPenAnchor {
   }
 }
 
+/* ==========================================================================
+   V174 — MODO ESTUDIO DEL METRÓNOMO (PROGRESIVO, ESTADO VIVO Y RESUMEN)
+   ========================================================================== */
+#metronomePopover .metro-simple-trainer-badge {
+  display: none;
+}
+
+#metronomePopover.is-compact-mode .metro-simple-trainer-badge:not(.hidden) {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+#metronomePopover .metro-trainer-live-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--control-surface, rgba(128, 128, 128, 0.08)));
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+#metronomePopover .metro-trainer-live-banner.hidden {
+  display: none !important;
+}
+
+#metronomePopover .metro-trainer-live-banner.is-muted-state {
+  background: rgba(180, 120, 40, 0.14);
+  border-color: rgba(180, 120, 40, 0.34);
+}
+
+#metronomePopover .metro-trainer-live-banner.is-countin-state {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: var(--accent);
+}
+
+#metronomePopover .mtlb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#metronomePopover .mtlb-status {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+#metronomePopover .mtlb-reset-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+  background: var(--popover-surface, var(--card-bg));
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+#metronomePopover .mtlb-reset-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#metronomePopover .mtlb-progress-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--control-surface, rgba(128, 128, 128, 0.18));
+  overflow: hidden;
+}
+
+#metronomePopover .mtlb-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#metronomePopover .metro-meta-stepper-line {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+#metronomePopover .metro-work-practice-summary {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-align: center;
+  padding-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+#metronomePopover .metro-work-practice-summary.hidden {
+  display: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .canvas-view.active,
   .score-folio.folio-turning-next,
