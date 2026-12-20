@@ -20469,3 +20469,303 @@ body.study-immersion #mode-performer.is-study-mode .performer-stage {
     transition: none !important;
   }
 }
+
+/* ==========================================================================
+   V164 — PULIDO ESTÉTICO Y FLUIDEZ NATIVA (15 PUNTOS UX/UI)
+   ========================================================================== */
+
+/* 1. Transición suave entre Biblioteca y Partitura */
+@keyframes cadenzaViewEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.992) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.canvas-view.active {
+  animation: cadenzaViewEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 2. Micro-deslizamiento orgánico de hoja al pasar página */
+@keyframes cadenzaTurnNext {
+  from {
+    opacity: 0.86;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cadenzaTurnPrev {
+  from {
+    opacity: 0.86;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.score-folio.folio-turning-next {
+  animation: cadenzaTurnNext 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.score-folio.folio-turning-prev {
+  animation: cadenzaTurnPrev 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 3. Cambio de tema sincronizado en superficies principales */
+.glass-pill,
+.score-folio,
+.continue-studying-banner,
+.perf-mode-switch,
+.perf-live-chip,
+.perf-back-btn,
+.perf-util-btn,
+.floating-import-fab,
+.bachgpt-fab {
+  transition: background-color 0.24s ease, border-color 0.22s ease, color 0.22s ease, box-shadow 0.22s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 4. Control de desplazamiento limpio y scrollbars ultrafinas */
+.library-stage,
+.catalog-slide,
+.programs-master-list,
+.setlist-items {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border, rgba(128, 128, 128, 0.24)) transparent;
+}
+
+.library-stage::-webkit-scrollbar,
+.catalog-slide::-webkit-scrollbar,
+.programs-master-list::-webkit-scrollbar,
+.setlist-items::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.library-stage::-webkit-scrollbar-thumb,
+.catalog-slide::-webkit-scrollbar-thumb,
+.programs-master-list::-webkit-scrollbar-thumb,
+.setlist-items::-webkit-scrollbar-thumb {
+  background: var(--control-border, rgba(128, 128, 128, 0.26));
+  border-radius: 999px;
+}
+
+/* 5. Efecto cristal con brillo superior sutil (1px) y sombras en dos capas */
+body.palette-linen,
+body.palette-cadenza {
+  --glass-specular: rgba(255, 255, 255, 0.65);
+  --paper-elev-shadow: 0 18px 44px rgba(32, 26, 20, 0.10), 0 3px 10px rgba(32, 26, 20, 0.06);
+  --card-hover-shadow: 0 14px 30px rgba(32, 26, 20, 0.12), 0 3px 8px rgba(32, 26, 20, 0.06);
+}
+
+body.palette-luthier,
+body.palette-henle,
+body.palette-velvet {
+  --glass-specular: rgba(255, 255, 255, 0.11);
+  --paper-elev-shadow: 0 24px 56px rgba(0, 0, 0, 0.46), 0 4px 14px rgba(0, 0, 0, 0.24);
+  --card-hover-shadow: 0 16px 34px rgba(0, 0, 0, 0.36), 0 4px 10px rgba(0, 0, 0, 0.20);
+}
+
+#bottomNavDock .bottom-mode-capsule,
+.floating-import-fab,
+.bachgpt-fab,
+#mode-performer .perf-mode-switch,
+#mode-performer .perf-live-chip,
+#mode-performer .rail-collapse-tab {
+  box-shadow: inset 0 1px 0 var(--glass-specular, rgba(255, 255, 255, 0.22)), 0 10px 26px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* 6. Papel de partitura y portadas con presencia realista */
+#mode-performer .score-folio {
+  box-shadow: var(--paper-elev-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+}
+
+.folio-preview-sheet {
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.10), 0 2px 6px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+}
+
+.folio-preview-sheet .real-pdf-thumb-img {
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 7. Tarjetas vivas en Biblioteca y en Continuar estudiando */
+@media (hover: hover) {
+  .folio-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--card-hover-shadow);
+  }
+
+  .folio-card:hover .real-pdf-thumb-img {
+    transform: scale(1.028);
+  }
+
+  .continue-studying-banner:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--card-hover-shadow);
+  }
+}
+
+/* 8 & 14. Halo de enfoque elegante en el buscador + botón limpiar (✕) */
+.glass-search {
+  transition: border-color 0.18s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.glass-search:focus-within {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent) !important;
+}
+
+.search-clear-btn {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 999px;
+  background: var(--control-surface, rgba(128, 128, 128, 0.16));
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.14s ease;
+}
+
+.search-clear-btn:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.search-clear-btn:active {
+  transform: scale(0.9);
+}
+
+/* 9. Latido elástico en favoritos (estrella y corazón) */
+@keyframes cadenzaHeartPop {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.34); }
+  72% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+.fav-heart-btn.is-popping,
+.bookmark-star-btn.is-popping {
+  animation: cadenzaHeartPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 10. Resplandor de afinación exacta en el Afinador */
+#tunerPopover .is-in-tune {
+  box-shadow: 0 0 0 2px rgba(46, 160, 102, 0.28), 0 0 22px rgba(46, 160, 102, 0.22) !important;
+  transition: box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+/* 11. Números fijos (tabulares) que nunca bailan al cambiar */
+#metroChipLabel,
+#tunerChipLabel,
+#metroBpmValue,
+#scrubberPagePill,
+#performerFooterRight,
+#performerMetaRight,
+#performerPageToast {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 12. Barra de páginas (scrubber) más responsiva bajo el dedo */
+.scrubber-range-input::-webkit-slider-thumb {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
+}
+
+.scrubber-range-input:active::-webkit-slider-thumb {
+  transform: scale(1.24);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+/* 15. Estado vacío editorial renovado y útil */
+.cadenza-empty-editorial {
+  align-items: center;
+  justify-content: center;
+  padding: 42px 24px !important;
+  gap: 10px !important;
+  border-radius: 20px !important;
+  border: 1px dashed var(--drawer-card-border, var(--glass-border)) !important;
+  background: color-mix(in srgb, var(--card-bg) 82%, transparent) !important;
+  box-shadow: inset 0 1px 0 var(--glass-specular, rgba(255, 255, 255, 0.22));
+}
+
+.empty-editorial-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  margin-bottom: 2px;
+}
+
+.cadenza-empty-editorial h4 {
+  font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.cadenza-empty-editorial p {
+  max-width: 360px;
+  line-height: 1.45;
+}
+
+.empty-state-cta {
+  margin-top: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 26%, transparent);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.empty-state-cta:hover {
+  filter: brightness(1.06);
+}
+
+.empty-state-cta:active {
+  transform: scale(0.96);
+}
+
+/* Ajuste de aire móvil (<= 640px): evita que la pluma toque el botón de tijeras */
+@media (max-width: 640px) {
+  #mode-performer.is-study-mode .fountain-pen-anchor {
+    top: calc(max(8px, env(safe-area-inset-top)) + 168px) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-view.active,
+  .score-folio.folio-turning-next,
+  .score-folio.folio-turning-prev,
+  .fav-heart-btn.is-popping,
+  .bookmark-star-btn.is-popping {
+    animation: none !important;
+  }
+}

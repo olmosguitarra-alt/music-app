@@ -6021,18 +6021,48 @@ function isFavoriteScore(scoreId) {
   return favoriteScoreIds.has(Number(scoreId));
 }
 
+function triggerSubtleHaptic(ms = 10) {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(ms);
+    }
+  } catch (_) {}
+}
+
+function clearLibrarySearch() {
+  const inp = document.getElementById("searchInput");
+  if (!inp) return;
+  inp.value = "";
+  renderLibrary();
+  inp.focus();
+}
+
 function toggleFavoriteScore(scoreId) {
   const id = Number(scoreId);
-  if (favoriteScoreIds.has(id)) favoriteScoreIds.delete(id);
-  else favoriteScoreIds.add(id);
+  const willAdd = !favoriteScoreIds.has(id);
+  if (willAdd) favoriteScoreIds.add(id);
+  else favoriteScoreIds.delete(id);
+  triggerSubtleHaptic(10);
   saveFavoritesState();
   renderLibrary();
+  if (willAdd) {
+    const cardBtn = document.querySelector(`.folio-card[data-score-id="${id}"] .fav-heart-btn, .list-detail-row[data-score-id="${id}"] .fav-heart-btn`);
+    if (cardBtn) {
+      cardBtn.classList.remove("is-popping");
+      void cardBtn.offsetWidth;
+      cardBtn.classList.add("is-popping");
+    }
+  }
 }
 
 function renderLibrary() {
   renderContinueStudyingBanner();
   const container = document.getElementById("libraryCatalogContainer");
-  const q = (document.getElementById("searchInput").value || "").toLowerCase();
+  const searchEl = document.getElementById("searchInput");
+  const rawQ = (searchEl?.value || "").trim();
+  const q = rawQ.toLowerCase();
+  const clearBtn = document.getElementById("btnClearLibrarySearch");
+  if (clearBtn) clearBtn.classList.toggle("hidden", rawQ.length === 0);
 
   const filtered = scores.filter((s) => {
     if (currentClassification === "favorites" && !isFavoriteScore(s.id)) return false;
@@ -6061,10 +6091,34 @@ function renderLibrary() {
   }
 
   if (filtered.length === 0) {
+    let emptyIcon = "♪";
+    let emptyTitle = "Tu atril está listo";
+    let emptyDesc = 'Toca el botón <strong>+</strong> abajo a la izquierda o importa un PDF para comenzar tu biblioteca.';
+    let emptyAction = `<button type="button" class="empty-state-cta" onclick="triggerSinglePdfImport()">＋ Importar PDF</button>`;
+
+    if (rawQ.length > 0) {
+      emptyIcon = "⌕";
+      emptyTitle = `Sin resultados para "${escapeHtmlSafe(rawQ)}"`;
+      emptyDesc = "Prueba con otro título, compositor o limpia la búsqueda para ver todo tu repertorio.";
+      emptyAction = `<button type="button" class="empty-state-cta" onclick="clearLibrarySearch()">Limpiar búsqueda</button>`;
+    } else if (currentClassification === "favorites") {
+      emptyIcon = "♥";
+      emptyTitle = "Aún no tienes favoritos";
+      emptyDesc = "Toca el corazón en cualquier partitura para tenerla siempre a mano aquí.";
+      emptyAction = `<button type="button" class="empty-state-cta" onclick="selectClassification('all', 'Todo', document.querySelector('.ribbon-tab[data-cls=all]'))">Ver toda la biblioteca</button>`;
+    } else if (currentClassification === "recent") {
+      emptyIcon = "◷";
+      emptyTitle = "Sin obras recientes";
+      emptyDesc = "Las partituras que abras para estudiar aparecerán aquí automáticamente.";
+      emptyAction = `<button type="button" class="empty-state-cta" onclick="selectClassification('all', 'Todo', document.querySelector('.ribbon-tab[data-cls=all]'))">Explorar biblioteca</button>`;
+    }
+
     container.innerHTML = `
-      <div class="empty-pilot-box">
-        <h4>No hay archivos en esta vista</h4>
-        <p>${currentClassification === "favorites" ? "Toca el corazón en cualquier obra para verla en Favoritos." : currentClassification === "recent" ? "Las obras que abras aparecerán aquí." : 'Toca el botón <strong>"Importar"</strong> arriba para cargar partituras reales desde tu tablet.'}</p>
+      <div class="empty-pilot-box cadenza-empty-editorial">
+        <div class="empty-editorial-icon" aria-hidden="true">${emptyIcon}</div>
+        <h4>${emptyTitle}</h4>
+        <p>${emptyDesc}</p>
+        ${emptyAction}
       </div>
     `;
     return;
@@ -9595,7 +9649,14 @@ function togglePageBookmark() {
   }
   saveStudyBookmarksToStorage();
   notifySilentSave("Guardado");
+  triggerSubtleHaptic(10);
   updateBookmarkButton();
+  const starBtn = document.getElementById("btnPerformerBookmark");
+  if (starBtn) {
+    starBtn.classList.remove("is-popping");
+    void starBtn.offsetWidth;
+    starBtn.classList.add("is-popping");
+  }
   renderStudyPageScrubber();
   const pop = document.getElementById("bookmarksPopover");
   if (pop && !pop.classList.contains("hidden")) {
@@ -11870,13 +11931,14 @@ function triggerPageTurnFlash(dir) {
 }
 
 function triggerFolioTurnAnimation(dir) {
-  const sheet = document.getElementById("performerSheet");
-  if (!sheet) return;
   const cls = dir < 0 ? "folio-turning-prev" : "folio-turning-next";
-  sheet.classList.remove("folio-turning-prev", "folio-turning-next");
-  void sheet.offsetWidth;
-  sheet.classList.add(cls);
-  setTimeout(() => sheet.classList.remove(cls), 190);
+  [document.getElementById("performerSheet"), document.getElementById("performerSheetRight")].forEach((sheet) => {
+    if (!sheet || sheet.classList.contains("hidden")) return;
+    sheet.classList.remove("folio-turning-prev", "folio-turning-next");
+    void sheet.offsetWidth;
+    sheet.classList.add(cls);
+    setTimeout(() => sheet.classList.remove(cls), 230);
+  });
 }
 
 function showConcertPageToast() {
@@ -13954,6 +14016,7 @@ function stepMetronomeBpm(delta) {
 
 function tapMetronomeTempo() {
   const now = performance.now();
+  triggerSubtleHaptic(8);
   const tapBtn = document.getElementById("btnMetroTap");
   if (tapBtn) {
     tapBtn.classList.add("tap-flash");
@@ -16534,6 +16597,7 @@ function showCadenzaToast(message, opts = {}) {
       actBtn.textContent = opts.actionLabel;
       actBtn.classList.remove("hidden");
       actBtn.onclick = () => {
+        triggerSubtleHaptic(10);
         const cb = cadenzaToastActionCb;
         dismissCadenzaToast();
         if (typeof cb === "function") cb();
