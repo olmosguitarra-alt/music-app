@@ -24370,44 +24370,83 @@ body .lib-unified-row .view-toggle-pill.view-toggle-single .vt-single-btn:hover 
   opacity: 1;
 }
 
-/* Escritorio / Tablet: dejar sitio limpio al botón Sol/Luna a la izquierda del engranaje */
+/* Escritorio / Tablet: ritmo uniforme de 8px entre los 3 iconos superiores */
 @media (min-width: 641px) {
+  .hud-right-cluster {
+    gap: 8px !important;
+  }
+
   body .lib-unified-row .view-toggle-pill.view-toggle-single {
-    right: 110px !important;
+    right: 112px !important;
   }
 }
 
-/* Celular (<= 640px): 3 iconos compactos alineados en fila sin solape con el buscador */
+/* Celular (<= 640px): aire natural entre marca, buscador y los 3 iconos uniformes (32px, gap 6px) */
 @media (max-width: 640px) {
+  .floating-hud-top {
+    top: max(10px, env(safe-area-inset-top)) !important;
+    left: 12px !important;
+    right: 12px !important;
+    height: 32px !important;
+  }
+
+  .cadenza-brand-head {
+    gap: 6px !important;
+  }
+
+  .cadenza-logo-badge.cadenza-logo-editorial {
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  .cadenza-wordmark {
+    font-size: 19px !important;
+    line-height: 1 !important;
+  }
+
   .hud-right-cluster {
-    gap: 2px !important;
+    gap: 6px !important;
   }
 
   .hud-right-cluster .btn-gear-minimal {
-    width: 34px !important;
-    height: 34px !important;
+    width: 32px !important;
+    height: 32px !important;
+  }
+
+  .hud-right-cluster .btn-gear-minimal .v-ico,
+  .hud-right-cluster .cz-theme-morph-svg {
+    width: 17px !important;
+    height: 17px !important;
   }
 
   body .lib-unified-row .view-toggle-pill.view-toggle-single {
     top: max(8px, env(safe-area-inset-top)) !important;
-    right: 84px !important;
-    width: 34px !important;
-    max-width: 34px !important;
-    height: 34px !important;
+    right: 78px !important;
+    width: 32px !important;
+    max-width: 32px !important;
+    height: 32px !important;
   }
 
   body .lib-unified-row .view-toggle-pill.view-toggle-single .vt-btn.vt-single-btn {
-    width: 34px !important;
-    max-width: 34px !important;
-    min-width: 34px !important;
-    flex: 0 0 34px !important;
-    height: 34px !important;
+    width: 32px !important;
+    max-width: 32px !important;
+    min-width: 32px !important;
+    flex: 0 0 32px !important;
+    height: 32px !important;
+  }
+
+  body .lib-unified-row .view-toggle-pill.view-toggle-single .cz-morph-view {
+    width: 16px !important;
+    height: 16px !important;
   }
 
   body .lib-unified-row .glass-search {
-    left: 122px !important;
-    right: 124px !important;
+    left: 128px !important;
+    right: 122px !important;
     top: max(8px, env(safe-area-inset-top)) !important;
-    height: 34px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    padding: 0 10px !important;
+    gap: 6px !important;
   }
 }
