@@ -22791,3 +22791,356 @@ body.live-viewer-mode #mode-performer.is-study-mode #fountainPenAnchor {
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   BLOQUE 1 — IDENTIDAD VISUAL, LOGOTIPO EDITORIAL Y 4 PALETAS (CLARO / OSCURO)
+   Principal: Atelier & Oro · Opcionales: Terracota, Nocturno, Salvia
+   ========================================================================== */
+
+/* 1. PALETA PRINCIPAL: ATELIER & ORO (Alabastro cálido / Obsidiana & Oro bruñido) */
+body.palette-atelier {
+  --bg-canvas: #f5f2ec;
+  --glass-bg: rgba(250, 248, 244, 0.86);
+  --glass-border: rgba(28, 26, 23, 0.12);
+  --card-bg: rgba(255, 255, 255, 0.94);
+  --text-primary: #1c1a17;
+  --text-secondary: #6e685f;
+  --accent: #96692b;
+  --accent-ink: #fffdf9;
+  --paper-bg: #fcfbf8;
+  --paper-ink: #1c1a17;
+  --paper-line: rgba(28, 26, 23, 0.12);
+  --pdf-paper-filter: sepia(0.08) brightness(0.99) contrast(1);
+
+  --drawer-surface: rgba(250, 248, 244, 0.97);
+  --drawer-card-bg: rgba(255, 255, 255, 0.94);
+  --drawer-card-border: rgba(28, 26, 23, 0.10);
+  --popover-surface: rgba(252, 251, 248, 0.97);
+  --control-surface: rgba(28, 26, 23, 0.055);
+  --control-border: rgba(28, 26, 23, 0.13);
+
+  --bach-wig: #47423a;
+  --bach-shade: #6a6359;
+  --bach-skin: #898175;
+  --bach-nose: #a69d90;
+  --bach-mouth: #595248;
+}
+
+body.palette-atelier.theme-dark {
+  --bg-canvas: #131210;
+  --glass-bg: rgba(28, 26, 24, 0.86);
+  --glass-border: rgba(244, 240, 232, 0.14);
+  --card-bg: rgba(35, 32, 29, 0.92);
+  --text-primary: #f4f0e8;
+  --text-secondary: #a39c92;
+  --accent: #d4a154;
+  --accent-ink: #17130c;
+  --paper-bg: #f6f2ea;
+  --paper-ink: #1c1a17;
+  --paper-line: rgba(28, 26, 23, 0.13);
+  --pdf-paper-filter: sepia(0.14) brightness(0.95) contrast(0.99);
+
+  --drawer-surface: rgba(22, 20, 18, 0.97);
+  --drawer-card-bg: rgba(34, 31, 28, 0.94);
+  --drawer-card-border: rgba(244, 240, 232, 0.12);
+  --popover-surface: rgba(28, 26, 23, 0.97);
+  --control-surface: rgba(244, 240, 232, 0.075);
+  --control-border: rgba(244, 240, 232, 0.16);
+
+  --bach-wig: #e8e2d8;
+  --bach-shade: #bab1a4;
+  --bach-skin: #9a9184;
+  --bach-nose: #766e63;
+  --bach-mouth: #595249;
+}
+
+/* 2. PALETA OPCIONAL: TERRACOTA & PIEDRA (Avena editorial / Carbón & Cobre) */
+body.palette-terracotta {
+  --bg-canvas: #f2ece4;
+  --glass-bg: rgba(249, 245, 240, 0.86);
+  --glass-border: rgba(35, 29, 25, 0.12);
+  --card-bg: rgba(253, 251, 248, 0.94);
+  --text-primary: #231d19;
+  --text-secondary: #6d6159;
+  --accent: #a84d32;
+  --accent-ink: #fff9f6;
+  --paper-bg: #fcfaf6;
+  --paper-ink: #231d19;
+  --paper-line: rgba(35, 29, 25, 0.12);
+  --pdf-paper-filter: sepia(0.10) brightness(0.99) contrast(1);
+
+  --drawer-surface: rgba(249, 245, 240, 0.97);
+  --drawer-card-bg: rgba(253, 251, 248, 0.94);
+  --drawer-card-border: rgba(35, 29, 25, 0.10);
+  --popover-surface: rgba(252, 249, 245, 0.97);
+  --control-surface: rgba(168, 77, 50, 0.06);
+  --control-border: rgba(35, 29, 25, 0.14);
+
+  --bach-wig: #52423a;
+  --bach-shade: #756258;
+  --bach-skin: #948075;
+  --bach-nose: #b09d92;
+  --bach-mouth: #634d43;
+}
+
+body.palette-terracotta.theme-dark {
+  --bg-canvas: #171311;
+  --glass-bg: rgba(33, 27, 24, 0.86);
+  --glass-border: rgba(245, 239, 234, 0.14);
+  --card-bg: rgba(40, 33, 29, 0.92);
+  --text-primary: #f5efea;
+  --text-secondary: #b0a298;
+  --accent: #e0876a;
+  --accent-ink: #1d120e;
+  --paper-bg: #f6f0e8;
+  --paper-ink: #231d19;
+  --paper-line: rgba(35, 29, 25, 0.13);
+  --pdf-paper-filter: sepia(0.15) brightness(0.95) contrast(0.98);
+
+  --drawer-surface: rgba(27, 22, 19, 0.97);
+  --drawer-card-bg: rgba(39, 32, 28, 0.94);
+  --drawer-card-border: rgba(245, 239, 234, 0.13);
+  --popover-surface: rgba(33, 27, 24, 0.97);
+  --control-surface: rgba(245, 239, 234, 0.08);
+  --control-border: rgba(245, 239, 234, 0.16);
+
+  --bach-wig: #ebe1d8;
+  --bach-shade: #bfb1a6;
+  --bach-skin: #9e9085;
+  --bach-nose: #7a6d63;
+  --bach-mouth: #5c5149;
+}
+
+/* 3. PALETA OPCIONAL: NOCTURNO & PLATA (Niebla mineral / Noche de concierto) */
+body.palette-nocturne {
+  --bg-canvas: #eceef2;
+  --glass-bg: rgba(245, 246, 249, 0.86);
+  --glass-border: rgba(22, 26, 38, 0.12);
+  --card-bg: rgba(250, 251, 253, 0.94);
+  --text-primary: #161a26;
+  --text-secondary: #586074;
+  --accent: #3a4b8c;
+  --accent-ink: #f8faff;
+  --paper-bg: #f9fafc;
+  --paper-ink: #161a26;
+  --paper-line: rgba(22, 26, 38, 0.12);
+  --pdf-paper-filter: sepia(0.03) brightness(0.99) contrast(1);
+
+  --drawer-surface: rgba(244, 246, 250, 0.97);
+  --drawer-card-bg: rgba(251, 252, 254, 0.95);
+  --drawer-card-border: rgba(22, 26, 38, 0.10);
+  --popover-surface: rgba(249, 250, 253, 0.97);
+  --control-surface: rgba(58, 75, 140, 0.065);
+  --control-border: rgba(22, 26, 38, 0.13);
+
+  --bach-wig: #3d4457;
+  --bach-shade: #5f6880;
+  --bach-skin: #7e88a1;
+  --bach-nose: #9ca5bc;
+  --bach-mouth: #4d556b;
+}
+
+body.palette-nocturne.theme-dark {
+  --bg-canvas: #0f121a;
+  --glass-bg: rgba(23, 27, 38, 0.86);
+  --glass-border: rgba(238, 241, 248, 0.14);
+  --card-bg: rgba(30, 36, 51, 0.92);
+  --text-primary: #eef1f8;
+  --text-secondary: #959eb5;
+  --accent: #8ea4e8;
+  --accent-ink: #101524;
+  --paper-bg: #f5f6fa;
+  --paper-ink: #161a26;
+  --paper-line: rgba(22, 26, 38, 0.13);
+  --pdf-paper-filter: sepia(0.06) brightness(0.96) contrast(0.99);
+
+  --drawer-surface: rgba(18, 22, 32, 0.97);
+  --drawer-card-bg: rgba(28, 34, 48, 0.94);
+  --drawer-card-border: rgba(238, 241, 248, 0.13);
+  --popover-surface: rgba(23, 27, 38, 0.97);
+  --control-surface: rgba(238, 241, 248, 0.08);
+  --control-border: rgba(238, 241, 248, 0.16);
+
+  --bach-wig: #e2e7f4;
+  --bach-shade: #b1bad0;
+  --bach-skin: #909ab3;
+  --bach-nose: #6c7690;
+  --bach-mouth: #515a72;
+}
+
+/* 4. PALETA OPCIONAL: SALVIA & PAPEL MATE (Papel mate / Grafito botánico) */
+body.palette-sage {
+  --bg-canvas: #efefe9;
+  --glass-bg: rgba(247, 247, 242, 0.86);
+  --glass-border: rgba(28, 32, 28, 0.12);
+  --card-bg: rgba(251, 251, 248, 0.94);
+  --text-primary: #1c201c;
+  --text-secondary: #5e665d;
+  --accent: #3e6050;
+  --accent-ink: #f7faf8;
+  --paper-bg: #fcfcf9;
+  --paper-ink: #1c201c;
+  --paper-line: rgba(28, 32, 28, 0.12);
+  --pdf-paper-filter: sepia(0.06) brightness(0.99) contrast(1);
+
+  --drawer-surface: rgba(246, 246, 241, 0.97);
+  --drawer-card-bg: rgba(252, 252, 249, 0.94);
+  --drawer-card-border: rgba(28, 32, 28, 0.10);
+  --popover-surface: rgba(250, 250, 246, 0.97);
+  --control-surface: rgba(62, 96, 80, 0.065);
+  --control-border: rgba(28, 32, 28, 0.13);
+
+  --bach-wig: #3e4740;
+  --bach-shade: #606c63;
+  --bach-skin: #7f8c82;
+  --bach-nose: #9ca99f;
+  --bach-mouth: #4d5850;
+}
+
+body.palette-sage.theme-dark {
+  --bg-canvas: #141715;
+  --glass-bg: rgba(28, 33, 30, 0.86);
+  --glass-border: rgba(239, 243, 239, 0.14);
+  --card-bg: rgba(35, 41, 37, 0.92);
+  --text-primary: #eff3ef;
+  --text-secondary: #9ba69e;
+  --accent: #8ab89f;
+  --accent-ink: #111914;
+  --paper-bg: #f4f5f0;
+  --paper-ink: #1c201c;
+  --paper-line: rgba(28, 32, 28, 0.13);
+  --pdf-paper-filter: sepia(0.09) brightness(0.95) contrast(0.99);
+
+  --drawer-surface: rgba(22, 26, 24, 0.97);
+  --drawer-card-bg: rgba(33, 39, 35, 0.94);
+  --drawer-card-border: rgba(239, 243, 239, 0.13);
+  --popover-surface: rgba(28, 33, 30, 0.97);
+  --control-surface: rgba(239, 243, 239, 0.08);
+  --control-border: rgba(239, 243, 239, 0.16);
+
+  --bach-wig: #e3ebe5;
+  --bach-shade: #b4c1b7;
+  --bach-skin: #93a197;
+  --bach-nose: #6f7d73;
+  --bach-mouth: #546158;
+}
+
+/* Transiciones suaves entre paletas y modos Claro / Oscuro */
+body,
+.glass-pill,
+.folio-card,
+.list-detail-row,
+#settingsDrawer.settings-drawer,
+.settings-section,
+.cadenza-wordmark,
+.btn-gear-minimal,
+.palette-opt,
+.theme-mode-btn {
+  transition:
+    background-color 0.28s ease,
+    color 0.24s ease,
+    border-color 0.24s ease,
+    box-shadow 0.28s ease;
+}
+
+/* Fondo pentagrama helicoidal en modo oscuro para cualquier paleta */
+body.theme-dark .bg-wind-staff {
+  color: var(--text-primary);
+  background:
+    radial-gradient(circle at 92% 8%, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 46%),
+    radial-gradient(circle at 8% 92%, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 46%);
+}
+
+/* Superficies limpias en modo claro */
+body.theme-light .glass-pill,
+body.theme-light .folio-card,
+body.theme-light .list-detail-row {
+  box-shadow: 0 8px 24px rgba(24, 20, 16, 0.07);
+}
+
+/* Logotipo editorial Variante 1 en cabecera (sin caja pesada ni recorte) */
+.cadenza-logo-badge.cadenza-logo-editorial {
+  width: 38px;
+  height: 38px;
+  border-radius: 0 !important;
+  overflow: visible !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cadenza-logo-badge.cadenza-logo-editorial svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@media (max-width: 640px) {
+  .cadenza-logo-badge.cadenza-logo-editorial {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* Switch estándar Claro / Oscuro dentro de Apariencia y tema */
+.theme-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--control-surface);
+  border: 1px solid var(--control-border);
+  margin-bottom: 10px;
+}
+
+.theme-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.theme-mode-btn .v-ico {
+  width: 14px;
+  height: 14px;
+}
+
+.theme-mode-btn:hover {
+  color: var(--text-primary);
+}
+
+.theme-mode-btn.active {
+  background: var(--card-bg);
+  color: var(--text-primary);
+  border-color: var(--control-border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.10);
+  font-weight: 700;
+}
+
+/* Grid de 4 paletas en el menú de Configuración */
+#settingsDrawer .settings-palette-list {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 7px !important;
+}
+
+/* Muestras de color (Claro por defecto / Oscuro en theme-dark) */
+.pc-atelier    { background: linear-gradient(135deg, #f5f2ec 50%, #96692b 50%); }
+.pc-terracotta { background: linear-gradient(135deg, #f2ece4 50%, #a84d32 50%); }
+.pc-nocturne   { background: linear-gradient(135deg, #eceef2 50%, #3a4b8c 50%); }
+.pc-sage       { background: linear-gradient(135deg, #efefe9 50%, #3e6050 50%); }
+
+body.theme-dark .pc-atelier    { background: linear-gradient(135deg, #131210 50%, #d4a154 50%); }
+body.theme-dark .pc-terracotta { background: linear-gradient(135deg, #171311 50%, #e0876a 50%); }
+body.theme-dark .pc-nocturne   { background: linear-gradient(135deg, #0f121a 50%, #8ea4e8 50%); }
+body.theme-dark .pc-sage       { background: linear-gradient(135deg, #141715 50%, #8ab89f 50%); }

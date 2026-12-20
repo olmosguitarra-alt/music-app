@@ -5373,14 +5373,72 @@ function togglePaletteMenu(e) {
   document.getElementById("paletteMenu")?.classList.toggle("hidden");
 }
 
-function setPalette(paletteClass, btn, labelText) {
-  document.body.classList.remove("palette-luthier", "palette-henle", "palette-linen", "palette-velvet", "palette-cadenza");
-  document.body.classList.add(paletteClass);
+const CADENZA_PALETTE_STORAGE_KEY = "cadenza_palette_v2";
+const CADENZA_THEME_MODE_STORAGE_KEY = "cadenza_theme_mode_v2";
+const CADENZA_PALETTES = ["palette-atelier", "palette-terracotta", "palette-nocturne", "palette-sage"];
+const CADENZA_THEME_META_COLORS = {
+  "palette-atelier":    { light: "#f5f2ec", dark: "#131210" },
+  "palette-terracotta": { light: "#f2ece4", dark: "#171311" },
+  "palette-nocturne":   { light: "#eceef2", dark: "#0f121a" },
+  "palette-sage":       { light: "#efefe9", dark: "#141715" },
+};
+
+function syncMetaThemeColor() {
+  const meta = document.getElementById("metaThemeColor") || document.querySelector('meta[name="theme-color"]');
+  if (!meta) return;
+  const activePal = CADENZA_PALETTES.find((p) => document.body.classList.contains(p)) || "palette-atelier";
+  const isDark = document.body.classList.contains("theme-dark");
+  const entry = CADENZA_THEME_META_COLORS[activePal] || CADENZA_THEME_META_COLORS["palette-atelier"];
+  meta.setAttribute("content", isDark ? entry.dark : entry.light);
+}
+
+function setThemeMode(mode, persist = true) {
+  const normalized = mode === "dark" ? "dark" : "light";
+  document.body.classList.remove("theme-light", "theme-dark");
+  document.body.classList.add(normalized === "dark" ? "theme-dark" : "theme-light");
+  document.body.dataset.theme = normalized;
+
+  document.querySelectorAll(".theme-mode-btn").forEach((btn) => {
+    const isActive = btn.dataset.themeMode === normalized;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-checked", isActive ? "true" : "false");
+  });
+
+  if (persist) {
+    try { localStorage.setItem(CADENZA_THEME_MODE_STORAGE_KEY, normalized); } catch (_) {}
+  }
+  syncMetaThemeColor();
+}
+
+function setPalette(paletteClass, btn, labelText, persist = true) {
+  const safePalette = CADENZA_PALETTES.includes(paletteClass) ? paletteClass : "palette-atelier";
+  document.body.classList.remove(
+    "palette-luthier", "palette-henle", "palette-linen", "palette-velvet", "palette-cadenza",
+    "palette-atelier", "palette-terracotta", "palette-nocturne", "palette-sage"
+  );
+  document.body.classList.add(safePalette);
   document.querySelectorAll(".palette-opt").forEach((c) => {
-    c.classList.toggle("active", btn ? c === btn : c.dataset.palette === paletteClass);
+    c.classList.toggle("active", btn ? c === btn : c.dataset.palette === safePalette);
   });
   const lbl = document.getElementById("paletteTriggerLabel");
   if (lbl && labelText) lbl.textContent = labelText;
+  if (persist) {
+    try { localStorage.setItem(CADENZA_PALETTE_STORAGE_KEY, safePalette); } catch (_) {}
+  }
+  syncMetaThemeColor();
+}
+
+function loadAppearancePrefs() {
+  let savedPalette = "palette-atelier";
+  let savedMode = "light";
+  try {
+    const p = localStorage.getItem(CADENZA_PALETTE_STORAGE_KEY);
+    if (p && CADENZA_PALETTES.includes(p)) savedPalette = p;
+    const m = localStorage.getItem(CADENZA_THEME_MODE_STORAGE_KEY);
+    if (m === "dark" || m === "light") savedMode = m;
+  } catch (_) {}
+  setPalette(savedPalette, null, null, false);
+  setThemeMode(savedMode, false);
 }
 
 function setLibraryViewMode(mode) {
@@ -17036,6 +17094,7 @@ document.addEventListener("pointerdown", (e) => {
 }, true);
 
 window.addEventListener("DOMContentLoaded", async () => {
+  loadAppearancePrefs();
   requestPersistentStorageIfAvailable();
   getStorageQuotaStatus();
   await loadSavedPdfsFromDb();
