@@ -8713,6 +8713,7 @@ function toggleListenPopover(e) {
   if (!pop) return;
   const willShow = pop.classList.contains("hidden");
   pop.classList.toggle("hidden", !willShow);
+  if (!willShow) closeMetroSoundMenu();
   syncListenChipActiveState();
 }
 
@@ -14226,6 +14227,7 @@ function toggleMetronomePopover(e) {
   if (!pop) return;
   const willShow = pop.classList.contains("hidden");
   pop.classList.toggle("hidden", !willShow);
+  if (!willShow) closeMetroSoundMenu();
   if (willShow) {
     activePerformerContext = "rehearse";
   } else if (activePerformerContext === "rehearse") {
@@ -14352,6 +14354,7 @@ function setCustomMeterDen(den) {
 }
 
 function toggleMetronomeCompactMode(forceState) {
+  closeMetroSoundMenu();
   const pop = document.getElementById("metronomePopover");
   const btn = document.getElementById("btnMetroCompactToggle");
   metroCompactMode = typeof forceState === "boolean" ? forceState : !metroCompactMode;
@@ -14414,6 +14417,38 @@ function syncMetronomeSoundUI(sound) {
   });
 }
 
+function positionMetroSoundMenu() {
+  const menu = document.getElementById("metroSoundMenu");
+  const btn = document.getElementById("btnMetroSoundTrigger");
+  if (!menu || !btn || menu.classList.contains("hidden")) return;
+
+  // Mover al body si aún está dentro del popover para que jamás sea recortado por overflow
+  if (menu.parentElement !== document.body) {
+    document.body.appendChild(menu);
+  }
+
+  const rect = btn.getBoundingClientRect();
+  const menuW = Math.max(176, Math.round(rect.width));
+  const estMenuH = 212;
+  const spaceBelow = window.innerHeight - rect.bottom - 12;
+  const openUpward = spaceBelow < estMenuH && rect.top > estMenuH;
+
+  let left = Math.round(rect.left);
+  if (left + menuW > window.innerWidth - 10) {
+    left = Math.max(10, window.innerWidth - menuW - 10);
+  }
+
+  menu.style.left = `${left}px`;
+  menu.style.width = `${menuW}px`;
+  if (openUpward) {
+    menu.style.top = "auto";
+    menu.style.bottom = `${Math.round(window.innerHeight - rect.top + 6)}px`;
+  } else {
+    menu.style.bottom = "auto";
+    menu.style.top = `${Math.round(rect.bottom + 6)}px`;
+  }
+}
+
 function toggleMetroSoundMenu(e) {
   if (e) e.stopPropagation();
   const menu = document.getElementById("metroSoundMenu");
@@ -14422,6 +14457,9 @@ function toggleMetroSoundMenu(e) {
   const willOpen = menu.classList.contains("hidden");
   menu.classList.toggle("hidden", !willOpen);
   if (btn) btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  if (willOpen) {
+    positionMetroSoundMenu();
+  }
 }
 
 function closeMetroSoundMenu() {
@@ -14458,6 +14496,7 @@ function setMetronomeVolume(pct) {
 }
 
 function switchMetronomeTab(tabName) {
+  closeMetroSoundMenu();
   const isStudy = tabName === "study";
   document.getElementById("metroTabRhythm")?.classList.toggle("hidden", isStudy);
   document.getElementById("metroTabStudy")?.classList.toggle("hidden", !isStudy);
@@ -15004,10 +15043,11 @@ function initMetronomePopover() {
   syncMetronomeSoundUI(metroSound);
   renderMetronomeBeatsStrip();
   document.addEventListener("click", (ev) => {
-    if (!ev.target.closest("#metroSoundDdWrap")) {
+    if (!ev.target.closest("#metroSoundDdWrap") && !ev.target.closest("#metroSoundMenu")) {
       closeMetroSoundMenu();
     }
   });
+  window.addEventListener("resize", closeMetroSoundMenu);
   setMetronomeBpm(metroBpm, { fromTrainer: true });
   syncRehearsalContextBanner();
   try {
