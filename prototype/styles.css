@@ -22342,6 +22342,10 @@ body.live-viewer-mode #mode-performer.is-study-mode #fountainPenAnchor {
   overflow: hidden;
 }
 
+#performerListenPopover.is-compact-mode.has-yt-player .ref-audio-simple-controls {
+  display: none !important;
+}
+
 #performerListenPopover.is-compact-mode.has-yt-player #refExternalIframeSlot,
 #performerListenPopover.is-compact-mode.has-yt-player #refExternalIframeSlot iframe,
 #performerListenPopover.is-compact-mode.has-yt-player .cadenza-yt-mount {
