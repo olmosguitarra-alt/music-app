@@ -20474,20 +20474,19 @@ body.study-immersion #mode-performer.is-study-mode .performer-stage {
    V164 — PULIDO ESTÉTICO Y FLUIDEZ NATIVA (15 PUNTOS UX/UI)
    ========================================================================== */
 
-/* 1. Transición suave entre Biblioteca y Partitura */
+/* 1. Transición suave entre Biblioteca y Partitura (solo opacidad sin fill-mode
+      para no alterar position: fixed ni z-index de los menús superiores) */
 @keyframes cadenzaViewEnter {
   from {
     opacity: 0;
-    transform: scale(0.992) translateY(4px);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
   }
 }
 
 .canvas-view.active {
-  animation: cadenzaViewEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cadenzaViewEnter 0.2s ease;
 }
 
 /* 2. Micro-deslizamiento orgánico de hoja al pasar página */
