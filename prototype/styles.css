@@ -23025,22 +23025,14 @@ body.palette-sage.theme-dark {
   --bach-mouth: #546158;
 }
 
-/* Transiciones suaves entre paletas y modos Claro / Oscuro */
-body,
-.glass-pill,
-.folio-card,
-.list-detail-row,
-#settingsDrawer.settings-drawer,
-.settings-section,
-.cadenza-wordmark,
-.btn-gear-minimal,
-.palette-opt,
-.theme-mode-btn {
-  transition:
-    background-color 0.28s ease,
-    color 0.24s ease,
-    border-color 0.24s ease,
-    box-shadow 0.28s ease;
+/* Cambio atómico de tema: sin transiciones globales pesadas que desincronicen en móvil/tablet */
+body {
+  transition: none !important;
+}
+
+/* Fallback limpio solo cuando el navegador no soporta View Transitions API */
+body.theme-fallback-fade {
+  transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 /* Fondo pentagrama helicoidal en modo oscuro para cualquier paleta */
@@ -23174,72 +23166,43 @@ body.theme-light .list-detail-row {
 }
 
 /* ==========================================================================
-   TRANSICIÓN GPU ESTILO NXTPAPER 14 (COMPOSITOR-ONLY: SOLO TRANSFORM + OPACITY)
-   Ultra fluida a 60–120fps en tablets (TCL NXTPAPER 14 / iPad) y teléfonos
+   VIEW TRANSITIONS API — CAMBIO 100% ATÓMICO (350ms, cubic-bezier(0.22,1,0.36,1))
    ========================================================================== */
 
-/* Durante el frame exacto del cambio, congela transiciones CSS masivas para 0 lag */
-body.is-theme-switching,
-body.is-theme-switching *,
-body.is-theme-switching *::before,
-body.is-theme-switching *::after {
-  transition-duration: 0.001ms !important;
+/* Congela cualquier transición CSS durante la captura para garantizar snapshot 100% atómico */
+html.vt-theme-transitioning,
+html.vt-theme-transitioning *,
+html.vt-theme-transitioning *::before,
+html.vt-theme-transitioning *::after {
+  transition: none !important;
 }
 
-.cz-theme-veil {
-  position: fixed;
-  inset: 0;
-  z-index: 99990;
+::view-transition,
+::view-transition-group(*),
+::view-transition-image-pair(*),
+::view-transition-old(root),
+::view-transition-new(root) {
   pointer-events: none;
-  overflow: hidden;
-  opacity: 0;
-  will-change: opacity;
 }
 
-/* Barrido suave de papel / luz (Claro ↔ Oscuro, inspiración NXTPAPER 14) */
-.cz-theme-veil-sweep {
-  position: absolute;
-  inset: -25%;
-  width: 150%;
-  height: 150%;
-  will-change: transform, opacity;
-  background: linear-gradient(
-    118deg,
-    transparent 0%,
-    var(--veil-tint, #f5f2ec) 28%,
-    var(--veil-edge, rgba(150, 105, 43, 0.32)) 48%,
-    var(--veil-tint, #f5f2ec) 68%,
-    transparent 100%
-  );
-  transform: translate3d(-105%, 0, 0);
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
-/* Halo acuarela tonal (Cambio entre Paletas: Atelier / Terracota / Nocturno / Salvia) */
-.cz-theme-veil-wash {
-  position: absolute;
-  width: 120vmax;
-  height: 120vmax;
-  border-radius: 50%;
-  left: var(--veil-x, 50%);
-  top: var(--veil-y, 50%);
-  will-change: transform, opacity;
-  background: radial-gradient(
-    circle at center,
-    var(--veil-accent, rgba(150, 105, 43, 0.42)) 0%,
-    var(--veil-tint, rgba(245, 242, 236, 0.72)) 42%,
-    transparent 72%
-  );
-  transform: translate3d(-50%, -50%, 0) scale(0.08);
-  opacity: 0;
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .theme-mode-thumb,
   .theme-mode-btn .v-ico,
-  #settingsDrawer .palette-opt .pal-circle,
-  .cz-theme-veil,
-  .cz-theme-veil-sweep,
-  .cz-theme-veil-wash {
+  #settingsDrawer .palette-opt .pal-circle {
     transition: none !important;
     animation: none !important;
   }

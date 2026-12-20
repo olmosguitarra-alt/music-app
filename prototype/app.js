@@ -5492,115 +5492,90 @@ function playThemeTextureSound(kind, isDarkTarget) {
   } catch (_) {}
 }
 
-function getOrCreateThemeVeil() {
-  let veil = document.getElementById("czThemeVeil");
-  if (!veil) {
-    veil = document.createElement("div");
-    veil.id = "czThemeVeil";
-    veil.className = "cz-theme-veil";
-    veil.setAttribute("aria-hidden", "true");
-    veil.innerHTML = `<div class="cz-theme-veil-sweep"></div><div class="cz-theme-veil-wash"></div>`;
-    document.body.appendChild(veil);
+let activeThemeViewTransition = null;
+
+function resolveTransitionOrigin(originEventOrEl) {
+  let x = window.innerWidth / 2;
+  let y = window.innerHeight / 2;
+  if (!originEventOrEl) return { x, y };
+
+  if (typeof originEventOrEl.clientX === "number" && (originEventOrEl.clientX > 0 || originEventOrEl.clientY > 0)) {
+    return { x: originEventOrEl.clientX, y: originEventOrEl.clientY };
   }
-  return veil;
+  const el = originEventOrEl.currentTarget || originEventOrEl;
+  if (el && typeof el.getBoundingClientRect === "function") {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 || r.height > 0) {
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+  }
+  return { x, y };
 }
 
-function runThemeGpuTransition(kind, applyChange, opts = {}) {
+function runAtomicThemeTransition(applyChange, originEventOrEl) {
   const prefersReduced =
     typeof window !== "undefined" &&
     window.matchMedia &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // 1) Respetar prefers-reduced-motion: cambio atómico inmediato sin animación
   if (prefersReduced) {
     applyChange();
     return;
   }
 
-  playThemeTextureSound(kind, Boolean(opts.isDarkTarget));
-
-  const veil = getOrCreateThemeVeil();
-  const sweep = veil.querySelector(".cz-theme-veil-sweep");
-  const wash = veil.querySelector(".cz-theme-veil-wash");
-
-  // Cancel any in-flight animations cleanly so rapid taps never stutter
-  veil.getAnimations().forEach((a) => a.cancel());
-  sweep.getAnimations().forEach((a) => a.cancel());
-  wash.getAnimations().forEach((a) => a.cancel());
-
-  const targetBg = opts.targetBg || "#f5f2ec";
-  const targetAccent = opts.targetAccent || "#96692b";
-
-  veil.style.setProperty("--veil-tint", targetBg);
-  veil.style.setProperty("--veil-edge", targetAccent);
-  veil.style.setProperty("--veil-accent", targetAccent);
-
-  const commitInstantSwap = () => {
-    document.body.classList.add("is-theme-switching");
+  // 2) Fallback limpio si el navegador no soporta View Transitions API
+  if (typeof document.startViewTransition !== "function") {
+    document.body.classList.add("theme-fallback-fade");
     applyChange();
-    // Force single-frame style commit, then re-enable micro-transitions
-    void document.body.offsetHeight;
-    requestAnimationFrame(() => {
-      document.body.classList.remove("is-theme-switching");
-    });
-  };
-
-  if (kind === "mode") {
-    // Barrido luminoso/papel estilo TCL NXTPAPER 14 (100% GPU transform + opacity)
-    veil.style.opacity = "1";
-    wash.style.opacity = "0";
-    const dirStart = opts.isDarkTarget ? "-105%" : "105%";
-    const dirEnd = opts.isDarkTarget ? "105%" : "-105%";
-
-    const anim = sweep.animate(
-      [
-        { transform: `translate3d(${dirStart}, 0, 0)`, opacity: 0.92 },
-        { transform: "translate3d(0%, 0, 0)", opacity: 0.98, offset: 0.44 },
-        { transform: `translate3d(${dirEnd}, 0, 0)`, opacity: 0 },
-      ],
-      { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
-    );
-
-    setTimeout(commitInstantSwap, 165);
-    anim.onfinish = () => {
-      veil.style.opacity = "0";
-    };
-  } else {
-    // Halo tonal de acuarela desde la muestra de paleta tocada (muy visible y fluido)
-    let x = window.innerWidth / 2;
-    let y = window.innerHeight / 2;
-    const orig = opts.origin;
-    if (orig && typeof orig.clientX === "number" && orig.clientX > 0) {
-      x = orig.clientX;
-      y = orig.clientY;
-    } else if (orig && orig.currentTarget && orig.currentTarget.getBoundingClientRect) {
-      const r = orig.currentTarget.getBoundingClientRect();
-      x = r.left + r.width / 2;
-      y = r.top + r.height / 2;
-    } else if (orig && typeof orig.getBoundingClientRect === "function") {
-      const r = orig.getBoundingClientRect();
-      x = r.left + r.width / 2;
-      y = r.top + r.height / 2;
-    }
-
-    veil.style.setProperty("--veil-x", `${x}px`);
-    veil.style.setProperty("--veil-y", `${y}px`);
-    veil.style.opacity = "1";
-    sweep.style.opacity = "0";
-
-    const anim = wash.animate(
-      [
-        { transform: "translate3d(-50%, -50%, 0) scale(0.06)", opacity: 0.82 },
-        { transform: "translate3d(-50%, -50%, 0) scale(0.95)", opacity: 0.56, offset: 0.42 },
-        { transform: "translate3d(-50%, -50%, 0) scale(1.65)", opacity: 0 },
-      ],
-      { duration: 460, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
-    );
-
-    setTimeout(commitInstantSwap, 125);
-    anim.onfinish = () => {
-      veil.style.opacity = "0";
-    };
+    setTimeout(() => document.body.classList.remove("theme-fallback-fade"), 240);
+    return;
   }
+
+  // Cancelar transición anterior en curso si el usuario pulsa rápido
+  if (activeThemeViewTransition && typeof activeThemeViewTransition.skipTransition === "function") {
+    try { activeThemeViewTransition.skipTransition(); } catch (_) {}
+  }
+
+  const { x, y } = resolveTransitionOrigin(originEventOrEl);
+  const endRadius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y)
+  );
+
+  // Congelar transiciones CSS durante el snapshot para cambio 100% atómico
+  document.documentElement.classList.add("vt-theme-transitioning");
+
+  const transition = document.startViewTransition(() => {
+    applyChange();
+  });
+  activeThemeViewTransition = transition;
+
+  transition.ready
+    .then(() => {
+      document.documentElement.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${endRadius}px at ${x}px ${y}px)`,
+          ],
+          opacity: [0.88, 1],
+        },
+        {
+          duration: 350,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          pseudoElement: "::view-transition-new(root)",
+        }
+      );
+    })
+    .catch(() => {});
+
+  transition.finished
+    .catch(() => {})
+    .finally(() => {
+      document.documentElement.classList.remove("vt-theme-transitioning");
+      if (activeThemeViewTransition === transition) activeThemeViewTransition = null;
+    });
 }
 
 function toggleQuickThemeMode(originEvent) {
@@ -5614,66 +5589,76 @@ function setThemeMode(mode, originEvent = null, persist = true) {
     (normalized === "dark" && document.body.classList.contains("theme-dark")) ||
     (normalized === "light" && document.body.classList.contains("theme-light"));
 
-  document.body.classList.remove("theme-light", "theme-dark");
-  document.body.classList.add(normalized === "dark" ? "theme-dark" : "theme-light");
-  document.body.dataset.theme = normalized;
+  const apply = () => {
+    document.body.classList.remove("theme-light", "theme-dark");
+    document.body.classList.add(normalized === "dark" ? "theme-dark" : "theme-light");
+    document.body.dataset.theme = normalized;
 
-  const sw = document.getElementById("themeModeSwitch");
-  if (sw) sw.dataset.activeMode = normalized;
+    const sw = document.getElementById("themeModeSwitch");
+    if (sw) sw.dataset.activeMode = normalized;
 
-  const quickBtn = document.getElementById("btnQuickThemeToggle");
-  if (quickBtn) {
-    quickBtn.classList.toggle("is-dark", normalized === "dark");
-    quickBtn.setAttribute("aria-pressed", normalized === "dark" ? "true" : "false");
-    quickBtn.title = normalized === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
-  }
+    const quickBtn = document.getElementById("btnQuickThemeToggle");
+    if (quickBtn) {
+      quickBtn.classList.toggle("is-dark", normalized === "dark");
+      quickBtn.setAttribute("aria-pressed", normalized === "dark" ? "true" : "false");
+      quickBtn.title = normalized === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
+    }
 
-  const mobileQuickDark = document.getElementById("mobileQuickDarkToggle");
-  if (mobileQuickDark) mobileQuickDark.checked = normalized === "dark";
+    const mobileQuickDark = document.getElementById("mobileQuickDarkToggle");
+    if (mobileQuickDark) mobileQuickDark.checked = normalized === "dark";
 
-  document.querySelectorAll(".theme-mode-btn").forEach((btn) => {
-    const isActive = btn.dataset.themeMode === normalized;
-    btn.classList.toggle("active", isActive);
-    btn.setAttribute("aria-checked", isActive ? "true" : "false");
-  });
+    document.querySelectorAll(".theme-mode-btn").forEach((btn) => {
+      const isActive = btn.dataset.themeMode === normalized;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-checked", isActive ? "true" : "false");
+    });
+
+    if (persist) {
+      try { localStorage.setItem(CADENZA_THEME_MODE_STORAGE_KEY, normalized); } catch (_) {}
+      if (typeof window.syncAppearancePrefsToCloud === "function") window.syncAppearancePrefsToCloud();
+    }
+    syncMetaThemeColor();
+    syncSettingsCategorySummaries();
+  };
 
   if (persist && !alreadyActive && originEvent) {
     playThemeTextureSound("mode", normalized === "dark");
+    runAtomicThemeTransition(apply, originEvent);
+  } else {
+    apply();
   }
-
-  if (persist) {
-    try { localStorage.setItem(CADENZA_THEME_MODE_STORAGE_KEY, normalized); } catch (_) {}
-    if (typeof window.syncAppearancePrefsToCloud === "function") window.syncAppearancePrefsToCloud();
-  }
-  syncMetaThemeColor();
-  syncSettingsCategorySummaries();
 }
 
 function setPalette(paletteClass, btn, labelText, persist = true, originEvent = null) {
   const safePalette = CADENZA_PALETTES.includes(paletteClass) ? paletteClass : "palette-atelier";
   const alreadyActive = document.body.classList.contains(safePalette);
 
-  document.body.classList.remove(
-    "palette-luthier", "palette-henle", "palette-linen", "palette-velvet", "palette-cadenza",
-    "palette-atelier", "palette-terracotta", "palette-nocturne", "palette-sage"
-  );
-  document.body.classList.add(safePalette);
-  document.querySelectorAll(".palette-opt").forEach((c) => {
-    c.classList.toggle("active", btn ? c === btn : c.dataset.palette === safePalette);
-  });
-  const lbl = document.getElementById("paletteTriggerLabel");
-  if (lbl && labelText) lbl.textContent = labelText;
+  const apply = () => {
+    document.body.classList.remove(
+      "palette-luthier", "palette-henle", "palette-linen", "palette-velvet", "palette-cadenza",
+      "palette-atelier", "palette-terracotta", "palette-nocturne", "palette-sage"
+    );
+    document.body.classList.add(safePalette);
+    document.querySelectorAll(".palette-opt").forEach((c) => {
+      c.classList.toggle("active", btn ? c === btn : c.dataset.palette === safePalette);
+    });
+    const lbl = document.getElementById("paletteTriggerLabel");
+    if (lbl && labelText) lbl.textContent = labelText;
+
+    if (persist) {
+      try { localStorage.setItem(CADENZA_PALETTE_STORAGE_KEY, safePalette); } catch (_) {}
+      if (typeof window.syncAppearancePrefsToCloud === "function") window.syncAppearancePrefsToCloud();
+    }
+    syncMetaThemeColor();
+    syncSettingsCategorySummaries();
+  };
 
   if (persist && !alreadyActive && (originEvent || btn)) {
     playThemeTextureSound("palette", document.body.classList.contains("theme-dark"));
+    runAtomicThemeTransition(apply, originEvent || btn);
+  } else {
+    apply();
   }
-
-  if (persist) {
-    try { localStorage.setItem(CADENZA_PALETTE_STORAGE_KEY, safePalette); } catch (_) {}
-    if (typeof window.syncAppearancePrefsToCloud === "function") window.syncAppearancePrefsToCloud();
-  }
-  syncMetaThemeColor();
-  syncSettingsCategorySummaries();
 }
 
 function setPdfPaperMode(mode, persist = true) {
