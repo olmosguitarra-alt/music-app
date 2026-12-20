@@ -8,6 +8,8 @@
   const USERNAME_REGEX = /^[a-z0-9._]{3,24}$/;
 
   const STORAGE_BUCKET = "cadenza-transfers";
+  const AVATAR_BUCKET = "cadenza-avatars";
+  const LOCAL_AVATAR_KEY = "cadenza_avatar_local_v1";
 
   let sbClient = null;
   let currentUser = null;
@@ -152,12 +154,40 @@
 
     const src = isSignedIn && currentProfile ? currentProfile : loadLocalMusicalProfileFallback();
 
+    let avatarUrl = "";
+    if (isSignedIn && currentProfile?.avatar_url) {
+      avatarUrl = currentProfile.avatar_url;
+    } else {
+      try { avatarUrl = localStorage.getItem(LOCAL_AVATAR_KEY) || ""; } catch (_) {}
+    }
+    const hasAvatar = Boolean(avatarUrl);
+
+    const imgGuest = document.getElementById("settingsAccountAvatarImgGuest");
+    const iniGuest = document.getElementById("settingsAccountAvatarInitialsGuest");
+    const rmGuest = document.getElementById("btnRemoveAvatarGuest");
+    if (imgGuest && iniGuest) {
+      imgGuest.src = hasAvatar ? avatarUrl : "";
+      imgGuest.classList.toggle("hidden", !hasAvatar);
+      iniGuest.classList.toggle("hidden", hasAvatar);
+    }
+    if (rmGuest) rmGuest.classList.toggle("hidden", !hasAvatar);
+
     if (isSignedIn) {
       const displayName = currentProfile?.display_name || currentUser.email || "Cuenta Cadenza";
       const handle = currentProfile?.username ? `@${currentProfile.username}` : "Sin @usuario todavía";
       if (handleEl) handleEl.textContent = handle;
       if (nameEl) nameEl.textContent = displayName;
-      if (avatarEl) avatarEl.textContent = computeAccountInitials(displayName, handle);
+
+      const imgAuth = document.getElementById("settingsAccountAvatarImg");
+      const iniAuth = document.getElementById("settingsAccountAvatarInitials");
+      const rmAuth = document.getElementById("btnRemoveAvatarAuth");
+      if (iniAuth) iniAuth.textContent = computeAccountInitials(displayName, handle);
+      if (imgAuth && iniAuth) {
+        imgAuth.src = hasAvatar ? avatarUrl : "";
+        imgAuth.classList.toggle("hidden", !hasAvatar);
+        iniAuth.classList.toggle("hidden", hasAvatar);
+      }
+      if (rmAuth) rmAuth.classList.toggle("hidden", !hasAvatar);
       if (badgeEl) {
         const yr = currentProfile?.created_at ? new Date(currentProfile.created_at).getFullYear() : "";
         badgeEl.textContent = yr ? `Cadenza Studio · ${yr}` : "Cadenza Studio";
@@ -198,7 +228,7 @@
     try {
       const { data, error } = await sb
         .from("profiles")
-        .select("id, username, display_name, created_at, primary_instrument, musician_role, institution, allow_incoming_transfers, sync_appearance_prefs, appearance_prefs")
+        .select("id, username, display_name, created_at, primary_instrument, musician_role, institution, allow_incoming_transfers, sync_appearance_prefs, appearance_prefs, avatar_url")
         .eq("id", currentUser.id)
         .maybeSingle();
       if (!error && data) {
@@ -250,7 +280,7 @@
         .from("profiles")
         .update(updateBody)
         .eq("id", currentUser.id)
-        .select("id, username, display_name, created_at, primary_instrument, musician_role, institution, allow_incoming_transfers, sync_appearance_prefs, appearance_prefs")
+        .select("id, username, display_name, created_at, primary_instrument, musician_role, institution, allow_incoming_transfers, sync_appearance_prefs, appearance_prefs, avatar_url")
         .maybeSingle();
       if (!error && data) {
         currentProfile = data;
@@ -319,6 +349,103 @@
         }
       }, 2800);
     }
+  }
+
+  function triggerCadenzaAvatarPicker() {
+    const inp = document.getElementById("profileAvatarFileInput");
+    if (inp) {
+      inp.value = "";
+      inp.click();
+    }
+  }
+
+  function compressAvatarImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("No se pudo leer la imagen"));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Formato de imagen no compatible"));
+        img.onload = () => {
+          const size = 256;
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.86);
+          canvas.toBlob((blob) => resolve({ blob, dataUrl }), "image/jpeg", 0.86);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleCadenzaAvatarSelected(files) {
+    const file = files && files[0];
+    if (!file) return;
+    setAccountSaveFeedback("Procesando foto...");
+    try {
+      const { blob, dataUrl } = await compressAvatarImage(file);
+      try { localStorage.setItem(LOCAL_AVATAR_KEY, dataUrl); } catch (_) {}
+
+      const sb = getSupabaseClient();
+      if (sb && currentUser && blob) {
+        const path = `${currentUser.id}/avatar.jpg`;
+        const { error: upErr } = await sb.storage
+          .from(AVATAR_BUCKET)
+          .upload(path, blob, { contentType: "image/jpeg", upsert: true });
+
+        let finalUrl = dataUrl;
+        if (!upErr) {
+          const { data: pub } = sb.storage.from(AVATAR_BUCKET).getPublicUrl(path);
+          if (pub?.publicUrl) finalUrl = `${pub.publicUrl}?t=${Date.now()}`;
+        }
+
+        const { data, error } = await sb
+          .from("profiles")
+          .update({ avatar_url: finalUrl, updated_at: new Date().toISOString() })
+          .eq("id", currentUser.id)
+          .select("id, username, display_name, created_at, primary_instrument, musician_role, institution, allow_incoming_transfers, sync_appearance_prefs, appearance_prefs, avatar_url")
+          .maybeSingle();
+
+        if (!error && data) currentProfile = data;
+        setAccountSaveFeedback("Foto guardada en la nube ✓");
+      } else {
+        setAccountSaveFeedback("Foto guardada local ✓");
+      }
+      renderSettingsAccountWidget();
+    } catch (_) {
+      setAccountSaveFeedback("Error al cargar foto");
+    }
+  }
+
+  async function removeCadenzaAvatar() {
+    try { localStorage.removeItem(LOCAL_AVATAR_KEY); } catch (_) {}
+    const sb = getSupabaseClient();
+    if (sb && currentUser) {
+      setAccountSaveFeedback("Quitando foto...");
+      try {
+        await sb.storage.from(AVATAR_BUCKET).remove([`${currentUser.id}/avatar.jpg`]);
+      } catch (_) {}
+      try {
+        const { data } = await sb
+          .from("profiles")
+          .update({ avatar_url: "", updated_at: new Date().toISOString() })
+          .eq("id", currentUser.id)
+          .select("id, username, display_name, created_at, primary_instrument, musician_role, institution, allow_incoming_transfers, sync_appearance_prefs, appearance_prefs, avatar_url")
+          .maybeSingle();
+        if (data) currentProfile = data;
+      } catch (_) {}
+      setAccountSaveFeedback("Foto eliminada ✓");
+    } else {
+      setAccountSaveFeedback("Foto eliminada ✓");
+    }
+    renderSettingsAccountWidget();
   }
 
   function getCadenzaMusicalProfile() {
@@ -2755,6 +2882,9 @@
   window.copyCadenzaHandle = copyCadenzaHandle;
   window.sendCadenzaPasswordReset = sendCadenzaPasswordReset;
   window.getCadenzaMusicalProfile = getCadenzaMusicalProfile;
+  window.triggerCadenzaAvatarPicker = triggerCadenzaAvatarPicker;
+  window.handleCadenzaAvatarSelected = handleCadenzaAvatarSelected;
+  window.removeCadenzaAvatar = removeCadenzaAvatar;
 
   window.addEventListener("DOMContentLoaded", () => {
     initCadenzaCloud();
