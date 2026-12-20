@@ -5423,6 +5423,25 @@ const CADENZA_PALETTE_ACCENTS = {
 
 let czUiAudioCtx = null;
 
+function createPinkNoiseBuffer(ctx, durationSec) {
+  const len = Math.floor(ctx.sampleRate * durationSec);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  for (let i = 0; i < len; i++) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + white * 0.0555179;
+    b1 = 0.99332 * b1 + white * 0.0750759;
+    b2 = 0.96900 * b2 + white * 0.1538520;
+    b3 = 0.86650 * b3 + white * 0.3104856;
+    b4 = 0.55000 * b4 + white * 0.5329522;
+    b5 = -0.7616 * b5 - white * 0.0168980;
+    data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.06;
+    b6 = white * 0.115926;
+  }
+  return buf;
+}
+
 function playThemeTextureSound(kind, isDarkTarget) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -5430,65 +5449,37 @@ function playThemeTextureSound(kind, isDarkTarget) {
     if (!czUiAudioCtx) czUiAudioCtx = new AudioCtx();
     if (czUiAudioCtx.state === "suspended") czUiAudioCtx.resume().catch(() => {});
 
+    // Opción 2: Hoja de Partitura Real sincronizada a 350ms (duración exacta de la transición)
     const ctx = czUiAudioCtx;
     const now = ctx.currentTime;
+    const dur = 0.35;
+    const src = ctx.createBufferSource();
+    src.buffer = createPinkNoiseBuffer(ctx, dur + 0.04);
 
-    if (kind === "mode") {
-      // Textura acústica tipo "papel suave + armónico de piano con sordina" (ultra discreto)
-      const master = ctx.createGain();
-      master.gain.setValueAtTime(0.0001, now);
-      master.gain.exponentialRampToValueAtTime(0.045, now + 0.03);
-      master.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
-      master.connect(ctx.destination);
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    const startF = kind === "palette" ? 1600 : (isDarkTarget ? 880 : 1350);
+    const endF   = kind === "palette" ? 1120 : (isDarkTarget ? 540 : 2100);
+    bp.frequency.setValueAtTime(startF, now);
+    bp.frequency.exponentialRampToValueAtTime(endF, now + dur);
+    bp.Q.value = 1.1;
 
-      // 1) Sutil roce de papel filtrado (pink/white noise muy breve)
-      const bufSize = Math.floor(ctx.sampleRate * 0.14);
-      const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-      const out = noiseBuf.getChannelData(0);
-      for (let i = 0; i < bufSize; i++) out[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
-      const noise = ctx.createBufferSource();
-      noise.buffer = noiseBuf;
-      const bp = ctx.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.setValueAtTime(isDarkTarget ? 680 : 1280, now);
-      bp.Q.value = 1.4;
-      const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.28, now);
-      noise.connect(bp);
-      bp.connect(nGain);
-      nGain.connect(master);
-      noise.start(now);
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.setValueAtTime(360, now);
 
-      // 2) Dos armónicos cálidos muy suaves (ascendente a Claro, descendente a Oscuro)
-      const notes = isDarkTarget ? [440, 329.63] : [349.23, 523.25];
-      notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, now + idx * 0.055);
-        g.gain.setValueAtTime(0.0001, now + idx * 0.055);
-        g.gain.exponentialRampToValueAtTime(0.42, now + idx * 0.055 + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.055 + 0.24);
-        osc.connect(g);
-        g.connect(master);
-        osc.start(now + idx * 0.055);
-        osc.stop(now + idx * 0.055 + 0.26);
-      });
-    } else {
-      // Toque táctil de madera / gota de tinta para cambio de paleta (ultra limpio, ~70 ms)
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(520, now);
-      osc.frequency.exponentialRampToValueAtTime(290, now + 0.065);
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.exponentialRampToValueAtTime(0.036, now + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
-      osc.connect(g);
-      g.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.09);
-    }
+    const gain = ctx.createGain();
+    const peak = kind === "palette" ? 0.32 : 0.38;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + dur * 0.28);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    src.connect(hp);
+    hp.connect(bp);
+    bp.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + dur + 0.03);
   } catch (_) {}
 }
 
