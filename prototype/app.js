@@ -5392,40 +5392,117 @@ function syncMetaThemeColor() {
   meta.setAttribute("content", isDark ? entry.dark : entry.light);
 }
 
-function setThemeMode(mode, persist = true) {
-  const normalized = mode === "dark" ? "dark" : "light";
-  document.body.classList.remove("theme-light", "theme-dark");
-  document.body.classList.add(normalized === "dark" ? "theme-dark" : "theme-light");
-  document.body.dataset.theme = normalized;
+function runThemeViewTransition(applyChange, originEventOrEl) {
+  const prefersReduced =
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  document.querySelectorAll(".theme-mode-btn").forEach((btn) => {
-    const isActive = btn.dataset.themeMode === normalized;
-    btn.classList.toggle("active", isActive);
-    btn.setAttribute("aria-checked", isActive ? "true" : "false");
+  if (!document.startViewTransition || prefersReduced) {
+    applyChange();
+    return;
+  }
+
+  let x = window.innerWidth / 2;
+  let y = window.innerHeight / 2;
+  if (originEventOrEl && typeof originEventOrEl.clientX === "number" && originEventOrEl.clientX > 0) {
+    x = originEventOrEl.clientX;
+    y = originEventOrEl.clientY;
+  } else if (originEventOrEl && originEventOrEl.currentTarget && originEventOrEl.currentTarget.getBoundingClientRect) {
+    const r = originEventOrEl.currentTarget.getBoundingClientRect();
+    x = r.left + r.width / 2;
+    y = r.top + r.height / 2;
+  } else if (originEventOrEl && typeof originEventOrEl.getBoundingClientRect === "function") {
+    const r = originEventOrEl.getBoundingClientRect();
+    x = r.left + r.width / 2;
+    y = r.top + r.height / 2;
+  }
+
+  const endRadius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y)
+  );
+
+  const transition = document.startViewTransition(() => {
+    applyChange();
   });
 
-  if (persist) {
-    try { localStorage.setItem(CADENZA_THEME_MODE_STORAGE_KEY, normalized); } catch (_) {}
-  }
-  syncMetaThemeColor();
+  transition.ready.then(() => {
+    document.documentElement.animate(
+      {
+        clipPath: [
+          `circle(0px at ${x}px ${y}px)`,
+          `circle(${endRadius}px at ${x}px ${y}px)`,
+        ],
+      },
+      {
+        duration: 460,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        pseudoElement: "::view-transition-new(root)",
+      }
+    );
+  }).catch(() => {});
 }
 
-function setPalette(paletteClass, btn, labelText, persist = true) {
-  const safePalette = CADENZA_PALETTES.includes(paletteClass) ? paletteClass : "palette-atelier";
-  document.body.classList.remove(
-    "palette-luthier", "palette-henle", "palette-linen", "palette-velvet", "palette-cadenza",
-    "palette-atelier", "palette-terracotta", "palette-nocturne", "palette-sage"
-  );
-  document.body.classList.add(safePalette);
-  document.querySelectorAll(".palette-opt").forEach((c) => {
-    c.classList.toggle("active", btn ? c === btn : c.dataset.palette === safePalette);
-  });
-  const lbl = document.getElementById("paletteTriggerLabel");
-  if (lbl && labelText) lbl.textContent = labelText;
-  if (persist) {
-    try { localStorage.setItem(CADENZA_PALETTE_STORAGE_KEY, safePalette); } catch (_) {}
+function setThemeMode(mode, originEvent = null, persist = true) {
+  const normalized = mode === "dark" ? "dark" : "light";
+  const alreadyActive =
+    (normalized === "dark" && document.body.classList.contains("theme-dark")) ||
+    (normalized === "light" && document.body.classList.contains("theme-light"));
+
+  const apply = () => {
+    document.body.classList.remove("theme-light", "theme-dark");
+    document.body.classList.add(normalized === "dark" ? "theme-dark" : "theme-light");
+    document.body.dataset.theme = normalized;
+
+    const sw = document.getElementById("themeModeSwitch");
+    if (sw) sw.dataset.activeMode = normalized;
+
+    document.querySelectorAll(".theme-mode-btn").forEach((btn) => {
+      const isActive = btn.dataset.themeMode === normalized;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-checked", isActive ? "true" : "false");
+    });
+
+    if (persist) {
+      try { localStorage.setItem(CADENZA_THEME_MODE_STORAGE_KEY, normalized); } catch (_) {}
+    }
+    syncMetaThemeColor();
+  };
+
+  if (persist && !alreadyActive && originEvent) {
+    runThemeViewTransition(apply, originEvent);
+  } else {
+    apply();
   }
-  syncMetaThemeColor();
+}
+
+function setPalette(paletteClass, btn, labelText, persist = true, originEvent = null) {
+  const safePalette = CADENZA_PALETTES.includes(paletteClass) ? paletteClass : "palette-atelier";
+  const alreadyActive = document.body.classList.contains(safePalette);
+
+  const apply = () => {
+    document.body.classList.remove(
+      "palette-luthier", "palette-henle", "palette-linen", "palette-velvet", "palette-cadenza",
+      "palette-atelier", "palette-terracotta", "palette-nocturne", "palette-sage"
+    );
+    document.body.classList.add(safePalette);
+    document.querySelectorAll(".palette-opt").forEach((c) => {
+      c.classList.toggle("active", btn ? c === btn : c.dataset.palette === safePalette);
+    });
+    const lbl = document.getElementById("paletteTriggerLabel");
+    if (lbl && labelText) lbl.textContent = labelText;
+    if (persist) {
+      try { localStorage.setItem(CADENZA_PALETTE_STORAGE_KEY, safePalette); } catch (_) {}
+    }
+    syncMetaThemeColor();
+  };
+
+  if (persist && !alreadyActive && (originEvent || btn)) {
+    runThemeViewTransition(apply, originEvent || btn);
+  } else {
+    apply();
+  }
 }
 
 function loadAppearancePrefs() {
@@ -5438,7 +5515,7 @@ function loadAppearancePrefs() {
     if (m === "dark" || m === "light") savedMode = m;
   } catch (_) {}
   setPalette(savedPalette, null, null, false);
-  setThemeMode(savedMode, false);
+  setThemeMode(savedMode, null, false);
 }
 
 function setLibraryViewMode(mode) {

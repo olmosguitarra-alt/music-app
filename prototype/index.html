@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=183" />
+  <link rel="stylesheet" href="styles.css?v=184" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -1606,30 +1606,31 @@
 
     <div class="settings-section">
       <span class="settings-label">Apariencia y tema</span>
-      <div class="theme-mode-switch" id="themeModeSwitch" role="radiogroup" aria-label="Modo de visualización">
-        <button type="button" class="theme-mode-btn active" id="btnThemeLight" data-theme-mode="light" role="radio" aria-checked="true" onclick="setThemeMode('light')">
-          <svg viewBox="0 0 24 24" class="v-ico" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      <div class="theme-mode-switch" id="themeModeSwitch" data-active-mode="light" role="radiogroup" aria-label="Modo de visualización">
+        <span class="theme-mode-thumb" aria-hidden="true"></span>
+        <button type="button" class="theme-mode-btn active" id="btnThemeLight" data-theme-mode="light" role="radio" aria-checked="true" onclick="setThemeMode('light', event)">
+          <svg viewBox="0 0 24 24" class="v-ico theme-ico-sun" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
           <span>Claro</span>
         </button>
-        <button type="button" class="theme-mode-btn" id="btnThemeDark" data-theme-mode="dark" role="radio" aria-checked="false" onclick="setThemeMode('dark')">
-          <svg viewBox="0 0 24 24" class="v-ico" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        <button type="button" class="theme-mode-btn" id="btnThemeDark" data-theme-mode="dark" role="radio" aria-checked="false" onclick="setThemeMode('dark', event)">
+          <svg viewBox="0 0 24 24" class="v-ico theme-ico-moon" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
           <span>Oscuro</span>
         </button>
       </div>
       <div class="settings-palette-list" id="paletteMenu">
-        <button type="button" class="palette-opt active" data-palette="palette-atelier" onclick="setPalette('palette-atelier', this, 'Atelier')" title="Atelier & Oro (Principal)">
+        <button type="button" class="palette-opt active" data-palette="palette-atelier" onclick="setPalette('palette-atelier', this, 'Atelier', true, event)" title="Atelier & Oro (Principal)">
           <span class="pal-circle pc-atelier"></span>
           <span>Atelier</span>
         </button>
-        <button type="button" class="palette-opt" data-palette="palette-terracotta" onclick="setPalette('palette-terracotta', this, 'Terracota')" title="Terracota & Piedra">
+        <button type="button" class="palette-opt" data-palette="palette-terracotta" onclick="setPalette('palette-terracotta', this, 'Terracota', true, event)" title="Terracota & Piedra">
           <span class="pal-circle pc-terracotta"></span>
           <span>Terracota</span>
         </button>
-        <button type="button" class="palette-opt" data-palette="palette-nocturne" onclick="setPalette('palette-nocturne', this, 'Nocturno')" title="Nocturno & Plata">
+        <button type="button" class="palette-opt" data-palette="palette-nocturne" onclick="setPalette('palette-nocturne', this, 'Nocturno', true, event)" title="Nocturno & Plata">
           <span class="pal-circle pc-nocturne"></span>
           <span>Nocturno</span>
         </button>
-        <button type="button" class="palette-opt" data-palette="palette-sage" onclick="setPalette('palette-sage', this, 'Salvia')" title="Salvia & Papel Mate">
+        <button type="button" class="palette-opt" data-palette="palette-sage" onclick="setPalette('palette-sage', this, 'Salvia', true, event)" title="Salvia & Papel Mate">
           <span class="pal-circle pc-sage"></span>
           <span>Salvia</span>
         </button>
@@ -2388,7 +2389,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=183"></script>
+  <script src="app.js?v=184"></script>
   <script src="cadenza-cloud.js?v=182"></script>
 </body>
 </html>

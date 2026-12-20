@@ -23084,8 +23084,9 @@ body.theme-light .list-detail-row {
   }
 }
 
-/* Switch estándar Claro / Oscuro dentro de Apariencia y tema */
+/* Switch estándar Claro / Oscuro con cápsula deslizante nativa */
 .theme-mode-switch {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
@@ -23094,9 +23095,35 @@ body.theme-light .list-detail-row {
   background: var(--control-surface);
   border: 1px solid var(--control-border);
   margin-bottom: 10px;
+  isolation: isolate;
+}
+
+.theme-mode-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 6px);
+  border-radius: 9px;
+  background: var(--card-bg);
+  border: 1px solid var(--control-border);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  transform: translateX(0);
+  transition:
+    transform 0.34s cubic-bezier(0.34, 1.28, 0.64, 1),
+    background-color 0.25s ease,
+    border-color 0.25s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.theme-mode-switch[data-active-mode="dark"] .theme-mode-thumb {
+  transform: translateX(calc(100% + 4px));
 }
 
 .theme-mode-btn {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -23114,6 +23141,7 @@ body.theme-light .list-detail-row {
 .theme-mode-btn .v-ico {
   width: 14px;
   height: 14px;
+  transition: transform 0.38s cubic-bezier(0.34, 1.45, 0.64, 1), color 0.22s ease;
 }
 
 .theme-mode-btn:hover {
@@ -23121,11 +23149,59 @@ body.theme-light .list-detail-row {
 }
 
 .theme-mode-btn.active {
-  background: var(--card-bg);
   color: var(--text-primary);
-  border-color: var(--control-border);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.10);
   font-weight: 700;
+}
+
+.theme-mode-btn.active .theme-ico-sun {
+  transform: rotate(30deg) scale(1.08);
+  color: var(--accent);
+}
+
+.theme-mode-btn.active .theme-ico-moon {
+  transform: rotate(-16deg) scale(1.08);
+  color: var(--accent);
+}
+
+/* Micro-pulso suave en el aro de paleta seleccionada */
+#settingsDrawer .palette-opt .pal-circle {
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s ease;
+}
+
+#settingsDrawer .palette-opt.active .pal-circle {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 3.5px var(--accent);
+}
+
+/* View Transitions API: onda circular nativa GPU al cambiar paleta o modo */
+::view-transition,
+::view-transition-group(*),
+::view-transition-image-pair(*),
+::view-transition-old(root),
+::view-transition-new(root) {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-mode-thumb,
+  .theme-mode-btn .v-ico,
+  #settingsDrawer .palette-opt .pal-circle {
+    transition: none !important;
+  }
 }
 
 /* Grid de 4 paletas en el menú de Configuración */
