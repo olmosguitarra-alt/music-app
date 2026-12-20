@@ -2127,11 +2127,33 @@ function capturePdfWorkshopSnapshot(label) {
   };
 }
 
+const PDF_WORKSHOP_UNDO_MAX_ITEMS = 8;
+const PDF_WORKSHOP_UNDO_MAX_BYTES = 60 * 1024 * 1024; // 60 MB RAM budget para tablets/móviles
+
+async function loadPdfLibDocSafe(bytes) {
+  if (!bytes || !window.PDFLib) return null;
+  return await window.PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+}
+
+function trimPdfWorkshopUndoStackByBudget() {
+  while (pdfWorkshopUndoStack.length > PDF_WORKSHOP_UNDO_MAX_ITEMS) {
+    pdfWorkshopUndoStack.shift();
+  }
+  let totalBytes = pdfWorkshopUndoStack.reduce(
+    (acc, s) => acc + (s?.pdfBytes?.byteLength || 0),
+    0
+  );
+  while (pdfWorkshopUndoStack.length > 1 && totalBytes > PDF_WORKSHOP_UNDO_MAX_BYTES) {
+    const removed = pdfWorkshopUndoStack.shift();
+    totalBytes -= removed?.pdfBytes?.byteLength || 0;
+  }
+}
+
 function pushPdfWorkshopUndoState(label) {
   const snap = capturePdfWorkshopSnapshot(label);
   if (!snap) return;
   pdfWorkshopUndoStack.push(snap);
-  if (pdfWorkshopUndoStack.length > 25) pdfWorkshopUndoStack.shift();
+  trimPdfWorkshopUndoStackByBudget();
   isPdfWorkshopDirty = true;
   updatePdfUndoButtonState();
 }
@@ -2145,7 +2167,7 @@ async function restoreDraftFromSnapshot(snap) {
 
   if (pdfWorkshopDraft.isRealPdf && pdfWorkshopDraft.pdfBytes && window.PDFLib) {
     try {
-      pdfWorkingDoc = await window.PDFLib.PDFDocument.load(pdfWorkshopDraft.pdfBytes);
+      pdfWorkingDoc = await loadPdfLibDocSafe(pdfWorkshopDraft.pdfBytes);
     } catch (err) {
       console.warn("Error recargando PDFLib.PDFDocument desde snapshot:", err);
     }
@@ -2264,10 +2286,12 @@ async function hydrateWorkshopPdfPageThumbnails() {
   const items = draft.pageItems || [];
   const myToken = ++pdfThumbRenderToken;
 
+  let pdfDoc = null;
   try {
     const loadingTask = window.pdfjsLib.getDocument({ data: draft.pdfBytes.slice(0) });
-    const pdfDoc = await loadingTask.promise;
+    pdfDoc = await loadingTask.promise;
     const numPages = pdfDoc.numPages;
+    let renderedInBatch = 0;
 
     for (let p = 1; p <= Math.min(items.length, numPages); p++) {
       if (myToken !== pdfThumbRenderToken || activeWorkshopScoreId !== draft.id) return;
@@ -2281,8 +2305,14 @@ async function hydrateWorkshopPdfPageThumbnails() {
         canvas.height = viewport.height;
         const ctx = canvas.getContext("2d");
         await page.render({ canvasContext: ctx, viewport }).promise;
-        item.thumbUrl = canvas.toDataURL("image/jpeg", 0.86);
+        item.thumbUrl = canvas.toDataURL("image/jpeg", 0.84);
         item.thumbPageIndex = p;
+        canvas.width = 0;
+        canvas.height = 0;
+        renderedInBatch++;
+        if (renderedInBatch % 4 === 0) {
+          await new Promise((r) => requestAnimationFrame(r));
+        }
       }
       const imgEl = document.querySelector(`#workshopPagesStrip img[data-pdf-page-img="${p}"]`);
       if (imgEl && item.thumbUrl) {
@@ -2292,6 +2322,8 @@ async function hydrateWorkshopPdfPageThumbnails() {
     }
   } catch (err) {
     console.warn("Error generando miniaturas por página del PDF:", err);
+  } finally {
+    try { if (pdfDoc && typeof pdfDoc.destroy === "function") await pdfDoc.destroy(); } catch (_) {}
   }
 }
 
@@ -2391,7 +2423,7 @@ async function openPdfModalById(scoreId) {
   // Cargamos la instancia PDFLib.PDFDocument en segundo plano
   if (pdfWorkshopDraft.isRealPdf && pdfWorkshopDraft.pdfBytes && window.PDFLib) {
     try {
-      pdfWorkingDoc = await window.PDFLib.PDFDocument.load(pdfWorkshopDraft.pdfBytes);
+      pdfWorkingDoc = await loadPdfLibDocSafe(pdfWorkshopDraft.pdfBytes);
     } catch (err) {
       console.warn("No se pudo cargar instancia PDFLib.PDFDocument inicial:", err);
     }
@@ -2524,7 +2556,7 @@ async function applyPdfMetadataChanges() {
   if (draft.isRealPdf && window.PDFLib) {
     try {
       if (!pdfWorkingDoc && draft.pdfBytes) {
-        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
       }
       if (pdfWorkingDoc) {
         pdfWorkingDoc.setTitle(titulo);
@@ -2923,7 +2955,7 @@ async function addBlankPdfPage(afterPageOverride, sheetType = "blank") {
   if (draft.isRealPdf && window.PDFLib) {
     try {
       if (!pdfWorkingDoc && draft.pdfBytes) {
-        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
       }
       if (pdfWorkingDoc) {
         const dims = getAdjacentPageDimensions(pdfWorkingDoc, Math.max(0, targetIndex - 1));
@@ -2987,7 +3019,7 @@ async function duplicateSingleWorkshopPage(e, pNum) {
   if (draft.isRealPdf && window.PDFLib) {
     try {
       if (!pdfWorkingDoc && draft.pdfBytes) {
-        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
       }
       if (pdfWorkingDoc) {
         const [copiedPage] = await pdfWorkingDoc.copyPages(pdfWorkingDoc, [srcIndex]);
@@ -3040,7 +3072,7 @@ async function deleteSingleWorkshopPage(e, pNum) {
   if (draft.isRealPdf && window.PDFLib) {
     try {
       if (!pdfWorkingDoc && draft.pdfBytes) {
-        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
       }
       if (pdfWorkingDoc && removeIdx < pdfWorkingDoc.getPageCount()) {
         pdfWorkingDoc.removePage(removeIdx);
@@ -3088,7 +3120,7 @@ async function rotateWorkshopPages(pageNums, deltaDeg = 90) {
   if (draft.isRealPdf && window.PDFLib) {
     try {
       if (!pdfWorkingDoc && draft.pdfBytes) {
-        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
       }
       if (pdfWorkingDoc) {
         const docCount = pdfWorkingDoc.getPageCount();
@@ -3150,7 +3182,7 @@ async function duplicateSelectedWorkshopPagesBatch() {
   if (draft.isRealPdf && window.PDFLib) {
     try {
       if (!pdfWorkingDoc && draft.pdfBytes) {
-        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
       }
       if (pdfWorkingDoc) {
         for (const pNum of sortedDesc) {
@@ -3209,7 +3241,7 @@ async function deleteSelectedWorkshopPagesBatch() {
   if (draft.isRealPdf && window.PDFLib) {
     try {
       if (!pdfWorkingDoc && draft.pdfBytes) {
-        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
       }
       if (pdfWorkingDoc) {
         for (const pNum of sortedDesc) {
@@ -3306,7 +3338,7 @@ async function reverseWorkshopPagesOrder() {
   if (draft.isRealPdf && window.PDFLib) {
     try {
       if (!pdfWorkingDoc && draft.pdfBytes) {
-        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
       }
       if (pdfWorkingDoc) {
         const count = pdfWorkingDoc.getPageCount();
@@ -3641,11 +3673,33 @@ async function applyPdfCropToWorkshop() {
     targetPages.push(pdfCropActivePage);
   }
 
+  // P1: Aviso preventivo si alguna página objetivo ya tiene anotaciones en Modo Estudio
+  const annotatedTargets = targetPages.filter((pNum) => {
+    const origPage = items[pNum - 1]?.originPage || pNum;
+    const key = `${draft.id}:${origPage}`;
+    const hasStrokes = typeof studyPageStrokes === "object" && Array.isArray(studyPageStrokes[key]) && studyPageStrokes[key].length > 0;
+    const hasMolds = typeof studyPageMoldItems === "object" && Array.isArray(studyPageMoldItems[key]) && studyPageMoldItems[key].length > 0;
+    return hasStrokes || hasMolds;
+  });
+  if (annotatedTargets.length > 0) {
+    const proceed = window.confirm(
+      `Hay anotaciones guardadas en ${annotatedTargets.length === 1 ? "1 página" : `${annotatedTargets.length} páginas`} que vas a recortar. Al cambiar los márgenes, los trazos previos podrían desplazarse respecto al pentagrama.\n\n¿Deseas aplicar el recorte de todas formas?`
+    );
+    if (!proceed) {
+      isPdfWorkshopBusy = false;
+      if (applyBtn) {
+        applyBtn.disabled = false;
+        applyBtn.textContent = prevLbl || "Aplicar recorte";
+      }
+      return;
+    }
+  }
+
   pushPdfWorkshopUndoState("Recortar márgenes");
 
   try {
     if (!pdfWorkingDoc && draft.pdfBytes) {
-      pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+      pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
     }
     if (!pdfWorkingDoc) return;
 
@@ -4066,6 +4120,26 @@ async function commitScannedPagesToWorkshop() {
 
       await saveRealPdfToDb(newScoreObj, pdfBytes);
       scores.unshift(newScoreObj);
+  // P0: Clonar anotaciones de estudio y sellos de las páginas extraídas al nuevo scoreId
+  try {
+    let copiedAnyAnnot = false;
+    sortedPages.forEach((pNum, idx) => {
+      const origPage = draft.pageItems[pNum - 1]?.originPage || pNum;
+      const oldKey = `${draft.id}:${origPage}`;
+      const newKey = `${newScoreId}:${idx + 1}`;
+      if (typeof studyPageStrokes === "object" && Array.isArray(studyPageStrokes[oldKey]) && studyPageStrokes[oldKey].length > 0) {
+        studyPageStrokes[newKey] = JSON.parse(JSON.stringify(studyPageStrokes[oldKey]));
+        copiedAnyAnnot = true;
+      }
+      if (typeof studyPageMoldItems === "object" && Array.isArray(studyPageMoldItems[oldKey]) && studyPageMoldItems[oldKey].length > 0) {
+        studyPageMoldItems[newKey] = JSON.parse(JSON.stringify(studyPageMoldItems[oldKey]));
+        copiedAnyAnnot = true;
+      }
+    });
+    if (copiedAnyAnnot && typeof saveStudyAnnotationsToStorage === "function") {
+      saveStudyAnnotationsToStorage();
+    }
+  } catch (_) {}
       saveScoreMetadataOverride(newScoreObj);
       closePdfScanModal();
       refreshDynamicLibraryFilters();
@@ -4096,7 +4170,7 @@ async function commitScannedPagesToWorkshop() {
   try {
     if (!pdfWorkingDoc) {
       if (draft.isRealPdf && draft.pdfBytes) {
-        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
       } else {
         pdfWorkingDoc = await window.PDFLib.PDFDocument.create();
         draft.isRealPdf = true;
@@ -4321,6 +4395,26 @@ async function confirmCreateNewDocument() {
 
     await saveRealPdfToDb(newScoreObj, pdfBytes);
     scores.unshift(newScoreObj);
+  // P0: Clonar anotaciones de estudio y sellos de las páginas extraídas al nuevo scoreId
+  try {
+    let copiedAnyAnnot = false;
+    sortedPages.forEach((pNum, idx) => {
+      const origPage = draft.pageItems[pNum - 1]?.originPage || pNum;
+      const oldKey = `${draft.id}:${origPage}`;
+      const newKey = `${newScoreId}:${idx + 1}`;
+      if (typeof studyPageStrokes === "object" && Array.isArray(studyPageStrokes[oldKey]) && studyPageStrokes[oldKey].length > 0) {
+        studyPageStrokes[newKey] = JSON.parse(JSON.stringify(studyPageStrokes[oldKey]));
+        copiedAnyAnnot = true;
+      }
+      if (typeof studyPageMoldItems === "object" && Array.isArray(studyPageMoldItems[oldKey]) && studyPageMoldItems[oldKey].length > 0) {
+        studyPageMoldItems[newKey] = JSON.parse(JSON.stringify(studyPageMoldItems[oldKey]));
+        copiedAnyAnnot = true;
+      }
+    });
+    if (copiedAnyAnnot && typeof saveStudyAnnotationsToStorage === "function") {
+      saveStudyAnnotationsToStorage();
+    }
+  } catch (_) {}
     saveScoreMetadataOverride(newScoreObj);
 
     closeNewDocumentModal();
@@ -4384,7 +4478,7 @@ async function confirmSaveAsPdfCopy() {
     if (draft.isRealPdf && window.PDFLib) {
       try {
         if (!pdfWorkingDoc && draft.pdfBytes) {
-          pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+          pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
         }
         if (pdfWorkingDoc) {
           pdfWorkingDoc.setTitle(cleanTitle);
@@ -4436,6 +4530,26 @@ async function confirmSaveAsPdfCopy() {
       }
     }
     scores.unshift(newScoreObj);
+  // P0: Clonar anotaciones de estudio y sellos de las páginas extraídas al nuevo scoreId
+  try {
+    let copiedAnyAnnot = false;
+    sortedPages.forEach((pNum, idx) => {
+      const origPage = draft.pageItems[pNum - 1]?.originPage || pNum;
+      const oldKey = `${draft.id}:${origPage}`;
+      const newKey = `${newScoreId}:${idx + 1}`;
+      if (typeof studyPageStrokes === "object" && Array.isArray(studyPageStrokes[oldKey]) && studyPageStrokes[oldKey].length > 0) {
+        studyPageStrokes[newKey] = JSON.parse(JSON.stringify(studyPageStrokes[oldKey]));
+        copiedAnyAnnot = true;
+      }
+      if (typeof studyPageMoldItems === "object" && Array.isArray(studyPageMoldItems[oldKey]) && studyPageMoldItems[oldKey].length > 0) {
+        studyPageMoldItems[newKey] = JSON.parse(JSON.stringify(studyPageMoldItems[oldKey]));
+        copiedAnyAnnot = true;
+      }
+    });
+    if (copiedAnyAnnot && typeof saveStudyAnnotationsToStorage === "function") {
+      saveStudyAnnotationsToStorage();
+    }
+  } catch (_) {}
     saveScoreMetadataOverride(newScoreObj);
 
     closePdfSaveAsModal();
@@ -4458,7 +4572,7 @@ async function exportCurrentWorkshopPdf() {
   if (draft.isRealPdf && window.PDFLib) {
     try {
       if (!pdfWorkingDoc && draft.pdfBytes) {
-        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
       }
       if (pdfWorkingDoc) {
         pdfWorkingDoc.setTitle(draft.title || "");
@@ -4600,7 +4714,7 @@ function onPdfThumbPointerDown(e, initialIdx) {
   let autoScrollRaf = null;
   let lastPointerX = startX;
   let lastPointerY = startY;
-  const preDragSnapshot = capturePdfWorkshopSnapshot("Reordenar páginas");
+  let preDragSnapshot = null;
   const indexPermutation = items.map((_, i) => i);
 
   const getPageCards = () => [
@@ -4652,6 +4766,8 @@ function onPdfThumbPointerDown(e, initialIdx) {
   const beginGhost = () => {
     if (dragStarted || gestureCancelled) return;
     dragStarted = true;
+    // P0: Capturar snapshot de Undo solo cuando inicia realmente el arrastre (evita clonar PDF en taps/scroll)
+    preDragSnapshot = capturePdfWorkshopSnapshot("Reordenar páginas");
     document.body.classList.add("is-reordering-drag");
     if (navigator.vibrate) {
       try {
@@ -4809,7 +4925,7 @@ function onPdfThumbPointerDown(e, initialIdx) {
       if (finalIdx !== initialIdx) {
         if (preDragSnapshot) {
           pdfWorkshopUndoStack.push(preDragSnapshot);
-          if (pdfWorkshopUndoStack.length > 25) pdfWorkshopUndoStack.shift();
+          trimPdfWorkshopUndoStackByBudget();
           isPdfWorkshopDirty = true;
           updatePdfUndoButtonState();
         }
@@ -4817,7 +4933,7 @@ function onPdfThumbPointerDown(e, initialIdx) {
         if (draft.isRealPdf && window.PDFLib) {
           try {
             if (!pdfWorkingDoc && draft.pdfBytes) {
-              pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+              pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
             }
             if (pdfWorkingDoc) {
               const reorderedDoc = await window.PDFLib.PDFDocument.create();
@@ -4860,7 +4976,7 @@ async function handleAppendPdfPages(files) {
     try {
       if (!pdfWorkingDoc) {
         if (draft.isRealPdf && draft.pdfBytes) {
-          pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+          pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
         } else {
           pdfWorkingDoc = await window.PDFLib.PDFDocument.create();
           for (let i = 0; i < items.length; i++) {
@@ -4869,7 +4985,7 @@ async function handleAppendPdfPages(files) {
           draft.isRealPdf = true;
         }
       }
-      const extraDoc = await window.PDFLib.PDFDocument.load(extraBytes);
+      const extraDoc = await loadPdfLibDocSafe(extraBytes);
       const indices = extraDoc.getPageIndices();
       const copied = await pdfWorkingDoc.copyPages(extraDoc, indices);
       copied.forEach((cp) => pdfWorkingDoc.addPage(cp));
@@ -4957,13 +5073,16 @@ async function confirmCreateExtractedPdf() {
   if (draft.isRealPdf && window.PDFLib) {
     try {
       if (!pdfWorkingDoc && draft.pdfBytes) {
-        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
       }
       if (pdfWorkingDoc) {
         const newDoc = await window.PDFLib.PDFDocument.create();
         const validIndices = zeroIndices.filter((idx) => idx >= 0 && idx < pdfWorkingDoc.getPageCount());
         const copiedPages = await newDoc.copyPages(pdfWorkingDoc, validIndices);
         copiedPages.forEach((cp) => newDoc.addPage(cp));
+        newDoc.setTitle(cleanTitle);
+        if (baseScore.composer) newDoc.setAuthor(String(baseScore.composer));
+        if (baseScore.period) newDoc.setSubject(String(baseScore.period));
         extractedBytes = await newDoc.save();
         const preview = await generatePdfThumbnailDataUrl(extractedBytes);
         if (preview && preview.thumbUrl) {
@@ -5006,6 +5125,26 @@ async function confirmCreateExtractedPdf() {
     }
   }
   scores.unshift(newScoreObj);
+  // P0: Clonar anotaciones de estudio y sellos de las páginas extraídas al nuevo scoreId
+  try {
+    let copiedAnyAnnot = false;
+    sortedPages.forEach((pNum, idx) => {
+      const origPage = draft.pageItems[pNum - 1]?.originPage || pNum;
+      const oldKey = `${draft.id}:${origPage}`;
+      const newKey = `${newScoreId}:${idx + 1}`;
+      if (typeof studyPageStrokes === "object" && Array.isArray(studyPageStrokes[oldKey]) && studyPageStrokes[oldKey].length > 0) {
+        studyPageStrokes[newKey] = JSON.parse(JSON.stringify(studyPageStrokes[oldKey]));
+        copiedAnyAnnot = true;
+      }
+      if (typeof studyPageMoldItems === "object" && Array.isArray(studyPageMoldItems[oldKey]) && studyPageMoldItems[oldKey].length > 0) {
+        studyPageMoldItems[newKey] = JSON.parse(JSON.stringify(studyPageMoldItems[oldKey]));
+        copiedAnyAnnot = true;
+      }
+    });
+    if (copiedAnyAnnot && typeof saveStudyAnnotationsToStorage === "function") {
+      saveStudyAnnotationsToStorage();
+    }
+  } catch (_) {}
   try {
     const savedCustomMeta = JSON.parse(localStorage.getItem("cadenza_extracted_pdfs_meta") || "[]");
     savedCustomMeta.unshift({
@@ -5078,7 +5217,7 @@ async function commitAndSavePdfChanges() {
   if (draft.isRealPdf && window.PDFLib) {
     try {
       if (!pdfWorkingDoc && draft.pdfBytes) {
-        pdfWorkingDoc = await window.PDFLib.PDFDocument.load(draft.pdfBytes);
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
       }
       if (pdfWorkingDoc) {
         pdfWorkingDoc.setTitle(draft.title || "");
@@ -6947,7 +7086,8 @@ async function buildExportPdfBytesForScore(score, { includeAnnotations = true } 
     return baseBytes.slice(0);
   }
 
-  const pdfDoc = await window.PDFLib.PDFDocument.load(baseBytes.slice(0));
+  const pdfDoc = await loadPdfLibDocSafe(baseBytes.slice(0));
+  if (!pdfDoc) return baseBytes.slice(0);
   const pages = pdfDoc.getPages();
   let stampedAny = false;
 
@@ -6959,17 +7099,25 @@ async function buildExportPdfBytesForScore(score, { includeAnnotations = true } 
     if (strokes.length === 0 && molds.length === 0) continue;
 
     const page = pages[i];
-    const { width, height } = page.getSize();
-    const pngBytes = renderAnnotationsOverlayPngBytes(strokes, molds, width, height);
+    const box = (typeof page.getCropBox === "function" && page.getCropBox()) || page.getMediaBox();
+    const rot = (((page.getRotation && page.getRotation().angle) || 0) % 360 + 360) % 360;
+    const isSwap = rot === 90 || rot === 270;
+    const visW = isSwap ? box.height : box.width;
+    const visH = isSwap ? box.width : box.height;
+
+    const pngBytes = renderAnnotationsOverlayPngBytes(strokes, molds, visW, visH);
     if (!pngBytes) continue;
 
     const pngImage = await pdfDoc.embedPng(pngBytes);
-    page.drawImage(pngImage, {
-      x: 0,
-      y: 0,
-      width,
-      height
-    });
+    let drawOpts = { x: box.x, y: box.y, width: visW, height: visH };
+    if (rot === 90) {
+      drawOpts = { x: box.x + box.width, y: box.y, width: visW, height: visH, rotate: window.PDFLib.degrees(90) };
+    } else if (rot === 180) {
+      drawOpts = { x: box.x + box.width, y: box.y + box.height, width: visW, height: visH, rotate: window.PDFLib.degrees(180) };
+    } else if (rot === 270) {
+      drawOpts = { x: box.x, y: box.y + box.height, width: visW, height: visH, rotate: window.PDFLib.degrees(270) };
+    }
+    page.drawImage(pngImage, drawOpts);
     stampedAny = true;
   }
 
@@ -14445,6 +14593,8 @@ function startFloatingReorderDrag(e, { itemSelector, idxAttr, initialIdx, onReor
   const beginGhost = () => {
     if (dragStarted || gestureCancelled) return;
     dragStarted = true;
+    // P0: Capturar snapshot de Undo solo cuando inicia realmente el arrastre (evita clonar PDF en taps/scroll)
+    preDragSnapshot = capturePdfWorkshopSnapshot("Reordenar páginas");
     document.body.classList.add("is-reordering-drag");
     if (navigator.vibrate) {
       try { navigator.vibrate(12); } catch (_) {}

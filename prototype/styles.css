@@ -24413,3 +24413,86 @@ body .lib-unified-row .view-toggle-pill.view-toggle-single .vt-single-btn:hover 
     gap: 6px !important;
   }
 }
+
+/* ==========================================================================
+   TALLER PDF (P1): COHERENCIA VISUAL BLOQUES 1–2 + ERGONOMÍA MÓVIL (<= 640px)
+   ========================================================================== */
+#pdfModal .pdf-lightbox-editor {
+  background: var(--drawer-surface) !important;
+  border-color: var(--drawer-card-border) !important;
+  color: var(--text-primary);
+}
+
+#pdfModal .pdf-lightbox-header,
+#pdfModal .pdf-lightbox-footer {
+  background: var(--drawer-card-bg) !important;
+  border-color: var(--drawer-card-border) !important;
+}
+
+#pdfModal .pdf-submodal-card,
+#pdfModal .pdf-tool-studio-card,
+#pdfModal .pdf-page-preview-card,
+#pdfModal .pdf-save-dropdown,
+#pdfModal .pdf-footer-popover {
+  background: var(--drawer-surface) !important;
+  border-color: var(--drawer-card-border) !important;
+  color: var(--text-primary);
+}
+
+#pdfModal .pdf-extract-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 2px;
+}
+
+@media (max-width: 640px) {
+  #pdfModal .pdf-lightbox-header {
+    gap: 6px !important;
+    padding: 10px 10px !important;
+  }
+
+  #pdfModal .pdf-hdr-title-wrap {
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 5px !important;
+  }
+
+  #pdfModal .pdf-hdr-title {
+    font-size: 14px !important;
+    max-width: 118px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #pdfModal .pdf-hdr-meta-btn span,
+  #pdfModal .pdf-hdr-exit span {
+    display: none;
+  }
+
+  #pdfModal .pdf-select-batch-footer:not(.hidden) {
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 2px !important;
+    padding: 6px 6px max(8px, env(safe-area-inset-bottom)) !important;
+  }
+
+  #pdfModal .pdf-select-batch-footer .pdf-bottom-action-btn {
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 3px !important;
+    min-height: 44px !important;
+    padding: 5px 2px !important;
+    font-size: 9.5px !important;
+    line-height: 1.05 !important;
+    border-radius: 10px !important;
+  }
+
+  #pdfModal .pdf-select-batch-footer .pdf-bottom-action-btn .v-ico {
+    width: 16px !important;
+    height: 16px !important;
+  }
+}
