@@ -5266,6 +5266,9 @@ function switchMode(mode, opts = {}) {
     const desired = targetPerfState || performanceMode || "study";
     setPerformanceMode(desired, opts);
   } else {
+    if (typeof metroIsPlaying !== "undefined" && metroIsPlaying && typeof toggleMetronomePlay === "function") {
+      toggleMetronomePlay();
+    }
     document.body.classList.remove("mode-concert-active", "concert-immersion");
     syncMonolithicBottomCapsule(false);
     if (typeof window.refreshIncomingTransferToast === "function") {
@@ -5310,6 +5313,9 @@ function setPerformanceMode(modeState, opts = {}) {
   syncMonolithicBottomCapsule(nextState === "study");
 
   if (nextState === "concert") {
+    if (typeof metroIsPlaying !== "undefined" && metroIsPlaying && typeof toggleMetronomePlay === "function") {
+      toggleMetronomePlay();
+    }
     // Zero-Chrome Start: iniciar Concierto directamente limpio
     document.body.classList.add("concert-immersion");
     if (concertAutoHideTimer) {
@@ -13812,6 +13818,7 @@ let metroBeatsPerBar = 4;
 let metroBeatAccents = [3, 1, 1, 1];
 let metroSubdiv = 1; // 1 | 2 | 3 | 4 | 'dotted'
 let metroSound = "wood"; // 'wood' | 'mech' | 'soft' | 'click' | 'silent'
+let metroVolume = 1.0; // 0.0 a 1.0
 let metroVisualHalo = false;
 
 // Entrenador de estudio (Escalera progresiva / Compás mudo / Pre-cuenta)
@@ -14167,6 +14174,76 @@ function setMetronomeSound(sound) {
   saveMetronomePresetForCurrentScore();
 }
 
+function setMetronomeVolume(pct) {
+  const clamped = Math.max(0, Math.min(100, parseInt(pct, 10) || 0));
+  metroVolume = clamped / 100;
+  const lbl = document.getElementById("metroVolumeLabel");
+  const rng = document.getElementById("metroVolumeRange");
+  if (lbl) lbl.textContent = `${clamped}%`;
+  if (rng && String(rng.value) !== String(clamped)) rng.value = String(clamped);
+  if (metroMasterInputNode && metroMasterCtxRef) {
+    try {
+      metroMasterInputNode.gain.setTargetAtTime(1.45 * metroVolume, metroMasterCtxRef.currentTime, 0.015);
+    } catch (_) {}
+  }
+  saveMetronomePresetForCurrentScore();
+}
+
+function switchMetronomeTab(tabName) {
+  const isStudy = tabName === "study";
+  document.getElementById("metroTabRhythm")?.classList.toggle("hidden", isStudy);
+  document.getElementById("metroTabStudy")?.classList.toggle("hidden", !isStudy);
+  const btnR = document.getElementById("btnMetroTabRhythm");
+  const btnS = document.getElementById("btnMetroTabStudy");
+  if (btnR) {
+    btnR.classList.toggle("active", !isStudy);
+    btnR.setAttribute("aria-selected", !isStudy ? "true" : "false");
+  }
+  if (btnS) {
+    btnS.classList.toggle("active", isStudy);
+    btnS.setAttribute("aria-selected", isStudy ? "true" : "false");
+  }
+}
+
+function openMetroBpmInlineEditor() {
+  const valEl = document.getElementById("metroBpmValue");
+  const inp = document.getElementById("metroBpmInlineInput");
+  if (!valEl || !inp) return;
+  inp.value = String(metroBpm);
+  valEl.classList.add("hidden");
+  inp.classList.remove("hidden");
+  setTimeout(() => {
+    inp.focus();
+    inp.select();
+  }, 10);
+}
+
+function handleMetroBpmInlineKey(e) {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    commitMetroBpmInlineEditor();
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    const valEl = document.getElementById("metroBpmValue");
+    const inp = document.getElementById("metroBpmInlineInput");
+    if (inp) inp.classList.add("hidden");
+    if (valEl) valEl.classList.remove("hidden");
+  }
+}
+
+function commitMetroBpmInlineEditor() {
+  const valEl = document.getElementById("metroBpmValue");
+  const inp = document.getElementById("metroBpmInlineInput");
+  if (!inp || inp.classList.contains("hidden")) return;
+  const parsed = parseInt(inp.value, 10);
+  if (!Number.isNaN(parsed)) {
+    setMetronomeBpm(parsed);
+  }
+  inp.classList.add("hidden");
+  if (valEl) valEl.classList.remove("hidden");
+}
+
 function toggleMetronomeVisualHalo(forceState) {
   metroVisualHalo = typeof forceState === "boolean" ? forceState : !metroVisualHalo;
   document.getElementById("btnMetroVisualHalo")?.classList.toggle("active", metroVisualHalo);
@@ -14231,7 +14308,7 @@ function getMetronomeMasterBus(ctx) {
     return metroMasterInputNode;
   }
   const masterGain = ctx.createGain();
-  masterGain.gain.setValueAtTime(1.45, ctx.currentTime);
+  masterGain.gain.setValueAtTime(1.45 * metroVolume, ctx.currentTime);
 
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.setValueAtTime(-4, ctx.currentTime);
@@ -14506,7 +14583,7 @@ function toggleMetronomePlay() {
       rehearsalSessionInterval = null;
     }
     recordCompletedRehearsalSession();
-    if (btn) btn.textContent = "▶ Iniciar metrónomo";
+    if (btn) btn.textContent = "▶ Iniciar";
     if (chip) chip.classList.remove("active");
     if (timerPill) timerPill.classList.remove("is-running");
     return;
@@ -14537,7 +14614,7 @@ function toggleMetronomePlay() {
   runMetronomeScheduler();
   metroLookaheadTimer = setInterval(runMetronomeScheduler, 25);
 
-  if (btn) btn.textContent = "■ Detener metrónomo";
+  if (btn) btn.textContent = "■ Detener";
   if (chip) chip.classList.add("active");
 }
 
@@ -14553,6 +14630,7 @@ function saveMetronomePresetForCurrentScore() {
       accents: metroBeatAccents,
       subdiv: metroSubdiv,
       sound: metroSound,
+      volume: Math.round(metroVolume * 100),
       halo: metroVisualHalo
     };
     localStorage.setItem(METRO_STORAGE_KEY, JSON.stringify(map));
@@ -14594,6 +14672,9 @@ function loadMetronomePresetForScore(scoreId) {
       metroSound = preset.sound;
       const sel = document.getElementById("metroSoundSelect");
       if (sel) sel.value = metroSound;
+    }
+    if (typeof preset.volume === "number") {
+      setMetronomeVolume(preset.volume);
     }
     if (typeof preset.halo === "boolean") {
       metroVisualHalo = preset.halo;

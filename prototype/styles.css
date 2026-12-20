@@ -21240,6 +21240,262 @@ body.live-viewer-mode #mode-performer.is-study-mode #fountainPenAnchor {
   }
 }
 
+/* ==========================================================================
+   V172 — METRÓNOMO SIMPLIFICADO, INMÓVIL AL USAR TAP Y OPTIMIZADO PARA
+   PC, TABLET (VERTICAL/HORIZONTAL) Y CELULAR
+   ========================================================================== */
+#metronomePopover.metro-pro-popover {
+  width: 344px !important;
+  min-width: 344px !important;
+  max-width: calc(100vw - 20px) !important;
+  max-height: calc(100dvh - 108px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  display: flex;
+  flex-direction: column;
+  gap: 10px !important;
+  padding: 13px 14px 14px !important;
+  box-sizing: border-box !important;
+}
+
+/* Cabecera con ancho estable: la etiqueta agógica nunca empuja ni mueve el panel */
+#metronomePopover .metro-title-group {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#metronomePopover .metro-agogic-badge {
+  display: inline-block;
+  min-width: 78px;
+  max-width: 104px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* BPM central con ancho fijo reservado para 3 dígitos (cero saltos de 76 → 112) */
+#metronomePopover .metro-bpm-row {
+  display: grid !important;
+  grid-template-columns: auto 112px auto !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+}
+
+#metronomePopover .metro-bpm-display {
+  width: 112px !important;
+  min-width: 112px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: text;
+  border-radius: 10px;
+  padding: 2px 4px;
+  transition: background-color 0.15s ease;
+}
+
+#metronomePopover .metro-bpm-display:hover {
+  background: var(--control-surface, rgba(128, 128, 128, 0.08));
+}
+
+#metronomePopover .metro-bpm-inline-input {
+  width: 76px;
+  height: 36px;
+  text-align: center;
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border-radius: 8px;
+  border: 1.5px solid var(--accent);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  outline: none;
+}
+
+#metronomePopover .metro-slider-full-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+
+#metronomePopover .metro-slider-full-row input[type="range"] {
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+/* Pestañas Ritmo | Estudio */
+#metronomePopover .metro-tabs-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--control-surface, rgba(128, 128, 128, 0.1));
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+}
+
+#metronomePopover .metro-tab-btn {
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+#metronomePopover .metro-tab-btn.active {
+  background: var(--popover-surface, var(--card-bg));
+  color: var(--text-primary);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+}
+
+#metronomePopover .metro-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+#metronomePopover .metro-tab-panel.hidden {
+  display: none !important;
+}
+
+/* Alineación fina en Timbre, Tresillos, Volumen y Entrenador */
+#metronomePopover .metro-select-compact {
+  height: 30px !important;
+  line-height: 28px !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  display: inline-flex;
+  align-items: center;
+}
+
+#metronomePopover .metro-triplet-btn {
+  padding-top: 1px !important;
+  padding-bottom: 1px !important;
+}
+
+#metronomePopover .metro-volume-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#metronomePopover .metro-volume-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+#metronomePopover .metro-volume-pct {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  min-width: 34px;
+  text-align: right;
+}
+
+#metronomePopover .metro-trainer-body {
+  padding: 0 !important;
+  border: none !important;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+#metronomePopover .metro-tmode-btn {
+  min-height: 28px !important;
+  height: auto !important;
+  padding: 4px 6px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+}
+
+#metronomePopover .rp-add-btn {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+/* Pie fijo con botones grandes e inmóviles: TAP (40%) + Iniciar/Detener (60%) */
+#metronomePopover .metro-footer-actions {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 2px;
+}
+
+#metronomePopover .metro-tap-large {
+  height: 42px !important;
+  min-height: 42px !important;
+  border-radius: 12px !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  touch-action: manipulation;
+}
+
+#metronomePopover .metro-play-large {
+  height: 42px !important;
+  min-height: 42px !important;
+  border-radius: 12px !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  margin-top: 0 !important;
+  width: 100% !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* Optimización Celular (<= 640px): ancho completo centrado sin comprimir botones */
+@media (max-width: 640px) {
+  #mode-performer #metronomePopover.metro-pro-popover {
+    left: 10px !important;
+    right: 10px !important;
+    width: calc(100vw - 20px) !important;
+    min-width: 0 !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: calc(100dvh - 106px) !important;
+    transform: none !important;
+  }
+
+  #metronomePopover .metro-pills-group {
+    flex-wrap: nowrap !important;
+    gap: 3px !important;
+  }
+
+  #metronomePopover .metro-pill-btn {
+    padding: 0 6px !important;
+    font-size: 11px !important;
+  }
+}
+
+/* Optimización Tablet horizontal (pantallas cortas <= 780px alto) */
+@media (max-height: 780px) and (min-width: 641px) {
+  #metronomePopover.metro-pro-popover {
+    max-height: calc(100dvh - 96px) !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .canvas-view.active,
   .score-folio.folio-turning-next,
