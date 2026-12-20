@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=185" />
+  <link rel="stylesheet" href="styles.css?v=186" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -1663,8 +1663,8 @@
         <button type="button" class="settings-cat-btn" data-cat="account" role="tab" aria-selected="false" onclick="selectSettingsCategory('account', true)">
           <span class="settings-cat-ico"><svg viewBox="0 0 24 24" class="v-ico"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.6 4.5-5.5 8-5.5s6.4 1.9 8 5.5"/></svg></span>
           <span class="settings-cat-copy">
-            <strong>Cuenta y Nube</strong>
-            <small id="settingsCatSummaryAccount">@usuario · Envíos</small>
+            <strong>Cuenta</strong>
+            <small id="settingsCatSummaryAccount">@usuario · Perfil</small>
           </span>
           <svg viewBox="0 0 24 24" class="v-ico settings-cat-chev" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
@@ -1682,7 +1682,7 @@
           <span class="settings-cat-ico"><svg viewBox="0 0 24 24" class="v-ico"><rect x="5" y="2" width="14" height="20" rx="3"/><line x1="10" y1="18" x2="14" y2="18"/></svg></span>
           <span class="settings-cat-copy">
             <strong>Aplicación y BachGPT</strong>
-            <small id="settingsCatSummaryApp">PWA V185 · Asistente</small>
+            <small id="settingsCatSummaryApp">PWA V186 · Asistente</small>
           </span>
           <svg viewBox="0 0 24 24" class="v-ico settings-cat-chev" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
@@ -1833,28 +1833,115 @@
           </div>
         </div>
 
-        <!-- PANEL 3: CUENTA Y NUBE -->
+        <!-- PANEL 3: CUENTA -->
         <div class="settings-panel" data-panel="account">
           <div class="settings-section">
-            <span class="settings-label">Cuenta Cadenza (@usuario)</span>
+            <div class="account-section-head">
+              <span class="settings-label">Identidad Cadenza</span>
+              <span class="account-sync-pill" id="accountSyncStatusPill">Solo local</span>
+            </div>
             <div class="settings-account-box" id="settingsAccountBox">
               <div id="settingsAccountLoggedOut" class="settings-account-state">
-                <span class="settings-storage-summary">Inicia sesión para enviar partituras a otros músicos y usar Anotaciones en vivo.</span>
+                <div class="account-hero-loggedout">
+                  <div class="account-avatar-monogram" aria-hidden="true">C</div>
+                  <div class="account-hero-copy">
+                    <strong>Sincroniza tu estudio musical</strong>
+                    <span class="settings-storage-summary">Guarda tu perfil musical, sincroniza tu paleta y color de papel PDF entre dispositivos, y comparte partituras en vivo.</span>
+                  </div>
+                </div>
                 <button type="button" class="pdf-submodal-btn accent settings-pwa-btn" id="btnSettingsOpenAuth" onclick="openCadenzaAuthModal('login')">
                   <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                   <span>Iniciar sesión / Crear cuenta</span>
                 </button>
               </div>
               <div id="settingsAccountLoggedIn" class="settings-account-state hidden">
-                <div class="settings-account-identity">
-                  <strong class="settings-account-handle" id="settingsAccountHandle">@usuario</strong>
-                  <span class="settings-storage-summary" id="settingsAccountName">Cuenta Cadenza</span>
+                <div class="account-hero-card">
+                  <div class="account-avatar-monogram" id="settingsAccountAvatar" aria-hidden="true">C</div>
+                  <div class="settings-account-identity">
+                    <div class="account-name-row">
+                      <strong class="account-display-name" id="settingsAccountName">Cuenta Cadenza</strong>
+                      <span class="account-tier-badge" id="settingsAccountMemberBadge">Cadenza Studio</span>
+                    </div>
+                    <div class="account-handle-row">
+                      <span class="settings-account-handle" id="settingsAccountHandle">@usuario</span>
+                      <button type="button" class="account-copy-handle-btn" id="btnCopyCadenzaHandle" onclick="copyCadenzaHandle()" title="Copiar tu @usuario">
+                        <svg viewBox="0 0 24 24" class="v-ico" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                        <span id="copyHandleLabel">Copiar</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
                 <div class="settings-backup-actions">
                   <button type="button" class="pdf-submodal-btn settings-backup-btn" onclick="openCadenzaAuthModal('username')">Editar @usuario</button>
-                  <button type="button" class="pdf-submodal-btn settings-backup-btn" onclick="signOutCadenzaCloud()">Cerrar sesión</button>
+                  <button type="button" class="pdf-submodal-btn settings-backup-btn" id="btnSendPasswordReset" onclick="sendCadenzaPasswordReset()">Cambiar contraseña</button>
+                  <button type="button" class="pdf-submodal-btn settings-backup-btn account-signout-btn" onclick="signOutCadenzaCloud()">Cerrar sesión</button>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <div class="settings-section" id="accountMusicalProfileSection">
+            <div class="account-section-head">
+              <span class="settings-label">Perfil musical</span>
+              <span class="account-save-feedback hidden" id="accountProfileSaveFeedback">Guardado ✓</span>
+            </div>
+            <div class="account-profile-grid">
+              <label class="account-field">
+                <span>Instrumento principal</span>
+                <select id="profileInstrumentSelect" class="settings-pedal-select account-select" onchange="saveCadenzaMusicalProfile()">
+                  <option value="">Seleccionar instrumento...</option>
+                  <option value="Guitarra clásica">Guitarra clásica</option>
+                  <option value="Piano">Piano</option>
+                  <option value="Violín">Violín</option>
+                  <option value="Viola">Viola</option>
+                  <option value="Violonchelo">Violonchelo</option>
+                  <option value="Contrabajo">Contrabajo</option>
+                  <option value="Flauta">Flauta</option>
+                  <option value="Clarinete">Clarinete</option>
+                  <option value="Oboe">Oboe</option>
+                  <option value="Canto">Canto</option>
+                  <option value="Dirección">Dirección</option>
+                  <option value="Otro">Otro instrumento</option>
+                </select>
+              </label>
+
+              <label class="account-field">
+                <span>Rol / Perfil</span>
+                <select id="profileRoleSelect" class="settings-pedal-select account-select" onchange="saveCadenzaMusicalProfile()">
+                  <option value="concertista">Concertista / Solista</option>
+                  <option value="docente">Docente / Maestro</option>
+                  <option value="estudiante">Estudiante</option>
+                  <option value="ensamble">Música de cámara / Ensamble</option>
+                  <option value="director">Director</option>
+                  <option value="otro">Otro</option>
+                </select>
+              </label>
+
+              <label class="account-field account-field-full">
+                <span>Institución, conservatorio o ensamble (opcional)</span>
+                <input type="text" id="profileInstitutionInput" class="pdf-submodal-input account-text-input" placeholder="Ej. Conservatorio Nacional · Dúo de Guitarras" maxlength="80" autocomplete="organization" oninput="scheduleCadenzaMusicalProfileSave()" />
+              </label>
+            </div>
+            <small class="settings-apikey-note">Personaliza tus colaboraciones y ayuda a BachGPT a adaptar digitaciones y análisis a tu instrumento.</small>
+          </div>
+
+          <div class="settings-section">
+            <span class="settings-label">Sincronización y privacidad</span>
+            <div class="account-prefs-list">
+              <label class="settings-pedal-check-row">
+                <span class="account-pref-copy">
+                  <strong>Sincronizar apariencia en la nube</strong>
+                  <small>Mantiene tu paleta, modo Claro/Oscuro y papel PDF en todos tus dispositivos.</small>
+                </span>
+                <input type="checkbox" class="cz-pill-switch" id="profileSyncAppearanceToggle" checked onchange="saveCadenzaMusicalProfile(true)" />
+              </label>
+              <label class="settings-pedal-check-row account-pref-last">
+                <span class="account-pref-copy">
+                  <strong>Recibir envíos de partituras</strong>
+                  <small>Permite que otros músicos te envíen PDFs usando tu @usuario.</small>
+                </span>
+                <input type="checkbox" class="cz-pill-switch" id="profileAllowTransfersToggle" checked onchange="saveCadenzaMusicalProfile()" />
+              </label>
             </div>
           </div>
         </div>
@@ -1897,7 +1984,7 @@
           <div class="settings-section">
             <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
             <div class="settings-pwa-box">
-              <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V185 (Network-First)</span>
+              <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V186 (Network-First)</span>
               <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
                 <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 <span>Instalar Cadenza en este dispositivo</span>
@@ -2532,7 +2619,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=185"></script>
-  <script src="cadenza-cloud.js?v=182"></script>
+  <script src="app.js?v=186"></script>
+  <script src="cadenza-cloud.js?v=186"></script>
 </body>
 </html>

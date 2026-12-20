@@ -23808,3 +23808,208 @@ body.pdf-paper-dark #mode-performer #performerSvg {
   filter: none !important;
   mix-blend-mode: normal !important;
 }
+
+/* ==========================================================================
+   PANEL CUENTA PREMIUM (IDENTIDAD EDITORIAL + PERFIL MUSICAL + SYNC SUPABASE)
+   ========================================================================== */
+.account-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.account-section-head .settings-label {
+  margin-bottom: 0 !important;
+}
+
+.account-sync-pill {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--control-surface);
+  border: 1px solid var(--control-border);
+  color: var(--text-secondary);
+}
+
+.account-sync-pill.is-connected {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  color: var(--accent);
+}
+
+.account-save-feedback {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.account-hero-card,
+.account-hero-loggedout {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.account-avatar-monogram {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--control-surface));
+  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  letter-spacing: -0.02em;
+}
+
+.account-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.account-hero-copy strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.account-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.account-display-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.account-tier-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  letter-spacing: 0.03em;
+}
+
+.account-handle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.account-copy-handle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--control-border);
+  background: var(--control-surface);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.account-copy-handle-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.account-copy-handle-btn .v-ico {
+  width: 11px;
+  height: 11px;
+}
+
+.account-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.account-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.account-field-full {
+  grid-column: 1 / -1;
+}
+
+#settingsDrawer .account-select,
+#settingsDrawer .account-text-input {
+  width: 100% !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  line-height: normal !important;
+  padding: 0 11px !important;
+  border-radius: 10px !important;
+  background: var(--control-surface) !important;
+  border: 1px solid var(--control-border) !important;
+  color: var(--text-primary) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+}
+
+#settingsDrawer .account-select {
+  padding-right: 28px !important;
+}
+
+.account-prefs-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.account-pref-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 8px;
+}
+
+.account-pref-copy strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.account-pref-copy small {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+#settingsDrawer.settings-hybrid-modal .account-pref-last {
+  border-bottom: none !important;
+  padding-bottom: 2px !important;
+}
+
+@media (max-width: 560px) {
+  .account-profile-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -5394,7 +5394,7 @@ const CADENZA_PDF_PAPER_LABELS = {
 const SETTINGS_CATEGORY_TITLES = {
   appearance: "Apariencia y Papel PDF",
   pedal: "Pedal Bluetooth / MIDI",
-  account: "Cuenta y Nube",
+  account: "Cuenta",
   data: "Biblioteca y Respaldos",
   app: "Aplicación y BachGPT",
 };
@@ -5491,6 +5491,7 @@ function setThemeMode(mode, originEvent = null, persist = true) {
 
     if (persist) {
       try { localStorage.setItem(CADENZA_THEME_MODE_STORAGE_KEY, normalized); } catch (_) {}
+      if (typeof window.syncAppearancePrefsToCloud === "function") window.syncAppearancePrefsToCloud();
     }
     syncMetaThemeColor();
     syncSettingsCategorySummaries();
@@ -5520,6 +5521,7 @@ function setPalette(paletteClass, btn, labelText, persist = true, originEvent = 
     if (lbl && labelText) lbl.textContent = labelText;
     if (persist) {
       try { localStorage.setItem(CADENZA_PALETTE_STORAGE_KEY, safePalette); } catch (_) {}
+      if (typeof window.syncAppearancePrefsToCloud === "function") window.syncAppearancePrefsToCloud();
     }
     syncMetaThemeColor();
     syncSettingsCategorySummaries();
@@ -5546,6 +5548,7 @@ function setPdfPaperMode(mode, persist = true) {
 
   if (persist) {
     try { localStorage.setItem(CADENZA_PDF_PAPER_STORAGE_KEY, safeMode); } catch (_) {}
+    if (typeof window.syncAppearancePrefsToCloud === "function") window.syncAppearancePrefsToCloud();
   }
   syncSettingsCategorySummaries();
 }

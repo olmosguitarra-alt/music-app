@@ -83,28 +83,109 @@
     el.classList.remove("hidden");
   }
 
+  const LOCAL_MUSICAL_PROFILE_KEY = "cadenza_musical_profile_v1";
+  let profileSaveDebounceTimer = null;
+  let appearanceSyncDebounceTimer = null;
+
+  function computeAccountInitials(name, handle) {
+    const clean = String(name || "").trim();
+    if (clean && clean !== "Cuenta Cadenza" && !clean.includes("@")) {
+      const parts = clean.split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return clean.slice(0, 2).toUpperCase();
+    }
+    const h = String(handle || "").replace(/^@+/, "").trim();
+    return h ? h.slice(0, 2).toUpperCase() : "C";
+  }
+
+  function loadLocalMusicalProfileFallback() {
+    try {
+      const raw = localStorage.getItem(LOCAL_MUSICAL_PROFILE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return {
+      primary_instrument: "",
+      musician_role: "concertista",
+      institution: "",
+      allow_incoming_transfers: true,
+      sync_appearance_prefs: true,
+    };
+  }
+
+  function saveLocalMusicalProfileFallback(data) {
+    try {
+      localStorage.setItem(LOCAL_MUSICAL_PROFILE_KEY, JSON.stringify(data));
+    } catch (_) {}
+  }
+
+  function setAccountSaveFeedback(text) {
+    const el = document.getElementById("accountProfileSaveFeedback");
+    if (!el) return;
+    if (!text) {
+      el.classList.add("hidden");
+      return;
+    }
+    el.textContent = text;
+    el.classList.remove("hidden");
+    clearTimeout(el._hideTimer);
+    el._hideTimer = setTimeout(() => el.classList.add("hidden"), 2200);
+  }
+
   function renderSettingsAccountWidget() {
     const loggedOutEl = document.getElementById("settingsAccountLoggedOut");
     const loggedInEl = document.getElementById("settingsAccountLoggedIn");
     const handleEl = document.getElementById("settingsAccountHandle");
     const nameEl = document.getElementById("settingsAccountName");
+    const avatarEl = document.getElementById("settingsAccountAvatar");
+    const badgeEl = document.getElementById("settingsAccountMemberBadge");
+    const syncPill = document.getElementById("accountSyncStatusPill");
     if (!loggedOutEl || !loggedInEl) return;
 
     const isSignedIn = Boolean(currentUser);
     loggedOutEl.classList.toggle("hidden", isSignedIn);
     loggedInEl.classList.toggle("hidden", !isSignedIn);
 
+    if (syncPill) {
+      syncPill.textContent = isSignedIn ? "Conectado · Supabase" : "Solo local";
+      syncPill.classList.toggle("is-connected", isSignedIn);
+    }
+
+    const src = isSignedIn && currentProfile ? currentProfile : loadLocalMusicalProfileFallback();
+
     if (isSignedIn) {
-      if (handleEl) {
-        handleEl.textContent = currentProfile?.username
-          ? `@${currentProfile.username}`
-          : "Sin @usuario todavía";
-      }
-      if (nameEl) {
-        nameEl.textContent =
-          currentProfile?.display_name || currentUser.email || "Cuenta Cadenza";
+      const displayName = currentProfile?.display_name || currentUser.email || "Cuenta Cadenza";
+      const handle = currentProfile?.username ? `@${currentProfile.username}` : "Sin @usuario todavía";
+      if (handleEl) handleEl.textContent = handle;
+      if (nameEl) nameEl.textContent = displayName;
+      if (avatarEl) avatarEl.textContent = computeAccountInitials(displayName, handle);
+      if (badgeEl) {
+        const yr = currentProfile?.created_at ? new Date(currentProfile.created_at).getFullYear() : "";
+        badgeEl.textContent = yr ? `Cadenza Studio · ${yr}` : "Cadenza Studio";
       }
     }
+
+    const instSel = document.getElementById("profileInstrumentSelect");
+    const roleSel = document.getElementById("profileRoleSelect");
+    const orgInp = document.getElementById("profileInstitutionInput");
+    const syncChk = document.getElementById("profileSyncAppearanceToggle");
+    const xferChk = document.getElementById("profileAllowTransfersToggle");
+
+    if (instSel) instSel.value = src.primary_instrument || "";
+    if (roleSel) roleSel.value = src.musician_role || "concertista";
+    if (orgInp && document.activeElement !== orgInp) orgInp.value = src.institution || "";
+    if (syncChk) syncChk.checked = src.sync_appearance_prefs !== false;
+    if (xferChk) xferChk.checked = src.allow_incoming_transfers !== false;
+
+    if (typeof syncSettingsCategorySummaries === "function") syncSettingsCategorySummaries();
+  }
+
+  function applyCloudAppearancePrefsIfEnabled(profile) {
+    if (!profile || profile.sync_appearance_prefs === false) return;
+    const prefs = profile.appearance_prefs;
+    if (!prefs || typeof prefs !== "object") return;
+    if (prefs.palette && typeof setPalette === "function") setPalette(prefs.palette, null, null, false);
+    if (prefs.themeMode && typeof setThemeMode === "function") setThemeMode(prefs.themeMode, null, false);
+    if (prefs.pdfPaper && typeof setPdfPaperMode === "function") setPdfPaperMode(prefs.pdfPaper, false);
   }
 
   async function loadCurrentUserProfile() {
@@ -117,11 +198,12 @@
     try {
       const { data, error } = await sb
         .from("profiles")
-        .select("id, username, display_name, created_at")
+        .select("id, username, display_name, created_at, primary_instrument, musician_role, institution, allow_incoming_transfers, sync_appearance_prefs, appearance_prefs")
         .eq("id", currentUser.id)
         .maybeSingle();
       if (!error && data) {
         currentProfile = data;
+        applyCloudAppearancePrefsIfEnabled(data);
       } else {
         currentProfile = null;
       }
@@ -130,6 +212,124 @@
     }
     renderSettingsAccountWidget();
     return currentProfile;
+  }
+
+  function getCurrentAppearancePrefsSnapshot() {
+    const activePal = ["palette-atelier", "palette-terracotta", "palette-nocturne", "palette-sage"]
+      .find((p) => document.body.classList.contains(p)) || "palette-atelier";
+    const themeMode = document.body.classList.contains("theme-dark") ? "dark" : "light";
+    const pdfPaper = document.body.dataset.pdfPaper || "white";
+    return { palette: activePal, themeMode, pdfPaper };
+  }
+
+  async function saveCadenzaMusicalProfile(includeAppearanceSnapshot = false) {
+    const payload = {
+      primary_instrument: document.getElementById("profileInstrumentSelect")?.value || "",
+      musician_role: document.getElementById("profileRoleSelect")?.value || "concertista",
+      institution: String(document.getElementById("profileInstitutionInput")?.value || "").trim().slice(0, 80),
+      sync_appearance_prefs: document.getElementById("profileSyncAppearanceToggle")?.checked !== false,
+      allow_incoming_transfers: document.getElementById("profileAllowTransfersToggle")?.checked !== false,
+    };
+    saveLocalMusicalProfileFallback(payload);
+
+    const sb = getSupabaseClient();
+    if (!sb || !currentUser) {
+      setAccountSaveFeedback("Guardado local ✓");
+      return;
+    }
+    setAccountSaveFeedback("Guardando...");
+    const updateBody = {
+      ...payload,
+      updated_at: new Date().toISOString(),
+    };
+    if (includeAppearanceSnapshot || payload.sync_appearance_prefs) {
+      updateBody.appearance_prefs = getCurrentAppearancePrefsSnapshot();
+    }
+    try {
+      const { data, error } = await sb
+        .from("profiles")
+        .update(updateBody)
+        .eq("id", currentUser.id)
+        .select("id, username, display_name, created_at, primary_instrument, musician_role, institution, allow_incoming_transfers, sync_appearance_prefs, appearance_prefs")
+        .maybeSingle();
+      if (!error && data) {
+        currentProfile = data;
+        setAccountSaveFeedback("Guardado en la nube ✓");
+      } else {
+        setAccountSaveFeedback("Guardado local ✓");
+      }
+    } catch (_) {
+      setAccountSaveFeedback("Guardado local ✓");
+    }
+  }
+
+  function scheduleCadenzaMusicalProfileSave() {
+    clearTimeout(profileSaveDebounceTimer);
+    profileSaveDebounceTimer = setTimeout(() => {
+      saveCadenzaMusicalProfile(false);
+    }, 550);
+  }
+
+  function syncAppearancePrefsToCloud() {
+    if (!currentUser || !currentProfile || currentProfile.sync_appearance_prefs === false) return;
+    clearTimeout(appearanceSyncDebounceTimer);
+    appearanceSyncDebounceTimer = setTimeout(async () => {
+      const sb = getSupabaseClient();
+      if (!sb || !currentUser) return;
+      const snapshot = getCurrentAppearancePrefsSnapshot();
+      try {
+        await sb
+          .from("profiles")
+          .update({ appearance_prefs: snapshot, updated_at: new Date().toISOString() })
+          .eq("id", currentUser.id);
+        if (currentProfile) currentProfile.appearance_prefs = snapshot;
+      } catch (_) {}
+    }, 450);
+  }
+
+  async function copyCadenzaHandle() {
+    const handle = currentProfile?.username ? `@${currentProfile.username}` : "";
+    if (!handle) return;
+    try {
+      await navigator.clipboard.writeText(handle);
+      const lbl = document.getElementById("copyHandleLabel");
+      if (lbl) {
+        lbl.textContent = "Copiado ✓";
+        setTimeout(() => { lbl.textContent = "Copiar"; }, 1800);
+      }
+    } catch (_) {}
+  }
+
+  async function sendCadenzaPasswordReset() {
+    const sb = getSupabaseClient();
+    const email = currentUser?.email;
+    const btn = document.getElementById("btnSendPasswordReset");
+    if (!sb || !email) return;
+    if (btn) btn.disabled = true;
+    try {
+      const { error } = await sb.auth.resetPasswordForEmail(email);
+      if (btn) btn.textContent = error ? "Error al enviar" : "Correo enviado ✓";
+    } catch (_) {
+      if (btn) btn.textContent = "Error al enviar";
+    } finally {
+      setTimeout(() => {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Cambiar contraseña";
+        }
+      }, 2800);
+    }
+  }
+
+  function getCadenzaMusicalProfile() {
+    const src = currentProfile || loadLocalMusicalProfileFallback();
+    return {
+      displayName: currentProfile?.display_name || "",
+      username: currentProfile?.username || "",
+      instrument: src.primary_instrument || "",
+      role: src.musician_role || "concertista",
+      institution: src.institution || "",
+    };
   }
 
   async function initCadenzaCloud() {
@@ -2549,6 +2749,12 @@
   window.toggleLiveFollowHost = toggleLiveFollowHost;
   window.openInviteMoreToLiveSession = openInviteMoreToLiveSession;
   window.toggleParticipantRoleInLive = toggleParticipantRoleInLive;
+  window.saveCadenzaMusicalProfile = saveCadenzaMusicalProfile;
+  window.scheduleCadenzaMusicalProfileSave = scheduleCadenzaMusicalProfileSave;
+  window.syncAppearancePrefsToCloud = syncAppearancePrefsToCloud;
+  window.copyCadenzaHandle = copyCadenzaHandle;
+  window.sendCadenzaPasswordReset = sendCadenzaPasswordReset;
+  window.getCadenzaMusicalProfile = getCadenzaMusicalProfile;
 
   window.addEventListener("DOMContentLoaded", () => {
     initCadenzaCloud();
