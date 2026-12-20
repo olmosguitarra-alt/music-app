@@ -11251,28 +11251,52 @@ body.mode-concert-active .bachgpt-widget-root {
 
 /* Destello visual discreto en el borde superior del atril cuando está activo el Halo */
 #performerStage.metro-halo-downbeat::before,
-#performerStage.metro-halo-beat::before {
+#performerStage.metro-halo-beat::before,
+#performerStage.metro-halo-downbeat::after,
+#performerStage.metro-halo-beat::after {
   content: "";
   position: fixed;
-  top: 0;
-  left: 15%;
-  right: 15%;
-  height: 3px;
-  border-radius: 0 0 8px 8px;
+  top: 12%;
+  bottom: 12%;
+  width: 4px;
   pointer-events: none;
   z-index: 90;
   transition: opacity 0.08s ease;
 }
 
+#performerStage.metro-halo-downbeat::before,
+#performerStage.metro-halo-beat::before {
+  left: 0;
+  border-radius: 0 8px 8px 0;
+}
+
+#performerStage.metro-halo-downbeat::after,
+#performerStage.metro-halo-beat::after {
+  right: 0;
+  border-radius: 8px 0 0 8px;
+}
+
 #performerStage.metro-halo-downbeat::before {
   background: var(--accent);
-  box-shadow: 0 2px 14px var(--accent);
+  box-shadow: 2px 0 14px var(--accent);
+  opacity: 0.9;
+}
+
+#performerStage.metro-halo-downbeat::after {
+  background: var(--accent);
+  box-shadow: -2px 0 14px var(--accent);
   opacity: 0.9;
 }
 
 #performerStage.metro-halo-beat::before {
   background: color-mix(in srgb, var(--accent) 55%, transparent);
-  box-shadow: 0 1px 8px color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 1px 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
+  opacity: 0.55;
+}
+
+#performerStage.metro-halo-beat::after {
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: -1px 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
   opacity: 0.55;
 }
 

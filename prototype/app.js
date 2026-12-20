@@ -14669,6 +14669,39 @@ function scheduleMetronomeGrain(ctx, time, accentLevel, isSubdivision, isCountIn
     gain.connect(out);
     osc.start(time);
     osc.stop(time + 0.062);
+  } else if (metroSound === "elec") {
+    // Electrónico (Estilo metrónomo analógico/electrónico clásico Korg/Seiko/Boss)
+    const osc = ctx.createOscillator();
+    const bp = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    const elecFreq = isCountIn
+      ? 2093
+      : isSubdivision
+      ? 660
+      : accentLevel === 3
+      ? 1760
+      : accentLevel === 2
+      ? 1320
+      : 880;
+
+    osc.type = "square";
+    osc.frequency.setValueAtTime(elecFreq, time);
+
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(elecFreq, time);
+    bp.Q.setValueAtTime(1.6, time);
+
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(peakGain * 0.78, time + 0.0012);
+    gain.gain.setValueAtTime(peakGain * 0.74, time + 0.016);
+    gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.032);
+
+    osc.connect(bp);
+    bp.connect(gain);
+    gain.connect(out);
+    osc.start(time);
+    osc.stop(time + 0.036);
   } else {
     // Estudio Seco (Click de máxima definición y corte en ambientes ruidosos)
     const osc = ctx.createOscillator();
