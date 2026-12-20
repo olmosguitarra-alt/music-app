@@ -21045,6 +21045,20 @@ body.mode-performer-active:not(.mode-concert-active) #bottomNavDock .bottom-mode
   }
 }
 
+/* ==========================================================================
+   V168 — ESCUDO DE TOQUES EN EL CINTILLO SUPERIOR DE BIBLIOTECA
+   (Impide abrir tarjetas o filas de lista que pasan por debajo del cintillo;
+    en Programas PC deja libre el botón Volver dentro del slide)
+   ========================================================================== */
+body.mode-library-active:not(.programs-slide-open) .top-glass-cintillo {
+  pointer-events: auto !important;
+  z-index: 42 !important;
+}
+
+body.mode-library-active .lib-unified-row {
+  z-index: 48 !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .canvas-view.active,
   .score-folio.folio-turning-next,
