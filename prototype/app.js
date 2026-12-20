@@ -3824,7 +3824,9 @@ async function handlePdfScanCameraFiles(fileList) {
         id: `scan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         img,
         rotation: 0,
-        filter: "score"
+        filter: "score",
+        corners: null, // { tl:{x,y}, tr:{x,y}, br:{x,y}, bl:{x,y} } normalizados 0..1
+        editingCorners: false
       });
       pdfScanActiveIdx = pdfScanPages.length - 1;
     } catch (err) {
@@ -3952,6 +3954,259 @@ function renderProcessedScanToCanvas(scanItem, targetCanvas, maxDim = 1600) {
   ctx.putImageData(imgData, 0, 0);
 }
 
+function getDefaultScanCorners() {
+  return {
+    tl: { x: 0.05, y: 0.05 },
+    tr: { x: 0.95, y: 0.05 },
+    br: { x: 0.95, y: 0.95 },
+    bl: { x: 0.05, y: 0.95 }
+  };
+}
+
+function drawRotatedScanSource(img, rotDeg, maxDim) {
+  const rot = ((rotDeg || 0) % 360 + 360) % 360;
+  const isSwap = rot === 90 || rot === 270;
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const drawW = Math.max(1, Math.round(srcW * scale));
+  const drawH = Math.max(1, Math.round(srcH * scale));
+  const c = document.createElement("canvas");
+  c.width = isSwap ? drawH : drawW;
+  c.height = isSwap ? drawW : drawH;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.save();
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate((rot * Math.PI) / 180);
+  ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+  ctx.restore();
+  return c;
+}
+
+// P2: Corrección de perspectiva por mapeo bilineal inverso (4 esquinas → rectángulo limpio)
+async function warpScanQuadToCanvasAsync(srcCanvas, corners, targetCanvas) {
+  const sw = srcCanvas.width;
+  const sh = srcCanvas.height;
+  const pTL = { x: corners.tl.x * sw, y: corners.tl.y * sh };
+  const pTR = { x: corners.tr.x * sw, y: corners.tr.y * sh };
+  const pBR = { x: corners.br.x * sw, y: corners.br.y * sh };
+  const pBL = { x: corners.bl.x * sw, y: corners.bl.y * sh };
+
+  const topW = Math.hypot(pTR.x - pTL.x, pTR.y - pTL.y);
+  const botW = Math.hypot(pBR.x - pBL.x, pBR.y - pBL.y);
+  const leftH = Math.hypot(pBL.x - pTL.x, pBL.y - pTL.y);
+  const rightH = Math.hypot(pBR.x - pTR.x, pBR.y - pTR.y);
+
+  const outW = Math.max(32, Math.round(Math.max(topW, botW)));
+  const outH = Math.max(32, Math.round(Math.max(leftH, rightH)));
+  targetCanvas.width = outW;
+  targetCanvas.height = outH;
+
+  const sCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
+  const sData = sCtx.getImageData(0, 0, sw, sh).data;
+  const dCtx = targetCanvas.getContext("2d", { willReadFrequently: true });
+  const dImg = dCtx.createImageData(outW, outH);
+  const dData = dImg.data;
+
+  for (let y = 0; y < outH; y++) {
+    const v = outH > 1 ? y / (outH - 1) : 0;
+    const lx = pTL.x + (pBL.x - pTL.x) * v;
+    const ly = pTL.y + (pBL.y - pTL.y) * v;
+    const rx = pTR.x + (pBR.x - pTR.x) * v;
+    const ry = pTR.y + (pBR.y - pTR.y) * v;
+
+    for (let x = 0; x < outW; x++) {
+      const u = outW > 1 ? x / (outW - 1) : 0;
+      const sx = Math.max(0, Math.min(sw - 1, Math.round(lx + (rx - lx) * u)));
+      const sy = Math.max(0, Math.min(sh - 1, Math.round(ly + (ry - ly) * u)));
+      const si = (sy * sw + sx) * 4;
+      const di = (y * outW + x) * 4;
+      dData[di] = sData[si];
+      dData[di + 1] = sData[si + 1];
+      dData[di + 2] = sData[si + 2];
+      dData[di + 3] = 255;
+    }
+    if (y > 0 && y % 140 === 0) {
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  }
+  dCtx.putImageData(dImg, 0, 0);
+}
+
+// P2: Procesamiento progresivo no bloqueante (perspectiva + normalización de iluminación)
+async function renderProcessedScanToCanvasAsync(scanItem, targetCanvas, maxDim = 1600, { skipWarp = false } = {}) {
+  if (!scanItem || !scanItem.img || !targetCanvas) return;
+  const srcCanvas = drawRotatedScanSource(scanItem.img, scanItem.rotation, maxDim);
+
+  if (!skipWarp && scanItem.corners) {
+    await warpScanQuadToCanvasAsync(srcCanvas, scanItem.corners, targetCanvas);
+    srcCanvas.width = 0;
+    srcCanvas.height = 0;
+  } else {
+    targetCanvas.width = srcCanvas.width;
+    targetCanvas.height = srcCanvas.height;
+    const tCtx = targetCanvas.getContext("2d", { willReadFrequently: true });
+    tCtx.drawImage(srcCanvas, 0, 0);
+    srcCanvas.width = 0;
+    srcCanvas.height = 0;
+  }
+
+  if (skipWarp || scanItem.filter === "color") return;
+
+  const ctx = targetCanvas.getContext("2d", { willReadFrequently: true });
+  const W = targetCanvas.width;
+  const H = targetCanvas.height;
+  const bgW = Math.max(24, Math.min(72, Math.round(W / 18)));
+  const bgH = Math.max(24, Math.min(72, Math.round(H / 18)));
+  const bgCanvas = document.createElement("canvas");
+  bgCanvas.width = bgW;
+  bgCanvas.height = bgH;
+  const bgCtx = bgCanvas.getContext("2d", { willReadFrequently: true });
+  bgCtx.imageSmoothingEnabled = true;
+  bgCtx.drawImage(targetCanvas, 0, 0, bgW, bgH);
+
+  const bgSmall = bgCtx.getImageData(0, 0, bgW, bgH).data;
+  bgCanvas.width = 0;
+  bgCanvas.height = 0;
+  const bgLum = new Float32Array(bgW * bgH);
+  for (let i = 0; i < bgW * bgH; i++) {
+    bgLum[i] = bgSmall[i * 4] * 0.299 + bgSmall[i * 4 + 1] * 0.587 + bgSmall[i * 4 + 2] * 0.114;
+  }
+  const bgPaper = new Float32Array(bgW * bgH);
+  for (let y = 0; y < bgH; y++) {
+    for (let x = 0; x < bgW; x++) {
+      let sum = 0, maxV = 0, cnt = 0;
+      for (let dy = -2; dy <= 2; dy++) {
+        const ny = Math.max(0, Math.min(bgH - 1, y + dy));
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = Math.max(0, Math.min(bgW - 1, x + dx));
+          const v = bgLum[ny * bgW + nx];
+          if (v > maxV) maxV = v;
+          sum += v;
+          cnt++;
+        }
+      }
+      bgPaper[y * bgW + x] = maxV * 0.65 + (sum / cnt) * 0.35;
+    }
+  }
+
+  const imgData = ctx.getImageData(0, 0, W, H);
+  const d = imgData.data;
+  const scaleX = (bgW - 1) / Math.max(1, W - 1);
+  const scaleY = (bgH - 1) / Math.max(1, H - 1);
+  const isScoreBW = scanItem.filter !== "gray";
+
+  for (let y = 0; y < H; y++) {
+    const gy = y * scaleY;
+    const y0 = Math.floor(gy);
+    const y1 = Math.min(bgH - 1, y0 + 1);
+    const fy = gy - y0;
+    const row0 = y0 * bgW;
+    const row1 = y1 * bgW;
+
+    for (let x = 0; x < W; x++) {
+      const gx = x * scaleX;
+      const x0 = Math.floor(gx);
+      const x1 = Math.min(bgW - 1, x0 + 1);
+      const fx = gx - x0;
+      const b0 = bgPaper[row0 + x0] * (1 - fx) + bgPaper[row0 + x1] * fx;
+      const b1 = bgPaper[row1 + x0] * (1 - fx) + bgPaper[row1 + x1] * fx;
+      const localPaper = Math.max(48, b0 * (1 - fy) + b1 * fy);
+
+      const idx = (y * W + x) * 4;
+      const lum = d[idx] * 0.299 + d[idx + 1] * 0.587 + d[idx + 2] * 0.114;
+      const norm = Math.min(255, (lum / localPaper) * 255);
+
+      let out;
+      if (isScoreBW) {
+        if (norm >= 224) out = 255;
+        else if (norm <= 138) out = Math.max(12, Math.round((norm / 138) * 34));
+        else {
+          const t = (norm - 138) / (224 - 138);
+          const smooth = t * t * (3 - 2 * t);
+          out = Math.round(34 + smooth * 221);
+        }
+      } else {
+        if (norm >= 238) out = 255;
+        else if (norm <= 70) out = Math.round(norm * 0.65);
+        else out = Math.round(((norm - 70) / (238 - 70)) * 210 + 45);
+      }
+      d[idx] = d[idx + 1] = d[idx + 2] = out;
+    }
+    if (y > 0 && y % 140 === 0) {
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+function updateScanQuadOverlayUI(corners) {
+  const poly = document.getElementById("pdfScanQuadPoly");
+  const overlay = document.getElementById("pdfScanQuadOverlay");
+  if (!poly || !overlay || !corners) return;
+  const pts = [corners.tl, corners.tr, corners.br, corners.bl]
+    .map((p) => `${(p.x * 100).toFixed(2)},${(p.y * 100).toFixed(2)}`)
+    .join(" ");
+  poly.setAttribute("points", pts);
+
+  overlay.querySelectorAll(".pdf-scan-corner-handle").forEach((h) => {
+    const k = h.dataset.corner;
+    const pt = corners[k];
+    if (pt) {
+      h.style.left = `${(pt.x * 100).toFixed(2)}%`;
+      h.style.top = `${(pt.y * 100).toFixed(2)}%`;
+    }
+  });
+}
+
+function bindScanQuadHandlesOnce() {
+  const overlay = document.getElementById("pdfScanQuadOverlay");
+  if (!overlay || overlay.dataset.bound === "1") return;
+  overlay.dataset.bound = "1";
+  overlay.querySelectorAll(".pdf-scan-corner-handle").forEach((handle) => {
+    handle.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const item = pdfScanPages[pdfScanActiveIdx];
+      if (!item || !item.corners) return;
+      const cornerKey = handle.dataset.corner;
+      const stage = document.getElementById("pdfScanCanvasStage");
+      if (!stage) return;
+
+      const onMove = (mEv) => {
+        const rect = stage.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const nx = Math.max(0.01, Math.min(0.99, (mEv.clientX - rect.left) / rect.width));
+        const ny = Math.max(0.01, Math.min(0.99, (mEv.clientY - rect.top) / rect.height));
+        item.corners[cornerKey] = { x: nx, y: ny };
+        updateScanQuadOverlayUI(item.corners);
+      };
+      const onUp = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    });
+  });
+}
+
+function toggleActiveScanPerspectiveMode() {
+  const item = pdfScanPages[pdfScanActiveIdx];
+  if (!item) return;
+  if (!item.editingCorners) {
+    if (!item.corners) item.corners = getDefaultScanCorners();
+    item.editingCorners = true;
+  } else {
+    item.editingCorners = false;
+  }
+  syncPdfScanModalUI();
+}
+
 function syncPdfScanModalUI() {
   const count = pdfScanPages.length;
   const emptyEl = document.getElementById("pdfScanEmptyState");
@@ -3961,6 +4216,8 @@ function syncPdfScanModalUI() {
   const insertBtn = document.getElementById("btnInsertScannedPages");
   const rotBtn = document.getElementById("btnScanRotateCurrent");
   const delBtn = document.getElementById("btnScanDeleteCurrent");
+  const perspBtn = document.getElementById("btnScanPerspectiveMode");
+  const quadOverlay = document.getElementById("pdfScanQuadOverlay");
 
   if (badge) badge.textContent = `${count} ${count === 1 ? "pág." : "págs."}`;
   if (insertBtn) {
@@ -3970,11 +4227,13 @@ function syncPdfScanModalUI() {
   }
   if (rotBtn) rotBtn.disabled = count === 0;
   if (delBtn) delBtn.disabled = count === 0;
+  if (perspBtn) perspBtn.disabled = count === 0;
 
   if (count === 0) {
     if (emptyEl) emptyEl.classList.remove("hidden");
     if (prevWrap) prevWrap.classList.add("hidden");
     if (controlsEl) controlsEl.classList.add("hidden");
+    if (quadOverlay) quadOverlay.classList.add("hidden");
     return;
   }
 
@@ -3985,13 +4244,28 @@ function syncPdfScanModalUI() {
   if (prevWrap) prevWrap.classList.remove("hidden");
   if (controlsEl) controlsEl.classList.remove("hidden");
 
+  if (perspBtn) {
+    perspBtn.classList.toggle("active", Boolean(activeItem.editingCorners));
+    perspBtn.textContent = activeItem.editingCorners ? "Aplicar" : "Esquinas";
+  }
+
   document.querySelectorAll("#pdfScanModalBackdrop .pdf-scope-pill").forEach((b) => {
     b.classList.toggle("active", b.dataset.scanFilter === activeItem.filter);
   });
 
   const canvas = document.getElementById("pdfScanPreviewCanvas");
   if (canvas) {
-    renderProcessedScanToCanvas(activeItem, canvas, 1100);
+    renderProcessedScanToCanvasAsync(activeItem, canvas, 1100, { skipWarp: Boolean(activeItem.editingCorners) }).then(() => {
+      if (quadOverlay) {
+        const showQuad = Boolean(activeItem.editingCorners);
+        quadOverlay.classList.toggle("hidden", !showQuad);
+        if (showQuad) {
+          if (!activeItem.corners) activeItem.corners = getDefaultScanCorners();
+          bindScanQuadHandlesOnce();
+          updateScanQuadOverlayUI(activeItem.corners);
+        }
+      }
+    });
   }
 
   const strip = document.getElementById("pdfScanThumbsStrip");
@@ -4001,6 +4275,8 @@ function syncPdfScanModalUI() {
         const mini = document.createElement("canvas");
         renderProcessedScanToCanvas(item, mini, 140);
         const src = mini.toDataURL("image/jpeg", 0.72);
+        mini.width = 0;
+        mini.height = 0;
         return `<button type="button" class="pdf-scan-mini-thumb ${idx === pdfScanActiveIdx ? "active" : ""}" onclick="selectActiveScanPage(${idx})"><img src="${src}" alt="Escaneo ${idx + 1}" /><span>${idx + 1}</span></button>`;
       })
       .join("");
@@ -4057,7 +4333,7 @@ async function commitScannedPagesToWorkshop() {
       const pageItems = [];
 
       for (let i = 0; i < pagesToInsert.length; i++) {
-        renderProcessedScanToCanvas(pagesToInsert[i], workCanvas, 1750);
+        await renderProcessedScanToCanvasAsync(pagesToInsert[i], workCanvas, 1750);
         const dataUrl = workCanvas.toDataURL("image/jpeg", 0.9);
         const base64 = dataUrl.split(",")[1];
         const binStr = atob(base64);
@@ -4180,7 +4456,7 @@ async function commitScannedPagesToWorkshop() {
     const workCanvas = document.createElement("canvas");
     for (let i = 0; i < pagesToInsert.length; i++) {
       const scanItem = pagesToInsert[i];
-      renderProcessedScanToCanvas(scanItem, workCanvas, 1750);
+      await renderProcessedScanToCanvasAsync(scanItem, workCanvas, 1750);
       const dataUrl = workCanvas.toDataURL("image/jpeg", 0.9);
       const base64 = dataUrl.split(",")[1];
       const binStr = atob(base64);
@@ -8501,6 +8777,189 @@ async function cleanLibraryWithAI() {
   renderLibrary();
   renderSetlistDrawer();
   showPilotBanner(`✓ ${updatedCount} ${updatedCount === 1 ? "obra normalizada" : "obras normalizadas"} y guardadas.`);
+}
+
+// ==========================================================================
+// P2: DIVIDIR PÁGINA DOBLE APAISADA (SPLIT 2-UP) Y REEMPLAZAR PÁGINA INDIVIDUAL
+// ==========================================================================
+async function splitDoubleWorkshopPages() {
+  const draft = pdfWorkshopDraft;
+  if (!draft || !draft.isRealPdf || !window.PDFLib || isPdfWorkshopBusy) {
+    triggerPdfToast("Abre un PDF real para dividir páginas dobles");
+    return;
+  }
+  isPdfWorkshopBusy = true;
+  try {
+    if (!pdfWorkingDoc && draft.pdfBytes) {
+      pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
+    }
+    if (!pdfWorkingDoc) return;
+
+    const total = pdfWorkingDoc.getPageCount();
+    const landscapeIndices = [];
+    for (let i = 0; i < total; i++) {
+      const pg = pdfWorkingDoc.getPage(i);
+      const box = (typeof pg.getCropBox === "function" && pg.getCropBox()) || pg.getMediaBox();
+      const rot = (((pg.getRotation && pg.getRotation().angle) || 0) % 360 + 360) % 360;
+      const visW = rot === 90 || rot === 270 ? box.height : box.width;
+      const visH = rot === 90 || rot === 270 ? box.width : box.height;
+      if (visW > visH * 1.05) landscapeIndices.push(i);
+    }
+
+    let targets = landscapeIndices;
+    if (targets.length === 0) {
+      const fIdx = Math.max(0, Math.min(total - 1, (focusedWorkshopPage || 1) - 1));
+      const ok = window.confirm(
+        `No se detectaron páginas horizontales (2-up). ¿Deseas dividir la página actual (Pág. ${fIdx + 1}) en mitad izquierda y mitad derecha?`
+      );
+      if (!ok) return;
+      targets = [fIdx];
+    }
+
+    pushPdfWorkshopUndoState("Dividir página doble (2-up)");
+
+    // Procesar de atrás hacia adelante para no desplazar índices pendientes
+    for (let t = targets.length - 1; t >= 0; t--) {
+      const idx = targets[t];
+      const [rightCopy] = await pdfWorkingDoc.copyPages(pdfWorkingDoc, [idx]);
+      pdfWorkingDoc.insertPage(idx + 1, rightCopy);
+
+      const leftPg = pdfWorkingDoc.getPage(idx);
+      const rightPg = pdfWorkingDoc.getPage(idx + 1);
+      const box = (typeof leftPg.getCropBox === "function" && leftPg.getCropBox()) || leftPg.getMediaBox();
+      const rot = (((leftPg.getRotation && leftPg.getRotation().angle) || 0) % 360 + 360) % 360;
+
+      if (rot === 90) {
+        const halfH = box.height / 2;
+        leftPg.setCropBox(box.x, box.y, box.width, halfH);
+        rightPg.setCropBox(box.x, box.y + halfH, box.width, halfH);
+      } else if (rot === 180) {
+        const halfW = box.width / 2;
+        leftPg.setCropBox(box.x + halfW, box.y, halfW, box.height);
+        rightPg.setCropBox(box.x, box.y, halfW, box.height);
+      } else if (rot === 270) {
+        const halfH = box.height / 2;
+        leftPg.setCropBox(box.x, box.y + halfH, box.width, halfH);
+        rightPg.setCropBox(box.x, box.y, box.width, halfH);
+      } else {
+        const halfW = box.width / 2;
+        leftPg.setCropBox(box.x, box.y, halfW, box.height);
+        rightPg.setCropBox(box.x + halfW, box.y, halfW, box.height);
+      }
+
+      const baseItem = draft.pageItems[idx] || { kind: "page", rotation: 0 };
+      const leftItem = { ...baseItem, id: `split-l-${Date.now()}-${idx}`, thumbUrl: null };
+      const rightItem = { ...baseItem, id: `split-r-${Date.now()}-${idx}`, thumbUrl: null, originPage: null };
+      draft.pageItems.splice(idx, 1, leftItem, rightItem);
+    }
+
+    draft.pageCount = draft.pageItems.length;
+    draft.pages = `${draft.pageCount} págs.`;
+    await syncWorkingPdfBytesFromDoc();
+    renderWorkshopPageStrip();
+    triggerPdfToast(
+      targets.length === 1
+        ? "Página dividida en izquierda y derecha"
+        : `${targets.length} páginas dobles divididas (2-up)`
+    );
+  } catch (err) {
+    console.warn("Error dividiendo páginas 2-up:", err);
+    triggerPdfToast("No se pudo dividir la página");
+  } finally {
+    isPdfWorkshopBusy = false;
+  }
+}
+
+let pendingReplaceWorkshopPageNum = 1;
+
+function triggerReplaceWorkshopPage(pNum) {
+  const draft = pdfWorkshopDraft;
+  if (!draft || !draft.isRealPdf || isPdfWorkshopBusy) return;
+  pendingReplaceWorkshopPageNum = Math.max(1, Math.min(draft.pageItems.length, Number(pNum) || focusedWorkshopPage || 1));
+  const inp = document.getElementById("replacePdfPageFileInput");
+  if (inp) {
+    inp.value = "";
+    inp.click();
+  }
+}
+
+async function handleReplaceWorkshopPageFile(fileList) {
+  const file = fileList && fileList[0];
+  const draft = pdfWorkshopDraft;
+  if (!file || !draft || !draft.isRealPdf || !window.PDFLib || isPdfWorkshopBusy) return;
+
+  isPdfWorkshopBusy = true;
+  try {
+    if (!pdfWorkingDoc && draft.pdfBytes) {
+      pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
+    }
+    if (!pdfWorkingDoc) return;
+
+    const idx = Math.max(0, Math.min(pdfWorkingDoc.getPageCount() - 1, pendingReplaceWorkshopPageNum - 1));
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name || "");
+    const isImg = file.type && file.type.startsWith("image/");
+    if (!isPdf && !isImg) {
+      triggerPdfToast("Elige un archivo PDF o una imagen");
+      return;
+    }
+
+    pushPdfWorkshopUndoState(`Reemplazar Pág. ${idx + 1}`);
+
+    if (isPdf) {
+      const buf = await file.arrayBuffer();
+      const srcDoc = await loadPdfLibDocSafe(new Uint8Array(buf));
+      if (!srcDoc || srcDoc.getPageCount() === 0) {
+        triggerPdfToast("El PDF seleccionado no tiene páginas");
+        return;
+      }
+      const [copied] = await pdfWorkingDoc.copyPages(srcDoc, [0]);
+      pdfWorkingDoc.insertPage(idx, copied);
+      pdfWorkingDoc.removePage(idx + 1);
+    } else {
+      const imgEl = await loadImageFileToElement(file);
+      const workCanvas = document.createElement("canvas");
+      await renderProcessedScanToCanvasAsync({ img: imgEl, rotation: 0, filter: "score", corners: null }, workCanvas, 1750);
+      const dataUrl = workCanvas.toDataURL("image/jpeg", 0.9);
+      const jpgBytes = dataUrlToUint8Array(dataUrl);
+      const embeddedImg = await pdfWorkingDoc.embedJpg(jpgBytes);
+      const oldPage = pdfWorkingDoc.getPage(idx);
+      const { width: refW, height: refH } = oldPage.getSize();
+      const newPage = pdfWorkingDoc.insertPage(idx, [refW || 595.28, refH || 841.89]);
+      const scale = Math.min(newPage.getWidth() / embeddedImg.width, newPage.getHeight() / embeddedImg.height);
+      const drawW = embeddedImg.width * scale;
+      const drawH = embeddedImg.height * scale;
+      newPage.drawImage(embeddedImg, {
+        x: (newPage.getWidth() - drawW) / 2,
+        y: (newPage.getHeight() - drawH) / 2,
+        width: drawW,
+        height: drawH
+      });
+      pdfWorkingDoc.removePage(idx + 1);
+      workCanvas.width = 0;
+      workCanvas.height = 0;
+    }
+
+    if (draft.pageItems[idx]) {
+      draft.pageItems[idx] = {
+        ...draft.pageItems[idx],
+        id: `repl-${Date.now()}-${idx}`,
+        thumbUrl: null
+      };
+    }
+
+    await syncWorkingPdfBytesFromDoc();
+    renderWorkshopPageStrip();
+    const previewBackdrop = document.getElementById("pdfPagePreviewBackdrop");
+    if (previewBackdrop && !previewBackdrop.classList.contains("hidden") && typeof renderWorkshopPagePreviewContent === "function") {
+      renderWorkshopPagePreviewContent();
+    }
+    triggerPdfToast(`Página ${idx + 1} reemplazada`);
+  } catch (err) {
+    console.warn("Error reemplazando página:", err);
+    triggerPdfToast("No se pudo reemplazar la página");
+  } finally {
+    isPdfWorkshopBusy = false;
+  }
 }
 
 function closePdfModal(e) {

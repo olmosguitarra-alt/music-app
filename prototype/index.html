@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=195" />
+  <link rel="stylesheet" href="styles.css?v=196" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -53,6 +53,7 @@
   <input type="file" id="realPdfFileInput" accept="application/pdf,.pdf" multiple style="display:none" onchange="handleRealPdfUpload(this.files)" />
   <input type="file" id="realPdfFolderInput" webkitdirectory directory multiple style="display:none" onchange="handleRealPdfFolderUpload(this.files)" />
   <input type="file" id="appendPdfFileInput" accept="application/pdf,.pdf" style="display:none" onchange="handleAppendPdfPages(this.files)" />
+  <input type="file" id="replacePdfPageFileInput" accept="application/pdf,.pdf,image/*" style="display:none" onchange="handleReplaceWorkshopPageFile(this.files)" />
   <input type="file" id="pdfScanCameraInput" accept="image/*" capture="environment" multiple style="display:none" onchange="handlePdfScanCameraFiles(this.files)" />
   <input type="file" id="theoryBookPdfInput" accept="application/pdf,.pdf" style="display:none" onchange="handleTheoryBookUpload(this.files)" />
   <input type="file" id="referenceAudioFileInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" style="display:none" onchange="handleReferenceAudioUpload(this.files)" />
@@ -426,6 +427,14 @@
                 <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
                 <span>Recortar márgenes</span>
               </button>
+              <button type="button" class="pdf-save-dd-item" onclick="closeAllPdfFooterPopovers(); splitDoubleWorkshopPages()">
+                <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="12" y1="5" x2="12" y2="19" stroke-dasharray="2.5 2.5"/></svg>
+                <span>Dividir página doble (2-up)</span>
+              </button>
+              <button type="button" class="pdf-save-dd-item" onclick="closeAllPdfFooterPopovers(); triggerReplaceWorkshopPage(focusedWorkshopPage || 1)">
+                <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 3-3 3 3"/><line x1="12" y1="12" x2="12" y2="18"/></svg>
+                <span>Reemplazar página actual</span>
+              </button>
               <button type="button" class="pdf-save-dd-item" onclick="closeAllPdfFooterPopovers(); reverseWorkshopPagesOrder()">
                 <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/></svg>
                 <span>Invertir orden</span>
@@ -549,6 +558,9 @@
               <div class="pdf-preview-head-actions">
                 <button type="button" class="pdf-preview-icon-btn" onclick="openPdfCropModalFromPreview()" title="Recortar márgenes" aria-label="Recortar márgenes">
                   <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+                </button>
+                <button type="button" class="pdf-preview-icon-btn" onclick="triggerReplaceWorkshopPage(previewWorkshopPage)" title="Reemplazar esta página" aria-label="Reemplazar esta página">
+                  <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 3-3 3 3"/><line x1="12" y1="12" x2="12" y2="18"/></svg>
                 </button>
                 <button type="button" class="pdf-preview-icon-btn" onclick="rotatePreviewedWorkshopPage(90)" title="Rotar 90°" aria-label="Rotar 90 grados">
                   <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
@@ -1731,7 +1743,7 @@
           <span class="settings-cat-ico"><svg viewBox="0 0 24 24" class="v-ico"><rect x="5" y="2" width="14" height="20" rx="3"/><line x1="10" y1="18" x2="14" y2="18"/></svg></span>
           <span class="settings-cat-copy">
             <strong>Aplicación y BachGPT</strong>
-            <small id="settingsCatSummaryApp">PWA V195 · Asistente</small>
+            <small id="settingsCatSummaryApp">PWA V196 · Asistente</small>
           </span>
           <svg viewBox="0 0 24 24" class="v-ico settings-cat-chev" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
@@ -2040,7 +2052,7 @@
           <div class="settings-section">
             <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
             <div class="settings-pwa-box">
-              <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V195 (Network-First)</span>
+              <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V196 (Network-First)</span>
               <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
                 <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 <span>Instalar Cadenza en este dispositivo</span>
@@ -2244,6 +2256,7 @@
           <span class="pdf-page-count-pill" id="pdfScanCountBadge">0 págs.</span>
         </div>
         <div class="pdf-preview-head-actions">
+          <button type="button" class="pdf-crop-chip-btn" id="btnScanPerspectiveMode" onclick="toggleActiveScanPerspectiveMode()" title="Enderezar perspectiva (4 esquinas)" disabled>Esquinas</button>
           <button type="button" class="pdf-preview-icon-btn" id="btnScanRotateCurrent" onclick="rotateActiveScanPage(90)" title="Rotar 90°" aria-label="Rotar página escaneada" disabled>
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
           </button>
@@ -2270,7 +2283,18 @@
         </div>
 
         <div class="pdf-scan-preview-wrap hidden" id="pdfScanPreviewWrap">
-          <canvas id="pdfScanPreviewCanvas" class="pdf-scan-preview-canvas"></canvas>
+          <div class="pdf-scan-canvas-stage" id="pdfScanCanvasStage">
+            <canvas id="pdfScanPreviewCanvas" class="pdf-scan-preview-canvas"></canvas>
+            <div class="pdf-scan-quad-overlay hidden" id="pdfScanQuadOverlay">
+              <svg class="pdf-scan-quad-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <polygon id="pdfScanQuadPoly" points="6,6 94,6 94,94 6,94" />
+              </svg>
+              <button type="button" class="pdf-scan-corner-handle" data-corner="tl" aria-label="Esquina superior izquierda"></button>
+              <button type="button" class="pdf-scan-corner-handle" data-corner="tr" aria-label="Esquina superior derecha"></button>
+              <button type="button" class="pdf-scan-corner-handle" data-corner="br" aria-label="Esquina inferior derecha"></button>
+              <button type="button" class="pdf-scan-corner-handle" data-corner="bl" aria-label="Esquina inferior izquierda"></button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -2675,7 +2699,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=195"></script>
+  <script src="app.js?v=196"></script>
   <script src="cadenza-cloud.js?v=190"></script>
 </body>
 </html>
