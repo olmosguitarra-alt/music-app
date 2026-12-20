@@ -21215,6 +21215,31 @@ body.live-viewer-mode #mode-performer.is-study-mode #fountainPenAnchor {
   transform: translateX(-20px) !important;
 }
 
+/* ==========================================================================
+   V171 — DESPLIEGUE LIMPIO HACIA ABAJO DE FAVORITOS (ESTRELLA) Y VISTA (1/2 PÁGS)
+   EN BARRA HORIZONTAL DE PC/TABLET (CERO SOLAPAMIENTO CON BOTÓN VECINO)
+   ========================================================================== */
+#mode-performer #bookmarkStarWrap:has(#bookmarksPopover:not(.hidden)) {
+  z-index: 260 !important;
+}
+
+#mode-performer #layoutOptionsWrap:has(#layoutOptionsPopover:not(.hidden)) {
+  z-index: 260 !important;
+}
+
+@media (min-width: 768px) {
+  #mode-performer #bookmarksPopover.perf-bookmarks-popover,
+  #mode-performer #layoutOptionsPopover.perf-layout-popover {
+    top: calc(100% + 7px) !important;
+    left: 0 !important;
+    z-index: 270 !important;
+  }
+
+  #mode-performer #bookmarksPopover.perf-bookmarks-popover {
+    min-width: 118px !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .canvas-view.active,
   .score-folio.folio-turning-next,
