@@ -22291,6 +22291,84 @@ body.live-viewer-mode #mode-performer.is-study-mode #fountainPenAnchor {
   }
 }
 
+/* ==========================================================================
+   V179 — YOUTUBE OFICIAL (API IFRAME): VISUALIZACIÓN MEDIANA Y MINI / MICRO
+   (100% cumplidor con Términos de YouTube: video visible, nunca oculto)
+   ========================================================================== */
+#mode-performer #performerListenPopover.has-yt-player.hidden {
+  display: none !important;
+  left: auto !important;
+}
+
+/* Visualización MEDIANA en Vista Completa (distingue detalles técnicos del video) */
+#performerListenPopover.has-yt-player #refExternalPlayerWrap {
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0f0f0f;
+}
+
+#performerListenPopover.has-yt-player #refExternalIframeSlot,
+#performerListenPopover.has-yt-player #refExternalIframeSlot iframe,
+#performerListenPopover.has-yt-player .cadenza-yt-mount {
+  width: 100% !important;
+  height: 168px !important;
+  display: block;
+  border-radius: 12px;
+}
+
+#performerListenPopover .ref-yt-pitch-note {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  text-align: center;
+  opacity: 0.85;
+  padding-top: 1px;
+}
+
+#performerListenPopover .ref-yt-pitch-note.hidden {
+  display: none !important;
+}
+
+/* Visualización MINI / MICRO en Vista Simple: video oficial visible en tamaño micro
+   (cumple mínimo 200×112px de YouTube) + controles compactos sin estorbar la partitura */
+#mode-performer #performerListenPopover.perf-listen-popover.is-compact-mode.has-yt-player {
+  width: 244px !important;
+  padding: 8px 9px 9px !important;
+  gap: 6px !important;
+}
+
+#performerListenPopover.is-compact-mode.has-yt-player #refExternalPlayerWrap {
+  display: block !important;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+#performerListenPopover.is-compact-mode.has-yt-player #refExternalIframeSlot,
+#performerListenPopover.is-compact-mode.has-yt-player #refExternalIframeSlot iframe,
+#performerListenPopover.is-compact-mode.has-yt-player .cadenza-yt-mount {
+  width: 100% !important;
+  height: 124px !important;
+  border-radius: 10px;
+}
+
+@media (max-width: 640px) {
+  #performerListenPopover.has-yt-player #refExternalIframeSlot,
+  #performerListenPopover.has-yt-player #refExternalIframeSlot iframe,
+  #performerListenPopover.has-yt-player .cadenza-yt-mount {
+    height: 152px !important;
+  }
+
+  #mode-performer #performerListenPopover.perf-listen-popover.is-compact-mode.has-yt-player {
+    width: 236px !important;
+    padding: 8px !important;
+  }
+
+  #performerListenPopover.is-compact-mode.has-yt-player #refExternalIframeSlot,
+  #performerListenPopover.is-compact-mode.has-yt-player #refExternalIframeSlot iframe,
+  #performerListenPopover.is-compact-mode.has-yt-player .cadenza-yt-mount {
+    height: 120px !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .canvas-view.active,
   .score-folio.folio-turning-next,
