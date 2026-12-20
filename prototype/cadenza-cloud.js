@@ -954,6 +954,11 @@
       toast.classList.add("hidden");
       return;
     }
+    // En Modo Concierto: no interrumpir la interpretación; se mostrará al salir de Concierto
+    if (document.body.classList.contains("mode-concert-active")) {
+      toast.classList.add("hidden");
+      return;
+    }
 
     const current = incomingTransferQueue[0];
     const senderLabel = current._sender?.username ? `@${current._sender.username}` : "Un músico";
@@ -1071,7 +1076,17 @@
       if (typeof renderLibrary === "function") renderLibrary();
       if (typeof renderSetlistDrawer === "function") renderSetlistDrawer();
       if (typeof refreshSettingsStorageWidget === "function") refreshSettingsStorageWidget();
-      if (typeof showPilotBanner === "function") {
+      if (typeof showCadenzaToast === "function") {
+        showCadenzaToast(`"${item.score_title}" guardada en tu biblioteca`, {
+          actionLabel: "Abrir ahora",
+          duration: 6800,
+          onAction: () => {
+            if (typeof openScoreById === "function") {
+              openScoreById(newId, "study", 1);
+            }
+          }
+        });
+      } else if (typeof showPilotBanner === "function") {
         showPilotBanner(`✓ "${item.score_title}" guardada en tu biblioteca.`);
       }
     } catch (err) {
@@ -1261,12 +1276,15 @@
     const key = `${activeLiveSession.scoreId}:${pNum}`;
     if (!studyPageStrokes[key]) studyPageStrokes[key] = [];
 
+    const isOriginallyMine =
+      strokeData.originalAuthorUid && currentUser && strokeData.originalAuthorUid === currentUser.id;
     const incoming = {
       ...strokeData,
       id: strokeData.id || `rst-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      color: strokeData.color || activeLiveSession.partnerColor,
+      color: strokeData.color || (isOriginallyMine ? activeLiveSession.myColor : activeLiveSession.partnerColor),
       liveSessionId: activeLiveSession.id,
-      liveAuthor: "partner"
+      liveAuthor: isOriginallyMine ? "me" : "partner",
+      originalAuthorUid: strokeData.originalAuthorUid || activeLiveSession.partnerProfile?.id || null
     };
 
     if (studyPageStrokes[key].some((s) => s.id === incoming.id)) return;
@@ -1299,11 +1317,14 @@
     const key = `${activeLiveSession.scoreId}:${pNum}`;
     if (!studyPageMoldItems[key]) studyPageMoldItems[key] = [];
 
+    const isOriginallyMine =
+      moldData.originalAuthorUid && currentUser && moldData.originalAuthorUid === currentUser.id;
     const incoming = {
       ...moldData,
-      color: moldData.color || activeLiveSession.partnerColor,
+      color: moldData.color || (isOriginallyMine ? activeLiveSession.myColor : activeLiveSession.partnerColor),
       liveSessionId: activeLiveSession.id,
-      liveAuthor: "partner"
+      liveAuthor: isOriginallyMine ? "me" : "partner",
+      originalAuthorUid: moldData.originalAuthorUid || activeLiveSession.partnerProfile?.id || null
     };
 
     const idx = studyPageMoldItems[key].findIndex((m) => m.id === incoming.id);
@@ -1996,15 +2017,19 @@
       });
     },
     emitStrokeAdd: (page, stroke) => {
-      if (!activeLiveChannel || !activeLiveSession || !currentUser) return;
-      if (stroke && localStrokeStreamState.id === stroke.id) {
+      if (!activeLiveChannel || !activeLiveSession || !currentUser || !stroke) return;
+      if (localStrokeStreamState.id === stroke.id) {
         localStrokeStreamState.id = null;
         localStrokeStreamState.sentCount = 0;
       }
+      const authorUid =
+        stroke.originalAuthorUid ||
+        (stroke.liveAuthor === "partner" ? activeLiveSession.partnerProfile?.id : currentUser.id);
+      const payloadStroke = { ...stroke, originalAuthorUid: authorUid };
       activeLiveChannel.send({
         type: "broadcast",
         event: "stroke_add",
-        payload: { senderId: currentUser.id, page, stroke }
+        payload: { senderId: currentUser.id, page, stroke: payloadStroke }
       });
     },
     emitStrokeRemove: (page, strokeId) => {
@@ -2016,11 +2041,15 @@
       });
     },
     emitMoldAdd: (page, item) => {
-      if (!activeLiveChannel || !activeLiveSession || !currentUser) return;
+      if (!activeLiveChannel || !activeLiveSession || !currentUser || !item) return;
+      const authorUid =
+        item.originalAuthorUid ||
+        (item.liveAuthor === "partner" ? activeLiveSession.partnerProfile?.id : currentUser.id);
+      const payloadItem = { ...item, originalAuthorUid: authorUid };
       activeLiveChannel.send({
         type: "broadcast",
         event: "mold_add",
-        payload: { senderId: currentUser.id, page, item }
+        payload: { senderId: currentUser.id, page, item: payloadItem }
       });
     },
     emitMoldRemove: (page, moldId) => {
@@ -2030,6 +2059,14 @@
         event: "mold_remove",
         payload: { senderId: currentUser.id, page, moldId }
       });
+    },
+    isPartnerEraseAllowed: () => {
+      if (!activeLiveSession) return true;
+      return activeLiveSession.allowPartnerErase !== false;
+    },
+    setPartnerEraseAllowed: (allowed) => {
+      if (!activeLiveSession) return;
+      activeLiveSession.allowPartnerErase = Boolean(allowed);
     },
     notifyLocalPageChanged: (scoreId, newPage) => {
       if (!activeLiveChannel || !activeLiveSession || !currentUser) return;
@@ -2054,6 +2091,7 @@
   window.jumpToLivePartnerPage = jumpToLivePartnerPage;
   window.requestEndLiveSession = requestEndLiveSession;
   window.resolveLiveSessionRetention = resolveLiveSessionRetention;
+  window.refreshIncomingTransferToast = renderIncomingTransferToast;
 
   window.addEventListener("DOMContentLoaded", () => {
     initCadenzaCloud();

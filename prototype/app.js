@@ -5268,6 +5268,9 @@ function switchMode(mode, opts = {}) {
   } else {
     document.body.classList.remove("mode-concert-active", "concert-immersion");
     syncMonolithicBottomCapsule(false);
+    if (typeof window.refreshIncomingTransferToast === "function") {
+      window.refreshIncomingTransferToast();
+    }
     if (targetView === "library") {
       renderContinueStudyingBanner();
     }
@@ -5325,6 +5328,9 @@ function setPerformanceMode(modeState, opts = {}) {
     if (concertAutoHideTimer) {
       clearTimeout(concertAutoHideTimer);
       concertAutoHideTimer = null;
+    }
+    if (typeof window.refreshIncomingTransferToast === "function") {
+      window.refreshIncomingTransferToast();
     }
   }
 
@@ -9308,9 +9314,11 @@ function createEditorialMoldElement(item, pageOffset = 0) {
       window.CadenzaLiveSession &&
         window.CadenzaLiveSession.isActiveForScore?.(activeScore?.id)
     );
-    if (liveActive && item.liveAuthor === "partner") {
-      if (typeof showPilotBanner === "function") {
-        showPilotBanner("Durante Anotaciones en vivo solo puedes borrar tus propias marcas.", { duration: 3200 });
+    const allowPartnerErase =
+      !liveActive || window.CadenzaLiveSession.isPartnerEraseAllowed?.() !== false;
+    if (liveActive && item.liveAuthor === "partner" && !allowPartnerErase) {
+      if (typeof showCadenzaToast === "function") {
+        showCadenzaToast("El borrado de marcas de otros está desactivado en esta sesión.", { duration: 3000 });
       }
       return;
     }
@@ -9488,11 +9496,51 @@ function applyStudySnapshot(snap, pageOffset = activeAnnotationOffset) {
   if (!snap) return;
   const targetOffset = typeof snap.pageOffset === "number" ? snap.pageOffset : pageOffset;
   const key = getStudyPageKey(targetOffset);
-  studyPageStrokes[key] = JSON.parse(JSON.stringify(snap.strokes || []));
-  studyPageMoldItems[key] = JSON.parse(JSON.stringify(snap.molds || []));
+
+  const prevStrokes = Array.isArray(studyPageStrokes[key]) ? studyPageStrokes[key] : [];
+  const prevMolds = Array.isArray(studyPageMoldItems[key]) ? studyPageMoldItems[key] : [];
+  const nextStrokes = JSON.parse(JSON.stringify(snap.strokes || []));
+  const nextMolds = JSON.parse(JSON.stringify(snap.molds || []));
+
+  studyPageStrokes[key] = nextStrokes;
+  studyPageMoldItems[key] = nextMolds;
   redrawStudyCanvas();
   renderMoldLayer();
   saveStudyAnnotationsForCurrentPage();
+
+  // Sincronizar Deshacer/Rehacer en tiempo real durante Anotaciones en vivo
+  const liveActive = Boolean(
+    window.CadenzaLiveSession &&
+      window.CadenzaLiveSession.isActiveForScore?.(activeScore?.id)
+  );
+  if (liveActive) {
+    const targetPage = Math.max(1, (pageNum || 1) + (targetOffset || 0));
+    const prevStrokeIds = new Set(prevStrokes.map((s) => s && s.id).filter(Boolean));
+    const nextStrokeIds = new Set(nextStrokes.map((s) => s && s.id).filter(Boolean));
+    prevStrokes.forEach((s) => {
+      if (s && s.id && !nextStrokeIds.has(s.id)) {
+        window.CadenzaLiveSession.emitStrokeRemove?.(targetPage, s.id);
+      }
+    });
+    nextStrokes.forEach((s) => {
+      if (s && s.id && !prevStrokeIds.has(s.id)) {
+        window.CadenzaLiveSession.emitStrokeAdd?.(targetPage, s);
+      }
+    });
+
+    const prevMoldIds = new Set(prevMolds.map((m) => m && m.id).filter(Boolean));
+    const nextMoldIds = new Set(nextMolds.map((m) => m && m.id).filter(Boolean));
+    prevMolds.forEach((m) => {
+      if (m && m.id && !nextMoldIds.has(m.id)) {
+        window.CadenzaLiveSession.emitMoldRemove?.(targetPage, m.id);
+      }
+    });
+    nextMolds.forEach((m) => {
+      if (m && m.id && !prevMoldIds.has(m.id)) {
+        window.CadenzaLiveSession.emitMoldAdd?.(targetPage, m);
+      }
+    });
+  }
 }
 
 function undoStudyAction() {
@@ -10201,11 +10249,14 @@ function eraseSegmentOnPage(fromPt, toPt, pageOffset = activeAnnotationOffset) {
     window.CadenzaLiveSession &&
       window.CadenzaLiveSession.isActiveForScore?.(activeScore?.id)
   );
+  const allowPartnerErase =
+    !liveActive || window.CadenzaLiveSession.isPartnerEraseAllowed?.() !== false;
   const targetPage = Math.max(1, (pageNum || 1) + (pageOffset || 0));
 
   let strokesChanged = false;
   let moldsChanged = false;
   const removedStrokeIds = [];
+  const addedSplitStrokes = [];
 
   // 1. Borrado de trazos (detección exacta por segmento + barrido continuo + recorte limpio)
   const list = studyPageStrokes[key];
@@ -10220,7 +10271,7 @@ function eraseSegmentOnPage(fromPt, toPt, pageOffset = activeAnnotationOffset) {
 
     if (eraserMode === "stroke") {
       const filtered = list.filter((stroke) => {
-        if (liveActive && stroke.liveAuthor === "partner") return true;
+        if (liveActive && stroke.liveAuthor === "partner" && !allowPartnerErase) return true;
         if (eraserOnlyMarker && stroke.tool !== "marker") return true;
         const scaled = getScaledStrokeForViewport(stroke, pdfRect);
         const pts = scaled.points || [];
@@ -10266,7 +10317,7 @@ function eraseSegmentOnPage(fromPt, toPt, pageOffset = activeAnnotationOffset) {
     } else {
       const nextList = [];
       for (const stroke of list) {
-        if (liveActive && stroke.liveAuthor === "partner") {
+        if (liveActive && stroke.liveAuthor === "partner" && !allowPartnerErase) {
           nextList.push(stroke);
           continue;
         }
@@ -10316,7 +10367,7 @@ function eraseSegmentOnPage(fromPt, toPt, pageOffset = activeAnnotationOffset) {
             strokeTouched = true;
             strokesChanged = true;
             if (currentSeg.length > 1) {
-              nextList.push({
+              const splitPart = {
                 ...scaled,
                 id: `${stroke.id}-${nextList.length}`,
                 refX: pdfRect.x,
@@ -10324,7 +10375,9 @@ function eraseSegmentOnPage(fromPt, toPt, pageOffset = activeAnnotationOffset) {
                 refW: pdfRect.w,
                 refH: pdfRect.h,
                 points: currentSeg
-              });
+              };
+              nextList.push(splitPart);
+              if (liveActive) addedSplitStrokes.push(splitPart);
             }
             currentSeg = [];
           } else {
@@ -10336,7 +10389,7 @@ function eraseSegmentOnPage(fromPt, toPt, pageOffset = activeAnnotationOffset) {
         } else {
           if (stroke.id) removedStrokeIds.push(stroke.id);
           if (currentSeg.length > 1) {
-            nextList.push({
+            const splitPart = {
               ...scaled,
               id: `${stroke.id}-${nextList.length}`,
               refX: pdfRect.x,
@@ -10344,7 +10397,9 @@ function eraseSegmentOnPage(fromPt, toPt, pageOffset = activeAnnotationOffset) {
               refW: pdfRect.w,
               refH: pdfRect.h,
               points: currentSeg
-            });
+            };
+            nextList.push(splitPart);
+            if (liveActive) addedSplitStrokes.push(splitPart);
           }
         }
       }
@@ -10359,7 +10414,7 @@ function eraseSegmentOnPage(fromPt, toPt, pageOffset = activeAnnotationOffset) {
       const { canvas, moldLayer } = getFolioElements(pageOffset);
       const cRect = canvas?.getBoundingClientRect();
       const kept = molds.filter((item) => {
-        if (liveActive && item.liveAuthor === "partner") return true;
+        if (liveActive && item.liveAuthor === "partner" && !allowPartnerErase) return true;
         let box = null;
         if (moldLayer && cRect) {
           const el = moldLayer.querySelector(`.mold-item[data-mold-id="${item.id}"]`);
@@ -10405,6 +10460,9 @@ function eraseSegmentOnPage(fromPt, toPt, pageOffset = activeAnnotationOffset) {
 
   if (liveActive && removedStrokeIds.length > 0) {
     removedStrokeIds.forEach((sid) => window.CadenzaLiveSession.emitStrokeRemove(targetPage, sid));
+  }
+  if (liveActive && addedSplitStrokes.length > 0) {
+    addedSplitStrokes.forEach((seg) => window.CadenzaLiveSession.emitStrokeAdd(targetPage, seg));
   }
 
   if (strokesChanged) redrawSingleFolioCanvas(pageOffset);
@@ -11785,7 +11843,36 @@ function addMoldBadge(x, y, text, color, pageOffset = activeAnnotationOffset, op
 }
 
 function confirmClearStudyLayer() {
+  const liveActive = Boolean(
+    window.CadenzaLiveSession &&
+      window.CadenzaLiveSession.isActiveForScore?.(activeScore?.id)
+  );
   pushStudyUndoSnapshot();
+  if (liveActive) {
+    // En Anotaciones en vivo: "Limpiar página" limpia solo tus marcas para proteger las del compañero
+    const key = getStudyPageKey();
+    const targetPage = Math.max(1, (pageNum || 1) + (activeAnnotationOffset || 0));
+    const prevStrokes = Array.isArray(studyPageStrokes[key]) ? studyPageStrokes[key] : [];
+    const prevMolds = Array.isArray(studyPageMoldItems[key]) ? studyPageMoldItems[key] : [];
+    const removedStrokes = prevStrokes.filter((s) => s && s.liveAuthor !== "partner");
+    const removedMolds = prevMolds.filter((m) => m && m.liveAuthor !== "partner");
+    studyPageStrokes[key] = prevStrokes.filter((s) => s && s.liveAuthor === "partner");
+    studyPageMoldItems[key] = prevMolds.filter((m) => m && m.liveAuthor === "partner");
+    dismissSmartInkBox();
+    redrawStudyCanvas();
+    renderMoldLayer();
+    saveStudyAnnotationsForCurrentPage();
+    removedStrokes.forEach((s) => s.id && window.CadenzaLiveSession.emitStrokeRemove?.(targetPage, s.id));
+    removedMolds.forEach((m) => m.id && window.CadenzaLiveSession.emitMoldRemove?.(targetPage, m.id));
+    showCadenzaToast("Tus anotaciones de esta página limpiadas", {
+      actionLabel: "Deshacer",
+      onAction: () => {
+        undoStudyAction();
+        showCadenzaToast("Tus anotaciones restauradas", { duration: 2400 });
+      }
+    });
+    return;
+  }
   clearStudyLayer();
   saveStudyAnnotationsForCurrentPage();
   showCadenzaToast("Anotaciones de esta página limpiadas", {
