@@ -26,13 +26,16 @@
   let incomingTransfersChannel = null;
   const senderProfileCache = new Map();
 
-  // Estado de Fase 3: Anotaciones en vivo (Realtime Broadcast + Presence)
+  // Estado de Fase 3 + Fase 2 Multiusuario: Anotaciones en vivo (Realtime Broadcast + Presence)
   const LIVE_HOST_COLOR = "#2c4a6e"; // Azul Prusia editorial
   const LIVE_GUEST_COLOR = "#9e3b33"; // Burdeos / Terracota editorial
+  const LIVE_PARTICIPANT_PALETTE = ["#9e3b33", "#2e6b4e", "#b5741d", "#6b3fa0", "#c05a3c", "#3b6e8c"];
+  let selectedLiveInviteRole = "editor"; // 'editor' | 'viewer'
   let liveInviteQueue = [];
   let liveInviteBusy = false;
   let liveInvitesChannel = null;
-  let activeLiveSession = null; // { id, role, scoreId, scoreTitle, filePath, myColor, partnerColor, partnerProfile, partnerOnline, partnerPage, prevInkColor }
+  let liveParticipantsChannel = null;
+  let activeLiveSession = null;
   let activeLiveChannel = null;
   let pendingLiveRetentionSession = null;
   // Buffers ligeros para streaming incremental de trazos en tiempo real (~45 ms)
@@ -572,6 +575,12 @@
     wrap.classList.remove("hidden");
   }
 
+  function setLiveInviteRole(role) {
+    selectedLiveInviteRole = role === "viewer" ? "viewer" : "editor";
+    document.getElementById("btnLiveRoleEditor")?.classList.toggle("active", selectedLiveInviteRole === "editor");
+    document.getElementById("btnLiveRoleViewer")?.classList.toggle("active", selectedLiveInviteRole === "viewer");
+  }
+
   function openShareToUserView(actionKey = "send") {
     activeShareCloudAction = actionKey === "live" ? "live" : "send";
     resolvedRecipientProfile = null;
@@ -580,16 +589,34 @@
     const submitBtn = document.getElementById("btnPdfShareSendNow");
     const inp = document.getElementById("pdfShareRecipientInput");
     const userAnnWrap = document.getElementById("pdfShareUserAnnToggleWrap");
+    const roleWrap = document.getElementById("pdfShareLiveRoleWrap");
+    const isAddingToActiveHostSession =
+      activeShareCloudAction === "live" && activeLiveSession && activeLiveSession.role === "host";
 
     if (titleEl) {
       titleEl.textContent =
-        activeShareCloudAction === "live" ? "Anotaciones en vivo" : "Enviar a usuario";
+        activeShareCloudAction === "live"
+          ? isAddingToActiveHostSession
+            ? "Invitar a la sala en vivo"
+            : "Anotaciones en vivo"
+          : "Enviar a usuario";
     }
     if (userAnnWrap) {
       userAnnWrap.classList.toggle("hidden", activeShareCloudAction === "live");
     }
+    if (roleWrap) {
+      roleWrap.classList.toggle("hidden", activeShareCloudAction !== "live");
+    }
+    if (activeShareCloudAction === "live") {
+      setLiveInviteRole(selectedLiveInviteRole || "editor");
+    }
     if (submitBtn) {
-      submitBtn.textContent = activeShareCloudAction === "live" ? "Invitar a sesión" : "Enviar";
+      submitBtn.textContent =
+        activeShareCloudAction === "live"
+          ? isAddingToActiveHostSession
+            ? "Sumar a la sala"
+            : "Invitar a sesión"
+          : "Enviar";
       submitBtn.disabled = true;
     }
     if (inp) inp.value = "";
@@ -794,7 +821,11 @@
       }
 
       if (activeShareCloudAction === "live") {
-        await startLiveSessionAsHost(targetScore, resolvedRecipientProfile);
+        if (activeLiveSession && activeLiveSession.role === "host") {
+          await inviteAdditionalParticipantToActiveSession(resolvedRecipientProfile, selectedLiveInviteRole);
+        } else {
+          await startLiveSessionAsHost(targetScore, resolvedRecipientProfile, selectedLiveInviteRole);
+        }
         return;
       }
 
@@ -1171,34 +1202,214 @@
     } catch (_) {}
   }
 
+  function syncLiveViewerModeUI() {
+    const isViewer = Boolean(activeLiveSession && activeLiveSession.permission === "viewer");
+    document.body.classList.toggle("live-viewer-mode", isViewer);
+    if (isViewer && typeof toggleToolRailCollapse === "function") {
+      toggleToolRailCollapse(false);
+    }
+  }
+
+  function renderLiveParticipantsList() {
+    const listEl = document.getElementById("cadenzaLiveParticipantsList");
+    if (!listEl || !activeLiveSession) return;
+    const isHost = activeLiveSession.role === "host";
+    const entries = Array.isArray(activeLiveSession.participants) ? activeLiveSession.participants : [];
+
+    const rows = [
+      {
+        uid: currentUser?.id || "me",
+        username: currentProfile?.username || "tú",
+        color: activeLiveSession.myColor,
+        role: activeLiveSession.role,
+        permission: activeLiveSession.permission || "editor",
+        page: typeof pageNum === "number" ? pageNum : 1,
+        isSelf: true
+      },
+      ...entries.filter((p) => p && p.uid !== currentUser?.id)
+    ];
+
+    listEl.innerHTML = rows
+      .map((p) => {
+        const handle = p.isSelf ? `@${p.username} (Tú)` : `@${p.username || "músico"}`;
+        const roleLabel =
+          p.role === "host"
+            ? "Anfitrión"
+            : p.permission === "viewer"
+            ? "👁 Espectador"
+            : "✎ Editor";
+        const toggleBtn =
+          isHost && !p.isSelf
+            ? `<button type="button" class="cadenza-live-role-toggle-btn" onclick="toggleParticipantRoleInLive('${p.uid}')">${
+                p.permission === "viewer" ? "Dar edición" : "Solo ver"
+              }</button>`
+            : "";
+        return `
+          <div class="cadenza-live-part-row">
+            <div class="cadenza-live-part-id">
+              <span class="cadenza-live-part-dot" style="background:${p.color || LIVE_GUEST_COLOR}"></span>
+              <div style="min-width:0">
+                <div class="cadenza-live-part-name">${handle}</div>
+                <div class="cadenza-live-part-meta">${roleLabel} · Pág. ${p.page || 1}</div>
+              </div>
+            </div>
+            ${toggleBtn}
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function toggleLiveParticipantsPopover(forceState) {
+    if (forceState && typeof forceState.stopPropagation === "function") {
+      forceState.stopPropagation();
+    }
+    const pop = document.getElementById("cadenzaLiveParticipantsPopover");
+    if (!pop || !activeLiveSession) return;
+    const shouldOpen =
+      typeof forceState === "boolean" ? forceState : pop.classList.contains("hidden");
+    pop.classList.toggle("hidden", !shouldOpen);
+    if (shouldOpen) renderLiveParticipantsList();
+  }
+
+  function toggleLiveFollowHost() {
+    if (!activeLiveSession || activeLiveSession.role === "host") return;
+    activeLiveSession.followHostPage = !activeLiveSession.followHostPage;
+    renderLiveSessionPill();
+    if (activeLiveSession.followHostPage && activeLiveSession.hostPage) {
+      if (typeof pageNum !== "undefined" && typeof renderActiveScorePage === "function") {
+        pageNum = Math.max(1, Number(activeLiveSession.hostPage) || 1);
+        renderActiveScorePage();
+      }
+    }
+    if (typeof showCadenzaToast === "function") {
+      showCadenzaToast(
+        activeLiveSession.followHostPage
+          ? "Siguiendo la página del anfitrión"
+          : "Navegación de página independiente",
+        { duration: 2400 }
+      );
+    }
+  }
+
+  function openInviteMoreToLiveSession(e) {
+    if (e) e.stopPropagation();
+    if (!activeLiveSession || activeLiveSession.role !== "host") return;
+    toggleLiveParticipantsPopover(false);
+    const anchor = document.getElementById("btnLiveInviteMore");
+    if (typeof openSharePdfPopover === "function") {
+      openSharePdfPopover(null, activeLiveSession.scoreId, anchor?.getBoundingClientRect() || null, "below");
+      openShareToUserView("live");
+    }
+  }
+
+  async function toggleParticipantRoleInLive(targetUserId) {
+    if (!activeLiveSession || activeLiveSession.role !== "host" || !targetUserId) return;
+    const list = Array.isArray(activeLiveSession.participants) ? activeLiveSession.participants : [];
+    const target = list.find((p) => p.uid === targetUserId);
+    if (!target) return;
+    const nextPerm = target.permission === "viewer" ? "editor" : "viewer";
+    target.permission = nextPerm;
+    renderLiveParticipantsList();
+
+    const sb = getSupabaseClient();
+    if (sb) {
+      sb.from("live_session_participants")
+        .update({ role: nextPerm })
+        .eq("session_id", activeLiveSession.id)
+        .eq("user_id", targetUserId)
+        .then(() => {})
+        .catch(() => {});
+    }
+    if (activeLiveChannel) {
+      activeLiveChannel.send({
+        type: "broadcast",
+        event: "role_change",
+        payload: { senderId: currentUser?.id, targetUserId, newPermission: nextPerm }
+      });
+    }
+    if (typeof showCadenzaToast === "function") {
+      showCadenzaToast(
+        `@${target.username || "usuario"} ahora es ${nextPerm === "viewer" ? "Espectador" : "Editor"}`,
+        { duration: 2600 }
+      );
+    }
+  }
+
   function renderLiveSessionPill() {
     const pill = document.getElementById("cadenzaLivePill");
     if (!pill) return;
     if (!activeLiveSession) {
       pill.classList.add("hidden");
+      document.getElementById("cadenzaLiveParticipantsPopover")?.classList.add("hidden");
+      syncLiveViewerModeUI();
       return;
     }
 
+    syncLiveViewerModeUI();
+
     const dot = document.getElementById("cadenzaLivePillDot");
     const textEl = document.getElementById("cadenzaLivePillText");
-    const mySw = document.getElementById("cadenzaLiveMySwatch");
-    const partnerSw = document.getElementById("cadenzaLivePartnerSwatch");
-    const partnerHandle = activeLiveSession.partnerProfile?.username
-      ? `@${activeLiveSession.partnerProfile.username}`
-      : "compañero";
+    const legendEl = document.getElementById("cadenzaLiveLegend");
+    const followBtn = document.getElementById("btnLiveFollowHost");
+    const inviteBtn = document.getElementById("btnLiveInviteMore");
+    const endBtn = document.getElementById("btnLiveEndSession");
 
-    if (dot) dot.classList.toggle("is-waiting", !activeLiveSession.partnerOnline);
+    const remoteList = (activeLiveSession.participants || []).filter((p) => p && p.uid !== currentUser?.id);
+    const totalOnline = 1 + remoteList.length;
+    const isHost = activeLiveSession.role === "host";
+    const isViewer = activeLiveSession.permission === "viewer";
+
+    if (dot) dot.classList.toggle("is-waiting", remoteList.length === 0);
     if (textEl) {
-      if (activeLiveSession.partnerOnline) {
-        const pPage = activeLiveSession.partnerPage || 1;
-        textEl.textContent = `${partnerHandle} · Pág. ${pPage}`;
-      } else {
+      if (isViewer) {
+        textEl.textContent =
+          remoteList.length > 0
+            ? `👁 Espectador · ${totalOnline} en sala`
+            : "👁 Espectador · Conectando…";
+      } else if (remoteList.length === 0) {
+        const partnerHandle = activeLiveSession.partnerProfile?.username
+          ? `@${activeLiveSession.partnerProfile.username}`
+          : "invitados";
         textEl.textContent = `Esperando a ${partnerHandle}…`;
+      } else if (remoteList.length === 1) {
+        const p = remoteList[0];
+        textEl.textContent = `@${p.username || "compañero"} · Pág. ${p.page || 1}`;
+      } else {
+        textEl.textContent = `En vivo · ${totalOnline} músicos`;
       }
     }
-    if (mySw) mySw.style.background = activeLiveSession.myColor;
-    if (partnerSw) partnerSw.style.background = activeLiveSession.partnerColor;
+
+    if (legendEl) {
+      const swatches = [
+        { color: activeLiveSession.myColor, title: "Tu color" },
+        ...remoteList.slice(0, 4).map((p) => ({
+          color: p.color || LIVE_GUEST_COLOR,
+          title: `@${p.username || "músico"}`
+        }))
+      ];
+      legendEl.innerHTML = swatches
+        .map((s) => `<span class="cadenza-live-swatch" style="background:${s.color}" title="${s.title}"></span>`)
+        .join("");
+    }
+
+    if (followBtn) {
+      followBtn.classList.toggle("hidden", isHost);
+      followBtn.classList.toggle("active", Boolean(activeLiveSession.followHostPage));
+      followBtn.textContent = activeLiveSession.followHostPage ? "✓ Siguiendo" : "Seguir pág.";
+    }
+    if (inviteBtn) {
+      inviteBtn.classList.toggle("hidden", !isHost);
+    }
+    if (endBtn) {
+      endBtn.textContent = isHost ? "Finalizar" : "Salir";
+    }
+
     pill.classList.remove("hidden");
+    const pop = document.getElementById("cadenzaLiveParticipantsPopover");
+    if (pop && !pop.classList.contains("hidden")) {
+      renderLiveParticipantsList();
+    }
   }
 
   function clearRemoteLiveStrokeBuffer(strokeId = null) {
@@ -1423,8 +1634,55 @@
 
     ch.on("broadcast", { event: "page_change" }, ({ payload }) => {
       if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
-      activeLiveSession.partnerPage = Math.max(1, Number(payload.page) || 1);
+      const nextP = Math.max(1, Number(payload.page) || 1);
+      activeLiveSession.partnerPage = nextP;
+      if (Array.isArray(activeLiveSession.participants)) {
+        const entry = activeLiveSession.participants.find((p) => p.uid === payload.senderId);
+        if (entry) entry.page = nextP;
+      }
+      if (payload.isHost) {
+        activeLiveSession.hostPage = nextP;
+        if (activeLiveSession.role !== "host" && activeLiveSession.followHostPage) {
+          if (typeof pageNum !== "undefined" && pageNum !== nextP && typeof renderActiveScorePage === "function") {
+            pageNum = nextP;
+            renderActiveScorePage();
+          }
+        }
+      }
       renderLiveSessionPill();
+    });
+
+    ch.on("broadcast", { event: "role_change" }, ({ payload }) => {
+      if (!activeLiveSession || !payload) return;
+      if (payload.targetUserId === currentUser?.id) {
+        const nextPerm = payload.newPermission === "viewer" ? "viewer" : "editor";
+        activeLiveSession.permission = nextPerm;
+        if (nextPerm === "viewer") {
+          activeLiveSession.followHostPage = true;
+        }
+        syncLiveViewerModeUI();
+        renderLiveSessionPill();
+        ch.track({
+          uid: currentUser.id,
+          username: currentProfile?.username || "",
+          role: activeLiveSession.role,
+          permission: activeLiveSession.permission,
+          color: activeLiveSession.myColor,
+          page: typeof pageNum !== "undefined" ? pageNum : 1
+        }).catch(() => {});
+        if (typeof showCadenzaToast === "function") {
+          showCadenzaToast(
+            nextPerm === "viewer"
+              ? "El anfitrión activó tu Modo Espectador (solo lectura)"
+              : "El anfitrión te dio permiso de edición",
+            { icon: nextPerm === "viewer" ? "👁" : "✎", duration: 3600 }
+          );
+        }
+      } else if (Array.isArray(activeLiveSession.participants)) {
+        const target = activeLiveSession.participants.find((p) => p.uid === payload.targetUserId);
+        if (target) target.permission = payload.newPermission === "viewer" ? "viewer" : "editor";
+        renderLiveSessionPill();
+      }
     });
 
     ch.on("broadcast", { event: "sync_request" }, ({ payload }) => {
@@ -1464,21 +1722,41 @@
     ch.on("presence", { event: "sync" }, () => {
       if (!activeLiveSession) return;
       const state = ch.presenceState();
-      const partnerId = activeLiveSession.partnerProfile?.id;
-      const partnerEntries = partnerId ? state[partnerId] : null;
-      const isOnline = Array.isArray(partnerEntries) && partnerEntries.length > 0;
-      const wasOnline = activeLiveSession.partnerOnline;
-      activeLiveSession.partnerOnline = isOnline;
-      if (isOnline && partnerEntries[0]?.page) {
-        activeLiveSession.partnerPage = Number(partnerEntries[0].page) || 1;
+      const prevIds = new Set((activeLiveSession.participants || []).map((p) => p.uid));
+      const nextParticipants = [];
+
+      Object.keys(state).forEach((key) => {
+        const entries = state[key];
+        if (!Array.isArray(entries) || entries.length === 0) return;
+        const meta = entries[0] || {};
+        const uid = meta.uid || key;
+        if (uid === currentUser?.id) return;
+        const item = {
+          uid,
+          username: meta.username || "músico",
+          role: meta.role || "guest",
+          permission: meta.permission || "editor",
+          color: meta.color || activeLiveSession.partnerColor || LIVE_GUEST_COLOR,
+          page: Number(meta.page) || 1
+        };
+        nextParticipants.push(item);
+        if (item.role === "host") {
+          activeLiveSession.hostPage = item.page;
+        }
+      });
+
+      const newlyJoined = nextParticipants.filter((p) => !prevIds.has(p.uid));
+      activeLiveSession.participants = nextParticipants;
+      activeLiveSession.partnerOnline = nextParticipants.length > 0;
+      if (nextParticipants.length > 0) {
+        activeLiveSession.partnerPage = nextParticipants[0].page || 1;
       }
       renderLiveSessionPill();
 
-      if (isOnline && !wasOnline && typeof showPilotBanner === "function") {
-        const pHandle = activeLiveSession.partnerProfile?.username
-          ? `@${activeLiveSession.partnerProfile.username}`
-          : "Tu compañero";
-        showPilotBanner(`● ${pHandle} se unió a Anotaciones en vivo.`, { duration: 4000 });
+      if (newlyJoined.length > 0 && typeof showCadenzaToast === "function") {
+        const joined = newlyJoined[0];
+        const roleTag = joined.permission === "viewer" ? " (Espectador)" : "";
+        showCadenzaToast(`@${joined.username}${roleTag} se unió a la sesión`, { icon: "●", duration: 3200 });
       }
     });
 
@@ -1488,6 +1766,9 @@
           await ch.track({
             uid: currentUser.id,
             username: currentProfile?.username || "",
+            role: activeLiveSession.role || "guest",
+            permission: activeLiveSession.permission || "editor",
+            color: activeLiveSession.myColor || LIVE_HOST_COLOR,
             page: typeof pageNum !== "undefined" ? pageNum : 1
           });
           ch.send({
@@ -1503,7 +1784,42 @@
     renderLiveSessionPill();
   }
 
-  async function startLiveSessionAsHost(targetScore, recipientProfile) {
+  async function inviteAdditionalParticipantToActiveSession(recipientProfile, role = "editor") {
+    const sb = getSupabaseClient();
+    if (!sb || !currentUser || !activeLiveSession || activeLiveSession.role !== "host" || !recipientProfile) {
+      return;
+    }
+    const perm = role === "viewer" ? "viewer" : "editor";
+    const idx = Number(activeLiveSession.invitedCount || 1);
+    const assignedColor = LIVE_PARTICIPANT_PALETTE[idx % LIVE_PARTICIPANT_PALETTE.length];
+
+    setShareLookupFeedback("Enviando invitación a la sala...");
+    const { error } = await sb.from("live_session_participants").upsert(
+      {
+        session_id: activeLiveSession.id,
+        host_id: currentUser.id,
+        user_id: recipientProfile.id,
+        role: perm,
+        color: assignedColor,
+        status: "invited"
+      },
+      { onConflict: "session_id,user_id" }
+    );
+    if (error) {
+      throw new Error(error.message || "No se pudo invitar a este usuario.");
+    }
+    activeLiveSession.invitedCount = idx + 1;
+    rememberCadenzaContact(recipientProfile);
+    if (typeof closeSharePdfPopover === "function") closeSharePdfPopover();
+    if (typeof showCadenzaToast === "function") {
+      showCadenzaToast(
+        `Invitación enviada a @${recipientProfile.username} (${perm === "viewer" ? "Espectador" : "Editor"})`,
+        { icon: perm === "viewer" ? "👁" : "✎", duration: 3600 }
+      );
+    }
+  }
+
+  async function startLiveSessionAsHost(targetScore, recipientProfile, guestRole = "editor") {
     const sb = getSupabaseClient();
     if (!sb || !currentUser || !targetScore || !recipientProfile) return;
 
@@ -1512,6 +1828,8 @@
       return;
     }
 
+    const perm = guestRole === "viewer" ? "viewer" : "editor";
+    const firstGuestColor = LIVE_PARTICIPANT_PALETTE[0] || LIVE_GUEST_COLOR;
     setShareLookupFeedback("Preparando sesión en vivo...");
 
     const pdfBytes =
@@ -1564,6 +1882,22 @@
       throw new Error(insertErr?.message || "No se pudo crear la invitación en vivo.");
     }
 
+    // Registrar también al primer invitado en live_session_participants con su rol (editor/viewer)
+    await sb
+      .from("live_session_participants")
+      .upsert(
+        {
+          session_id: created.id,
+          host_id: currentUser.id,
+          user_id: recipientProfile.id,
+          role: perm,
+          color: firstGuestColor,
+          status: "invited"
+        },
+        { onConflict: "session_id,user_id" }
+      )
+      .catch(() => {});
+
     rememberCadenzaContact(recipientProfile);
     if (typeof closeSharePdfPopover === "function") closeSharePdfPopover();
 
@@ -1571,14 +1905,19 @@
     activeLiveSession = {
       id: created.id,
       role: "host",
+      permission: "editor",
       scoreId: Number(targetScore.id),
       scoreTitle: created.score_title,
       filePath: created.file_path,
       myColor: created.host_color || LIVE_HOST_COLOR,
-      partnerColor: created.guest_color || LIVE_GUEST_COLOR,
+      partnerColor: firstGuestColor,
       partnerProfile: recipientProfile,
       partnerOnline: false,
       partnerPage: 1,
+      hostPage: typeof pageNum === "number" ? pageNum : 1,
+      followHostPage: false,
+      participants: [],
+      invitedCount: 1,
       prevInkColor: prevColor
     };
 
@@ -1589,18 +1928,52 @@
     }
 
     connectActiveLiveChannel(activeLiveSession);
-    if (typeof showPilotBanner === "function") {
-      showPilotBanner(`● Invitación enviada a @${recipientProfile.username}. Ya puedes anotar en vivo.`);
+    if (typeof showCadenzaToast === "function") {
+      showCadenzaToast(
+        `Invitación enviada a @${recipientProfile.username} (${perm === "viewer" ? "Espectador" : "Editor"})`,
+        { icon: "●", duration: 4000 }
+      );
     }
   }
 
-  async function enqueueLiveInvite(row) {
-    if (!row || !row.id || row.status !== "invited") return;
+  async function enqueueLiveInvite(row, participantMeta = null) {
+    if (!row || !row.id) return;
+    if (row.status === "ended" || row.status === "declined") return;
     if (activeLiveSession && activeLiveSession.id === row.id) return;
-    if (liveInviteQueue.some((i) => i.id === row.id)) return;
+    const existing = liveInviteQueue.find((i) => i.id === row.id);
+    if (existing) {
+      if (participantMeta) {
+        existing._participantId = participantMeta.id || existing._participantId;
+        existing._participantRole = participantMeta.role || existing._participantRole || "editor";
+        existing._participantColor = participantMeta.color || existing._participantColor;
+        renderLiveInviteToast();
+      }
+      return;
+    }
     const host = await resolveSenderProfile(row.host_id);
-    liveInviteQueue.push({ ...row, _host: host });
+    liveInviteQueue.push({
+      ...row,
+      _host: host,
+      _participantId: participantMeta?.id || null,
+      _participantRole: participantMeta?.role || "editor",
+      _participantColor: participantMeta?.color || row.guest_color || LIVE_GUEST_COLOR
+    });
     renderLiveInviteToast();
+  }
+
+  async function enqueueLiveInviteFromParticipantRow(partRow) {
+    const sb = getSupabaseClient();
+    if (!sb || !partRow || partRow.status !== "invited" || !partRow.session_id) return;
+    try {
+      const { data: sessionRow, error } = await sb
+        .from("live_sessions")
+        .select("*")
+        .eq("id", partRow.session_id)
+        .single();
+      if (!error && sessionRow) {
+        await enqueueLiveInvite(sessionRow, partRow);
+      }
+    } catch (_) {}
   }
 
   async function fetchPendingLiveInvites() {
@@ -1608,6 +1981,22 @@
     if (!sb || !currentUser) return;
     try {
       const thirtyMinAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      // 1. Invitaciones multiusuario desde live_session_participants
+      const { data: partRows } = await sb
+        .from("live_session_participants")
+        .select("*")
+        .eq("user_id", currentUser.id)
+        .eq("status", "invited")
+        .gte("created_at", thirtyMinAgo)
+        .order("created_at", { ascending: false })
+        .limit(8);
+      if (Array.isArray(partRows)) {
+        for (const pr of partRows) {
+          await enqueueLiveInviteFromParticipantRow(pr);
+        }
+      }
+
+      // 2. Retrocompatibilidad con live_sessions directas
       const { data, error } = await sb
         .from("live_sessions")
         .select("*")
@@ -1646,6 +2035,24 @@
         }
       )
       .subscribe();
+
+    liveParticipantsChannel = sb
+      .channel(`cadenza-live-part-invites-${currentUser.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "live_session_participants",
+          filter: `user_id=eq.${currentUser.id}`
+        },
+        (payload) => {
+          if (payload?.new) {
+            enqueueLiveInviteFromParticipantRow(payload.new);
+          }
+        }
+      )
+      .subscribe();
   }
 
   function stopLiveInvitesSubscription() {
@@ -1655,7 +2062,13 @@
         sb.removeChannel(liveInvitesChannel);
       } catch (_) {}
     }
+    if (sb && liveParticipantsChannel) {
+      try {
+        sb.removeChannel(liveParticipantsChannel);
+      } catch (_) {}
+    }
     liveInvitesChannel = null;
+    liveParticipantsChannel = null;
   }
 
   function renderLiveInviteToast() {
@@ -1681,7 +2094,8 @@
         typeof formatStorageBytes === "function" && item.file_size
           ? ` · ${formatStorageBytes(item.file_size)}`
           : "";
-      metaEl.textContent = `«${item.score_title}»${sizeStr}`;
+      const roleBadge = item._participantRole === "viewer" ? " · 👁 Espectador" : " · ✎ Editor";
+      metaEl.textContent = `«${item.score_title}»${roleBadge}${sizeStr}`;
     }
     if (acceptBtn) {
       acceptBtn.disabled = liveInviteBusy;
@@ -1762,31 +2176,50 @@
       if (typeof refreshDynamicLibraryFilters === "function") refreshDynamicLibraryFilters();
       if (typeof renderLibrary === "function") renderLibrary();
 
-      await sb.from("live_sessions").update({ status: "active" }).eq("id", item.id);
+      await sb.from("live_sessions").update({ status: "active" }).eq("id", item.id).catch(() => {});
+      if (item._participantId) {
+        await sb
+          .from("live_session_participants")
+          .update({ status: "joined" })
+          .eq("id", item._participantId)
+          .catch(() => {});
+      }
       liveInviteQueue.shift();
 
+      const myPerm = item._participantRole === "viewer" ? "viewer" : "editor";
       const prevColor = typeof inkColor !== "undefined" ? inkColor : "#1b1c1f";
       activeLiveSession = {
         id: item.id,
         role: "guest",
+        permission: myPerm,
+        participantId: item._participantId || null,
         scoreId: newId,
         scoreTitle: item.score_title,
         filePath: item.file_path,
-        myColor: item.guest_color || LIVE_GUEST_COLOR,
+        myColor: item._participantColor || item.guest_color || LIVE_GUEST_COLOR,
         partnerColor: item.host_color || LIVE_HOST_COLOR,
         partnerProfile: item._host || { id: item.host_id, username: "anfitrión" },
         partnerOnline: true,
         partnerPage: 1,
+        hostPage: 1,
+        followHostPage: myPerm === "viewer",
+        participants: [],
         prevInkColor: prevColor
       };
 
-      applyLiveInkColor(activeLiveSession.myColor);
+      if (myPerm !== "viewer") {
+        applyLiveInkColor(activeLiveSession.myColor);
+      }
+      syncLiveViewerModeUI();
 
       if (typeof openScoreById === "function") {
         await openScoreById(newId, "study", 1);
       }
 
       connectActiveLiveChannel(activeLiveSession);
+      if (myPerm === "viewer" && typeof showCadenzaToast === "function") {
+        showCadenzaToast("Unido en Modo Espectador · Siguiendo la página del anfitrión", { icon: "👁", duration: 4000 });
+      }
     } catch (err) {
       if (typeof showPilotBanner === "function") {
         showPilotBanner(err?.message || "No se pudo unir a Anotaciones en vivo.", { duration: 7500 });
@@ -1880,8 +2313,9 @@
     if (!activeLiveSession) return;
     const sb = getSupabaseClient();
     const sess = activeLiveSession;
+    const isHost = sess.role === "host";
 
-    if (activeLiveChannel) {
+    if (isHost && activeLiveChannel) {
       try {
         await activeLiveChannel.send({
           type: "broadcast",
@@ -1892,17 +2326,25 @@
     }
 
     if (sb) {
-      sb.from("live_sessions")
-        .update({ status: "ended", ended_at: new Date().toISOString() })
-        .eq("id", sess.id)
-        .then(() => {})
-        .catch(() => {});
-      if (sess.filePath) {
-        sb.storage.from(STORAGE_BUCKET).remove([sess.filePath]).catch(() => {});
+      if (isHost) {
+        sb.from("live_sessions")
+          .update({ status: "ended", ended_at: new Date().toISOString() })
+          .eq("id", sess.id)
+          .then(() => {})
+          .catch(() => {});
+        if (sess.filePath) {
+          sb.storage.from(STORAGE_BUCKET).remove([sess.filePath]).catch(() => {});
+        }
+      } else if (sess.participantId) {
+        sb.from("live_session_participants")
+          .update({ status: "left" })
+          .eq("id", sess.participantId)
+          .then(() => {})
+          .catch(() => {});
       }
     }
 
-    openLiveSessionEndModal("", sess);
+    openLiveSessionEndModal(isHost ? "" : "Saliste de la sesión en vivo. Elige qué anotaciones conservar:", sess);
   }
 
   function resolveLiveSessionRetention(mode = "both") {
@@ -2068,18 +2510,28 @@
       if (!activeLiveSession) return;
       activeLiveSession.allowPartnerErase = Boolean(allowed);
     },
+    isViewerForScore: (scoreId) => {
+      if (!activeLiveSession) return false;
+      if (Number(activeLiveSession.scoreId) !== Number(scoreId)) return false;
+      return activeLiveSession.permission === "viewer";
+    },
     notifyLocalPageChanged: (scoreId, newPage) => {
       if (!activeLiveChannel || !activeLiveSession || !currentUser) return;
       if (Number(activeLiveSession.scoreId) !== Number(scoreId)) return;
+      const isHost = activeLiveSession.role === "host";
+      if (isHost) activeLiveSession.hostPage = newPage;
       activeLiveChannel.send({
         type: "broadcast",
         event: "page_change",
-        payload: { senderId: currentUser.id, page: newPage }
+        payload: { senderId: currentUser.id, page: newPage, isHost }
       });
       activeLiveChannel
         .track({
           uid: currentUser.id,
           username: currentProfile?.username || "",
+          role: activeLiveSession.role || "guest",
+          permission: activeLiveSession.permission || "editor",
+          color: activeLiveSession.myColor || LIVE_HOST_COLOR,
           page: newPage
         })
         .catch(() => {});
@@ -2092,6 +2544,11 @@
   window.requestEndLiveSession = requestEndLiveSession;
   window.resolveLiveSessionRetention = resolveLiveSessionRetention;
   window.refreshIncomingTransferToast = renderIncomingTransferToast;
+  window.setLiveInviteRole = setLiveInviteRole;
+  window.toggleLiveParticipantsPopover = toggleLiveParticipantsPopover;
+  window.toggleLiveFollowHost = toggleLiveFollowHost;
+  window.openInviteMoreToLiveSession = openInviteMoreToLiveSession;
+  window.toggleParticipantRoleInLive = toggleParticipantRoleInLive;
 
   window.addEventListener("DOMContentLoaded", () => {
     initCadenzaCloud();

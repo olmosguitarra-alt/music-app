@@ -8797,6 +8797,7 @@ function togglePerformerContext(ctxName, e) {
 }
 
 function isWritingAllowed() {
+  if (window.CadenzaLiveSession?.isViewerForScore?.(activeScore?.id)) return false;
   const performer = document.getElementById("mode-performer");
   if (!performer) return false;
   if (performer.classList.contains("rail-open-drawing")) return true;
@@ -9884,6 +9885,12 @@ function toggleToolRailCollapse(forceOpen) {
   if (!rail) return;
 
   const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : rail.classList.contains("rail-collapsed");
+  if (shouldOpen && window.CadenzaLiveSession?.isViewerForScore?.(activeScore?.id)) {
+    if (typeof showCadenzaToast === "function") {
+      showCadenzaToast("Estás en Modo Espectador (solo lectura)", { icon: "👁", duration: 2600 });
+    }
+    return;
+  }
   rail.classList.toggle("rail-collapsed", !shouldOpen);
   if (btn) btn.classList.toggle("active", shouldOpen);
   if (performer) performer.classList.toggle("rail-open-drawing", shouldOpen);
