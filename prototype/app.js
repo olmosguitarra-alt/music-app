@@ -5603,88 +5603,77 @@ function runThemeGpuTransition(kind, applyChange, opts = {}) {
   }
 }
 
+function toggleQuickThemeMode(originEvent) {
+  const isDark = document.body.classList.contains("theme-dark");
+  setThemeMode(isDark ? "light" : "dark", originEvent, true);
+}
+
 function setThemeMode(mode, originEvent = null, persist = true) {
   const normalized = mode === "dark" ? "dark" : "light";
   const alreadyActive =
     (normalized === "dark" && document.body.classList.contains("theme-dark")) ||
     (normalized === "light" && document.body.classList.contains("theme-light"));
 
-  const apply = () => {
-    document.body.classList.remove("theme-light", "theme-dark");
-    document.body.classList.add(normalized === "dark" ? "theme-dark" : "theme-light");
-    document.body.dataset.theme = normalized;
+  document.body.classList.remove("theme-light", "theme-dark");
+  document.body.classList.add(normalized === "dark" ? "theme-dark" : "theme-light");
+  document.body.dataset.theme = normalized;
 
-    const sw = document.getElementById("themeModeSwitch");
-    if (sw) sw.dataset.activeMode = normalized;
+  const sw = document.getElementById("themeModeSwitch");
+  if (sw) sw.dataset.activeMode = normalized;
 
-    const mobileQuickDark = document.getElementById("mobileQuickDarkToggle");
-    if (mobileQuickDark) mobileQuickDark.checked = normalized === "dark";
+  const quickBtn = document.getElementById("btnQuickThemeToggle");
+  if (quickBtn) {
+    quickBtn.classList.toggle("is-dark", normalized === "dark");
+    quickBtn.setAttribute("aria-pressed", normalized === "dark" ? "true" : "false");
+    quickBtn.title = normalized === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
+  }
 
-    document.querySelectorAll(".theme-mode-btn").forEach((btn) => {
-      const isActive = btn.dataset.themeMode === normalized;
-      btn.classList.toggle("active", isActive);
-      btn.setAttribute("aria-checked", isActive ? "true" : "false");
-    });
+  const mobileQuickDark = document.getElementById("mobileQuickDarkToggle");
+  if (mobileQuickDark) mobileQuickDark.checked = normalized === "dark";
 
-    if (persist) {
-      try { localStorage.setItem(CADENZA_THEME_MODE_STORAGE_KEY, normalized); } catch (_) {}
-      if (typeof window.syncAppearancePrefsToCloud === "function") window.syncAppearancePrefsToCloud();
-    }
-    syncMetaThemeColor();
-    syncSettingsCategorySummaries();
-  };
+  document.querySelectorAll(".theme-mode-btn").forEach((btn) => {
+    const isActive = btn.dataset.themeMode === normalized;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-checked", isActive ? "true" : "false");
+  });
 
   if (persist && !alreadyActive && originEvent) {
-    const activePal = CADENZA_PALETTES.find((p) => document.body.classList.contains(p)) || "palette-atelier";
-    const bgSet = CADENZA_THEME_META_COLORS[activePal] || CADENZA_THEME_META_COLORS["palette-atelier"];
-    const accSet = CADENZA_PALETTE_ACCENTS[activePal] || CADENZA_PALETTE_ACCENTS["palette-atelier"];
-    runThemeGpuTransition("mode", apply, {
-      isDarkTarget: normalized === "dark",
-      targetBg: normalized === "dark" ? bgSet.dark : bgSet.light,
-      targetAccent: normalized === "dark" ? accSet.dark : accSet.light,
-      origin: originEvent,
-    });
-  } else {
-    apply();
+    playThemeTextureSound("mode", normalized === "dark");
   }
+
+  if (persist) {
+    try { localStorage.setItem(CADENZA_THEME_MODE_STORAGE_KEY, normalized); } catch (_) {}
+    if (typeof window.syncAppearancePrefsToCloud === "function") window.syncAppearancePrefsToCloud();
+  }
+  syncMetaThemeColor();
+  syncSettingsCategorySummaries();
 }
 
 function setPalette(paletteClass, btn, labelText, persist = true, originEvent = null) {
   const safePalette = CADENZA_PALETTES.includes(paletteClass) ? paletteClass : "palette-atelier";
   const alreadyActive = document.body.classList.contains(safePalette);
 
-  const apply = () => {
-    document.body.classList.remove(
-      "palette-luthier", "palette-henle", "palette-linen", "palette-velvet", "palette-cadenza",
-      "palette-atelier", "palette-terracotta", "palette-nocturne", "palette-sage"
-    );
-    document.body.classList.add(safePalette);
-    document.querySelectorAll(".palette-opt").forEach((c) => {
-      c.classList.toggle("active", btn ? c === btn : c.dataset.palette === safePalette);
-    });
-    const lbl = document.getElementById("paletteTriggerLabel");
-    if (lbl && labelText) lbl.textContent = labelText;
-    if (persist) {
-      try { localStorage.setItem(CADENZA_PALETTE_STORAGE_KEY, safePalette); } catch (_) {}
-      if (typeof window.syncAppearancePrefsToCloud === "function") window.syncAppearancePrefsToCloud();
-    }
-    syncMetaThemeColor();
-    syncSettingsCategorySummaries();
-  };
+  document.body.classList.remove(
+    "palette-luthier", "palette-henle", "palette-linen", "palette-velvet", "palette-cadenza",
+    "palette-atelier", "palette-terracotta", "palette-nocturne", "palette-sage"
+  );
+  document.body.classList.add(safePalette);
+  document.querySelectorAll(".palette-opt").forEach((c) => {
+    c.classList.toggle("active", btn ? c === btn : c.dataset.palette === safePalette);
+  });
+  const lbl = document.getElementById("paletteTriggerLabel");
+  if (lbl && labelText) lbl.textContent = labelText;
 
   if (persist && !alreadyActive && (originEvent || btn)) {
-    const isDark = document.body.classList.contains("theme-dark");
-    const bgSet = CADENZA_THEME_META_COLORS[safePalette] || CADENZA_THEME_META_COLORS["palette-atelier"];
-    const accSet = CADENZA_PALETTE_ACCENTS[safePalette] || CADENZA_PALETTE_ACCENTS["palette-atelier"];
-    runThemeGpuTransition("palette", apply, {
-      isDarkTarget: isDark,
-      targetBg: isDark ? bgSet.dark : bgSet.light,
-      targetAccent: isDark ? accSet.dark : accSet.light,
-      origin: originEvent || btn,
-    });
-  } else {
-    apply();
+    playThemeTextureSound("palette", document.body.classList.contains("theme-dark"));
   }
+
+  if (persist) {
+    try { localStorage.setItem(CADENZA_PALETTE_STORAGE_KEY, safePalette); } catch (_) {}
+    if (typeof window.syncAppearancePrefsToCloud === "function") window.syncAppearancePrefsToCloud();
+  }
+  syncMetaThemeColor();
+  syncSettingsCategorySummaries();
 }
 
 function setPdfPaperMode(mode, persist = true) {
@@ -12527,20 +12516,17 @@ function updateLayoutButtonIcon() {
   const btnEl = document.getElementById("btnPerformerLayout");
   const lbl = document.getElementById("pageModeLabel");
   const mode = layouts[layoutIdx] || "1 Pág";
+  const isTwoPages = mode === "2 Págs";
   if (lbl) lbl.textContent = mode;
 
-  const svgs = {
-    "1 Pág": `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg>`,
-    "2 Págs": `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="8.5" height="16" rx="1.5"/><rect x="13" y="4" width="8.5" height="16" rx="1.5"/></svg>`
-  };
   const titles = {
     "1 Pág": "Vista: 1 Página",
     "2 Págs": "Vista: 2 Páginas"
   };
 
+  if (iconEl) iconEl.classList.toggle("is-two-pages", isTwoPages);
   const concertIconEl = document.getElementById("concertLayoutIcon");
-  if (iconEl) iconEl.innerHTML = svgs[mode] || svgs["1 Pág"];
-  if (concertIconEl) concertIconEl.innerHTML = svgs[mode] || svgs["1 Pág"];
+  if (concertIconEl) concertIconEl.classList.toggle("is-two-pages", isTwoPages);
   if (btnEl) {
     btnEl.title = titles[mode] || "Cambiar vista de página";
     btnEl.setAttribute("aria-label", btnEl.title);
@@ -13050,8 +13036,15 @@ function pauseYouTubeIfHidden() {
 function syncRefAudioPlayButtonsUI(isPlaying) {
   const btn = document.getElementById("btnRefAudioPlay");
   const simpleBtn = document.getElementById("btnRefAudioSimplePlay");
-  if (btn) btn.textContent = isPlaying ? "❚❚" : "▶";
-  if (simpleBtn) simpleBtn.textContent = isPlaying ? "❚❚" : "▶";
+  const active = Boolean(isPlaying);
+  if (btn) {
+    btn.classList.toggle("is-playing", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  }
+  if (simpleBtn) {
+    simpleBtn.classList.toggle("is-playing", active);
+    simpleBtn.setAttribute("aria-pressed", active ? "true" : "false");
+  }
 }
 
 function syncRefAudioPanelsVisibility() {
@@ -15707,8 +15700,12 @@ function toggleMetronomePlay() {
       rehearsalSessionInterval = null;
     }
     recordCompletedRehearsalSession();
-    if (btn) btn.textContent = "▶ Iniciar";
-    if (simpleBtn) simpleBtn.textContent = "▶";
+    if (btn) {
+      btn.classList.remove("is-playing");
+      const lbl = btn.querySelector(".cz-mp-label");
+      if (lbl) lbl.textContent = "Iniciar";
+    }
+    if (simpleBtn) simpleBtn.classList.remove("is-playing");
     if (chip) chip.classList.remove("active");
     if (timerPill) timerPill.classList.remove("is-running");
     syncMetroTrainerLiveStatus();
@@ -15742,8 +15739,12 @@ function toggleMetronomePlay() {
   runMetronomeScheduler();
   metroLookaheadTimer = setInterval(runMetronomeScheduler, 25);
 
-  if (btn) btn.textContent = "■ Detener";
-  if (simpleBtn) simpleBtn.textContent = "■";
+  if (btn) {
+    btn.classList.add("is-playing");
+    const lbl = btn.querySelector(".cz-mp-label");
+    if (lbl) lbl.textContent = "Detener";
+  }
+  if (simpleBtn) simpleBtn.classList.add("is-playing");
   if (chip) chip.classList.add("active");
 }
 
