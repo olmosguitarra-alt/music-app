@@ -22346,6 +22346,59 @@ body.live-viewer-mode #mode-performer.is-study-mode #fountainPenAnchor {
   display: none !important;
 }
 
+/* V181 — Cabecera ultra-discreta en Vista Simple/Micro y botón cuadrado fino */
+#performerListenPopover .study-audio-compact-btn {
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+  flex: 0 0 22px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 1px solid var(--drawer-card-border, var(--glass-border)) !important;
+  background: var(--control-surface, rgba(128, 128, 128, 0.1)) !important;
+  color: var(--text-secondary) !important;
+  cursor: pointer;
+}
+
+#performerListenPopover .study-audio-compact-btn .v-ico {
+  width: 11px !important;
+  height: 11px !important;
+  stroke-width: 1.75 !important;
+}
+
+#performerListenPopover .study-audio-compact-btn:hover {
+  border-color: var(--accent) !important;
+  color: var(--text-primary) !important;
+}
+
+#mode-performer #performerListenPopover.perf-listen-popover.is-compact-mode.has-yt-player {
+  width: 232px !important;
+  padding: 6px 7px 7px !important;
+  gap: 5px !important;
+  border-radius: 14px !important;
+}
+
+#performerListenPopover.is-compact-mode .study-audio-head {
+  min-height: 20px !important;
+  padding: 0 1px !important;
+  margin: 0 !important;
+}
+
+#performerListenPopover.is-compact-mode .study-audio-title {
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  opacity: 0.72;
+}
+
+#performerListenPopover.is-compact-mode .study-audio-drag-grip {
+  font-size: 10px !important;
+  opacity: 0.6;
+}
+
 #performerListenPopover.is-compact-mode.has-yt-player #refExternalIframeSlot,
 #performerListenPopover.is-compact-mode.has-yt-player #refExternalIframeSlot iframe,
 #performerListenPopover.is-compact-mode.has-yt-player .cadenza-yt-mount {

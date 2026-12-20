@@ -5273,6 +5273,9 @@ function switchMode(mode, opts = {}) {
     if (typeof stopReferenceAudioPlayback === "function") {
       stopReferenceAudioPlayback();
     }
+    if (typeof closePerformerListenPopover === "function") {
+      closePerformerListenPopover({ force: true });
+    }
     document.body.classList.remove("mode-concert-active", "concert-immersion");
     syncMonolithicBottomCapsule(false);
     if (typeof window.refreshIncomingTransferToast === "function") {
@@ -5324,6 +5327,7 @@ function setPerformanceMode(modeState, opts = {}) {
       stopReferenceAudioPlayback();
     }
     // Zero-Chrome Start: iniciar Concierto directamente limpio
+    closePerformerListenPopover({ force: true });
     document.body.classList.add("concert-immersion");
     if (concertAutoHideTimer) {
       clearTimeout(concertAutoHideTimer);
@@ -5333,7 +5337,7 @@ function setPerformanceMode(modeState, opts = {}) {
     document.getElementById("brushPopover")?.classList.add("hidden");
     document.getElementById("stampPopover")?.classList.add("hidden");
     document.getElementById("metronomePopover")?.classList.add("hidden");
-    document.getElementById("performerListenPopover")?.classList.add("hidden");
+    closePerformerListenPopover();
     document.getElementById("bookmarksPopover")?.classList.add("hidden");
     closeTunerPopoverAndStop();
   } else {
@@ -8702,7 +8706,11 @@ function closePerformerMorePopover() {
   }
 }
 
-function closePerformerListenPopover() {
+function closePerformerListenPopover(opts = {}) {
+  // En modo video de YouTube: solo se cierra al pulsar el botón de Audio de estudio (o forzado al salir de Modo Estudio)
+  if (typeof refYtActive !== "undefined" && refYtActive && !opts.force) {
+    return;
+  }
   document.getElementById("performerListenPopover")?.classList.add("hidden");
   if (typeof pauseYouTubeIfHidden === "function") pauseYouTubeIfHidden();
   if (activePerformerContext === "listen") {
@@ -9778,7 +9786,7 @@ function toggleBookmarksPopover(e) {
   if (willShow) {
     document.getElementById("layoutOptionsPopover")?.classList.add("hidden");
     document.getElementById("metronomePopover")?.classList.add("hidden");
-    document.getElementById("performerListenPopover")?.classList.add("hidden");
+    closePerformerListenPopover();
     closeTunerPopoverAndStop();
     renderBookmarksPopover();
     pop.classList.remove("hidden");
@@ -12011,7 +12019,7 @@ function toggleLayoutOptionsPopover(e) {
   document.getElementById("bookmarksPopover")?.classList.add("hidden");
   document.getElementById("metronomePopover")?.classList.add("hidden");
   document.getElementById("tunerPopover")?.classList.add("hidden");
-  document.getElementById("performerListenPopover")?.classList.add("hidden");
+  closePerformerListenPopover();
   if (willOpen) {
     renderLayoutOptionsPopover();
     pop.classList.remove("hidden");
@@ -12198,7 +12206,7 @@ function setStudyImmersion(active) {
     document.getElementById("brushPopover")?.classList.add("hidden");
     document.getElementById("stampPopover")?.classList.add("hidden");
     document.getElementById("metronomePopover")?.classList.add("hidden");
-    document.getElementById("performerListenPopover")?.classList.add("hidden");
+    closePerformerListenPopover();
     document.getElementById("bookmarksPopover")?.classList.add("hidden");
     document.getElementById("layoutOptionsPopover")?.classList.add("hidden");
     if (typeof closeTunerPopoverAndStop === "function") closeTunerPopoverAndStop();
@@ -12218,6 +12226,9 @@ function hasOpenPerformerOverlay() {
     "bachChatWindow"
   ];
   return ids.some((id) => {
+    if (id === "performerListenPopover" && typeof refYtActive !== "undefined" && refYtActive) {
+      return false;
+    }
     const el = document.getElementById(id);
     return el && !el.classList.contains("hidden");
   });
@@ -14588,7 +14599,7 @@ function renderMetronomeBeatsStrip() {
 function toggleMetronomePopover(e) {
   if (e) e.stopPropagation();
   closeTunerPopoverAndStop();
-  document.getElementById("performerListenPopover")?.classList.add("hidden");
+  closePerformerListenPopover();
   document.getElementById("bookmarksPopover")?.classList.add("hidden");
   syncListenChipActiveState();
   syncRehearsalContextBanner();
@@ -15617,7 +15628,7 @@ function cycleTunerInstrument() {
 function toggleTunerPopover(e) {
   if (e) e.stopPropagation();
   document.getElementById("metronomePopover")?.classList.add("hidden");
-  document.getElementById("performerListenPopover")?.classList.add("hidden");
+  closePerformerListenPopover();
   document.getElementById("bookmarksPopover")?.classList.add("hidden");
   syncListenChipActiveState();
   const pop = document.getElementById("tunerPopover");
