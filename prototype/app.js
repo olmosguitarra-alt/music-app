@@ -15442,16 +15442,20 @@ function initMetronomePopover() {
 }
 
 // ==========================================================================
-// AFINADOR TIPO PINZA MINIMALISTA (FENDER / DONNER CLIP-ON + AUTOCORRELACIÓN)
+// V182: AFINADOR PROFESIONAL DE ALTA PRECISIÓN (YIN + AGUJA CONTINUA + CUERDAS)
 // ==========================================================================
-const TUNER_STORAGE_KEY = "cadenza_clip_tuner_settings_v1";
+const TUNER_STORAGE_KEY = "cadenza_clip_tuner_settings_v2";
 
-// Ciclos de instrumentos con sus cuerdas estándar (en números MIDI) y SVG lineal minimalista
 const TUNER_INSTRUMENTS = [
+  {
+    id: "chromatic",
+    name: "Cromático",
+    strings: [],
+    svg: `<svg viewBox="0 0 24 24"><path d="M3 12h3l2.2-6 3.6 12 2.8-8 2.2 2H21"/></svg>`
+  },
   {
     id: "guitar",
     name: "Guitarra",
-    // 6E (E2=40), 5A (A2=45), 4D (D3=50), 3G (G3=55), 2B (B3=59), 1E (E4=64)
     strings: [
       { label: "6ª", midi: 40 },
       { label: "5ª", midi: 45 },
@@ -15460,59 +15464,50 @@ const TUNER_INSTRUMENTS = [
       { label: "2ª", midi: 59 },
       { label: "1ª", midi: 64 }
     ],
-    // Silueta lineal elegante de guitarra clásica (cuerpo en 8, boca circular, mástil y clavijero)
     svg: `<svg viewBox="0 0 24 24"><path d="M9.5 10.5c-2 0-3.3 1.4-3.3 3.2 0 1 .5 1.9 1.2 2.4-1.3.7-2.2 2-2.2 3.6 0 2.3 2 3.8 4.8 3.8s4.8-1.5 4.8-3.8c0-1.6-.9-2.9-2.2-3.6.7-.5 1.2-1.4 1.2-2.4 0-1.8-1.3-3.2-3.3-3.2h-1z"/><circle cx="10" cy="14.2" r="1.4"/><line x1="8.6" y1="19.8" x2="11.4" y2="19.8"/><path d="M10 10.5V3.5"/><rect x="8.8" y="1.5" width="2.4" height="2" rx="0.6"/></svg>`
   },
   {
     id: "violin",
     name: "Violín",
-    // 4G (G3=55), 3D (D4=62), 2A (A4=69), 1E (E5=76)
     strings: [
       { label: "4ª", midi: 55 },
       { label: "3ª", midi: 62 },
       { label: "2ª", midi: 69 },
       { label: "1ª", midi: 76 }
     ],
-    // Silueta lineal de violín con efes (f-holes) y voluta superior
     svg: `<svg viewBox="0 0 24 24"><path d="M9.6 10c-1.8.2-3 1.5-3 3 0 1 .6 1.8 1.5 2.3-1.4.6-2.3 1.9-2.3 3.4 0 2.1 1.8 3.6 4.2 3.6s4.2-1.5 4.2-3.6c0-1.5-.9-2.8-2.3-3.4.9-.5 1.5-1.3 1.5-2.3 0-1.5-1.2-2.8-3-3h-.8z"/><path d="M8.3 15.8c.4.8.4 1.8 0 2.6"/><path d="M11.7 15.8c-.4.8-.4 1.8 0 2.6"/><path d="M10 10V3.2"/><circle cx="10" cy="2.1" r="1.1"/><line x1="16.5" y1="3" x2="19.5" y2="21"/></svg>`
-  },
-  {
-    id: "cello",
-    name: "Chelo",
-    // 4C (C2=36), 3G (G2=43), 2D (D3=50), 1A (A3=57)
-    strings: [
-      { label: "4ª", midi: 36 },
-      { label: "3ª", midi: 43 },
-      { label: "2ª", midi: 50 },
-      { label: "1ª", midi: 57 }
-    ],
-    // Silueta lineal de violonchelo con pica inferior (endpin) y efes
-    svg: `<svg viewBox="0 0 24 24"><path d="M11.5 8.5c-2 .2-3.2 1.4-3.2 2.8 0 .9.5 1.7 1.3 2.2-1.4.6-2.3 1.8-2.3 3.3 0 2 1.9 3.4 4.7 3.4s4.7-1.4 4.7-3.4c0-1.5-.9-2.7-2.3-3.3.8-.5 1.3-1.3 1.3-2.2 0-1.4-1.2-2.6-3.2-2.8h-1z"/><path d="M10.2 14c.3.7.3 1.6 0 2.3"/><path d="M13.8 14c-.3.7-.3 1.6 0 2.3"/><path d="M12 8.5V2.8"/><circle cx="12" cy="1.8" r="0.9"/><line x1="12" y1="20.2" x2="12" y2="23"/><line x1="10.8" y1="23" x2="13.2" y2="23"/></svg>`
   },
   {
     id: "viola",
     name: "Viola",
-    // 4C (C3=48), 3G (G3=55), 2D (D4=62), 1A (A4=69)
     strings: [
       { label: "4ª", midi: 48 },
       { label: "3ª", midi: 55 },
       { label: "2ª", midi: 62 },
       { label: "1ª", midi: 69 }
     ],
-    // Silueta lineal de viola (caja más ancha con cordal trapezoidal y arco cruzado)
     svg: `<svg viewBox="0 0 24 24"><path d="M11.4 9.5c-2.1.2-3.4 1.5-3.4 3.1 0 1 .6 1.8 1.5 2.4-1.5.6-2.5 1.9-2.5 3.5 0 2.2 2.1 3.7 5 3.7s5-1.5 5-3.7c0-1.6-1-2.9-2.5-3.5.9-.6 1.5-1.4 1.5-2.4 0-1.6-1.3-2.9-3.4-3.1h-1.2z"/><path d="M9.8 15.2c.4.8.4 1.8 0 2.6"/><path d="M14.2 15.2c-.4.8-.4 1.8 0 2.6"/><path d="M12 9.5V2.8"/><rect x="11" y="1.4" width="2" height="1.5" rx="0.5"/><path d="M11.2 20.5l.8-2.3.8 2.3"/></svg>`
+  },
+  {
+    id: "cello",
+    name: "Chelo",
+    strings: [
+      { label: "4ª", midi: 36 },
+      { label: "3ª", midi: 43 },
+      { label: "2ª", midi: 50 },
+      { label: "1ª", midi: 57 }
+    ],
+    svg: `<svg viewBox="0 0 24 24"><path d="M11.5 8.5c-2 .2-3.2 1.4-3.2 2.8 0 .9.5 1.7 1.3 2.2-1.4.6-2.3 1.8-2.3 3.3 0 2 1.9 3.4 4.7 3.4s4.7-1.4 4.7-3.4c0-1.5-.9-2.7-2.3-3.3.8-.5 1.3-1.3 1.3-2.2 0-1.4-1.2-2.6-3.2-2.8h-1z"/><path d="M10.2 14c.3.7.3 1.6 0 2.3"/><path d="M13.8 14c-.3.7-.3 1.6 0 2.3"/><path d="M12 8.5V2.8"/><circle cx="12" cy="1.8" r="0.9"/><line x1="12" y1="20.2" x2="12" y2="23"/><line x1="10.8" y1="23" x2="13.2" y2="23"/></svg>`
   },
   {
     id: "bass",
     name: "Bajo",
-    // 4E (E1=28), 3A (A1=33), 2D (D2=38), 1G (G2=43)
     strings: [
       { label: "4ª", midi: 28 },
       { label: "3ª", midi: 33 },
       { label: "2ª", midi: 38 },
       { label: "1ª", midi: 43 }
     ],
-    // Silueta lineal de bajo (hombros asimétricos / caída de contrabajo-bajo y clavijero de 4 clavijas)
     svg: `<svg viewBox="0 0 24 24"><path d="M12 10.2c-2.2.4-3.6 2-3.6 3.7 0 1 .5 1.8 1.2 2.3-1.3.7-2.1 1.9-2.1 3.4 0 2 1.9 3.4 4.5 3.4s4.5-1.4 4.5-3.4c0-1.5-.8-2.7-2.1-3.4.7-.5 1.2-1.3 1.2-2.3 0-1.7-1.4-3.3-3.6-3.7z"/><path d="M12 10.2V3.2"/><rect x="10.7" y="1.4" width="2.6" height="2" rx="0.5"/><line x1="9.6" y1="2.1" x2="10.7" y2="2.1"/><line x1="13.3" y1="2.1" x2="14.4" y2="2.1"/><circle cx="12" cy="15.8" r="1.2"/></svg>`
   }
 ];
@@ -15532,45 +15527,157 @@ const CHROMATIC_NOTE_NAMES = [
   { letter: "B", acc: "" }
 ];
 
+const SOLFEGE_NOTE_NAMES = [
+  { letter: "Do", acc: "" },
+  { letter: "Do", acc: "♯" },
+  { letter: "Re", acc: "" },
+  { letter: "Re", acc: "♯" },
+  { letter: "Mi", acc: "" },
+  { letter: "Fa", acc: "" },
+  { letter: "Fa", acc: "♯" },
+  { letter: "Sol", acc: "" },
+  { letter: "Sol", acc: "♯" },
+  { letter: "La", acc: "" },
+  { letter: "La", acc: "♯" },
+  { letter: "Si", acc: "" }
+];
+
+const TUNER_TRANSPOSE_OPTIONS = [
+  { id: "C", label: "C", semis: 0 },
+  { id: "Bb", label: "B♭", semis: 2 },
+  { id: "Eb", label: "E♭", semis: 9 },
+  { id: "F", label: "F", semis: 7 }
+];
+
 let tunerInstIndex = 0;
+let tunerNotation = "anglo"; // "anglo" | "latin"
+let tunerTransposeIndex = 0;
 let tunerMicStream = null;
+let tunerMicSource = null;
+let tunerHpFilter = null;
+let tunerLpFilter = null;
 let tunerAnalyser = null;
 let tunerTimeBuffer = null;
+let tunerYinBuffer = null;
 let tunerRafId = null;
 let tunerListening = false;
+let tunerSignalActive = false;
 let tunerSmoothedFreq = 0;
 let tunerHarmonicOsc = null;
+let tunerSubHarmonicOsc = null;
+let tunerToneMasterGain = null;
+let tunerActiveToneMidi = null;
+let tunerActiveToneLabel = "";
 let tunerRecentFreqBuffer = [];
 let tunerStableMidi = null;
 let tunerSmoothedCents = 0;
-let tunerDisplayedLedPos = 0;
-let tunerLastUiRenderTime = 0;
-let tunerHoldUntilTime = 0;
+let tunerNeedleCents = 0;
+let tunerLastDetectTime = 0;
+let tunerLastTextRenderTime = 0;
+let tunerLastSignalTime = 0;
+let tunerInTuneSince = 0;
+let tunerTunedStrings = new Set();
+
+function getTunerNoteParts(midi) {
+  const transpose = TUNER_TRANSPOSE_OPTIONS[tunerTransposeIndex] || TUNER_TRANSPOSE_OPTIONS[0];
+  const displayMidi = midi + transpose.semis;
+  const noteIndex = ((displayMidi % 12) + 12) % 12;
+  const octave = Math.floor(displayMidi / 12) - 1;
+  const table = tunerNotation === "latin" ? SOLFEGE_NOTE_NAMES : CHROMATIC_NOTE_NAMES;
+  const obj = table[noteIndex];
+  return { letter: obj.letter, acc: obj.acc, octave };
+}
+
+function getMidiFrequency(midi) {
+  return tunerHz * Math.pow(2, (midi - 69) / 12);
+}
+
+function setTunerMicDotState(state, title) {
+  const dot = document.getElementById("tunerMicDot");
+  if (!dot) return;
+  dot.classList.remove("is-live", "is-tone", "is-error");
+  if (state === "live") dot.classList.add("is-live");
+  else if (state === "tone") dot.classList.add("is-tone");
+  else if (state === "error") dot.classList.add("is-error");
+  if (title) dot.title = title;
+}
 
 function initClipTuner() {
   try {
-    const raw = localStorage.getItem(TUNER_STORAGE_KEY);
+    const raw = localStorage.getItem(TUNER_STORAGE_KEY) || localStorage.getItem("cadenza_clip_tuner_settings_v1");
     if (raw) {
       const saved = JSON.parse(raw);
-      if (saved.hz && saved.hz >= 410 && saved.hz <= 450) {
+      if (saved.hz && saved.hz >= 415 && saved.hz <= 466) {
         tunerHz = saved.hz;
       }
-      if (typeof saved.instIndex === "number" && saved.instIndex >= 0 && saved.instIndex < TUNER_INSTRUMENTS.length) {
+      if (saved.instId) {
+        const idx = TUNER_INSTRUMENTS.findIndex((i) => i.id === saved.instId);
+        if (idx >= 0) tunerInstIndex = idx;
+      } else if (typeof saved.instIndex === "number" && saved.instIndex >= 0 && saved.instIndex < TUNER_INSTRUMENTS.length) {
         tunerInstIndex = saved.instIndex;
+      }
+      if (saved.notation === "latin" || saved.notation === "anglo") {
+        tunerNotation = saved.notation;
+      }
+      if (saved.transposeId) {
+        const tIdx = TUNER_TRANSPOSE_OPTIONS.findIndex((t) => t.id === saved.transposeId);
+        if (tIdx >= 0) tunerTransposeIndex = tIdx;
       }
     }
   } catch (_) {}
   updateTunerHzUI();
+  updateTunerToolbarChips();
   renderTunerInstrumentIcon();
+  renderTunerStringsRow();
+  bindFloatingPopoverDrag("tunerPopover", "tunerPopoverHeader", ".tuner-drag-grip");
 }
 
 function saveClipTunerSettings() {
   try {
+    const inst = TUNER_INSTRUMENTS[tunerInstIndex] || TUNER_INSTRUMENTS[0];
+    const tr = TUNER_TRANSPOSE_OPTIONS[tunerTransposeIndex] || TUNER_TRANSPOSE_OPTIONS[0];
     localStorage.setItem(TUNER_STORAGE_KEY, JSON.stringify({
       hz: tunerHz,
-      instIndex: tunerInstIndex
+      instId: inst.id,
+      notation: tunerNotation,
+      transposeId: tr.id
     }));
   } catch (_) {}
+}
+
+function updateTunerToolbarChips() {
+  const notBtn = document.getElementById("btnTunerNotation");
+  const trBtn = document.getElementById("btnTunerTranspose");
+  if (notBtn) {
+    notBtn.textContent = tunerNotation === "latin" ? "Do" : "ABC";
+    notBtn.classList.toggle("is-active", tunerNotation === "latin");
+    notBtn.title = tunerNotation === "latin" ? "Notación latina (Do Re Mi) — toca para cambiar a C D E" : "Notación inglesa (C D E) — toca para cambiar a Do Re Mi";
+  }
+  const tr = TUNER_TRANSPOSE_OPTIONS[tunerTransposeIndex] || TUNER_TRANSPOSE_OPTIONS[0];
+  if (trBtn) {
+    trBtn.textContent = tr.label;
+    trBtn.classList.toggle("is-active", tr.semis !== 0);
+    trBtn.title = `Transposición: ${tr.label} (toca para cambiar C / B♭ / E♭ / F)`;
+  }
+}
+
+function toggleTunerNotation() {
+  tunerNotation = tunerNotation === "anglo" ? "latin" : "anglo";
+  updateTunerToolbarChips();
+  renderTunerStringsRow();
+  if (tunerOsc && tunerActiveToneMidi !== null) {
+    showTunerForkVisualFeedback();
+  }
+  saveClipTunerSettings();
+}
+
+function cycleTunerTranspose() {
+  tunerTransposeIndex = (tunerTransposeIndex + 1) % TUNER_TRANSPOSE_OPTIONS.length;
+  updateTunerToolbarChips();
+  if (tunerOsc && tunerActiveToneMidi !== null) {
+    showTunerForkVisualFeedback();
+  }
+  saveClipTunerSettings();
 }
 
 function updateTunerHzUI() {
@@ -15580,14 +15687,18 @@ function updateTunerHzUI() {
   if (hzLbl) hzLbl.textContent = `${tunerHz} Hz`;
   if (chipLbl) chipLbl.textContent = `${tunerHz}`;
   if (centsSub && !tunerListening && !tunerOsc) {
-    centsSub.textContent = `${tunerHz}.0 Hz`;
+    centsSub.textContent = `La = ${tunerHz}.0 Hz`;
   }
-  if (tunerOsc) {
+  if (tunerOsc && tunerActiveToneMidi !== null) {
     const ctx = getPerformerAudioCtx();
+    const targetFreq = getMidiFrequency(tunerActiveToneMidi);
     if (ctx) {
-      tunerOsc.frequency.setValueAtTime(tunerHz, ctx.currentTime);
+      tunerOsc.frequency.setTargetAtTime(targetFreq, ctx.currentTime, 0.015);
       if (tunerHarmonicOsc) {
-        tunerHarmonicOsc.frequency.setValueAtTime(tunerHz * 2, ctx.currentTime);
+        tunerHarmonicOsc.frequency.setTargetAtTime(targetFreq * 2, ctx.currentTime, 0.015);
+      }
+      if (tunerSubHarmonicOsc) {
+        tunerSubHarmonicOsc.frequency.setTargetAtTime(targetFreq * 3, ctx.currentTime, 0.015);
       }
     }
     showTunerForkVisualFeedback();
@@ -15595,7 +15706,7 @@ function updateTunerHzUI() {
 }
 
 function setTunerFreq(hz) {
-  tunerHz = Math.max(410, Math.min(450, Math.round(Number(hz) || 440)));
+  tunerHz = Math.max(415, Math.min(466, Math.round(Number(hz) || 440)));
   updateTunerHzUI();
   saveClipTunerSettings();
 }
@@ -15615,13 +15726,46 @@ function renderTunerInstrumentIcon() {
   const lbl = document.getElementById("tunerInstrumentLabel");
   const btn = document.getElementById("btnTunerInstrument");
   if (wrap) wrap.innerHTML = inst.svg;
-  if (lbl) lbl.textContent = inst.name || "Guitarra";
-  if (btn) btn.title = `Instrumento: ${inst.name}`;
+  if (lbl) lbl.textContent = inst.name || "Cromático";
+  if (btn) btn.title = `Modo: ${inst.name} (toca para cambiar)`;
+}
+
+function renderTunerStringsRow(activeStringLabel = "") {
+  const row = document.getElementById("tunerStringsRow");
+  if (!row) return;
+  const inst = TUNER_INSTRUMENTS[tunerInstIndex] || TUNER_INSTRUMENTS[0];
+  if (!inst.strings || inst.strings.length === 0) {
+    row.classList.add("hidden");
+    row.innerHTML = "";
+    return;
+  }
+  row.classList.remove("hidden");
+  const table = tunerNotation === "latin" ? SOLFEGE_NOTE_NAMES : CHROMATIC_NOTE_NAMES;
+  row.innerHTML = inst.strings.map((s) => {
+    const nIdx = ((s.midi % 12) + 12) % 12;
+    const oct = Math.floor(s.midi / 12) - 1;
+    const noteText = `${table[nIdx].letter}${table[nIdx].acc}`;
+    const isPlaying = Boolean(tunerOsc && tunerActiveToneMidi === s.midi && tunerActiveToneLabel === s.label);
+    const isActive = activeStringLabel && activeStringLabel === s.label;
+    const isTuned = tunerTunedStrings.has(s.label);
+    const classes = [
+      "tuner-string-btn",
+      isPlaying ? "is-playing" : "",
+      isActive ? "is-active" : "",
+      isTuned ? "is-tuned" : ""
+    ].filter(Boolean).join(" ");
+    return `<button type="button" class="${classes}" data-string-label="${s.label}" onclick="toggleTunerStringTone(${s.midi}, '${s.label}')" title="Escuchar cuerda ${s.label} (${noteText}${oct})"><span>${noteText}</span><span class="ts-num">${s.label}</span></button>`;
+  }).join("");
 }
 
 function cycleTunerInstrument() {
   tunerInstIndex = (tunerInstIndex + 1) % TUNER_INSTRUMENTS.length;
+  tunerTunedStrings.clear();
+  if (tunerOsc && tunerActiveToneLabel) {
+    stopTunerForkTone();
+  }
   renderTunerInstrumentIcon();
+  renderTunerStringsRow();
   saveClipTunerSettings();
 }
 
@@ -15638,6 +15782,8 @@ function toggleTunerPopover(e) {
   if (willOpen) {
     pop.classList.remove("hidden");
     document.getElementById("tunerLiveChip")?.classList.add("active");
+    tunerTunedStrings.clear();
+    renderTunerStringsRow();
     startClipTunerListening();
   } else {
     closeTunerPopoverAndStop();
@@ -15649,73 +15795,156 @@ function closeTunerPopoverAndStop() {
   if (pop) pop.classList.add("hidden");
   stopClipTunerListening();
   stopTunerForkTone();
+  tunerTunedStrings.clear();
   document.getElementById("tunerLiveChip")?.classList.remove("active");
   const chipLbl = document.getElementById("tunerChipLabel");
   if (chipLbl) chipLbl.textContent = `${tunerHz}`;
 }
 
-function toggleTunerForkTone() {
-  if (tunerOsc) {
-    stopTunerForkTone();
-    return;
-  }
+function playTunerReferenceTone(midi, stringLabel = "") {
   const ctx = getPerformerAudioCtx();
   if (!ctx) return;
+  if (ctx.state === "suspended") {
+    ctx.resume().catch(() => {});
+  }
+  stopTunerForkTone(true);
+
+  const freq = getMidiFrequency(midi);
+  const now = ctx.currentTime;
+
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(0.0001, now);
+  master.gain.linearRampToValueAtTime(0.18, now + 0.035);
+  master.connect(ctx.destination);
 
   const osc = ctx.createOscillator();
-  const harmOsc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  const harmGain = ctx.createGain();
-
+  const g1 = ctx.createGain();
   osc.type = "sine";
-  osc.frequency.setValueAtTime(tunerHz, ctx.currentTime);
-  gain.gain.setValueAtTime(0.16, ctx.currentTime);
+  osc.frequency.setValueAtTime(freq, now);
+  g1.gain.setValueAtTime(freq < 130 ? 0.68 : 0.86, now);
+  osc.connect(g1);
+  g1.connect(master);
 
-  // Suave segundo armónico para que se escuche cálido y claro en tablets
+  // 2º armónico cálido para que suene claro en tablets y celulares
+  const harmOsc = ctx.createOscillator();
+  const g2 = ctx.createGain();
   harmOsc.type = "triangle";
-  harmOsc.frequency.setValueAtTime(tunerHz * 2, ctx.currentTime);
-  harmGain.gain.setValueAtTime(0.025, ctx.currentTime);
+  harmOsc.frequency.setValueAtTime(freq * 2, now);
+  g2.gain.setValueAtTime(freq < 130 ? 0.34 : 0.16, now);
+  harmOsc.connect(g2);
+  g2.connect(master);
 
-  osc.connect(gain);
-  harmOsc.connect(harmGain);
-  gain.connect(ctx.destination);
-  harmGain.connect(ctx.destination);
+  // 3º armónico sutil en notas graves (Bajo / Chelo / 6ª guitarra) para presencia en bocina pequeña
+  let subHarmOsc = null;
+  if (freq < 170) {
+    subHarmOsc = ctx.createOscillator();
+    const g3 = ctx.createGain();
+    subHarmOsc.type = "sine";
+    subHarmOsc.frequency.setValueAtTime(freq * 3, now);
+    g3.gain.setValueAtTime(0.14, now);
+    subHarmOsc.connect(g3);
+    g3.connect(master);
+    subHarmOsc.start(now);
+  }
 
-  osc.start();
-  harmOsc.start();
+  osc.start(now);
+  harmOsc.start(now);
+
   tunerOsc = osc;
   tunerHarmonicOsc = harmOsc;
+  tunerSubHarmonicOsc = subHarmOsc;
+  tunerToneMasterGain = master;
+  tunerActiveToneMidi = midi;
+  tunerActiveToneLabel = stringLabel;
 
-  document.getElementById("btnTunerFork")?.classList.add("active");
+  document.getElementById("btnTunerFork")?.classList.toggle("active", !stringLabel && midi === 69);
+  setTunerMicDotState("tone", "Emitiendo tono de referencia");
+  renderTunerStringsRow(stringLabel);
   showTunerForkVisualFeedback();
 }
 
-function stopTunerForkTone() {
-  if (tunerOsc) {
-    try { tunerOsc.stop(); } catch (_) {}
-    try { tunerOsc.disconnect(); } catch (_) {}
-    tunerOsc = null;
+function toggleTunerForkTone() {
+  if (tunerOsc && tunerActiveToneMidi === 69 && !tunerActiveToneLabel) {
+    stopTunerForkTone();
+    return;
   }
-  if (tunerHarmonicOsc) {
-    try { tunerHarmonicOsc.stop(); } catch (_) {}
-    try { tunerHarmonicOsc.disconnect(); } catch (_) {}
-    tunerHarmonicOsc = null;
+  playTunerReferenceTone(69, "");
+}
+
+function toggleTunerStringTone(midi, label) {
+  if (tunerOsc && tunerActiveToneMidi === midi && tunerActiveToneLabel === label) {
+    stopTunerForkTone();
+    return;
   }
+  playTunerReferenceTone(midi, label);
+}
+
+function stopTunerForkTone(immediate = false) {
+  const ctx = getPerformerAudioCtx();
+  const oldOsc = tunerOsc;
+  const oldHarm = tunerHarmonicOsc;
+  const oldSub = tunerSubHarmonicOsc;
+  const oldGain = tunerToneMasterGain;
+
+  tunerOsc = null;
+  tunerHarmonicOsc = null;
+  tunerSubHarmonicOsc = null;
+  tunerToneMasterGain = null;
+  tunerActiveToneMidi = null;
+  tunerActiveToneLabel = "";
+
+  if (oldGain && ctx && !immediate) {
+    try {
+      const now = ctx.currentTime;
+      oldGain.gain.cancelScheduledValues(now);
+      oldGain.gain.setValueAtTime(Math.max(0.0001, oldGain.gain.value), now);
+      oldGain.gain.linearRampToValueAtTime(0.0001, now + 0.03);
+      setTimeout(() => {
+        try { oldOsc?.stop(); oldOsc?.disconnect(); } catch (_) {}
+        try { oldHarm?.stop(); oldHarm?.disconnect(); } catch (_) {}
+        try { oldSub?.stop(); oldSub?.disconnect(); } catch (_) {}
+        try { oldGain?.disconnect(); } catch (_) {}
+      }, 45);
+    } catch (_) {
+      try { oldOsc?.stop(); oldOsc?.disconnect(); } catch (_) {}
+      try { oldHarm?.stop(); oldHarm?.disconnect(); } catch (_) {}
+      try { oldSub?.stop(); oldSub?.disconnect(); } catch (_) {}
+      try { oldGain?.disconnect(); } catch (_) {}
+    }
+  } else {
+    try { oldOsc?.stop(); oldOsc?.disconnect(); } catch (_) {}
+    try { oldHarm?.stop(); oldHarm?.disconnect(); } catch (_) {}
+    try { oldSub?.stop(); oldSub?.disconnect(); } catch (_) {}
+    try { oldGain?.disconnect(); } catch (_) {}
+  }
+
   document.getElementById("btnTunerFork")?.classList.remove("active");
+  renderTunerStringsRow();
+  if (tunerListening) {
+    setTunerMicDotState("live", "Micrófono activo");
+    renderClipTunerDisplay({ idle: true });
+  }
 }
 
 function showTunerForkVisualFeedback() {
+  const midi = tunerActiveToneMidi !== null ? tunerActiveToneMidi : 69;
+  const freq = getMidiFrequency(midi);
+  const parts = getTunerNoteParts(midi);
   renderClipTunerDisplay({
-    noteLetter: "A",
-    noteAcc: "",
+    noteLetter: parts.letter,
+    noteAcc: parts.acc,
+    noteOct: String(parts.octave),
     cents: 0,
-    freq: tunerHz,
-    stringLabel: findClosestInstrumentStringLabel(69)
+    needleCents: 0,
+    freq,
+    stringLabel: tunerActiveToneLabel || findClosestInstrumentStringLabel(midi),
+    isToneRef: true
   });
 }
 
 function findClosestInstrumentStringLabel(detectedMidi) {
   const inst = TUNER_INSTRUMENTS[tunerInstIndex] || TUNER_INSTRUMENTS[0];
+  if (!inst.strings || inst.strings.length === 0) return "";
   let best = null;
   let minDiff = Infinity;
   for (const s of inst.strings) {
@@ -15725,160 +15954,236 @@ function findClosestInstrumentStringLabel(detectedMidi) {
       best = s;
     }
   }
-  // Mostrar número de cuerda si está dentro de +-3 semitonos de esa cuerda
   return best && minDiff <= 3 ? best.label : "";
 }
 
-function renderClipTunerDisplay({ noteLetter, noteAcc, cents, ledPos: customLedPos, freq, stringLabel, idle = false }) {
-  const screen = document.getElementById("tunerClipScreen");
-  const mainNote = document.getElementById("tunerMainNote");
-  const accEl = document.getElementById("tunerNoteAcc");
-  const badgeEl = document.getElementById("tunerStringBadge");
-  const subEl = document.getElementById("tunerCentsSub");
-  const leds = document.querySelectorAll("#tunerLedBars .t-led");
+function updateTunerNeedleVisual(needleCents, active) {
+  const needle = document.getElementById("tunerNeedle");
+  const flatEl = document.getElementById("tunerDirFlat");
+  const sharpEl = document.getElementById("tunerDirSharp");
+  if (!needle) return;
 
-  if (idle) {
-    screen?.classList.remove("is-in-tune");
-    if (mainNote) mainNote.textContent = "—";
-    if (accEl) accEl.textContent = "";
-    if (badgeEl) badgeEl.textContent = "";
-    if (subEl) subEl.textContent = `${tunerHz}.0 Hz`;
-    leds.forEach((l) => l.classList.remove("lit-ok", "lit-warn", "lit-far"));
+  if (!active) {
+    needle.style.left = "50%";
+    needle.className = "tuner-needle";
+    flatEl?.classList.remove("is-cue", "is-cue-far");
+    sharpEl?.classList.remove("is-cue", "is-cue-far");
     return;
   }
 
-  const inTune = Math.abs(cents) <= 4;
-  screen?.classList.toggle("is-in-tune", inTune);
-  if (mainNote) mainNote.textContent = noteLetter;
-  if (accEl) accEl.textContent = noteAcc || "";
-  if (badgeEl) badgeEl.textContent = stringLabel || "";
+  const clamped = Math.max(-50, Math.min(50, needleCents));
+  const pct = 50 + (clamped / 50) * 46;
+  needle.style.left = `${pct.toFixed(2)}%`;
 
-  const displayCents = inTune && Math.abs(cents) <= 2 ? 0 : cents;
-  const sign = displayCents > 0 ? `+${displayCents}` : `${displayCents}`;
-  if (subEl) subEl.textContent = `${freq.toFixed(1)} Hz · ${sign}c`;
+  const absC = Math.abs(clamped);
+  const stateCls = absC <= 2.2 ? "state-ok" : absC <= 12 ? "state-warn" : "state-far";
+  needle.className = `tuner-needle is-active ${stateCls}`;
 
-  // Mapear cents (-50 a +50) a los 11 segmentos LED (-5 a +5) con histéresis de estabilidad
-  const clamped = Math.max(-50, Math.min(50, cents));
-  const ledPos = typeof customLedPos === "number" ? customLedPos : (inTune ? 0 : Math.round(clamped / 10));
-
-  leds.forEach((led) => {
-    led.classList.remove("lit-ok", "lit-warn", "lit-far");
-    const pos = parseInt(led.dataset.pos || "0", 10);
-    if (inTune && pos === 0) {
-      led.classList.add("lit-ok");
-    } else if (!inTune) {
-      if (pos === 0) return;
-      if ((ledPos < 0 && pos >= ledPos && pos < 0) || (ledPos > 0 && pos <= ledPos && pos > 0)) {
-        const cls = Math.abs(pos) >= 4 ? "lit-far" : "lit-warn";
-        led.classList.add(cls);
-      }
-    }
-  });
+  flatEl?.classList.remove("is-cue", "is-cue-far");
+  sharpEl?.classList.remove("is-cue", "is-cue-far");
+  if (clamped < -2.2) {
+    flatEl?.classList.add(clamped < -15 ? "is-cue-far" : "is-cue");
+  } else if (clamped > 2.2) {
+    sharpEl?.classList.add(clamped > 15 ? "is-cue-far" : "is-cue");
+  }
 }
 
-// Algoritmo de Autocorrelación Normalizada (NSDF / McLeod Pitch Method simplificado)
-// Evita saltos de octava, rechaza ruido armónico y ofrece estabilidad de afinador físico
-function detectPitchAutocorrelation(buf, sampleRate) {
+function updateTunerSignalBar(rms) {
+  const fill = document.getElementById("tunerSignalFill");
+  if (!fill) return;
+  const level = Math.max(0, Math.min(100, Math.round(Math.pow(Math.min(1, rms * 14), 0.65) * 100)));
+  fill.style.width = `${level}%`;
+}
+
+function renderClipTunerDisplay({ noteLetter, noteAcc, noteOct, cents, needleCents, freq, stringLabel, idle = false, stale = false, statusMessage = "", isToneRef = false }) {
+  const screen = document.getElementById("tunerClipScreen");
+  const mainNote = document.getElementById("tunerMainNote");
+  const accEl = document.getElementById("tunerNoteAcc");
+  const octEl = document.getElementById("tunerNoteOct");
+  const badgeEl = document.getElementById("tunerStringBadge");
+  const subEl = document.getElementById("tunerCentsSub");
+
+  if (idle) {
+    screen?.classList.remove("is-in-tune", "is-stale");
+    if (mainNote) mainNote.textContent = "—";
+    if (accEl) accEl.textContent = "";
+    if (octEl) octEl.textContent = "";
+    if (badgeEl) badgeEl.textContent = "";
+    if (subEl) subEl.textContent = statusMessage || `Escuchando · La ${tunerHz} Hz`;
+    updateTunerNeedleVisual(0, false);
+    updateTunerSignalBar(0);
+    return;
+  }
+
+  const inTune = Math.abs(cents) <= 2.2;
+  screen?.classList.toggle("is-in-tune", inTune && !stale);
+  screen?.classList.toggle("is-stale", Boolean(stale));
+  if (mainNote) mainNote.textContent = noteLetter;
+  if (accEl) accEl.textContent = noteAcc || "";
+  if (octEl) octEl.textContent = noteOct || "";
+  if (badgeEl) badgeEl.textContent = stringLabel || "";
+
+  if (isToneRef) {
+    if (subEl) subEl.textContent = `${freq.toFixed(1)} Hz · Referencia`;
+  } else {
+    const absVal = Math.abs(cents);
+    const formattedCents = absVal < 0.35 ? "0.0" : (cents > 0 ? `+${cents.toFixed(1)}` : cents.toFixed(1));
+    const dirLabel = inTune ? "Afinado" : cents < 0 ? "♭" : "♯";
+    if (subEl) subEl.textContent = `${freq.toFixed(1)} Hz · ${formattedCents}c ${dirLabel}`;
+  }
+
+  updateTunerNeedleVisual(typeof needleCents === "number" ? needleCents : cents, !stale);
+}
+
+// Algoritmo YIN (CMNDF) de alta precisión con pre-limpieza DC, puerta con histéresis
+// y refinamiento exacto + interpolación parabólica (< 0.1 cents)
+function detectPitchYin(buf, sampleRate) {
   const size = buf.length;
-  let rms = 0;
+  // 1. Calcular media (DC offset) y RMS real
+  let mean = 0;
+  for (let i = 0; i < size; i++) mean += buf[i];
+  mean /= size;
+
+  let sumSq = 0;
   for (let i = 0; i < size; i++) {
-    const val = buf[i];
-    rms += val * val;
+    const v = buf[i] - mean;
+    sumSq += v * v;
   }
-  rms = Math.sqrt(rms / size);
-  if (rms < 0.015) return -1; // Umbral de silencio limpio para no reaccionar a ruido ambiente
+  const rms = Math.sqrt(sumSq / size);
 
-  // Rango musical útil: ~30 Hz (Si0 bajo) a ~1200 Hz (Re6)
-  const minLag = Math.max(16, Math.floor(sampleRate / 1200));
-  const maxLag = Math.min(Math.floor(size * 0.65), Math.ceil(sampleRate / 30));
-  if (maxLag <= minLag + 4) return -1;
+  // Puerta de ruido con histéresis: entra a 0.0065 y sigue el sustain puro hasta 0.0028
+  const gateThreshold = tunerSignalActive ? 0.0028 : 0.0065;
+  if (rms < gateThreshold) {
+    tunerSignalActive = false;
+    return { freq: -1, rms, confidence: 0 };
+  }
+  tunerSignalActive = true;
 
-  const nsdf = new Float32Array(maxLag + 1);
+  // Ventana W=2048 sobre buffer de 8192 -> soporta desde ~28 Hz (Si0 bajo) hasta ~2200 Hz (Do7)
+  const W = Math.min(2048, Math.floor(size / 2));
+  const minLag = Math.max(12, Math.floor(sampleRate / 2200));
+  const maxLag = Math.min(size - W - 2, Math.ceil(sampleRate / 28));
+  if (maxLag <= minLag + 6) return { freq: -1, rms, confidence: 0 };
+
+  if (!tunerYinBuffer || tunerYinBuffer.length <= maxLag + 2) {
+    tunerYinBuffer = new Float32Array(maxLag + 4);
+  }
+  const cmndf = tunerYinBuffer;
+  cmndf[0] = 1;
+
+  let runningSum = 0;
+  // Acumular primero 1..minLag-1 de forma rápida para normalización CMNDF real
+  for (let tau = 1; tau < minLag; tau++) {
+    let diff = 0;
+    for (let j = 0; j < W; j += 2) {
+      const d = buf[j] - buf[j + tau];
+      diff += d * d;
+    }
+    runningSum += diff * 2;
+    cmndf[tau] = 1;
+  }
+
+  let bestTau = -1;
+  let globalMinVal = 1;
+  let globalMinTau = -1;
+  const threshold = 0.14;
+
   for (let tau = minLag; tau <= maxLag; tau++) {
-    let acf = 0;
-    let div = 0;
-    const limit = size - tau;
-    for (let i = 0; i < limit; i++) {
-      const a = buf[i];
-      const b = buf[i + tau];
-      acf += a * b;
-      div += a * a + b * b;
+    const step = tau <= 200 ? 1 : 2;
+    let diff = 0;
+    for (let j = 0; j < W; j += step) {
+      const d = buf[j] - buf[j + tau];
+      diff += d * d;
     }
-    nsdf[tau] = div > 1e-8 ? (2 * acf) / div : 0;
-  }
+    if (step === 2) diff *= 2;
+    runningSum += diff;
+    const val = runningSum > 1e-10 ? (diff * tau) / runningSum : 1;
+    cmndf[tau] = val;
 
-  // Encontrar el primer cruce positivo después del pico inicial para aislar picos reales de periodo
-  let tau = minLag;
-  while (tau < maxLag && nsdf[tau] > 0) {
-    tau++;
-  }
-  while (tau < maxLag && nsdf[tau] <= 0) {
-    tau++;
-  }
-  if (tau >= maxLag) return -1;
+    if (val < globalMinVal) {
+      globalMinVal = val;
+      globalMinTau = tau;
+    }
 
-  // Recolectar los máximos locales positivos de cada lóbulo de la función NSDF
-  const peaks = [];
-  let curMaxVal = -1;
-  let curMaxLag = -1;
-  let globalMaxVal = 0;
-
-  for (let i = tau; i <= maxLag; i++) {
-    if (nsdf[i] > 0) {
-      if (nsdf[i] > curMaxVal) {
-        curMaxVal = nsdf[i];
-        curMaxLag = i;
+    if (bestTau === -1 && val < threshold) {
+      // Descender hasta el fondo exacto del valle local
+      if (tau > minLag && val > cmndf[tau - 1]) {
+        bestTau = tau - 1;
       }
-    } else if (curMaxLag !== -1) {
-      peaks.push({ lag: curMaxLag, val: curMaxVal });
-      if (curMaxVal > globalMaxVal) globalMaxVal = curMaxVal;
-      curMaxVal = -1;
-      curMaxLag = -1;
     }
   }
-  if (curMaxLag !== -1) {
-    peaks.push({ lag: curMaxLag, val: curMaxVal });
-    if (curMaxVal > globalMaxVal) globalMaxVal = curMaxVal;
+
+  if (bestTau === -1 && globalMinTau !== -1) {
+    // Si cruzó el umbral justo en el último punto o quedó cerca con buena claridad (< 0.24)
+    if (globalMinVal < 0.24) {
+      bestTau = globalMinTau;
+    }
   }
 
-  // Exigir claridad periódica mínima (0.58) para descartar transitorios de ataque o golpes de caja
-  if (peaks.length === 0 || globalMaxVal < 0.58) return -1;
+  if (bestTau === -1) {
+    return { freq: -1, rms, confidence: 0 };
+  }
 
-  // Seleccionar el primer pico que alcance al menos el 86% del máximo global (elimina errores de sub-armónico/octava)
-  const threshold = globalMaxVal * 0.86;
-  const chosen = peaks.find((p) => p.val >= threshold) || peaks[0];
-  let T0 = chosen.lag;
+  // Refinar exactamente [bestTau - 2 .. bestTau + 2] con paso 1 (sin submuestreo)
+  const calcExactDiff = (t) => {
+    let diff = 0;
+    for (let j = 0; j < W; j++) {
+      const d = buf[j] - buf[j + t];
+      diff += d * d;
+    }
+    return diff;
+  };
 
-  // Interpolación parabólica para resolución sub-muestra (< 0.2 cents)
-  if (T0 > minLag && T0 < maxLag) {
-    const y1 = nsdf[T0 - 1];
-    const y2 = nsdf[T0];
-    const y3 = nsdf[T0 + 1];
-    const denom = y1 + y3 - 2 * y2;
-    if (Math.abs(denom) > 1e-7) {
-      const delta = (y1 - y3) / (2 * denom);
+  let refinedTau = bestTau;
+  let minExact = Infinity;
+  const dVals = {};
+  for (let t = Math.max(minLag, bestTau - 2); t <= Math.min(maxLag, bestTau + 2); t++) {
+    const v = calcExactDiff(t);
+    dVals[t] = v;
+    if (v < minExact) {
+      minExact = v;
+      refinedTau = t;
+    }
+  }
+
+  let betterTau = refinedTau;
+  if (dVals[refinedTau - 1] !== undefined && dVals[refinedTau + 1] !== undefined) {
+    const s0 = dVals[refinedTau - 1];
+    const s1 = dVals[refinedTau];
+    const s2 = dVals[refinedTau + 1];
+    const denom = 2 * (2 * s1 - s2 - s0);
+    if (Math.abs(denom) > 1e-9) {
+      const delta = (s2 - s0) / denom;
       if (Math.abs(delta) < 1) {
-        T0 += delta;
+        betterTau += delta;
       }
     }
   }
 
-  const freq = sampleRate / T0;
-  if (freq < 30 || freq > 1200) return -1;
-  return freq;
+  const freq = sampleRate / betterTau;
+  if (!Number.isFinite(freq) || freq < 27 || freq > 2200) {
+    return { freq: -1, rms, confidence: 0 };
+  }
+  return { freq, rms, confidence: Math.max(0, 1 - cmndf[bestTau]) };
 }
 
 async function startClipTunerListening() {
-  renderClipTunerDisplay({ idle: true });
+  renderClipTunerDisplay({ idle: true, statusMessage: "Activando micrófono…" });
+  setTunerMicDotState("", "Activando micrófono…");
   if (tunerListening) return;
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setTunerMicDotState("error", "Micrófono no disponible en este navegador");
+    renderClipTunerDisplay({ idle: true, statusMessage: "Sin micrófono · Usa el diapasón" });
     return;
   }
 
   try {
     const ctx = getPerformerAudioCtx();
     if (!ctx) return;
+    if (ctx.state === "suspended") {
+      await ctx.resume().catch(() => {});
+    }
 
     tunerMicStream = await navigator.mediaDevices.getUserMedia({
       audio: {
@@ -15888,119 +16193,183 @@ async function startClipTunerListening() {
       }
     });
 
-    // Verificar si el usuario cerró el popover mientras se pedía permiso
     const pop = document.getElementById("tunerPopover");
     if (!pop || pop.classList.contains("hidden")) {
       stopClipTunerListening();
       return;
     }
 
-    const source = ctx.createMediaStreamSource(tunerMicStream);
+    // Cadena de pre-filtrado analógico: elimina retumbo grave (<28Hz) y siseo agudo (>2400Hz)
+    tunerMicSource = ctx.createMediaStreamSource(tunerMicStream);
+    tunerHpFilter = ctx.createBiquadFilter();
+    tunerHpFilter.type = "highpass";
+    tunerHpFilter.frequency.value = 28;
+    tunerHpFilter.Q.value = 0.707;
+
+    tunerLpFilter = ctx.createBiquadFilter();
+    tunerLpFilter.type = "lowpass";
+    tunerLpFilter.frequency.value = 2400;
+    tunerLpFilter.Q.value = 0.707;
+
     tunerAnalyser = ctx.createAnalyser();
-    tunerAnalyser.fftSize = 4096;
+    tunerAnalyser.fftSize = 8192;
+    tunerAnalyser.smoothingTimeConstant = 0;
     tunerTimeBuffer = new Float32Array(tunerAnalyser.fftSize);
-    source.connect(tunerAnalyser);
+
+    tunerMicSource.connect(tunerHpFilter);
+    tunerHpFilter.connect(tunerLpFilter);
+    tunerLpFilter.connect(tunerAnalyser);
 
     tunerListening = true;
+    tunerSignalActive = false;
     tunerSmoothedFreq = 0;
     tunerRecentFreqBuffer = [];
     tunerStableMidi = null;
     tunerSmoothedCents = 0;
-    tunerDisplayedLedPos = 0;
-    tunerLastUiRenderTime = 0;
-    tunerHoldUntilTime = 0;
+    tunerNeedleCents = 0;
+    tunerLastDetectTime = 0;
+    tunerLastTextRenderTime = 0;
+    tunerLastSignalTime = 0;
+    tunerInTuneSince = 0;
+
+    setTunerMicDotState("live", "Micrófono activo");
+    renderClipTunerDisplay({ idle: true });
 
     const updatePitchLoop = () => {
       if (!tunerListening || !tunerAnalyser) return;
 
-      // Si el diapasón está sonando, mostrar la referencia La configurada
       if (tunerOsc) {
         showTunerForkVisualFeedback();
         tunerRafId = requestAnimationFrame(updatePitchLoop);
         return;
       }
 
-      tunerAnalyser.getFloatTimeDomainData(tunerTimeBuffer);
-      const detected = detectPitchAutocorrelation(tunerTimeBuffer, ctx.sampleRate);
       const now = performance.now();
 
-      if (detected > 0) {
-        // 1. Filtro de mediana móvil (7 muestras) para descartar picos espurios o saltos momentáneos
-        tunerRecentFreqBuffer.push(detected);
-        if (tunerRecentFreqBuffer.length > 7) {
-          tunerRecentFreqBuffer.shift();
+      // Ejecutar detección YIN cada ~32 ms (~31 Hz), interpolando la aguja a 60 fps
+      if (now - tunerLastDetectTime >= 32) {
+        tunerLastDetectTime = now;
+        tunerAnalyser.getFloatTimeDomainData(tunerTimeBuffer);
+        const { freq: detected, rms } = detectPitchYin(tunerTimeBuffer, ctx.sampleRate);
+        updateTunerSignalBar(rms);
+
+        if (detected > 0) {
+          // 1. Mediana móvil de 5 muestras para descartar picos aislados o saltos de octava
+          tunerRecentFreqBuffer.push(detected);
+          if (tunerRecentFreqBuffer.length > 5) {
+            tunerRecentFreqBuffer.shift();
+          }
+          const sorted = [...tunerRecentFreqBuffer].sort((a, b) => a - b);
+          const medianFreq = sorted[Math.floor(sorted.length / 2)];
+
+          // 2. Suavizado adaptativo: rápido al cambiar de cuerda (> 0.9 semitonos), firme al ajustar clavija
+          const semitoneJump = tunerSmoothedFreq > 0 ? Math.abs(12 * Math.log2(medianFreq / tunerSmoothedFreq)) : 99;
+          if (tunerSmoothedFreq === 0 || semitoneJump > 0.9) {
+            tunerSmoothedFreq = medianFreq;
+          } else {
+            tunerSmoothedFreq = tunerSmoothedFreq * 0.76 + medianFreq * 0.24;
+          }
+
+          // 3. Histéresis de nota MIDI (+-58 cents para cambiar de nota)
+          const exactMidi = 69 + 12 * Math.log2(tunerSmoothedFreq / tunerHz);
+          if (tunerStableMidi === null || Math.abs(exactMidi - tunerStableMidi) > 0.58) {
+            tunerStableMidi = Math.round(exactMidi);
+            tunerSmoothedCents = (exactMidi - tunerStableMidi) * 100;
+            tunerInTuneSince = 0;
+          } else {
+            const rawCents = (exactMidi - tunerStableMidi) * 100;
+            tunerSmoothedCents = tunerSmoothedCents * 0.74 + rawCents * 0.26;
+          }
+
+          tunerLastSignalTime = now;
+
+          // Confirmación de cuerda afinada tras 260ms continuos dentro de ±2.2 cents
+          const activeStr = findClosestInstrumentStringLabel(tunerStableMidi);
+          if (Math.abs(tunerSmoothedCents) <= 2.2) {
+            if (tunerInTuneSince === 0) tunerInTuneSince = now;
+            if (activeStr && now - tunerInTuneSince >= 260 && !tunerTunedStrings.has(activeStr)) {
+              tunerTunedStrings.add(activeStr);
+              renderTunerStringsRow(activeStr);
+            }
+          } else {
+            tunerInTuneSince = 0;
+          }
+
+          // Actualizar lectura textual cada ~65 ms para lectura serena sin parpadeo
+          if (now - tunerLastTextRenderTime >= 65) {
+            tunerLastTextRenderTime = now;
+            const parts = getTunerNoteParts(tunerStableMidi);
+            renderTunerStringsRow(activeStr);
+            renderClipTunerDisplay({
+              noteLetter: parts.letter,
+              noteAcc: parts.acc,
+              noteOct: String(parts.octave),
+              cents: Math.max(-50, Math.min(50, tunerSmoothedCents)),
+              needleCents: tunerNeedleCents,
+              freq: tunerSmoothedFreq,
+              stringLabel: activeStr
+            });
+          }
+        } else if (tunerLastSignalTime > 0) {
+          const silentMs = now - tunerLastSignalTime;
+          if (silentMs > 1800) {
+            tunerRecentFreqBuffer = [];
+            tunerSmoothedFreq = 0;
+            tunerStableMidi = null;
+            tunerSmoothedCents = 0;
+            tunerLastSignalTime = 0;
+            tunerInTuneSince = 0;
+            renderTunerStringsRow("");
+            renderClipTunerDisplay({ idle: true });
+          } else if (silentMs > 850 && tunerStableMidi !== null) {
+            const parts = getTunerNoteParts(tunerStableMidi);
+            renderClipTunerDisplay({
+              noteLetter: parts.letter,
+              noteAcc: parts.acc,
+              noteOct: String(parts.octave),
+              cents: Math.max(-50, Math.min(50, tunerSmoothedCents)),
+              needleCents: tunerNeedleCents,
+              freq: tunerSmoothedFreq,
+              stringLabel: findClosestInstrumentStringLabel(tunerStableMidi),
+              stale: true
+            });
+          }
         }
-        const sorted = [...tunerRecentFreqBuffer].sort((a, b) => a - b);
-        const medianFreq = sorted[Math.floor(sorted.length / 2)];
+      }
 
-        // 2. Amortiguación exponencial adaptativa: si cambia de cuerda (> 1.4 semitonos), engancha rápido;
-        //    si está afinando la misma cuerda, aplica suavizado viscoso (84% inercia) como aguja física
-        const semitoneJump = tunerSmoothedFreq > 0 ? Math.abs(12 * Math.log2(medianFreq / tunerSmoothedFreq)) : 99;
-        if (tunerSmoothedFreq === 0 || semitoneJump > 1.45) {
-          tunerSmoothedFreq = medianFreq;
-        } else {
-          tunerSmoothedFreq = tunerSmoothedFreq * 0.84 + medianFreq * 0.16;
-        }
-
-        // 3. Histéresis de nota MIDI (+-62 cents para cambiar de nota) evitando parpadeo en el borde entre dos notas
-        const exactMidi = 69 + 12 * Math.log2(tunerSmoothedFreq / tunerHz);
-        if (tunerStableMidi === null || Math.abs(exactMidi - tunerStableMidi) > 0.62) {
-          tunerStableMidi = Math.round(exactMidi);
-          tunerSmoothedCents = (exactMidi - tunerStableMidi) * 100;
-        } else {
-          const rawCents = (exactMidi - tunerStableMidi) * 100;
-          tunerSmoothedCents = tunerSmoothedCents * 0.82 + rawCents * 0.18;
-        }
-
-        const roundedCents = Math.max(-50, Math.min(50, Math.round(tunerSmoothedCents)));
-
-        // 4. Histéresis en la barra de segmentos LED (requiere superar 3.5 cents del umbral del segmento para saltar)
-        const targetLed = Math.abs(roundedCents) <= 4 ? 0 : Math.round(roundedCents / 10);
-        const currentLedCenter = tunerDisplayedLedPos * 10;
-        if (targetLed === 0 && Math.abs(tunerSmoothedCents) <= 4.2) {
-          tunerDisplayedLedPos = 0;
-        } else if (Math.abs(tunerSmoothedCents - currentLedCenter) >= 6.8) {
-          tunerDisplayedLedPos = targetLed;
-        }
-
-        tunerHoldUntilTime = now + 950;
-
-        // 5. Cadencia de refresco visual estable (~15 fps / cada 65ms) para lectura cómoda y serena
-        if (now - tunerLastUiRenderTime >= 65) {
-          tunerLastUiRenderTime = now;
-          const noteIndex = ((tunerStableMidi % 12) + 12) % 12;
-          const noteObj = CHROMATIC_NOTE_NAMES[noteIndex];
-          const stringLabel = findClosestInstrumentStringLabel(tunerStableMidi);
-
-          renderClipTunerDisplay({
-            noteLetter: noteObj.letter,
-            noteAcc: noteObj.acc,
-            cents: roundedCents,
-            ledPos: tunerDisplayedLedPos,
-            freq: tunerSmoothedFreq,
-            stringLabel
-          });
-        }
-      } else if (tunerHoldUntilTime > 0 && now > tunerHoldUntilTime) {
-        // Si la cuerda deja de sonar por completo tras ~1s, limpiar suavemente el buffer
-        tunerRecentFreqBuffer = [];
+      // Interpolación fluida de la aguja a 60 fps cuando hay señal activa
+      if (tunerLastSignalTime > 0 && now - tunerLastSignalTime <= 850) {
+        tunerNeedleCents += (tunerSmoothedCents - tunerNeedleCents) * 0.28;
+        updateTunerNeedleVisual(tunerNeedleCents, true);
       }
 
       tunerRafId = requestAnimationFrame(updatePitchLoop);
     };
 
     tunerRafId = requestAnimationFrame(updatePitchLoop);
-  } catch (_) {
-    // Si el navegador no tiene micrófono disponible, el diapasón y los controles siguen operativos
+  } catch (err) {
+    setTunerMicDotState("error", "Permiso de micrófono requerido");
+    const denied = err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
+    renderClipTunerDisplay({
+      idle: true,
+      statusMessage: denied ? "Permite el micrófono o usa el diapasón" : "Micrófono no disponible · Usa el diapasón"
+    });
   }
 }
 
 function stopClipTunerListening() {
   tunerListening = false;
+  tunerSignalActive = false;
   if (tunerRafId) {
     cancelAnimationFrame(tunerRafId);
     tunerRafId = null;
   }
+  try { tunerMicSource?.disconnect(); } catch (_) {}
+  try { tunerHpFilter?.disconnect(); } catch (_) {}
+  try { tunerLpFilter?.disconnect(); } catch (_) {}
+  tunerMicSource = null;
+  tunerHpFilter = null;
+  tunerLpFilter = null;
   if (tunerMicStream) {
     tunerMicStream.getTracks().forEach((t) => t.stop());
     tunerMicStream = null;
@@ -16010,7 +16379,10 @@ function stopClipTunerListening() {
   tunerRecentFreqBuffer = [];
   tunerStableMidi = null;
   tunerSmoothedCents = 0;
-  tunerDisplayedLedPos = 0;
+  tunerNeedleCents = 0;
+  tunerLastSignalTime = 0;
+  tunerInTuneSince = 0;
+  setTunerMicDotState("", "Micrófono inactivo");
 }
 
 function toggleImportMenu(e) {
