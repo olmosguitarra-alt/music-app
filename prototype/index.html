@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=177" />
+  <link rel="manifest" href="manifest.json?v=178" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236b172b'/%3E%3Cpath d='M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4' stroke='%23f7efe7' stroke-opacity='.45' stroke-width='1.5' fill='none'/%3E%3Ctext x='18' y='45' font-family='Georgia,serif' font-size='38' fill='%23fcf8f4'%3EC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=177" />
+  <link rel="stylesheet" href="styles.css?v=178" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -1210,7 +1210,21 @@
             <svg viewBox="0 0 24 24" class="v-ico plus-mini" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="12" y1="6" x2="12" y2="18"/><line x1="6" y1="12" x2="18" y2="12"/></svg>
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
           </button>
+          <button type="button" class="metro-compact-toggle-btn study-audio-compact-btn" id="btnRefAudioCompactToggle" onclick="toggleRefAudioCompactMode()" title="Cambiar a Vista Simple" aria-label="Cambiar entre vista simple y completa">
+            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
         </div>
+      </div>
+
+      <!-- Barra ultra-compacta exclusiva de Vista Simple (oculta en Vista Completa) -->
+      <div class="ref-audio-simple-controls" id="refAudioSimpleControls">
+        <button type="button" class="ref-skip-btn" onclick="skipReferenceAudio(-5)" title="Retroceder 5 segundos">−5s</button>
+        <button type="button" class="perf-pop-primary-btn ref-simple-play-btn" id="btnRefAudioSimplePlay" onclick="toggleReferenceAudioPlay()" aria-label="Reproducir o pausar">▶</button>
+        <button type="button" class="ref-skip-btn" onclick="skipReferenceAudio(5)" title="Avanzar 5 segundos">+5s</button>
+        <button type="button" class="ref-simple-meta-btn" onclick="toggleRefAudioCompactMode(false)" title="Abrir vista completa">
+          <strong id="refAudioSimpleTime">00:00</strong>
+          <small id="refAudioSimpleSpeed">1.0×</small>
+        </button>
       </div>
 
       <!-- Campo desplegable para enlace externo (YouTube / Spotify) -->
@@ -1221,25 +1235,41 @@
         </button>
       </div>
 
+      <!-- Estado inicial limpio cuando aún no hay audio local ni enlace cargado -->
+      <div class="ref-audio-empty-state" id="refAudioEmptyState">
+        <p class="ref-empty-desc">Agrega una grabación de referencia para estudiar esta obra:</p>
+        <div class="ref-empty-actions">
+          <button type="button" class="ref-empty-btn" onclick="document.getElementById('referenceAudioFileInput').click()">＋ Archivo local</button>
+          <button type="button" class="ref-empty-btn" onclick="toggleExternalAudioUrlInput(event)">＋ YouTube / Spotify</button>
+        </div>
+        <button type="button" class="ref-empty-demo-link" onclick="enableSynthReferenceMode()">Usar síntesis de referencia</button>
+      </div>
+
       <!-- Reproductor ligero embebido (YouTube / Spotify) en visualización minimalista sin texto periférico -->
       <div class="ref-external-player-wrap hidden" id="refExternalPlayerWrap">
         <button type="button" class="ref-ext-clear-btn ref-ext-floating-close" onclick="clearExternalStudyAudio()" title="Quitar enlace y volver a audio local" aria-label="Cerrar enlace externo">✕</button>
         <div class="ref-ext-iframe-box" id="refExternalIframeSlot"></div>
       </div>
 
-      <!-- Reproductor Local con Web Audio API: Tempo, Afinación y Bucle A-B -->
-      <div class="ref-audio-player-box" id="refAudioPlayerBox">
+      <!-- Reproductor Local con Web Audio API: Saltos -5/+5s, Bucle A-B visual, Tempo, Afinación y Volumen -->
+      <div class="ref-audio-player-box hidden" id="refAudioPlayerBox">
         <div class="ref-audio-track-info">
-          <span class="ref-audio-filename" id="refAudioFilenameLabel">Síntesis de estudio / Sin archivo local</span>
+          <span class="ref-audio-filename" id="refAudioFilenameLabel">Síntesis de estudio</span>
           <span class="ref-audio-time" id="refAudioTimeLabel">00:00 / 00:00</span>
         </div>
 
-        <input type="range" id="refAudioSeekRange" class="ref-audio-seek" min="0" max="100" step="0.1" value="0" oninput="seekReferenceAudio(this.value)" aria-label="Posición de audio" />
+        <div class="ref-seek-wrap">
+          <div class="ref-loop-highlight hidden" id="refAudioLoopHighlight"></div>
+          <input type="range" id="refAudioSeekRange" class="ref-audio-seek" min="0" max="100" step="0.1" value="0" oninput="seekReferenceAudio(this.value)" aria-label="Posición de audio" />
+        </div>
+        <div class="ref-loop-info hidden" id="refAudioLoopInfo"></div>
 
         <div class="ref-audio-transport-row">
-          <button type="button" class="ref-audio-play-btn" id="btnRefAudioPlay" onclick="toggleReferenceAudioPlay()">
-            ▶ Reproducir
-          </button>
+          <div class="ref-transport-left">
+            <button type="button" class="ref-skip-btn" onclick="skipReferenceAudio(-5)" title="Retroceder 5 segundos">−5s</button>
+            <button type="button" class="ref-audio-play-btn" id="btnRefAudioPlay" onclick="toggleReferenceAudioPlay()">▶</button>
+            <button type="button" class="ref-skip-btn" onclick="skipReferenceAudio(5)" title="Avanzar 5 segundos">+5s</button>
+          </div>
           <div class="ref-ab-loop-group" title="Repetir fragmento entre punto A y punto B">
             <button type="button" class="ref-ab-btn" id="btnRefLoopA" onclick="setReferenceAudioLoopPoint('A')">A</button>
             <button type="button" class="ref-ab-btn" id="btnRefLoopB" onclick="setReferenceAudioLoopPoint('B')">B</button>
@@ -1250,21 +1280,30 @@
         <div class="ref-audio-speed-row">
           <span class="ref-speed-lbl">Tempo</span>
           <div class="metro-pills-group" id="refAudioSpeedGroup">
-            <button type="button" class="metro-pill-btn" onclick="setReferenceAudioSpeed(0.5, this)">0.5×</button>
-            <button type="button" class="metro-pill-btn" onclick="setReferenceAudioSpeed(0.75, this)">0.75×</button>
-            <button type="button" class="metro-pill-btn active" onclick="setReferenceAudioSpeed(1.0, this)">1.0×</button>
-            <button type="button" class="metro-pill-btn" onclick="setReferenceAudioSpeed(1.25, this)">1.25×</button>
+            <button type="button" class="metro-pill-btn" data-speed="0.5" onclick="setReferenceAudioSpeed(0.5, this)">0.5×</button>
+            <button type="button" class="metro-pill-btn" data-speed="0.75" onclick="setReferenceAudioSpeed(0.75, this)">0.75×</button>
+            <button type="button" class="metro-pill-btn" data-speed="0.85" onclick="setReferenceAudioSpeed(0.85, this)">0.85×</button>
+            <button type="button" class="metro-pill-btn active" data-speed="1" onclick="setReferenceAudioSpeed(1.0, this)">1.0×</button>
+            <button type="button" class="metro-pill-btn" data-speed="1.25" onclick="setReferenceAudioSpeed(1.25, this)">1.25×</button>
           </div>
         </div>
 
         <div class="ref-audio-speed-row" id="refAudioPitchRow">
           <span class="ref-speed-lbl">Afinación</span>
           <div class="metro-pills-group" id="refAudioPitchGroup">
-            <button type="button" class="metro-pill-btn" onclick="setReferenceAudioPitch(-2, this)" title="-2 semitonos">-2</button>
-            <button type="button" class="metro-pill-btn" onclick="setReferenceAudioPitch(-1, this)" title="-1 semitono (415 Hz)">-1</button>
-            <button type="button" class="metro-pill-btn active" onclick="setReferenceAudioPitch(0, this)" title="Afinación original (0 st)">0</button>
-            <button type="button" class="metro-pill-btn" onclick="setReferenceAudioPitch(1, this)" title="+1 semitono">+1</button>
-            <button type="button" class="metro-pill-btn" onclick="setReferenceAudioPitch(2, this)" title="+2 semitonos">+2</button>
+            <button type="button" class="metro-pill-btn" data-pitch="-2" onclick="setReferenceAudioPitch(-2, this)" title="-2 semitonos">-2</button>
+            <button type="button" class="metro-pill-btn" data-pitch="-1" onclick="setReferenceAudioPitch(-1, this)" title="-1 semitono (415 Hz)">-1</button>
+            <button type="button" class="metro-pill-btn active" data-pitch="0" onclick="setReferenceAudioPitch(0, this)" title="Afinación original (0 st)">0</button>
+            <button type="button" class="metro-pill-btn" data-pitch="1" onclick="setReferenceAudioPitch(1, this)" title="+1 semitono">+1</button>
+            <button type="button" class="metro-pill-btn" data-pitch="2" onclick="setReferenceAudioPitch(2, this)" title="+2 semitonos">+2</button>
+          </div>
+        </div>
+
+        <div class="ref-audio-speed-row">
+          <span class="ref-speed-lbl">Volumen</span>
+          <div class="metro-volume-wrap">
+            <input type="range" id="refAudioVolumeRange" class="metro-volume-slider" min="0" max="100" step="5" value="100" oninput="setReferenceAudioVolume(this.value)" aria-label="Volumen del audio de estudio" />
+            <span class="metro-volume-pct" id="refAudioVolumeLabel">100%</span>
           </div>
         </div>
       </div>
@@ -1687,7 +1726,7 @@
     <div class="settings-section">
       <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
       <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V177 (Network-First)</span>
+        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V178 (Network-First)</span>
         <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
           <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Instalar Cadenza en este dispositivo</span>
@@ -2310,7 +2349,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=177"></script>
-  <script src="cadenza-cloud.js?v=177"></script>
+  <script src="app.js?v=178"></script>
+  <script src="cadenza-cloud.js?v=178"></script>
 </body>
 </html>
