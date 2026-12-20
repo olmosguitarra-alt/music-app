@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=175" />
+  <link rel="manifest" href="manifest.json?v=176" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236b172b'/%3E%3Cpath d='M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4' stroke='%23f7efe7' stroke-opacity='.45' stroke-width='1.5' fill='none'/%3E%3Ctext x='18' y='45' font-family='Georgia,serif' font-size='38' fill='%23fcf8f4'%3EC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=175" />
+  <link rel="stylesheet" href="styles.css?v=176" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -1060,14 +1060,28 @@
         <div class="metro-compact-row">
           <span class="metro-row-lbl">Timbre</span>
           <div class="metro-timbre-wrap">
-            <select class="metro-select-compact" id="metroSoundSelect" onchange="setMetronomeSound(this.value)" aria-label="Timbre del metrónomo">
-              <option value="wood">Madera</option>
-              <option value="mech">Mecánico</option>
-              <option value="soft">Suave</option>
-              <option value="elec">Electrónico</option>
-              <option value="click">Estudio Seco</option>
-              <option value="silent">Silencio (Solo Visual)</option>
-            </select>
+            <div class="metro-sound-dd-wrap" id="metroSoundDdWrap">
+              <button type="button" class="metro-sound-trigger" id="btnMetroSoundTrigger" onclick="toggleMetroSoundMenu(event)" aria-haspopup="listbox" aria-expanded="false" aria-label="Timbre del metrónomo">
+                <span id="metroSoundLabel">Madera</span>
+                <svg viewBox="0 0 24 24" class="v-ico metro-sound-caret" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="metro-sound-menu hidden" id="metroSoundMenu" role="listbox" aria-label="Seleccionar timbre">
+                <button type="button" class="metro-sound-opt active" data-sound="wood" onclick="selectMetronomeSoundOption('wood')">Madera</button>
+                <button type="button" class="metro-sound-opt" data-sound="mech" onclick="selectMetronomeSoundOption('mech')">Mecánico</button>
+                <button type="button" class="metro-sound-opt" data-sound="soft" onclick="selectMetronomeSoundOption('soft')">Suave</button>
+                <button type="button" class="metro-sound-opt" data-sound="elec" onclick="selectMetronomeSoundOption('elec')">Electrónico</button>
+                <button type="button" class="metro-sound-opt" data-sound="click" onclick="selectMetronomeSoundOption('click')">Seco</button>
+                <button type="button" class="metro-sound-opt" data-sound="silent" onclick="selectMetronomeSoundOption('silent')">Silencio (Solo Visual)</button>
+              </div>
+              <select class="hidden" id="metroSoundSelect" onchange="setMetronomeSound(this.value)" aria-hidden="true" tabindex="-1">
+                <option value="wood">Madera</option>
+                <option value="mech">Mecánico</option>
+                <option value="soft">Suave</option>
+                <option value="elec">Electrónico</option>
+                <option value="click">Seco</option>
+                <option value="silent">Silencio (Solo Visual)</option>
+              </select>
+            </div>
             <button type="button" class="metro-visual-toggle" id="btnMetroVisualHalo" onclick="toggleMetronomeVisualHalo()" title="Destello visual sutil en los marcos laterales" aria-label="Luz de pulso visual">
               <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
             </button>
@@ -1673,7 +1687,7 @@
     <div class="settings-section">
       <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
       <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V175 (Network-First)</span>
+        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V176 (Network-First)</span>
         <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
           <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Instalar Cadenza en este dispositivo</span>
@@ -2296,7 +2310,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=175"></script>
-  <script src="cadenza-cloud.js?v=175"></script>
+  <script src="app.js?v=176"></script>
+  <script src="cadenza-cloud.js?v=176"></script>
 </body>
 </html>

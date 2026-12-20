@@ -14394,10 +14394,51 @@ function setMetronomeSubdiv(subdiv, btn) {
   saveMetronomePresetForCurrentScore();
 }
 
-function setMetronomeSound(sound) {
-  metroSound = sound;
+const METRO_SOUND_LABELS = {
+  wood: "Madera",
+  mech: "Mecánico",
+  soft: "Suave",
+  elec: "Electrónico",
+  click: "Seco",
+  silent: "Silencio (Solo Visual)"
+};
+
+function syncMetronomeSoundUI(sound) {
+  const key = METRO_SOUND_LABELS[sound] ? sound : "wood";
   const sel = document.getElementById("metroSoundSelect");
-  if (sel && sel.value !== sound) sel.value = sound;
+  if (sel && sel.value !== key) sel.value = key;
+  const lbl = document.getElementById("metroSoundLabel");
+  if (lbl) lbl.textContent = METRO_SOUND_LABELS[key];
+  document.querySelectorAll("#metroSoundMenu .metro-sound-opt").forEach((b) => {
+    b.classList.toggle("active", b.dataset.sound === key);
+  });
+}
+
+function toggleMetroSoundMenu(e) {
+  if (e) e.stopPropagation();
+  const menu = document.getElementById("metroSoundMenu");
+  const btn = document.getElementById("btnMetroSoundTrigger");
+  if (!menu) return;
+  const willOpen = menu.classList.contains("hidden");
+  menu.classList.toggle("hidden", !willOpen);
+  if (btn) btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+}
+
+function closeMetroSoundMenu() {
+  const menu = document.getElementById("metroSoundMenu");
+  const btn = document.getElementById("btnMetroSoundTrigger");
+  if (menu) menu.classList.add("hidden");
+  if (btn) btn.setAttribute("aria-expanded", "false");
+}
+
+function selectMetronomeSoundOption(sound) {
+  setMetronomeSound(sound);
+  closeMetroSoundMenu();
+}
+
+function setMetronomeSound(sound) {
+  metroSound = METRO_SOUND_LABELS[sound] ? sound : "wood";
+  syncMetronomeSoundUI(metroSound);
   saveMetronomePresetForCurrentScore();
 }
 
@@ -14944,9 +14985,8 @@ function loadMetronomePresetForScore(scoreId) {
       });
     }
     if (preset.sound) {
-      metroSound = preset.sound;
-      const sel = document.getElementById("metroSoundSelect");
-      if (sel) sel.value = metroSound;
+      metroSound = METRO_SOUND_LABELS[preset.sound] ? preset.sound : "wood";
+      syncMetronomeSoundUI(metroSound);
     }
     if (typeof preset.volume === "number") {
       setMetronomeVolume(preset.volume);
@@ -14961,7 +15001,13 @@ function loadMetronomePresetForScore(scoreId) {
 function initMetronomePopover() {
   loadRehearsalPassagesState();
   syncCustomMeterUI();
+  syncMetronomeSoundUI(metroSound);
   renderMetronomeBeatsStrip();
+  document.addEventListener("click", (ev) => {
+    if (!ev.target.closest("#metroSoundDdWrap")) {
+      closeMetroSoundMenu();
+    }
+  });
   setMetronomeBpm(metroBpm, { fromTrainer: true });
   syncRehearsalContextBanner();
   try {
