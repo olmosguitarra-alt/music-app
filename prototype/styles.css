@@ -21496,6 +21496,271 @@ body.live-viewer-mode #mode-performer.is-study-mode #fountainPenAnchor {
   }
 }
 
+/* ==========================================================================
+   V173 — COMPÁS UNIVERSAL (SIMPLES, COMPUESTOS E IRREGULARES) + VISTA SIMPLE
+   ========================================================================== */
+#metronomePopover .metro-head-right-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+#metronomePopover .metro-compact-toggle-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+  background: var(--control-surface, rgba(128, 128, 128, 0.1));
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+#metronomePopover .metro-compact-toggle-btn:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+#metronomePopover .metro-compact-toggle-btn .v-ico {
+  width: 13px;
+  height: 13px;
+}
+
+#metronomePopover .metro-simple-meter-badge,
+#metronomePopover .metro-simple-controls {
+  display: none;
+}
+
+/* Micro-bandeja discreta de compás personalizado (fracción libre + compuestos/irregulares) */
+#metronomePopover .metro-custom-meter-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  background: var(--control-surface, rgba(128, 128, 128, 0.08));
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+}
+
+#metronomePopover .metro-custom-meter-tray.hidden {
+  display: none !important;
+}
+
+#metronomePopover .metro-fraction-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+#metronomePopover .metro-frac-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+#metronomePopover .metro-frac-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#metronomePopover .metro-frac-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+  background: var(--popover-surface, var(--card-bg));
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#metronomePopover .metro-frac-num {
+  min-width: 22px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+#metronomePopover .metro-frac-slash {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+#metronomePopover .metro-frac-dens {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+#metronomePopover .metro-den-btn {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+#metronomePopover .metro-den-btn.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+#metronomePopover .metro-presets-extra {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+#metronomePopover .metro-extra-chip {
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+  background: var(--popover-surface, var(--card-bg));
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+#metronomePopover .metro-extra-chip.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+
+/* VISTA SIMPLE (Mini-Metrónomo flotante de mínimo espacio) */
+#metronomePopover.metro-pro-popover.is-compact-mode {
+  width: 294px !important;
+  min-width: 294px !important;
+  max-width: calc(100vw - 20px) !important;
+  padding: 10px 11px 11px !important;
+  gap: 8px !important;
+}
+
+#metronomePopover.is-compact-mode .metro-head-title-txt,
+#metronomePopover.is-compact-mode .metro-agogic-badge,
+#metronomePopover.is-compact-mode .metro-session-timer-pill,
+#metronomePopover.is-compact-mode .metro-bpm-row,
+#metronomePopover.is-compact-mode .metro-slider-full-row,
+#metronomePopover.is-compact-mode .metro-tabs-bar,
+#metronomePopover.is-compact-mode .metro-tab-panel,
+#metronomePopover.is-compact-mode .metro-footer-actions {
+  display: none !important;
+}
+
+#metronomePopover.is-compact-mode .metro-pop-head {
+  gap: 6px !important;
+}
+
+#metronomePopover.is-compact-mode .metro-title-group {
+  flex: 0 0 auto;
+}
+
+#metronomePopover.is-compact-mode .metro-simple-meter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--control-surface, rgba(128, 128, 128, 0.12));
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+#metronomePopover.is-compact-mode .metro-beats-strip {
+  padding: 4px 6px !important;
+  gap: 5px !important;
+}
+
+#metronomePopover.is-compact-mode .metro-simple-controls {
+  display: grid !important;
+  grid-template-columns: 32px minmax(64px, 1fr) 32px 54px 42px;
+  align-items: center;
+  gap: 5px;
+}
+
+#metronomePopover.is-compact-mode .metro-simple-step {
+  width: 32px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  font-size: 12px !important;
+}
+
+#metronomePopover.is-compact-mode .metro-simple-bpm-btn {
+  height: 34px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+}
+
+#metronomePopover.is-compact-mode .metro-simple-bpm-btn strong {
+  font-size: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#metronomePopover.is-compact-mode .metro-simple-bpm-btn small {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+#metronomePopover.is-compact-mode .metro-simple-tap {
+  height: 34px !important;
+  padding: 0 6px !important;
+  border-radius: 9px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+#metronomePopover.is-compact-mode .metro-simple-play {
+  height: 34px !important;
+  padding: 0 !important;
+  margin-top: 0 !important;
+  border-radius: 9px !important;
+  font-size: 14px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+@media (max-width: 640px) {
+  #mode-performer #metronomePopover.metro-pro-popover.is-compact-mode {
+    left: auto !important;
+    right: 10px !important;
+    width: min(312px, calc(100vw - 20px)) !important;
+    min-width: 0 !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .canvas-view.active,
   .score-folio.folio-turning-next,

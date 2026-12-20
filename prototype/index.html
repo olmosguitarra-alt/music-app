@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=172" />
+  <link rel="manifest" href="manifest.json?v=173" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236b172b'/%3E%3Cpath d='M4 34c16-10 34 8 56-4M4 38c16-10 34 8 56-4M4 42c16-10 34 8 56-4' stroke='%23f7efe7' stroke-opacity='.45' stroke-width='1.5' fill='none'/%3E%3Ctext x='18' y='45' font-family='Georgia,serif' font-size='38' fill='%23fcf8f4'%3EC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=172" />
+  <link rel="stylesheet" href="styles.css?v=173" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -933,13 +933,31 @@
       <div class="perf-pop-head metro-pop-head" id="metroPopoverHeader">
         <div class="metro-title-group">
           <span class="metro-drag-grip" aria-hidden="true">⋮⋮</span>
-          <span>Metrónomo</span>
+          <span class="metro-head-title-txt">Metrónomo</span>
           <span class="metro-agogic-badge" id="metroAgogicLabel">Adagio</span>
         </div>
-        <div class="metro-session-timer-pill" id="metroSessionTimerPill" title="Tiempo de práctica activa en esta sesión">00:00</div>
+        <div class="metro-head-right-cluster">
+          <span class="metro-simple-meter-badge" id="metroSimpleMeterBadge" onclick="toggleMetronomeCompactMode(false)" title="Toca para abrir vista completa">4/4</span>
+          <div class="metro-session-timer-pill" id="metroSessionTimerPill" title="Tiempo de práctica activa en esta sesión">00:00</div>
+          <button type="button" class="metro-compact-toggle-btn" id="btnMetroCompactToggle" onclick="toggleMetronomeCompactMode()" title="Cambiar a Vista Simple" aria-label="Cambiar entre vista simple y completa">
+            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
+        </div>
         <div class="metro-beats-strip" id="metroBeatsStrip" title="Toca un pulso para cambiar: Fuerte → Medio → Débil → Silencio">
           <!-- Generado dinámicamente según el compás -->
         </div>
+      </div>
+
+      <!-- Barra ultra-compacta exclusiva de Vista Simple (oculta en Vista Completa) -->
+      <div class="metro-simple-controls" id="metroSimpleControls">
+        <button type="button" class="metro-step-btn metro-simple-step" onclick="stepMetronomeBpm(-1)" title="-1 BPM">-1</button>
+        <button type="button" class="metro-simple-bpm-btn" id="metroSimpleBpmBtn" onclick="toggleMetronomeCompactMode(false)" title="Toca para abrir vista completa">
+          <strong id="metroSimpleBpmValue">76</strong>
+          <small>BPM</small>
+        </button>
+        <button type="button" class="metro-step-btn metro-simple-step" onclick="stepMetronomeBpm(1)" title="+1 BPM">+1</button>
+        <button type="button" class="metro-tap-btn metro-simple-tap" id="btnMetroSimpleTap" onclick="tapMetronomeTempo()" title="Marcar pulso (Tap)">Tap</button>
+        <button type="button" class="perf-pop-primary-btn metro-simple-play" id="btnMetroSimplePlay" onclick="toggleMetronomePlay()" title="Iniciar / Detener metrónomo" aria-label="Iniciar o detener metrónomo">▶</button>
       </div>
 
       <!-- Fila de BPM estable con ajuste fino (-5, -1, +1, +5) y edición directa al tocar -->
@@ -979,12 +997,40 @@
         <div class="metro-compact-row">
           <span class="metro-row-lbl">Compás</span>
           <div class="metro-pills-group" id="metroMeterGroup">
-            <button type="button" class="metro-pill-btn" onclick="setMetronomeMeter('2/4', this)">2/4</button>
-            <button type="button" class="metro-pill-btn" onclick="setMetronomeMeter('3/4', this)">3/4</button>
-            <button type="button" class="metro-pill-btn active" onclick="setMetronomeMeter('4/4', this)">4/4</button>
-            <button type="button" class="metro-pill-btn" onclick="setMetronomeMeter('6/8', this)">6/8</button>
-            <button type="button" class="metro-pill-btn" onclick="setMetronomeMeter('5/4', this)">5/4</button>
-            <button type="button" class="metro-pill-btn" onclick="setMetronomeMeter('7/8', this)">7/8</button>
+            <button type="button" class="metro-pill-btn" data-meter="2/4" onclick="setMetronomeMeter('2/4', this)">2/4</button>
+            <button type="button" class="metro-pill-btn" data-meter="3/4" onclick="setMetronomeMeter('3/4', this)">3/4</button>
+            <button type="button" class="metro-pill-btn active" data-meter="4/4" onclick="setMetronomeMeter('4/4', this)">4/4</button>
+            <button type="button" class="metro-pill-btn" data-meter="6/8" onclick="setMetronomeMeter('6/8', this)">6/8</button>
+            <button type="button" class="metro-pill-btn metro-custom-meter-btn" id="btnMetroCustomMeterToggle" onclick="toggleCustomMeterTray()" title="Elegir compases compuestos, irregulares o fracción libre">Otro ▾</button>
+          </div>
+        </div>
+
+        <!-- Micro-bandeja discreta para compases compuestos, irregulares y fracción libre -->
+        <div class="metro-custom-meter-tray hidden" id="metroCustomMeterTray">
+          <div class="metro-fraction-row">
+            <span class="metro-frac-lbl">Fracción</span>
+            <div class="metro-frac-stepper">
+              <button type="button" class="metro-frac-btn" onclick="stepCustomMeterNum(-1)" aria-label="Menos pulsos">−</button>
+              <strong class="metro-frac-num" id="metroCustomNumVal">4</strong>
+              <button type="button" class="metro-frac-btn" onclick="stepCustomMeterNum(1)" aria-label="Más pulsos">+</button>
+            </div>
+            <span class="metro-frac-slash">/</span>
+            <div class="metro-frac-dens" id="metroCustomDenGroup">
+              <button type="button" class="metro-den-btn" data-den="2" onclick="setCustomMeterDen(2)">2</button>
+              <button type="button" class="metro-den-btn active" data-den="4" onclick="setCustomMeterDen(4)">4</button>
+              <button type="button" class="metro-den-btn" data-den="8" onclick="setCustomMeterDen(8)">8</button>
+              <button type="button" class="metro-den-btn" data-den="16" onclick="setCustomMeterDen(16)">16</button>
+            </div>
+          </div>
+          <div class="metro-presets-extra">
+            <button type="button" class="metro-extra-chip" onclick="setMetronomeMeter('2/2')">2/2</button>
+            <button type="button" class="metro-extra-chip" onclick="setMetronomeMeter('3/8')">3/8</button>
+            <button type="button" class="metro-extra-chip" onclick="setMetronomeMeter('9/8')">9/8</button>
+            <button type="button" class="metro-extra-chip" onclick="setMetronomeMeter('12/8')">12/8</button>
+            <button type="button" class="metro-extra-chip" onclick="setMetronomeMeter('5/4')">5/4</button>
+            <button type="button" class="metro-extra-chip" onclick="setMetronomeMeter('5/8')">5/8</button>
+            <button type="button" class="metro-extra-chip" onclick="setMetronomeMeter('7/8')">7/8</button>
+            <button type="button" class="metro-extra-chip" onclick="setMetronomeMeter('11/8')">11/8</button>
           </div>
         </div>
 
@@ -1619,7 +1665,7 @@
     <div class="settings-section">
       <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
       <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V172 (Network-First)</span>
+        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V173 (Network-First)</span>
         <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
           <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Instalar Cadenza en este dispositivo</span>
@@ -2242,7 +2288,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=172"></script>
-  <script src="cadenza-cloud.js?v=172"></script>
+  <script src="app.js?v=173"></script>
+  <script src="cadenza-cloud.js?v=173"></script>
 </body>
 </html>

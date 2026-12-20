@@ -14023,22 +14023,56 @@ function getClassicalAgogicName(bpm) {
   return "Presto";
 }
 
+const METRO_COMPACT_PREF_KEY = "cadenza_metro_compact_v1";
+const METRO_QUICK_METERS = new Set(["2/4", "3/4", "4/4", "6/8"]);
+let metroCompactMode = false;
+
+function parseMeterFraction(meter) {
+  const parts = String(meter || "4/4").split("/");
+  const num = Math.max(1, Math.min(16, parseInt(parts[0], 10) || 4));
+  const rawDen = parseInt(parts[1], 10) || 4;
+  const den = [2, 4, 8, 16].includes(rawDen) ? rawDen : 4;
+  return { num, den };
+}
+
 function getDefaultAccentsForMeter(meter) {
   switch (meter) {
     case "2/4":
+    case "2/2":
       return [3, 1];
     case "3/4":
+    case "3/8":
       return [3, 1, 1];
     case "4/4":
       return [3, 1, 2, 1];
     case "6/8":
       return [3, 1, 1, 2, 1, 1];
+    case "9/8":
+      return [3, 1, 1, 2, 1, 1, 2, 1, 1];
+    case "12/8":
+      return [3, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1, 1];
     case "5/4":
+    case "5/8":
       return [3, 1, 1, 2, 1];
     case "7/8":
+    case "7/4":
       return [3, 1, 1, 2, 1, 2, 1];
-    default:
-      return [3, 1, 1, 1];
+    case "11/8":
+      return [3, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1];
+    default: {
+      const { num, den } = parseMeterFraction(meter);
+      const arr = new Array(num).fill(1);
+      arr[0] = 3;
+      // Compuestos (divisibles por 3 con corchea/semicorchea): acento medio cada 3
+      if ((den === 8 || den === 16) && num >= 6 && num % 3 === 0) {
+        for (let i = 3; i < num; i += 3) arr[i] = 2;
+      } else if (num >= 4 && num % 2 === 0) {
+        arr[Math.floor(num / 2)] = 2;
+      } else if (num > 3) {
+        for (let i = 3; i < num; i += 2) arr[i] = 2;
+      }
+      return arr;
+    }
   }
 }
 
@@ -14091,10 +14125,12 @@ function setMetronomeBpm(val, { fromTrainer = false } = {}) {
     metroTrainerBaseBpm = metroBpm;
   }
   const lbl = document.getElementById("metroBpmValue");
+  const simpleLbl = document.getElementById("metroSimpleBpmValue");
   const chipLbl = document.getElementById("metroChipLabel");
   const rng = document.getElementById("metroBpmRange");
   const agogicLbl = document.getElementById("metroAgogicLabel");
   if (lbl) lbl.textContent = `${metroBpm}`;
+  if (simpleLbl) simpleLbl.textContent = `${metroBpm}`;
   if (chipLbl) chipLbl.textContent = `${metroBpm}`;
   if (rng) rng.value = String(metroBpm);
   if (agogicLbl) agogicLbl.textContent = getClassicalAgogicName(metroBpm);
@@ -14142,16 +14178,77 @@ function tapMetronomeTempo() {
   }
 }
 
+function syncCustomMeterUI() {
+  const { num, den } = parseMeterFraction(metroMeter);
+  const numEl = document.getElementById("metroCustomNumVal");
+  if (numEl) numEl.textContent = String(num);
+  document.querySelectorAll("#metroCustomDenGroup .metro-den-btn").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.den) === den);
+  });
+  document.querySelectorAll("#metroCustomMeterTray .metro-extra-chip").forEach((b) => {
+    b.classList.toggle("active", b.textContent.trim() === metroMeter);
+  });
+  const isQuick = METRO_QUICK_METERS.has(metroMeter);
+  document.querySelectorAll("#metroMeterGroup .metro-pill-btn[data-meter]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.meter === metroMeter);
+  });
+  const customBtn = document.getElementById("btnMetroCustomMeterToggle");
+  if (customBtn) {
+    customBtn.classList.toggle("active", !isQuick);
+    customBtn.textContent = isQuick ? "Otro ▾" : `${metroMeter} ▾`;
+  }
+  const simpleBadge = document.getElementById("metroSimpleMeterBadge");
+  if (simpleBadge) simpleBadge.textContent = metroMeter;
+}
+
+function toggleCustomMeterTray(forceState) {
+  const tray = document.getElementById("metroCustomMeterTray");
+  if (!tray) return;
+  const shouldOpen = typeof forceState === "boolean" ? forceState : tray.classList.contains("hidden");
+  tray.classList.toggle("hidden", !shouldOpen);
+  if (shouldOpen) syncCustomMeterUI();
+}
+
+function stepCustomMeterNum(delta) {
+  const { num, den } = parseMeterFraction(metroMeter);
+  const nextNum = Math.max(1, Math.min(16, num + delta));
+  setMetronomeMeter(`${nextNum}/${den}`);
+}
+
+function setCustomMeterDen(den) {
+  const { num } = parseMeterFraction(metroMeter);
+  const safeDen = [2, 4, 8, 16].includes(Number(den)) ? Number(den) : 4;
+  setMetronomeMeter(`${num}/${safeDen}`);
+}
+
+function toggleMetronomeCompactMode(forceState) {
+  const pop = document.getElementById("metronomePopover");
+  const btn = document.getElementById("btnMetroCompactToggle");
+  metroCompactMode = typeof forceState === "boolean" ? forceState : !metroCompactMode;
+  if (pop) pop.classList.toggle("is-compact-mode", metroCompactMode);
+  if (btn) {
+    btn.title = metroCompactMode ? "Abrir Vista Completa" : "Cambiar a Vista Simple";
+    btn.innerHTML = metroCompactMode
+      ? '<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>'
+      : '<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+  }
+  try {
+    localStorage.setItem(METRO_COMPACT_PREF_KEY, metroCompactMode ? "1" : "0");
+  } catch (_) {}
+}
+
 function setMetronomeMeter(meter, btn) {
-  metroMeter = meter;
-  metroBeatAccents = getDefaultAccentsForMeter(meter);
+  const { num, den } = parseMeterFraction(meter);
+  metroMeter = `${num}/${den}`;
+  metroBeatAccents = getDefaultAccentsForMeter(metroMeter);
   metroBeatsPerBar = metroBeatAccents.length;
   metroCurrentBeat = 0;
   metroCurrentSub = 0;
 
-  document.querySelectorAll("#metroMeterGroup .metro-pill-btn").forEach((b) => {
-    b.classList.toggle("active", b === btn || (!btn && b.textContent.trim() === meter));
-  });
+  syncCustomMeterUI();
+  if (btn && btn.dataset && btn.dataset.meter) {
+    toggleCustomMeterTray(false);
+  }
   renderMetronomeBeatsStrip();
   saveMetronomePresetForCurrentScore();
 }
@@ -14569,6 +14666,7 @@ function runMetronomeScheduler() {
 
 function toggleMetronomePlay() {
   const btn = document.getElementById("btnMetroPlay");
+  const simpleBtn = document.getElementById("btnMetroSimplePlay");
   const chip = document.getElementById("metroLiveChip");
   const timerPill = document.getElementById("metroSessionTimerPill");
 
@@ -14584,6 +14682,7 @@ function toggleMetronomePlay() {
     }
     recordCompletedRehearsalSession();
     if (btn) btn.textContent = "▶ Iniciar";
+    if (simpleBtn) simpleBtn.textContent = "▶";
     if (chip) chip.classList.remove("active");
     if (timerPill) timerPill.classList.remove("is-running");
     return;
@@ -14615,6 +14714,7 @@ function toggleMetronomePlay() {
   metroLookaheadTimer = setInterval(runMetronomeScheduler, 25);
 
   if (btn) btn.textContent = "■ Detener";
+  if (simpleBtn) simpleBtn.textContent = "■";
   if (chip) chip.classList.add("active");
 }
 
@@ -14652,9 +14752,7 @@ function loadMetronomePresetForScore(scoreId) {
         ? preset.accents.slice()
         : getDefaultAccentsForMeter(preset.meter);
       metroBeatsPerBar = metroBeatAccents.length;
-      document.querySelectorAll("#metroMeterGroup .metro-pill-btn").forEach((b) => {
-        b.classList.toggle("active", b.textContent.trim() === metroMeter);
-      });
+      syncCustomMeterUI();
       renderMetronomeBeatsStrip();
     }
     if (preset.bpm) {
@@ -14685,9 +14783,15 @@ function loadMetronomePresetForScore(scoreId) {
 
 function initMetronomePopover() {
   loadRehearsalPassagesState();
+  syncCustomMeterUI();
   renderMetronomeBeatsStrip();
   setMetronomeBpm(metroBpm, { fromTrainer: true });
   syncRehearsalContextBanner();
+  try {
+    if (localStorage.getItem(METRO_COMPACT_PREF_KEY) === "1") {
+      toggleMetronomeCompactMode(true);
+    }
+  } catch (_) {}
   bindFloatingPopoverDrag("metronomePopover", "metroPopoverHeader", ".metro-drag-grip");
 }
 
