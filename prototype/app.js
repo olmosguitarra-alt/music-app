@@ -5375,7 +5375,29 @@ function togglePaletteMenu(e) {
 
 const CADENZA_PALETTE_STORAGE_KEY = "cadenza_palette_v2";
 const CADENZA_THEME_MODE_STORAGE_KEY = "cadenza_theme_mode_v2";
+const CADENZA_PDF_PAPER_STORAGE_KEY = "cadenza_pdf_paper_mode_v1";
 const CADENZA_PALETTES = ["palette-atelier", "palette-terracotta", "palette-nocturne", "palette-sage"];
+const CADENZA_PALETTE_LABELS = {
+  "palette-atelier": "Atelier",
+  "palette-terracotta": "Terracota",
+  "palette-nocturne": "Nocturno",
+  "palette-sage": "Salvia",
+};
+const CADENZA_PDF_PAPER_MODES = ["white", "texture", "ochre", "matte", "dark"];
+const CADENZA_PDF_PAPER_LABELS = {
+  white: "Papel blanco",
+  texture: "Textura",
+  ochre: "Papel ocre",
+  matte: "Mate",
+  dark: "Modo oscuro",
+};
+const SETTINGS_CATEGORY_TITLES = {
+  appearance: "Apariencia y Papel PDF",
+  pedal: "Pedal Bluetooth / MIDI",
+  account: "Cuenta y Nube",
+  data: "Biblioteca y Respaldos",
+  app: "Aplicación y BachGPT",
+};
 const CADENZA_THEME_META_COLORS = {
   "palette-atelier":    { light: "#f5f2ec", dark: "#131210" },
   "palette-terracotta": { light: "#f2ece4", dark: "#171311" },
@@ -5458,6 +5480,9 @@ function setThemeMode(mode, originEvent = null, persist = true) {
     const sw = document.getElementById("themeModeSwitch");
     if (sw) sw.dataset.activeMode = normalized;
 
+    const mobileQuickDark = document.getElementById("mobileQuickDarkToggle");
+    if (mobileQuickDark) mobileQuickDark.checked = normalized === "dark";
+
     document.querySelectorAll(".theme-mode-btn").forEach((btn) => {
       const isActive = btn.dataset.themeMode === normalized;
       btn.classList.toggle("active", isActive);
@@ -5468,6 +5493,7 @@ function setThemeMode(mode, originEvent = null, persist = true) {
       try { localStorage.setItem(CADENZA_THEME_MODE_STORAGE_KEY, normalized); } catch (_) {}
     }
     syncMetaThemeColor();
+    syncSettingsCategorySummaries();
   };
 
   if (persist && !alreadyActive && originEvent) {
@@ -5496,6 +5522,7 @@ function setPalette(paletteClass, btn, labelText, persist = true, originEvent = 
       try { localStorage.setItem(CADENZA_PALETTE_STORAGE_KEY, safePalette); } catch (_) {}
     }
     syncMetaThemeColor();
+    syncSettingsCategorySummaries();
   };
 
   if (persist && !alreadyActive && (originEvent || btn)) {
@@ -5505,17 +5532,87 @@ function setPalette(paletteClass, btn, labelText, persist = true, originEvent = 
   }
 }
 
+function setPdfPaperMode(mode, persist = true) {
+  const safeMode = CADENZA_PDF_PAPER_MODES.includes(mode) ? mode : "white";
+  CADENZA_PDF_PAPER_MODES.forEach((m) => document.body.classList.remove(`pdf-paper-${m}`));
+  document.body.classList.add(`pdf-paper-${safeMode}`);
+  document.body.dataset.pdfPaper = safeMode;
+
+  document.querySelectorAll(".pdf-paper-opt").forEach((btn) => {
+    const isActive = btn.dataset.pdfPaper === safeMode;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-checked", isActive ? "true" : "false");
+  });
+
+  if (persist) {
+    try { localStorage.setItem(CADENZA_PDF_PAPER_STORAGE_KEY, safeMode); } catch (_) {}
+  }
+  syncSettingsCategorySummaries();
+}
+
+function syncSettingsCategorySummaries() {
+  const activePal = CADENZA_PALETTES.find((p) => document.body.classList.contains(p)) || "palette-atelier";
+  const palName = CADENZA_PALETTE_LABELS[activePal] || "Atelier";
+  const paperKey = document.body.dataset.pdfPaper || "white";
+  const paperName = CADENZA_PDF_PAPER_LABELS[paperKey] || "Papel blanco";
+  const elApp = document.getElementById("settingsCatSummaryAppearance");
+  if (elApp) elApp.textContent = `${palName} · ${paperName}`;
+
+  const pedalEnabled = document.getElementById("pedalEnabledToggle")?.checked;
+  const elPedal = document.getElementById("settingsCatSummaryPedal");
+  if (elPedal) elPedal.textContent = pedalEnabled ? "Activo · Cambio de página" : "Desactivado";
+
+  const handleEl = document.getElementById("settingsAccountHandle");
+  const loggedIn = !document.getElementById("settingsAccountLoggedIn")?.classList.contains("hidden");
+  const elAcc = document.getElementById("settingsCatSummaryAccount");
+  if (elAcc) elAcc.textContent = loggedIn && handleEl ? handleEl.textContent : "Iniciar sesión / Crear cuenta";
+}
+
+function selectSettingsCategory(catKey, enterMobileDetail = false) {
+  const drawer = document.getElementById("settingsDrawer");
+  if (!drawer) return;
+  const safeCat = SETTINGS_CATEGORY_TITLES[catKey] ? catKey : "appearance";
+  drawer.dataset.activeCat = safeCat;
+
+  drawer.querySelectorAll(".settings-cat-btn").forEach((btn) => {
+    const isActive = btn.dataset.cat === safeCat;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-selected", isActive ? "true" : "false");
+  });
+
+  drawer.querySelectorAll(".settings-panel").forEach((panel) => {
+    panel.classList.toggle("active", panel.dataset.panel === safeCat);
+  });
+
+  const titleEl = document.getElementById("settingsDetailTitle");
+  if (titleEl) titleEl.textContent = SETTINGS_CATEGORY_TITLES[safeCat];
+
+  if (enterMobileDetail && window.innerWidth <= 768) {
+    drawer.dataset.mobileView = "detail";
+  }
+}
+
+function exitSettingsMobileDetail() {
+  const drawer = document.getElementById("settingsDrawer");
+  if (drawer) drawer.dataset.mobileView = "root";
+}
+
 function loadAppearancePrefs() {
   let savedPalette = "palette-atelier";
   let savedMode = "light";
+  let savedPaper = "white";
   try {
     const p = localStorage.getItem(CADENZA_PALETTE_STORAGE_KEY);
     if (p && CADENZA_PALETTES.includes(p)) savedPalette = p;
     const m = localStorage.getItem(CADENZA_THEME_MODE_STORAGE_KEY);
     if (m === "dark" || m === "light") savedMode = m;
+    const pp = localStorage.getItem(CADENZA_PDF_PAPER_STORAGE_KEY);
+    if (pp && CADENZA_PDF_PAPER_MODES.includes(pp)) savedPaper = pp;
   } catch (_) {}
   setPalette(savedPalette, null, null, false);
   setThemeMode(savedMode, null, false);
+  setPdfPaperMode(savedPaper, false);
+  selectSettingsCategory("appearance", false);
 }
 
 function setLibraryViewMode(mode) {
@@ -5682,6 +5779,10 @@ function toggleSettingsDrawer(forceState) {
   drw.classList.toggle("hidden", !shouldOpen);
   document.getElementById("settingsDrawerBackdrop")?.classList.toggle("hidden", !shouldOpen);
   if (shouldOpen) {
+    if (window.innerWidth <= 768) {
+      drw.dataset.mobileView = "root";
+    }
+    syncSettingsCategorySummaries();
     refreshSettingsStorageWidget();
     if (typeof refreshPedalSettingsUI === "function") refreshPedalSettingsUI();
   } else {

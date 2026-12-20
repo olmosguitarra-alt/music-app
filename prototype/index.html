@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=184" />
+  <link rel="stylesheet" href="styles.css?v=185" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -1596,184 +1596,327 @@
     <span></span>
   </button>
 
-  <!-- VELO DE ENFOQUE + MENÚ LATERAL SUPERPUESTO DE CONFIGURACIÓN (ENGRANAJE) -->
+  <!-- VELO DE ENFOQUE + MENÚ DE CONFIGURACIÓN HÍBRIDO A+C (MODAL 2-COL EN DESKTOP/TABLET · HOJA iOS EN MÓVIL) -->
   <div class="settings-drawer-backdrop hidden" id="settingsDrawerBackdrop" onclick="toggleSettingsDrawer(false)" aria-hidden="true"></div>
-  <aside class="settings-drawer hidden" id="settingsDrawer" onclick="event.stopPropagation()">
-    <div class="settings-head">
-      <span class="settings-title">Configuración</span>
-      <button class="btn-bare-x" onclick="toggleSettingsDrawer(false)" aria-label="Cerrar configuración">✕</button>
-    </div>
+  <aside class="settings-drawer settings-hybrid-modal hidden" id="settingsDrawer" data-active-cat="appearance" data-mobile-view="root" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Configuración de Cadenza">
+    <div class="settings-sheet-grabber" aria-hidden="true"></div>
 
-    <div class="settings-section">
-      <span class="settings-label">Apariencia y tema</span>
-      <div class="theme-mode-switch" id="themeModeSwitch" data-active-mode="light" role="radiogroup" aria-label="Modo de visualización">
-        <span class="theme-mode-thumb" aria-hidden="true"></span>
-        <button type="button" class="theme-mode-btn active" id="btnThemeLight" data-theme-mode="light" role="radio" aria-checked="true" onclick="setThemeMode('light', event)">
-          <svg viewBox="0 0 24 24" class="v-ico theme-ico-sun" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-          <span>Claro</span>
-        </button>
-        <button type="button" class="theme-mode-btn" id="btnThemeDark" data-theme-mode="dark" role="radio" aria-checked="false" onclick="setThemeMode('dark', event)">
-          <svg viewBox="0 0 24 24" class="v-ico theme-ico-moon" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-          <span>Oscuro</span>
-        </button>
+    <!-- COLUMNA IZQUIERDA (Desktop/Tablet) / VISTA RAÍZ (Móvil estilo Opción C) -->
+    <nav class="settings-nav-pane" aria-label="Categorías de configuración">
+      <div class="settings-nav-head">
+        <span class="settings-title">Configuración</span>
+        <button type="button" class="btn-bare-x settings-mobile-close" onclick="toggleSettingsDrawer(false)" aria-label="Cerrar configuración">✕</button>
       </div>
-      <div class="settings-palette-list" id="paletteMenu">
-        <button type="button" class="palette-opt active" data-palette="palette-atelier" onclick="setPalette('palette-atelier', this, 'Atelier', true, event)" title="Atelier & Oro (Principal)">
-          <span class="pal-circle pc-atelier"></span>
-          <span>Atelier</span>
-        </button>
-        <button type="button" class="palette-opt" data-palette="palette-terracotta" onclick="setPalette('palette-terracotta', this, 'Terracota', true, event)" title="Terracota & Piedra">
-          <span class="pal-circle pc-terracotta"></span>
-          <span>Terracota</span>
-        </button>
-        <button type="button" class="palette-opt" data-palette="palette-nocturne" onclick="setPalette('palette-nocturne', this, 'Nocturno', true, event)" title="Nocturno & Plata">
-          <span class="pal-circle pc-nocturne"></span>
-          <span>Nocturno</span>
-        </button>
-        <button type="button" class="palette-opt" data-palette="palette-sage" onclick="setPalette('palette-sage', this, 'Salvia', true, event)" title="Salvia & Papel Mate">
-          <span class="pal-circle pc-sage"></span>
-          <span>Salvia</span>
-        </button>
-      </div>
-    </div>
 
-    <div class="settings-section">
-      <span class="settings-label">Pedal Bluetooth (cambio de página)</span>
-      <div class="settings-pedal-box" id="settingsPedalBox">
-        <div class="settings-pedal-head">
-          <label class="settings-pedal-switch-row">
-            <input type="checkbox" id="pedalEnabledToggle" checked onchange="togglePedalEnabled(this.checked)" />
-            <span>Habilitar pedal Bluetooth</span>
-          </label>
-          <span class="settings-storage-badge" id="pedalStatusBadge">Activo</span>
+      <!-- Acceso rápido solo en Móvil (Opción C): Modo Claro/Oscuro + Color de Papel PDF -->
+      <div class="settings-mobile-quick-card" aria-label="Accesos rápidos de lectura">
+        <div class="settings-quick-mode-row">
+          <span class="settings-quick-label">Modo oscuro</span>
+          <input type="checkbox" class="cz-pill-switch" id="mobileQuickDarkToggle" aria-label="Activar modo oscuro" onchange="setThemeMode(this.checked ? 'dark' : 'light', event)" />
         </div>
-
-        <div class="settings-pedal-tester" id="pedalTesterStatus" aria-live="polite">
-          Pisa tu pedal aquí para verificar que Cadenza recibe la señal.
-        </div>
-
-        <div class="settings-pedal-learn-grid">
-          <button type="button" class="settings-pedal-learn-btn" id="btnPedalLearnPrev" onclick="startPedalLearnMode('prev')">
-            <span class="pedal-learn-title">Asignar Izq. (←)</span>
-            <span class="pedal-learn-val" id="pedalPrevBindingLabel">Automático</span>
-          </button>
-          <button type="button" class="settings-pedal-learn-btn" id="btnPedalLearnNext" onclick="startPedalLearnMode('next')">
-            <span class="pedal-learn-title">Asignar Der. (→)</span>
-            <span class="pedal-learn-val" id="pedalNextBindingLabel">Automático</span>
-          </button>
-        </div>
-
-        <button type="button" class="pdf-submodal-btn settings-pedal-reset-btn hidden" id="btnPedalResetBindings" onclick="resetPedalCustomBindings()">
-          Restablecer teclas automáticas
-        </button>
-
-        <div class="settings-pedal-options">
-          <label class="settings-pedal-check-row">
-            <input type="checkbox" id="pedalInvertToggle" onchange="togglePedalInvert(this.checked)" />
-            <span>Invertir pedales (Izq ↔ Der)</span>
-          </label>
-          <label class="settings-pedal-check-row">
-            <input type="checkbox" id="pedalSetlistAutoToggle" checked onchange="togglePedalSetlistAuto(this.checked)" />
-            <span>Pasar de obra al final (Repertorio)</span>
-          </label>
-          <label class="settings-pedal-check-row">
-            <input type="checkbox" id="pedalWheelModeToggle" onchange="togglePedalWheelMode(this.checked)" />
-            <span>Modo desplazamiento (pedales Scroll)</span>
-          </label>
-          <label class="settings-pedal-select-row">
-            <span>Anti-rebote</span>
-            <select id="pedalDebounceSelect" class="settings-pedal-select" onchange="setPedalDebounceMs(this.value)">
-              <option value="160">Rápido (160 ms)</option>
-              <option value="280" selected>Normal (280 ms)</option>
-              <option value="450">Alto (450 ms)</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="settings-pedal-midi-row hidden" id="pedalMidiRow">
-          <button type="button" class="pdf-submodal-btn settings-pwa-btn" id="btnConnectMidiPedal" onclick="connectMidiPedal()">
-            Conectar pedal MIDI (Bluetooth / USB)
-          </button>
-        </div>
-
-        <small class="settings-pedal-footnote">
-          Compatible con PageFlip, AirTurn, iRig, Donner, Lekato y pedales genéricos (← → ↑ ↓ RePág/AvPág, Espacio, Enter y teclas multimedia). Si no responde, cambia el modo físico de tu pedal a teclado o usa «Asignar».
-        </small>
-      </div>
-    </div>
-
-    <div class="settings-section">
-      <span class="settings-label">Cadenza AI (Gemini API Key opcional)</span>
-      <div class="settings-apikey-wrap">
-        <input type="password" id="settingsGeminiKeyInput" class="pdf-submodal-input settings-apikey-input" placeholder="AIza... (vacío = motor local costo cero)" autocomplete="off" onchange="saveCustomGeminiApiKey(this.value)" />
-        <small class="settings-apikey-note">Guardada solo en este dispositivo.</small>
-      </div>
-    </div>
-
-    <div class="settings-section">
-      <span class="settings-label">Cuenta Cadenza (@usuario)</span>
-      <div class="settings-account-box" id="settingsAccountBox">
-        <div id="settingsAccountLoggedOut" class="settings-account-state">
-          <span class="settings-storage-summary">Inicia sesión para enviar partituras a otros músicos y usar Anotaciones en vivo.</span>
-          <button type="button" class="pdf-submodal-btn accent settings-pwa-btn" id="btnSettingsOpenAuth" onclick="openCadenzaAuthModal('login')">
-            <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <span>Iniciar sesión / Crear cuenta</span>
-          </button>
-        </div>
-        <div id="settingsAccountLoggedIn" class="settings-account-state hidden">
-          <div class="settings-account-identity">
-            <strong class="settings-account-handle" id="settingsAccountHandle">@usuario</strong>
-            <span class="settings-storage-summary" id="settingsAccountName">Cuenta Cadenza</span>
-          </div>
-          <div class="settings-backup-actions">
-            <button type="button" class="pdf-submodal-btn settings-backup-btn" onclick="openCadenzaAuthModal('username')">Editar @usuario</button>
-            <button type="button" class="pdf-submodal-btn settings-backup-btn" onclick="signOutCadenzaCloud()">Cerrar sesión</button>
+        <div class="settings-quick-paper-wrap">
+          <span class="settings-quick-sublabel">Color de papel en visor PDF</span>
+          <div class="pdf-paper-grid pdf-paper-grid-compact" id="mobileQuickPaperGrid" role="radiogroup" aria-label="Color de papel PDF">
+            <button type="button" class="pdf-paper-opt active" data-pdf-paper="white" onclick="setPdfPaperMode('white')" role="radio" aria-checked="true">
+              <span class="pdf-paper-swatch pps-white"><span></span><span></span><span></span></span>
+              <span>Blanco</span>
+            </button>
+            <button type="button" class="pdf-paper-opt" data-pdf-paper="texture" onclick="setPdfPaperMode('texture')" role="radio" aria-checked="false">
+              <span class="pdf-paper-swatch pps-texture"><span></span><span></span><span></span></span>
+              <span>Textura</span>
+            </button>
+            <button type="button" class="pdf-paper-opt" data-pdf-paper="ochre" onclick="setPdfPaperMode('ochre')" role="radio" aria-checked="false">
+              <span class="pdf-paper-swatch pps-ochre"><span></span><span></span><span></span></span>
+              <span>Ocre</span>
+            </button>
+            <button type="button" class="pdf-paper-opt" data-pdf-paper="matte" onclick="setPdfPaperMode('matte')" role="radio" aria-checked="false">
+              <span class="pdf-paper-swatch pps-matte"><span></span><span></span><span></span></span>
+              <span>Mate</span>
+            </button>
+            <button type="button" class="pdf-paper-opt" data-pdf-paper="dark" onclick="setPdfPaperMode('dark')" role="radio" aria-checked="false">
+              <span class="pdf-paper-swatch pps-dark"><span></span><span></span><span></span></span>
+              <span>Oscuro</span>
+            </button>
           </div>
         </div>
       </div>
-    </div>
 
-    <div class="settings-section">
-      <span class="settings-label">Almacenamiento y Biblioteca PDF</span>
-      <div class="settings-storage-box" id="settingsStorageBox">
-        <div class="settings-storage-head">
-          <span class="settings-storage-summary" id="settingsStorageSummary">Calculando espacio...</span>
-          <span class="settings-storage-badge hidden" id="settingsStoragePersistBadge">Protegido</span>
-        </div>
-        <div class="settings-storage-bar" aria-hidden="true">
-          <div class="settings-storage-fill" id="settingsStorageBarFill" style="width: 0%"></div>
-        </div>
-        <button type="button" class="pdf-submodal-btn settings-pwa-btn" id="btnOpenStorageManager" onclick="openStorageManagerModal()">
-          <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
-          <span>Gestionar PDFs y espacio</span>
+      <div class="settings-cat-list" role="tablist" aria-label="Secciones">
+        <button type="button" class="settings-cat-btn active" data-cat="appearance" role="tab" aria-selected="true" onclick="selectSettingsCategory('appearance', true)">
+          <span class="settings-cat-ico"><svg viewBox="0 0 24 24" class="v-ico"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/></svg></span>
+          <span class="settings-cat-copy">
+            <strong>Apariencia y Papel PDF</strong>
+            <small id="settingsCatSummaryAppearance">Atelier · Papel blanco</small>
+          </span>
+          <svg viewBox="0 0 24 24" class="v-ico settings-cat-chev" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+
+        <button type="button" class="settings-cat-btn" data-cat="pedal" role="tab" aria-selected="false" onclick="selectSettingsCategory('pedal', true)">
+          <span class="settings-cat-ico"><svg viewBox="0 0 24 24" class="v-ico"><rect x="4" y="5" width="7" height="14" rx="2"/><rect x="13" y="5" width="7" height="14" rx="2"/><line x1="7.5" y1="15" x2="7.51" y2="15"/><line x1="16.5" y1="15" x2="16.51" y2="15"/></svg></span>
+          <span class="settings-cat-copy">
+            <strong>Pedal Bluetooth / MIDI</strong>
+            <small id="settingsCatSummaryPedal">Activo · Normal</small>
+          </span>
+          <svg viewBox="0 0 24 24" class="v-ico settings-cat-chev" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+
+        <button type="button" class="settings-cat-btn" data-cat="account" role="tab" aria-selected="false" onclick="selectSettingsCategory('account', true)">
+          <span class="settings-cat-ico"><svg viewBox="0 0 24 24" class="v-ico"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.6 4.5-5.5 8-5.5s6.4 1.9 8 5.5"/></svg></span>
+          <span class="settings-cat-copy">
+            <strong>Cuenta y Nube</strong>
+            <small id="settingsCatSummaryAccount">@usuario · Envíos</small>
+          </span>
+          <svg viewBox="0 0 24 24" class="v-ico settings-cat-chev" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+
+        <button type="button" class="settings-cat-btn" data-cat="data" role="tab" aria-selected="false" onclick="selectSettingsCategory('data', true)">
+          <span class="settings-cat-ico"><svg viewBox="0 0 24 24" class="v-ico"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M20 12c0 1.66-3.58 3-8 3s-8-1.34-8-3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/></svg></span>
+          <span class="settings-cat-copy">
+            <strong>Biblioteca y Respaldos</strong>
+            <small id="settingsCatSummaryData">PDFs y copias locales</small>
+          </span>
+          <svg viewBox="0 0 24 24" class="v-ico settings-cat-chev" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+
+        <button type="button" class="settings-cat-btn" data-cat="app" role="tab" aria-selected="false" onclick="selectSettingsCategory('app', true)">
+          <span class="settings-cat-ico"><svg viewBox="0 0 24 24" class="v-ico"><rect x="5" y="2" width="14" height="20" rx="3"/><line x1="10" y1="18" x2="14" y2="18"/></svg></span>
+          <span class="settings-cat-copy">
+            <strong>Aplicación y BachGPT</strong>
+            <small id="settingsCatSummaryApp">PWA V185 · Asistente</small>
+          </span>
+          <svg viewBox="0 0 24 24" class="v-ico settings-cat-chev" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
       </div>
-    </div>
+    </nav>
 
-    <div class="settings-section">
-      <span class="settings-label">Respaldo y Restauración (.cadenza-backup.json)</span>
-      <div class="settings-backup-actions">
-        <button type="button" class="pdf-submodal-btn settings-backup-btn" onclick="exportCadenzaFullBackup()">
-          ⬇ Exportar respaldo
+    <!-- COLUMNA DERECHA (Desktop/Tablet) / SUB-PANEL DRILL-DOWN (Móvil) -->
+    <div class="settings-detail-pane">
+      <div class="settings-head settings-detail-head">
+        <button type="button" class="settings-mobile-back" id="btnSettingsMobileBack" onclick="exitSettingsMobileDetail()" aria-label="Volver a categorías">
+          <svg viewBox="0 0 24 24" class="v-ico"><path d="m15 18-6-6 6-6"/></svg>
+          <span>Configuración</span>
         </button>
-        <button type="button" class="pdf-submodal-btn settings-backup-btn" onclick="document.getElementById('cadenzaBackupFileInput').click()">
-          ⬆ Importar respaldo
-        </button>
+        <span class="settings-detail-title" id="settingsDetailTitle">Apariencia y Papel PDF</span>
+        <button type="button" class="btn-bare-x" onclick="toggleSettingsDrawer(false)" aria-label="Cerrar configuración">✕</button>
       </div>
-      <small class="settings-apikey-note" id="backupStatusNote">Incluye anotaciones (IndexedDB), programas, metadatos y pasajes.</small>
-    </div>
 
-    <div class="settings-section">
-      <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
-      <div class="settings-pwa-box">
-        <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V182 (Network-First)</span>
-        <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
-          <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>Instalar Cadenza en este dispositivo</span>
-        </button>
-        <button type="button" class="pdf-submodal-btn settings-pwa-btn" onclick="forceRefreshCadenzaVersion()">
-          ↻ Recargar última versión ahora
-        </button>
+      <div class="settings-detail-scroll">
+
+        <!-- PANEL 1: APARIENCIA Y PAPEL PDF -->
+        <div class="settings-panel active" data-panel="appearance">
+          <div class="settings-section">
+            <span class="settings-label">Modo y paleta de interfaz</span>
+            <div class="theme-mode-switch" id="themeModeSwitch" data-active-mode="light" role="radiogroup" aria-label="Modo de visualización">
+              <span class="theme-mode-thumb" aria-hidden="true"></span>
+              <button type="button" class="theme-mode-btn active" id="btnThemeLight" data-theme-mode="light" role="radio" aria-checked="true" onclick="setThemeMode('light', event)">
+                <svg viewBox="0 0 24 24" class="v-ico theme-ico-sun" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+                <span>Claro</span>
+              </button>
+              <button type="button" class="theme-mode-btn" id="btnThemeDark" data-theme-mode="dark" role="radio" aria-checked="false" onclick="setThemeMode('dark', event)">
+                <svg viewBox="0 0 24 24" class="v-ico theme-ico-moon" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                <span>Oscuro</span>
+              </button>
+            </div>
+            <div class="settings-palette-list" id="paletteMenu">
+              <button type="button" class="palette-opt active" data-palette="palette-atelier" onclick="setPalette('palette-atelier', this, 'Atelier', true, event)" title="Atelier & Oro (Principal)">
+                <span class="pal-circle pc-atelier"></span>
+                <span>Atelier</span>
+              </button>
+              <button type="button" class="palette-opt" data-palette="palette-terracotta" onclick="setPalette('palette-terracotta', this, 'Terracota', true, event)" title="Terracota & Piedra">
+                <span class="pal-circle pc-terracotta"></span>
+                <span>Terracota</span>
+              </button>
+              <button type="button" class="palette-opt" data-palette="palette-nocturne" onclick="setPalette('palette-nocturne', this, 'Nocturno', true, event)" title="Nocturno & Plata">
+                <span class="pal-circle pc-nocturne"></span>
+                <span>Nocturno</span>
+              </button>
+              <button type="button" class="palette-opt" data-palette="palette-sage" onclick="setPalette('palette-sage', this, 'Salvia', true, event)" title="Salvia & Papel Mate">
+                <span class="pal-circle pc-sage"></span>
+                <span>Salvia</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <span class="settings-label">Color de papel en visor PDF</span>
+            <div class="pdf-paper-grid" id="pdfPaperModeGrid" role="radiogroup" aria-label="Color de papel para lectura de PDF">
+              <button type="button" class="pdf-paper-opt active" data-pdf-paper="white" onclick="setPdfPaperMode('white')" role="radio" aria-checked="true" title="Papel blanco puro">
+                <span class="pdf-paper-swatch pps-white"><span></span><span></span><span></span></span>
+                <span>Papel blanco</span>
+              </button>
+              <button type="button" class="pdf-paper-opt" data-pdf-paper="texture" onclick="setPdfPaperMode('texture')" role="radio" aria-checked="false" title="Papel con textura fina de algodón">
+                <span class="pdf-paper-swatch pps-texture"><span></span><span></span><span></span></span>
+                <span>Textura</span>
+              </button>
+              <button type="button" class="pdf-paper-opt" data-pdf-paper="ochre" onclick="setPdfPaperMode('ochre')" role="radio" aria-checked="false" title="Papel ocre Urtext cálido">
+                <span class="pdf-paper-swatch pps-ochre"><span></span><span></span><span></span></span>
+                <span>Papel ocre</span>
+              </button>
+              <button type="button" class="pdf-paper-opt" data-pdf-paper="matte" onclick="setPdfPaperMode('matte')" role="radio" aria-checked="false" title="Papel mate anti-reflejo">
+                <span class="pdf-paper-swatch pps-matte"><span></span><span></span><span></span></span>
+                <span>Mate</span>
+              </button>
+              <button type="button" class="pdf-paper-opt" data-pdf-paper="dark" onclick="setPdfPaperMode('dark')" role="radio" aria-checked="false" title="Lectura nocturna invertida sin alterar anotaciones">
+                <span class="pdf-paper-swatch pps-dark"><span></span><span></span><span></span></span>
+                <span>Modo oscuro</span>
+              </button>
+            </div>
+            <small class="settings-apikey-note">Se aplica solo a la hoja del PDF en Estudio y Concierto, manteniendo tus anotaciones intactas.</small>
+          </div>
+        </div>
+
+        <!-- PANEL 2: PEDAL BLUETOOTH / MIDI -->
+        <div class="settings-panel" data-panel="pedal">
+          <div class="settings-section">
+            <span class="settings-label">Pedal Bluetooth (cambio de página)</span>
+            <div class="settings-pedal-box" id="settingsPedalBox">
+              <div class="settings-pedal-head">
+                <label class="settings-pedal-switch-row">
+                  <input type="checkbox" class="cz-pill-switch" id="pedalEnabledToggle" checked onchange="togglePedalEnabled(this.checked)" />
+                  <span>Habilitar pedal Bluetooth</span>
+                </label>
+                <span class="settings-storage-badge" id="pedalStatusBadge">Activo</span>
+              </div>
+
+              <div class="settings-pedal-tester" id="pedalTesterStatus" aria-live="polite">
+                Pisa tu pedal aquí para verificar que Cadenza recibe la señal.
+              </div>
+
+              <div class="settings-pedal-learn-grid">
+                <button type="button" class="settings-pedal-learn-btn" id="btnPedalLearnPrev" onclick="startPedalLearnMode('prev')">
+                  <span class="pedal-learn-title">Asignar Izq. (←)</span>
+                  <span class="pedal-learn-val" id="pedalPrevBindingLabel">Automático</span>
+                </button>
+                <button type="button" class="settings-pedal-learn-btn" id="btnPedalLearnNext" onclick="startPedalLearnMode('next')">
+                  <span class="pedal-learn-title">Asignar Der. (→)</span>
+                  <span class="pedal-learn-val" id="pedalNextBindingLabel">Automático</span>
+                </button>
+              </div>
+
+              <button type="button" class="pdf-submodal-btn settings-pedal-reset-btn hidden" id="btnPedalResetBindings" onclick="resetPedalCustomBindings()">
+                Restablecer teclas automáticas
+              </button>
+
+              <div class="settings-pedal-options">
+                <label class="settings-pedal-check-row">
+                  <span>Invertir pedales (Izq ↔ Der)</span>
+                  <input type="checkbox" class="cz-pill-switch" id="pedalInvertToggle" onchange="togglePedalInvert(this.checked)" />
+                </label>
+                <label class="settings-pedal-check-row">
+                  <span>Pasar de obra al final (Repertorio)</span>
+                  <input type="checkbox" class="cz-pill-switch" id="pedalSetlistAutoToggle" checked onchange="togglePedalSetlistAuto(this.checked)" />
+                </label>
+                <label class="settings-pedal-check-row">
+                  <span>Modo desplazamiento (pedales Scroll)</span>
+                  <input type="checkbox" class="cz-pill-switch" id="pedalWheelModeToggle" onchange="togglePedalWheelMode(this.checked)" />
+                </label>
+                <label class="settings-pedal-select-row">
+                  <span>Anti-rebote</span>
+                  <select id="pedalDebounceSelect" class="settings-pedal-select" onchange="setPedalDebounceMs(this.value)">
+                    <option value="160">Rápido (160 ms)</option>
+                    <option value="280" selected>Normal (280 ms)</option>
+                    <option value="450">Alto (450 ms)</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="settings-pedal-midi-row hidden" id="pedalMidiRow">
+                <button type="button" class="pdf-submodal-btn settings-pwa-btn" id="btnConnectMidiPedal" onclick="connectMidiPedal()">
+                  Conectar pedal MIDI (Bluetooth / USB)
+                </button>
+              </div>
+
+              <small class="settings-pedal-footnote">
+                Compatible con PageFlip, AirTurn, iRig, Donner, Lekato y pedales genéricos (← → ↑ ↓ RePág/AvPág, Espacio, Enter y teclas multimedia). Si no responde, cambia el modo físico de tu pedal a teclado o usa «Asignar».
+              </small>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL 3: CUENTA Y NUBE -->
+        <div class="settings-panel" data-panel="account">
+          <div class="settings-section">
+            <span class="settings-label">Cuenta Cadenza (@usuario)</span>
+            <div class="settings-account-box" id="settingsAccountBox">
+              <div id="settingsAccountLoggedOut" class="settings-account-state">
+                <span class="settings-storage-summary">Inicia sesión para enviar partituras a otros músicos y usar Anotaciones en vivo.</span>
+                <button type="button" class="pdf-submodal-btn accent settings-pwa-btn" id="btnSettingsOpenAuth" onclick="openCadenzaAuthModal('login')">
+                  <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                  <span>Iniciar sesión / Crear cuenta</span>
+                </button>
+              </div>
+              <div id="settingsAccountLoggedIn" class="settings-account-state hidden">
+                <div class="settings-account-identity">
+                  <strong class="settings-account-handle" id="settingsAccountHandle">@usuario</strong>
+                  <span class="settings-storage-summary" id="settingsAccountName">Cuenta Cadenza</span>
+                </div>
+                <div class="settings-backup-actions">
+                  <button type="button" class="pdf-submodal-btn settings-backup-btn" onclick="openCadenzaAuthModal('username')">Editar @usuario</button>
+                  <button type="button" class="pdf-submodal-btn settings-backup-btn" onclick="signOutCadenzaCloud()">Cerrar sesión</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL 4: BIBLIOTECA Y RESPALDOS -->
+        <div class="settings-panel" data-panel="data">
+          <div class="settings-section">
+            <span class="settings-label">Almacenamiento y Biblioteca PDF</span>
+            <div class="settings-storage-box" id="settingsStorageBox">
+              <div class="settings-storage-head">
+                <span class="settings-storage-summary" id="settingsStorageSummary">Calculando espacio...</span>
+                <span class="settings-storage-badge hidden" id="settingsStoragePersistBadge">Protegido</span>
+              </div>
+              <div class="settings-storage-bar" aria-hidden="true">
+                <div class="settings-storage-fill" id="settingsStorageBarFill" style="width: 0%"></div>
+              </div>
+              <button type="button" class="pdf-submodal-btn settings-pwa-btn" id="btnOpenStorageManager" onclick="openStorageManagerModal()">
+                <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                <span>Gestionar PDFs y espacio</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <span class="settings-label">Respaldo y Restauración (.cadenza-backup.json)</span>
+            <div class="settings-backup-actions">
+              <button type="button" class="pdf-submodal-btn settings-backup-btn" onclick="exportCadenzaFullBackup()">
+                ⬇ Exportar respaldo
+              </button>
+              <button type="button" class="pdf-submodal-btn settings-backup-btn" onclick="document.getElementById('cadenzaBackupFileInput').click()">
+                ⬆ Importar respaldo
+              </button>
+            </div>
+            <small class="settings-apikey-note" id="backupStatusNote">Incluye anotaciones (IndexedDB), programas, metadatos y pasajes.</small>
+          </div>
+        </div>
+
+        <!-- PANEL 5: APLICACIÓN Y BACHGPT -->
+        <div class="settings-panel" data-panel="app">
+          <div class="settings-section">
+            <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
+            <div class="settings-pwa-box">
+              <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V185 (Network-First)</span>
+              <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
+                <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Instalar Cadenza en este dispositivo</span>
+              </button>
+              <button type="button" class="pdf-submodal-btn settings-pwa-btn" onclick="forceRefreshCadenzaVersion()">
+                ↻ Recargar última versión ahora
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <span class="settings-label">BachGPT / Motor IA (opcional)</span>
+            <div class="settings-apikey-wrap">
+              <input type="password" id="settingsGeminiKeyInput" class="pdf-submodal-input settings-apikey-input" placeholder="AIza... (vacío = motor local costo cero)" autocomplete="off" onchange="saveCustomGeminiApiKey(this.value)" />
+              <small class="settings-apikey-note">Guardada solo en este dispositivo. En el Bloque 3 se conectará mediante arquitectura segura.</small>
+            </div>
+          </div>
+        </div>
+
       </div>
     </div>
   </aside>
@@ -2389,7 +2532,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=184"></script>
+  <script src="app.js?v=185"></script>
   <script src="cadenza-cloud.js?v=182"></script>
 </body>
 </html>
