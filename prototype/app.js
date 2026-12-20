@@ -5904,7 +5904,9 @@ function applyComposerFilter(val) {
   currentClassification = "composer";
   document.querySelectorAll(".ribbon-tab[data-cls]").forEach((item) => item.classList.toggle("active", item.dataset.cls === "composer"));
   const lbl = document.getElementById("labelFilterComposer");
-  if (lbl) lbl.textContent = val === "all" ? "Compositor" : val;
+  if (lbl) lbl.textContent = "Compositor";
+  const btn = document.getElementById("btnFilterComposer");
+  if (btn) btn.title = val === "all" ? "Compositor" : `Compositor: ${val}`;
   closeSharedFilterMenu();
   renderLibrary();
 }
@@ -5914,7 +5916,9 @@ function applyPeriodFilter(val) {
   currentClassification = "period";
   document.querySelectorAll(".ribbon-tab[data-cls]").forEach((item) => item.classList.toggle("active", item.dataset.cls === "period"));
   const lbl = document.getElementById("labelFilterPeriod");
-  if (lbl) lbl.textContent = val === "all" ? "Periodo" : val;
+  if (lbl) lbl.textContent = "Periodo";
+  const btn = document.getElementById("btnFilterPeriod");
+  if (btn) btn.title = val === "all" ? "Periodo" : `Periodo: ${val}`;
   closeSharedFilterMenu();
   renderLibrary();
 }
@@ -5924,7 +5928,9 @@ function applyGroupFilter(val) {
   currentClassification = "instrumentation";
   document.querySelectorAll(".ribbon-tab[data-cls]").forEach((item) => item.classList.toggle("active", item.dataset.cls === "instrumentation"));
   const lbl = document.getElementById("labelFilterGroup");
-  if (lbl) lbl.textContent = val === "all" ? "Dotación" : val;
+  if (lbl) lbl.textContent = "Dotación";
+  const btn = document.getElementById("btnFilterGroup");
+  if (btn) btn.title = val === "all" ? "Dotación" : `Dotación: ${val}`;
   closeSharedFilterMenu();
   renderLibrary();
 }
