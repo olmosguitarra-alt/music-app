@@ -20759,6 +20759,144 @@ body.palette-velvet {
   }
 }
 
+/* ==========================================================================
+   V166 — CERO COLISIONES Y ERGONOMÍA EN PC, TABLET Y CELULAR (7 AJUSTES)
+   ========================================================================== */
+
+/* 1, 4 y 5. Tablet vertical (768px), Tablet horizontal y PC — Modo Estudio:
+      - Barra superior izquierda en 1 sola fila limpia desde 768px (sin choque con Pluma)
+      - Pluma arranca justo debajo de la barra superior con altura segura (nunca pisa el pie)
+      - Carril izquierdo reservado para que la Pluma no tape el borde del papel */
+@media (min-width: 768px) {
+  #mode-performer.is-study-mode .perf-top-left {
+    flex-direction: row !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 7px !important;
+  }
+
+  #mode-performer.is-study-mode .fountain-pen-anchor {
+    top: calc(max(10px, env(safe-area-inset-top)) + 56px) !important;
+    left: 14px !important;
+  }
+
+  #mode-performer.is-study-mode #performerToolRail {
+    max-height: calc(100dvh - 186px) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    scrollbar-width: none;
+  }
+
+  #mode-performer.is-study-mode #performerToolRail::-webkit-scrollbar {
+    display: none;
+  }
+
+  #mode-performer.is-study-mode .performer-stage {
+    padding-left: 64px !important;
+    padding-right: 18px !important;
+  }
+
+  body.study-immersion #mode-performer.is-study-mode .performer-stage {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+}
+
+/* 2 y 3. Celular (<= 600px) — Aire generoso en el dock inferior de Biblioteca/Programas
+      y cápsula monolítica de Modo Estudio sin estrangular ni tapar el botón › */
+@media (max-width: 600px) {
+  body.mode-library-active #bottomNavDock.bottom-nav-dock {
+    left: 56px !important;
+    right: 112px !important;
+    width: auto !important;
+    justify-content: center !important;
+  }
+
+  body.mode-library-active #bottomNavDock .bottom-mode-capsule {
+    width: auto !important;
+    min-width: 102px !important;
+    max-width: 138px !important;
+    padding: 0 6px !important;
+    gap: 8px !important;
+    justify-content: center !important;
+  }
+
+  /* Liberar el ancho de la cápsula monolítica en Modo Estudio móvil para que quepan
+     Modos + Scrubber (< Pág >) + BachGPT sin solaparse ni ocluir › */
+  body.mode-performer-active:not(.mode-concert-active) #bottomNavDock.bottom-nav-dock {
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    width: auto !important;
+    max-width: calc(100vw - 16px) !important;
+  }
+
+  body.mode-performer-active:not(.mode-concert-active) #bottomNavDock .bottom-mode-capsule.monolithic-capsule {
+    width: auto !important;
+    max-width: calc(100vw - 16px) !important;
+    padding: 2px 7px !important;
+    gap: 4px !important;
+    justify-content: center !important;
+  }
+
+  body.mode-performer-active:not(.mode-concert-active) #bottomNavDock .bottom-mode-capsule.monolithic-capsule #performerScrubberBar {
+    width: clamp(148px, 46vw, 206px) !important;
+    padding: 0 6px !important;
+    gap: 4px !important;
+    flex-shrink: 0 !important;
+  }
+
+  body.mode-performer-active:not(.mode-concert-active) #bottomNavDock .bottom-mode-capsule.monolithic-capsule .scrub-nav-btn {
+    position: relative;
+    z-index: 3;
+    flex-shrink: 0 !important;
+    width: 22px !important;
+    height: 22px !important;
+  }
+
+  body.mode-performer-active:not(.mode-concert-active) #bottomNavDock .bottom-mode-capsule.monolithic-capsule .scrubber-track-wrap {
+    min-width: 44px !important;
+    flex: 1 1 auto !important;
+  }
+}
+
+/* 6. Celular (<= 640px) — Barra superior de Modo Estudio más compacta y con mejor aire */
+@media (max-width: 640px) {
+  #mode-performer.is-study-mode .perf-top-left {
+    gap: 4px !important;
+  }
+
+  #mode-performer.is-study-mode .perf-top-left .perf-back-btn,
+  #mode-performer.is-study-mode .perf-top-left .perf-share-shortcut,
+  #mode-performer.is-study-mode .perf-top-left .perf-star-chip,
+  #mode-performer.is-study-mode .perf-top-left .perf-layout-chip,
+  #mode-performer.is-study-mode .perf-top-left .perf-quick-cut-btn {
+    height: 28px !important;
+    min-height: 28px !important;
+  }
+
+  #mode-performer.is-study-mode .fountain-pen-anchor {
+    top: calc(max(8px, env(safe-area-inset-top)) + 138px) !important;
+    left: 8px !important;
+  }
+
+  #mode-performer.is-study-mode #performerToolRail {
+    max-height: calc(100dvh - 240px) !important;
+    overflow-y: auto !important;
+    scrollbar-width: none;
+  }
+
+  #mode-performer.is-study-mode #performerToolRail::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* 7. Miniatura de portada en Biblioteca: el título nunca roza la insignia PDF */
+.folio-preview-sheet .folio-preview-head {
+  padding-left: 36px;
+  padding-right: 36px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .canvas-view.active,
   .score-folio.folio-turning-next,
