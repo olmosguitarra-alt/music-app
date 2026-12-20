@@ -5414,56 +5414,193 @@ function syncMetaThemeColor() {
   meta.setAttribute("content", isDark ? entry.dark : entry.light);
 }
 
-function runThemeViewTransition(applyChange, originEventOrEl) {
+const CADENZA_PALETTE_ACCENTS = {
+  "palette-atelier":    { light: "#96692b", dark: "#d4a154" },
+  "palette-terracotta": { light: "#a84d32", dark: "#e0876a" },
+  "palette-nocturne":   { light: "#3a4b8c", dark: "#8ea4e8" },
+  "palette-sage":       { light: "#3e6050", dark: "#8ab89f" },
+};
+
+let czUiAudioCtx = null;
+
+function playThemeTextureSound(kind, isDarkTarget) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!czUiAudioCtx) czUiAudioCtx = new AudioCtx();
+    if (czUiAudioCtx.state === "suspended") czUiAudioCtx.resume().catch(() => {});
+
+    const ctx = czUiAudioCtx;
+    const now = ctx.currentTime;
+
+    if (kind === "mode") {
+      // Textura acústica tipo "papel suave + armónico de piano con sordina" (ultra discreto)
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.exponentialRampToValueAtTime(0.045, now + 0.03);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+      master.connect(ctx.destination);
+
+      // 1) Sutil roce de papel filtrado (pink/white noise muy breve)
+      const bufSize = Math.floor(ctx.sampleRate * 0.14);
+      const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const out = noiseBuf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) out[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(isDarkTarget ? 680 : 1280, now);
+      bp.Q.value = 1.4;
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.28, now);
+      noise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(master);
+      noise.start(now);
+
+      // 2) Dos armónicos cálidos muy suaves (ascendente a Claro, descendente a Oscuro)
+      const notes = isDarkTarget ? [440, 329.63] : [349.23, 523.25];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.055);
+        g.gain.setValueAtTime(0.0001, now + idx * 0.055);
+        g.gain.exponentialRampToValueAtTime(0.42, now + idx * 0.055 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.055 + 0.24);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(now + idx * 0.055);
+        osc.stop(now + idx * 0.055 + 0.26);
+      });
+    } else {
+      // Toque táctil de madera / gota de tinta para cambio de paleta (ultra limpio, ~70 ms)
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(290, now + 0.065);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.036, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.09);
+    }
+  } catch (_) {}
+}
+
+function getOrCreateThemeVeil() {
+  let veil = document.getElementById("czThemeVeil");
+  if (!veil) {
+    veil = document.createElement("div");
+    veil.id = "czThemeVeil";
+    veil.className = "cz-theme-veil";
+    veil.setAttribute("aria-hidden", "true");
+    veil.innerHTML = `<div class="cz-theme-veil-sweep"></div><div class="cz-theme-veil-wash"></div>`;
+    document.body.appendChild(veil);
+  }
+  return veil;
+}
+
+function runThemeGpuTransition(kind, applyChange, opts = {}) {
   const prefersReduced =
     typeof window !== "undefined" &&
     window.matchMedia &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  if (!document.startViewTransition || prefersReduced) {
+  if (prefersReduced) {
     applyChange();
     return;
   }
 
-  let x = window.innerWidth / 2;
-  let y = window.innerHeight / 2;
-  if (originEventOrEl && typeof originEventOrEl.clientX === "number" && originEventOrEl.clientX > 0) {
-    x = originEventOrEl.clientX;
-    y = originEventOrEl.clientY;
-  } else if (originEventOrEl && originEventOrEl.currentTarget && originEventOrEl.currentTarget.getBoundingClientRect) {
-    const r = originEventOrEl.currentTarget.getBoundingClientRect();
-    x = r.left + r.width / 2;
-    y = r.top + r.height / 2;
-  } else if (originEventOrEl && typeof originEventOrEl.getBoundingClientRect === "function") {
-    const r = originEventOrEl.getBoundingClientRect();
-    x = r.left + r.width / 2;
-    y = r.top + r.height / 2;
-  }
+  playThemeTextureSound(kind, Boolean(opts.isDarkTarget));
 
-  const endRadius = Math.hypot(
-    Math.max(x, window.innerWidth - x),
-    Math.max(y, window.innerHeight - y)
-  );
+  const veil = getOrCreateThemeVeil();
+  const sweep = veil.querySelector(".cz-theme-veil-sweep");
+  const wash = veil.querySelector(".cz-theme-veil-wash");
 
-  const transition = document.startViewTransition(() => {
+  // Cancel any in-flight animations cleanly so rapid taps never stutter
+  veil.getAnimations().forEach((a) => a.cancel());
+  sweep.getAnimations().forEach((a) => a.cancel());
+  wash.getAnimations().forEach((a) => a.cancel());
+
+  const targetBg = opts.targetBg || "#f5f2ec";
+  const targetAccent = opts.targetAccent || "#96692b";
+
+  veil.style.setProperty("--veil-tint", targetBg);
+  veil.style.setProperty("--veil-edge", targetAccent);
+  veil.style.setProperty("--veil-accent", targetAccent);
+
+  const commitInstantSwap = () => {
+    document.body.classList.add("is-theme-switching");
     applyChange();
-  });
+    // Force single-frame style commit, then re-enable micro-transitions
+    void document.body.offsetHeight;
+    requestAnimationFrame(() => {
+      document.body.classList.remove("is-theme-switching");
+    });
+  };
 
-  transition.ready.then(() => {
-    document.documentElement.animate(
-      {
-        clipPath: [
-          `circle(0px at ${x}px ${y}px)`,
-          `circle(${endRadius}px at ${x}px ${y}px)`,
-        ],
-      },
-      {
-        duration: 460,
-        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-        pseudoElement: "::view-transition-new(root)",
-      }
+  if (kind === "mode") {
+    // Barrido luminoso/papel estilo TCL NXTPAPER 14 (100% GPU transform + opacity)
+    veil.style.opacity = "1";
+    wash.style.opacity = "0";
+    const dirStart = opts.isDarkTarget ? "-105%" : "105%";
+    const dirEnd = opts.isDarkTarget ? "105%" : "-105%";
+
+    const anim = sweep.animate(
+      [
+        { transform: `translate3d(${dirStart}, 0, 0)`, opacity: 0.92 },
+        { transform: "translate3d(0%, 0, 0)", opacity: 0.98, offset: 0.44 },
+        { transform: `translate3d(${dirEnd}, 0, 0)`, opacity: 0 },
+      ],
+      { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
     );
-  }).catch(() => {});
+
+    setTimeout(commitInstantSwap, 165);
+    anim.onfinish = () => {
+      veil.style.opacity = "0";
+    };
+  } else {
+    // Halo tonal de acuarela desde la muestra de paleta tocada (muy visible y fluido)
+    let x = window.innerWidth / 2;
+    let y = window.innerHeight / 2;
+    const orig = opts.origin;
+    if (orig && typeof orig.clientX === "number" && orig.clientX > 0) {
+      x = orig.clientX;
+      y = orig.clientY;
+    } else if (orig && orig.currentTarget && orig.currentTarget.getBoundingClientRect) {
+      const r = orig.currentTarget.getBoundingClientRect();
+      x = r.left + r.width / 2;
+      y = r.top + r.height / 2;
+    } else if (orig && typeof orig.getBoundingClientRect === "function") {
+      const r = orig.getBoundingClientRect();
+      x = r.left + r.width / 2;
+      y = r.top + r.height / 2;
+    }
+
+    veil.style.setProperty("--veil-x", `${x}px`);
+    veil.style.setProperty("--veil-y", `${y}px`);
+    veil.style.opacity = "1";
+    sweep.style.opacity = "0";
+
+    const anim = wash.animate(
+      [
+        { transform: "translate3d(-50%, -50%, 0) scale(0.06)", opacity: 0.82 },
+        { transform: "translate3d(-50%, -50%, 0) scale(0.95)", opacity: 0.56, offset: 0.42 },
+        { transform: "translate3d(-50%, -50%, 0) scale(1.65)", opacity: 0 },
+      ],
+      { duration: 460, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
+    );
+
+    setTimeout(commitInstantSwap, 125);
+    anim.onfinish = () => {
+      veil.style.opacity = "0";
+    };
+  }
 }
 
 function setThemeMode(mode, originEvent = null, persist = true) {
@@ -5498,7 +5635,15 @@ function setThemeMode(mode, originEvent = null, persist = true) {
   };
 
   if (persist && !alreadyActive && originEvent) {
-    runThemeViewTransition(apply, originEvent);
+    const activePal = CADENZA_PALETTES.find((p) => document.body.classList.contains(p)) || "palette-atelier";
+    const bgSet = CADENZA_THEME_META_COLORS[activePal] || CADENZA_THEME_META_COLORS["palette-atelier"];
+    const accSet = CADENZA_PALETTE_ACCENTS[activePal] || CADENZA_PALETTE_ACCENTS["palette-atelier"];
+    runThemeGpuTransition("mode", apply, {
+      isDarkTarget: normalized === "dark",
+      targetBg: normalized === "dark" ? bgSet.dark : bgSet.light,
+      targetAccent: normalized === "dark" ? accSet.dark : accSet.light,
+      origin: originEvent,
+    });
   } else {
     apply();
   }
@@ -5528,7 +5673,15 @@ function setPalette(paletteClass, btn, labelText, persist = true, originEvent = 
   };
 
   if (persist && !alreadyActive && (originEvent || btn)) {
-    runThemeViewTransition(apply, originEvent || btn);
+    const isDark = document.body.classList.contains("theme-dark");
+    const bgSet = CADENZA_THEME_META_COLORS[safePalette] || CADENZA_THEME_META_COLORS["palette-atelier"];
+    const accSet = CADENZA_PALETTE_ACCENTS[safePalette] || CADENZA_PALETTE_ACCENTS["palette-atelier"];
+    runThemeGpuTransition("palette", apply, {
+      isDarkTarget: isDark,
+      targetBg: isDark ? bgSet.dark : bgSet.light,
+      targetAccent: isDark ? accSet.dark : accSet.light,
+      origin: originEvent || btn,
+    });
   } else {
     apply();
   }
