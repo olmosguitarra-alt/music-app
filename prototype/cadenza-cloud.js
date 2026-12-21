@@ -470,6 +470,7 @@
       currentUser = data?.session?.user || null;
       if (currentUser) {
         await loadCurrentUserProfile();
+        pullBachCloudState();
         startIncomingTransfersSubscription();
         fetchPendingIncomingTransfers();
         startLiveInvitesSubscription();
@@ -488,6 +489,7 @@
           setTimeout(() => {
             if (!currentUser || currentUser.id !== uid) return;
             loadCurrentUserProfile();
+            pullBachCloudState();
             if (uid !== prevUid || !incomingTransfersChannel) {
               startIncomingTransfersSubscription();
               fetchPendingIncomingTransfers();
@@ -3015,12 +3017,69 @@
     );
   }
 
+  let bachCloudPushTimer = null;
+
+  async function pullBachCloudState() {
+    const sb = getSupabaseClient();
+    if (!sb || !currentUser) return null;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
+    try {
+      const { data, error } = await sb
+        .from("bach_user_state")
+        .select("threads, coach_config, coach_tracker, prefs, updated_at")
+        .eq("user_id", currentUser.id)
+        .maybeSingle();
+      if (!error && data && typeof window.applyBachCloudStateFromSupabase === "function") {
+        window.applyBachCloudStateFromSupabase(data);
+        return data;
+      }
+      // Si el usuario aún no tiene fila en la nube pero sí tiene datos locales, subirlos por primera vez
+      if (!error && !data && typeof window.getBachLocalSyncSnapshot === "function") {
+        const snap = window.getBachLocalSyncSnapshot();
+        if (snap) pushBachCloudState(snap, true);
+      }
+      return data || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function pushBachCloudState(snapshot, immediate = false) {
+    if (!currentUser || !snapshot || typeof snapshot !== "object") return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    clearTimeout(bachCloudPushTimer);
+    const runPush = async () => {
+      const sb = getSupabaseClient();
+      if (!sb || !currentUser) return;
+      try {
+        await sb.from("bach_user_state").upsert(
+          {
+            user_id: currentUser.id,
+            threads: snapshot.threads || {},
+            coach_config: snapshot.coach_config || {},
+            coach_tracker: snapshot.coach_tracker || {},
+            prefs: snapshot.prefs || {},
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: "user_id" }
+        );
+      } catch (_) {}
+    };
+    if (immediate) {
+      runPush();
+    } else {
+      bachCloudPushTimer = setTimeout(runPush, 900);
+    }
+  }
+
   window.getCadenzaMusicalProfile = getCadenzaMusicalProfile;
   window.isCadenzaCloudSignedIn = isCadenzaCloudSignedIn;
   window.invokeBachGptCloud = invokeBachGptCloud;
   window.fetchBachGptStatus = fetchBachGptStatus;
   window.requestBachGptTtsCloud = requestBachGptTtsCloud;
   window.normalizePdfMetadataCloud = normalizePdfMetadataCloud;
+  window.pullBachCloudState = pullBachCloudState;
+  window.pushBachCloudState = pushBachCloudState;
   window.triggerCadenzaAvatarPicker = triggerCadenzaAvatarPicker;
   window.handleCadenzaAvatarSelected = handleCadenzaAvatarSelected;
   window.removeCadenzaAvatar = removeCadenzaAvatar;
@@ -3033,6 +3092,7 @@
   async function handleCloudResume() {
     const session = await ensureActiveCloudSession(false);
     if (session?.user) {
+      pullBachCloudState();
       startIncomingTransfersSubscription();
       fetchPendingIncomingTransfers();
       startLiveInvitesSubscription();

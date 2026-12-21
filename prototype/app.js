@@ -7604,6 +7604,7 @@ function saveBachCoachTracker() {
     }
     localStorage.setItem(BACH_COACH_TRACKER_KEY, JSON.stringify(bachCoachTracker));
   } catch (_) {}
+  scheduleBachCloudSync();
 }
 
 function getTodayCoachEntry() {
@@ -7802,7 +7803,130 @@ function saveBachThreadsToStorage() {
     }
     localStorage.setItem(BACH_THREADS_STORAGE_KEY, serialized);
   } catch (_) {}
+  scheduleBachCloudSync();
 }
+
+function getBachLocalSyncSnapshot() {
+  const prunedThreads = {};
+  Object.keys(bachThreadMessages || {}).forEach((k) => {
+    const arr = Array.isArray(bachThreadMessages[k]) ? bachThreadMessages[k].slice(-14) : [];
+    if (arr.length > 0) {
+      prunedThreads[k] = arr.map((m) => ({
+        role: m.role === "assistant" ? "assistant" : "user",
+        content: String(m.content || "").slice(0, 2600),
+        html: m.html ? String(m.html).slice(0, 4400) : undefined
+      }));
+    }
+  });
+  return {
+    threads: prunedThreads,
+    coach_config: { ...bachCoachConfig },
+    coach_tracker: { byDate: bachCoachTracker?.byDate || {} },
+    prefs: {
+      responseStyle: bachResponseStyle,
+      voiceAuto: bachVoiceEnabled,
+      sideDocked: bachSideDocked
+    }
+  };
+}
+
+let isApplyingBachCloudState = false;
+
+function scheduleBachCloudSync() {
+  if (isApplyingBachCloudState) return;
+  if (typeof window.pushBachCloudState === "function") {
+    window.pushBachCloudState(getBachLocalSyncSnapshot(), false);
+  }
+}
+
+function applyBachCloudStateFromSupabase(remote) {
+  if (!remote || typeof remote !== "object") return;
+  isApplyingBachCloudState = true;
+  try {
+    // 1. Fusionar historial del tablero del Coach (conserva el mayor avance por día)
+    if (remote.coach_tracker && typeof remote.coach_tracker.byDate === "object") {
+      if (!bachCoachTracker.byDate) bachCoachTracker.byDate = {};
+      Object.entries(remote.coach_tracker.byDate).forEach(([dateKey, rEntry]) => {
+        if (!rEntry || typeof rEntry !== "object") return;
+        const lEntry = bachCoachTracker.byDate[dateKey];
+        if (!lEntry) {
+          bachCoachTracker.byDate[dateKey] = {
+            minutes: Number(rEntry.minutes) || 0,
+            doneIds: Array.isArray(rEntry.doneIds) ? [...rEntry.doneIds] : []
+          };
+        } else {
+          const mergedIds = new Set([
+            ...(Array.isArray(lEntry.doneIds) ? lEntry.doneIds : []),
+            ...(Array.isArray(rEntry.doneIds) ? rEntry.doneIds : [])
+          ]);
+          bachCoachTracker.byDate[dateKey] = {
+            minutes: Math.max(Number(lEntry.minutes) || 0, Number(rEntry.minutes) || 0),
+            doneIds: [...mergedIds]
+          };
+        }
+      });
+      try { localStorage.setItem(BACH_COACH_TRACKER_KEY, JSON.stringify(bachCoachTracker)); } catch (_) {}
+    }
+
+    // 2. Fusionar configuración de metas del Coach
+    if (remote.coach_config && typeof remote.coach_config === "object" && Object.keys(remote.coach_config).length > 0) {
+      bachCoachConfig = {
+        dailyMinutes: Number(remote.coach_config.dailyMinutes) || bachCoachConfig.dailyMinutes || 45,
+        goalTitle: String(remote.coach_config.goalTitle || bachCoachConfig.goalTitle || "").slice(0, 100),
+        targetDate: String(remote.coach_config.targetDate || bachCoachConfig.targetDate || "").slice(0, 20),
+        focusArea: String(remote.coach_config.focusArea || bachCoachConfig.focusArea || "Equilibrado (técnica y repertorio)"),
+        recentEvaluation: String(remote.coach_config.recentEvaluation || bachCoachConfig.recentEvaluation || "").slice(0, 400)
+      };
+      try { localStorage.setItem(BACH_COACH_STORAGE_KEY, JSON.stringify(bachCoachConfig)); } catch (_) {}
+    }
+
+    // 3. Fusionar preferencias de BachGPT
+    if (remote.prefs && typeof remote.prefs === "object") {
+      if (remote.prefs.responseStyle === "deep" || remote.prefs.responseStyle === "concise") {
+        bachResponseStyle = remote.prefs.responseStyle;
+      }
+      if (typeof remote.prefs.voiceAuto === "boolean") bachVoiceEnabled = remote.prefs.voiceAuto;
+      if (typeof remote.prefs.sideDocked === "boolean") bachSideDocked = remote.prefs.sideDocked;
+      try {
+        localStorage.setItem(
+          BACH_PREFS_STORAGE_KEY,
+          JSON.stringify({ responseStyle: bachResponseStyle, voiceAuto: bachVoiceEnabled, sideDocked: bachSideDocked })
+        );
+      } catch (_) {}
+    }
+
+    // 4. Fusionar conversaciones (si la nube tiene más mensajes en un hilo, adoptarlo sin perder hilos locales)
+    if (remote.threads && typeof remote.threads === "object") {
+      Object.entries(remote.threads).forEach(([k, rArr]) => {
+        if (!Array.isArray(rArr) || rArr.length === 0) return;
+        const lArr = Array.isArray(bachThreadMessages[k]) ? bachThreadMessages[k] : [];
+        if (rArr.length >= lArr.length) {
+          bachThreadMessages[k] = rArr.slice(-18);
+        }
+      });
+      try { localStorage.setItem(BACH_THREADS_STORAGE_KEY, JSON.stringify(bachThreadMessages)); } catch (_) {}
+    }
+
+    syncBachSettingsUi();
+    syncBachCoachSummaryUi();
+    syncBachSideDockUi();
+
+    // Si la ventana de BachGPT está abierta, refrescar el hilo actual suavemente
+    const win = document.getElementById("bachGptWindow");
+    if (win && !win.classList.contains("hidden")) {
+      bachRenderedKey = "";
+      if (bachContextMode === "work") openBachGptSpecificWorkMode(bachSelectedWorkId);
+      else if (bachContextMode === "coach") openBachGptCoachMode();
+      else if (bachContextMode === "notebook") openBachGptNotebookMode();
+      else openBachGptGeneralMode(false);
+    }
+  } finally {
+    isApplyingBachCloudState = false;
+  }
+}
+
+window.getBachLocalSyncSnapshot = getBachLocalSyncSnapshot;
+window.applyBachCloudStateFromSupabase = applyBachCloudStateFromSupabase;
 
 let bachCoachConfig = {
   dailyMinutes: 45,
@@ -7854,6 +7978,7 @@ function saveBachPrefs() {
       JSON.stringify({ responseStyle: bachResponseStyle, voiceAuto: bachVoiceEnabled, sideDocked: bachSideDocked })
     );
   } catch (_) {}
+  scheduleBachCloudSync();
 }
 
 function saveBachCoachConfig() {
@@ -7871,6 +7996,7 @@ function saveBachCoachConfig() {
     localStorage.setItem(BACH_COACH_STORAGE_KEY, JSON.stringify(bachCoachConfig));
   } catch (_) {}
   syncBachCoachSummaryUi();
+  scheduleBachCloudSync();
 }
 
 function syncBachCoachSummaryUi() {
@@ -8750,6 +8876,7 @@ function clearAllBachConversations() {
   bachThreadMessages = { general: [], coach: [], notebook: [] };
   bachRenderedKey = "";
   try { localStorage.removeItem(BACH_THREADS_STORAGE_KEY); } catch (_) {}
+  scheduleBachCloudSync();
   const box = document.getElementById("bachChatMessages");
   if (box) box.innerHTML = "";
   if (typeof showPilotBanner === "function") {
@@ -20193,7 +20320,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=213", { updateViaCache: "none" })
+      .register("./sw.js?v=214", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
