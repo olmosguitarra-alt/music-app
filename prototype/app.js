@@ -5864,37 +5864,58 @@ function playThemeTextureSound(kind, isDarkTarget) {
     if (!czUiAudioCtx) czUiAudioCtx = new AudioCtx();
     if (czUiAudioCtx.state === "suspended") czUiAudioCtx.resume().catch(() => {});
 
-    // Opción 2: Hoja de Partitura Real sincronizada a 350ms (duración exacta de la transición)
+    // Opción F (Ultra-sutil): Seda + Velo de Cuarzo sincronizado a 350ms
     const ctx = czUiAudioCtx;
     const now = ctx.currentTime;
-    const dur = 0.35;
+    const isPalette = kind === "palette";
+
+    // 1. Seda inicial casi inaudible (sin estática aguda)
     const src = ctx.createBufferSource();
-    src.buffer = createPinkNoiseBuffer(ctx, dur + 0.04);
+    src.buffer = createPinkNoiseBuffer(ctx, 0.16);
 
     const bp = ctx.createBiquadFilter();
     bp.type = "bandpass";
-    const startF = kind === "palette" ? 1600 : (isDarkTarget ? 880 : 1350);
-    const endF   = kind === "palette" ? 1120 : (isDarkTarget ? 540 : 2100);
-    bp.frequency.setValueAtTime(startF, now);
-    bp.frequency.exponentialRampToValueAtTime(endF, now + dur);
-    bp.Q.value = 1.1;
+    bp.frequency.setValueAtTime(isPalette ? 1020 : (isDarkTarget ? 700 : 1180), now);
+    bp.Q.value = 1.7;
 
-    const hp = ctx.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.setValueAtTime(360, now);
+    const noiseLp = ctx.createBiquadFilter();
+    noiseLp.type = "lowpass";
+    noiseLp.frequency.setValueAtTime(2200, now);
 
-    const gain = ctx.createGain();
-    const peak = kind === "palette" ? 0.32 : 0.38;
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(peak, now + dur * 0.28);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    const ng = ctx.createGain();
+    const noisePeak = isPalette ? 0.020 : 0.028;
+    ng.gain.setValueAtTime(0.0001, now);
+    ng.gain.linearRampToValueAtTime(noisePeak, now + 0.045);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.145);
 
-    src.connect(hp);
-    hp.connect(bp);
-    bp.connect(gain);
-    gain.connect(ctx.destination);
+    src.connect(bp);
+    bp.connect(noiseLp);
+    noiseLp.connect(ng);
+    ng.connect(ctx.destination);
     src.start(now);
-    src.stop(now + dur + 0.03);
+    src.stop(now + 0.155);
+
+    // 2. Velo armónico de cuarzo muy suave que acompaña los 350ms de la ola
+    const freq = isPalette ? 659.25 : (isDarkTarget ? 440.0 : 783.99);
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, now + 0.03);
+
+    const toneLp = ctx.createBiquadFilter();
+    toneLp.type = "lowpass";
+    toneLp.frequency.setValueAtTime(1350, now);
+
+    const tonePeak = isPalette ? 0.024 : 0.032;
+    g.gain.setValueAtTime(0.0001, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(tonePeak, now + 0.115);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+
+    osc.connect(toneLp);
+    toneLp.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now + 0.03);
+    osc.stop(now + 0.365);
   } catch (_) {}
 }
 
