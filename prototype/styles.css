@@ -25631,6 +25631,35 @@ body.mode-concert-active .cadenza-pwa-banner {
 }
 
 /* ==========================================================================
+   V216 — CAMAFEO EDITORIAL PARA EL AVATAR PIXEL-ART 20x20 DE J. S. BACH
+   Mantiene contraste e identidad intactos en las 4 paletas (claro y oscuro)
+   ========================================================================== */
+body.palette-atelier { --bach-cameo-bg: #231f1b; }
+body.palette-terracotta { --bach-cameo-bg: #2a201b; }
+body.palette-nocturne { --bach-cameo-bg: #1c2233; }
+body.palette-sage { --bach-cameo-bg: #1e2722; }
+
+.bach-8bit-icon,
+.bach-avatar-badge,
+.bach-mini-8bit {
+  background: var(--bach-cameo-bg, #231f1b) !important;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 52%, rgba(255, 255, 255, 0.16)) !important;
+  padding: 2px !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  image-rendering: pixelated;
+}
+
+.bach-card-btn .bach-head-mono-svg {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bach-cameo-bg, #231f1b);
+  padding: 1.5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  image-rendering: pixelated;
+}
+
+/* ==========================================================================
    V183 — SELLOS ESPECIALIZADOS PROFESIONALES (MENÚ NATIVO REORDENABLE + S/M/L)
    ========================================================================== */
 #mode-performer #stampPopover.stamp-floating-palette {

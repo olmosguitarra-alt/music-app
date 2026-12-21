@@ -1,6 +1,6 @@
-// Cadenza Service Worker V215 — Bloque 2D Vista de Compás con IA (Beta · 3 recortes/día) + Network-First
-const CACHE_NAME = "cadenza-runtime-v215";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=215"];
+// Cadenza Service Worker V216 — Retrato pixel-art 20x20 Haussmann de BachGPT en camafeo editorial (4 paletas)
+const CACHE_NAME = "cadenza-runtime-v216";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=216"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

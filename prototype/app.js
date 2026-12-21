@@ -1425,16 +1425,16 @@ function buildFullBodyThinkingBachSvg(frame = 0) {
   }
 
   const palette = {
-    W: "#f8fafc",
-    G: "#cbd5e1",
-    S: "#f3c69f",
-    D: "#d99f72",
-    E: "#1e1b18",
-    M: "#9a5b42",
+    W: "#f5f1e8",
+    G: "#cbc4b8",
+    S: "#ecc39c",
+    D: "#cfa077",
+    E: "#1f1a17",
+    M: "#9e5f49",
     R: "#ffffff",
-    C: "#7c2d12",
-    B: "#facc15",
-    K: "#292524"
+    C: "#2b2420",
+    B: "var(--accent, #d4a154)",
+    K: "#1a1512"
   };
 
   let rects = "";
@@ -6933,39 +6933,7 @@ function renderLibrary() {
 }
 
 function buildMonochromeBachHeadSvg() {
-  const grid = [
-    "....WWWWWWWW....",
-    "..WWWWWWWWWWWW..",
-    ".WWWWGGGGGGWWWW.",
-    ".WWWGGGGGGGGWWW.",
-    "WWWWGSSSSSSGWWWW",
-    "WWWGSSSSSSSSGWWW",
-    "WWWGSEESSSSEESWW",
-    "WWWGSSSSSSSSGWWW",
-    "WWGGSSSDDSSSGGWW",
-    "WWGGSSSMMMSSGGWW",
-    "WWWGGSSSSSSGGWWW",
-    ".WWW........WWW."
-  ];
-  const fills = {
-    W: "var(--bach-wig, #e6dfd5)",
-    G: "var(--bach-shade, #b8afa3)",
-    S: "var(--bach-skin, #999085)",
-    D: "var(--bach-nose, #756d63)",
-    E: "#111111",
-    M: "var(--bach-mouth, #59524a)"
-  };
-  let rects = "";
-  for (let y = 0; y < grid.length; y++) {
-    const row = grid[y];
-    for (let x = 0; x < 16; x++) {
-      const ch = row[x];
-      if (ch !== "." && fills[ch]) {
-        rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${fills[ch]}" />`;
-      }
-    }
-  }
-  return `<svg viewBox="0 0 16 12" class="bach-head-mono-svg" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">${rects}</svg>`;
+  return build8BitBachSvg(false);
 }
 
 function formatCleanScoreTitle(rawTitle) {
@@ -8214,44 +8182,52 @@ function formatBachMarkdownSafe(rawText) {
   return out.join("");
 }
 
-// Generador de Retrato en Pixel Art de 8 Bits de J. S. Bach (con animación de boca al hablar)
+// Generador de Retrato Editorial Pixel Art 20x20 de J. S. Bach (inspirado en el retrato Haussmann 1746)
+// Colores naturales invariantes en claro/oscuro + botones en var(--accent) para armonizar con las 4 paletas
 function build8BitBachSvg(mouthOpen = false) {
-  const mouthRow = mouthOpen ? "WWGGSSSEEESSGGWW" : "WWGGSSSMMMSSGGWW";
+  const mouthRow = mouthOpen ? ".OWWGHSDSOODSDSGWWO." : ".OWWGHSDSMMDSDSGWWO.";
   const grid = [
-    "....WWWWWWWW....",
-    "..WWWWWWWWWWWW..",
-    ".WWWWGGGGGGWWWW.",
-    ".WWWGGGGGGGGWWW.",
-    "WWWWGSSSSSSGWWWW",
-    "WWWGSSSSSSSSGWWW",
-    "WWWGSEESSSSEESWW",
-    "WWWGSSSSSSSSGWWW",
-    "WWGGSSSDDSSSGGWW",
+    "......OOOOOOOO......",
+    "....OOWWWWGWWWOO....",
+    "...OWWWWGWGWWWWWO...",
+    "..OWWGGWWWWWWGGWWO..",
+    ".OWWGGHSSSSSSHGGWWO.",
+    ".OWWGHSSSSSSSSHGWWO.",
+    ".OWGHSKKSSSSKKSHGWO.",
+    ".OWGGSEESSSSEESGGWO.",
+    ".OWGGSSSSDDSSSSGGWO.",
+    ".OWWGHSSSDDSSSHGWWO.",
     mouthRow,
-    "WWWGGSSSSSSGGWWW",
-    ".WWW.RRRRRR.WWW.",
-    "..W.CRRRRRRC.W..",
-    "...CCCRBBRCCC...",
-    "..CCCCRBBRCCCC..",
-    "..CCCCCRRCCCCC.."
+    "..OWWGHDSSSSDHGGWO..",
+    "..OWGGHODDDDOHGWWO..",
+    "...OOGHORRRROHGOO...",
+    "....OOKCRRRRCKOO....",
+    "...OKCCCRGRRCCCKO...",
+    "..OKCCCCRBRRCCCCKO..",
+    ".OKCCCCCRGRRCCCCCKO.",
+    ".OKCCCCCKBKKCCCCCKO.",
+    ".OKCCCCCCCCCCCCCCKO."
   ];
 
   const palette = {
-    W: "var(--bach-wig, #e8e2d8)",
-    G: "var(--bach-shade, #bab1a4)",
-    S: "var(--bach-skin, #d8c3a5)",
-    D: "var(--bach-nose, #a69d90)",
-    E: "var(--text-primary, #1e1b18)",
-    M: "var(--bach-mouth, #6a5a4e)",
-    R: "var(--paper-bg, #fcfbf8)",
-    C: "var(--text-secondary, #6e685f)",
-    B: "var(--accent, #96692b)"
+    O: "#181411", // contorno nítido barroco
+    W: "#f6f2e9", // peluca empolvada blanca-marfil (invariante)
+    G: "#cfc8bc", // rizos plateados de la peluca
+    H: "#9a9286", // sombra profunda de rizos
+    S: "#ecc39c", // piel clásica cálida (invariante)
+    D: "#cf9e75", // sombra de nariz, pómulos y mentón
+    E: "#1c1714", // ojos expresivos
+    K: "#3b3029", // cejas y solapas oscuras
+    M: "#9e5c48", // boca serena
+    R: "#ffffff", // jabot / pañuelo blanco barroco
+    C: "#2b2420", // casaca de terciopelo oscura
+    B: "var(--accent, #d4a154)" // botones dorados/acento de la paleta activa
   };
 
   let rects = "";
-  for (let y = 0; y < 16; y++) {
+  for (let y = 0; y < grid.length; y++) {
     const row = grid[y];
-    for (let x = 0; x < 16; x++) {
+    for (let x = 0; x < row.length; x++) {
       const ch = row[x];
       if (ch !== "." && palette[ch]) {
         rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${palette[ch]}" />`;
@@ -8259,7 +8235,7 @@ function build8BitBachSvg(mouthOpen = false) {
     }
   }
 
-  return `<svg viewBox="0 0 16 16" width="100%" height="100%" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">${rects}</svg>`;
+  return `<svg viewBox="0 0 20 20" width="100%" height="100%" class="bach-head-mono-svg" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">${rects}</svg>`;
 }
 
 function setBach8BitTalkingAnimation(isTalking) {
@@ -20565,7 +20541,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=215", { updateViaCache: "none" })
+      .register("./sw.js?v=216", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
