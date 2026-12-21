@@ -7556,7 +7556,203 @@ let bachRenderedKey = "";
 
 const BACH_PREFS_STORAGE_KEY = "cadenza_bach_prefs_v1";
 const BACH_COACH_STORAGE_KEY = "cadenza_bach_coach_v1";
+const BACH_COACH_TRACKER_KEY = "cadenza_bach_coach_tracker_v1";
 const BACH_THREADS_STORAGE_KEY = "cadenza_bach_threads_v1";
+let bachCoachTracker = { byDate: {} };
+let coachTimerInterval = null;
+let coachTimerBlockIdx = null;
+let coachTimerRemainingSec = 0;
+
+function getTodayIsoLocal() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function buildDefaultCoachBlocksForMinutes(totalMins) {
+  const total = Math.max(15, Number(totalMins) || 45);
+  const b1 = Math.max(5, Math.round(total * 0.2));
+  const b2 = Math.max(8, Math.round(total * 0.5));
+  const b3 = Math.max(5, total - b1 - b2);
+  return [
+    { id: "warmup", label: "Calentamiento consciente", minutes: b1 },
+    { id: "passages", label: "Trabajo lento y pasajes", minutes: b2 },
+    { id: "runthrough", label: "Pasada musical y fraseo", minutes: b3 }
+  ];
+}
+
+function loadBachCoachTracker() {
+  try {
+    const raw = localStorage.getItem(BACH_COACH_TRACKER_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.byDate === "object") {
+        bachCoachTracker = parsed;
+      }
+    }
+  } catch (_) {}
+}
+
+function saveBachCoachTracker() {
+  try {
+    // Conservar los últimos 60 días de historial
+    const keys = Object.keys(bachCoachTracker.byDate || {}).sort();
+    if (keys.length > 60) {
+      keys.slice(0, keys.length - 60).forEach((k) => delete bachCoachTracker.byDate[k]);
+    }
+    localStorage.setItem(BACH_COACH_TRACKER_KEY, JSON.stringify(bachCoachTracker));
+  } catch (_) {}
+}
+
+function getTodayCoachEntry() {
+  const today = getTodayIsoLocal();
+  if (!bachCoachTracker.byDate) bachCoachTracker.byDate = {};
+  if (!bachCoachTracker.byDate[today]) {
+    bachCoachTracker.byDate[today] = { minutes: 0, doneIds: [] };
+  }
+  return bachCoachTracker.byDate[today];
+}
+
+function computeCoachStreakDays() {
+  const byDate = bachCoachTracker.byDate || {};
+  let streak = 0;
+  const cursor = new Date();
+  for (let i = 0; i < 60; i++) {
+    const iso = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
+    const entry = byDate[iso];
+    if (entry && Number(entry.minutes) > 0) {
+      streak++;
+    } else if (i > 0) {
+      break;
+    }
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+function computeCoachWeeklyMinutes() {
+  const byDate = bachCoachTracker.byDate || {};
+  let total = 0;
+  const cursor = new Date();
+  for (let i = 0; i < 7; i++) {
+    const iso = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
+    total += Number(byDate[iso]?.minutes || 0);
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return total;
+}
+
+function formatTimerMMSS(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
+}
+
+function stopActiveCoachTimer() {
+  if (coachTimerInterval) {
+    clearInterval(coachTimerInterval);
+    coachTimerInterval = null;
+  }
+  coachTimerBlockIdx = null;
+  coachTimerRemainingSec = 0;
+}
+
+function renderBachCoachTrackerUi() {
+  const targetMins = Number(bachCoachConfig.dailyMinutes) || 45;
+  const blocks = buildDefaultCoachBlocksForMinutes(targetMins);
+  const entry = getTodayCoachEntry();
+  const doneSet = new Set(Array.isArray(entry.doneIds) ? entry.doneIds : []);
+
+  // Recalcular minutos completados hoy según bloques palomeados
+  const doneMins = blocks.reduce((acc, b) => (doneSet.has(b.id) ? acc + b.minutes : acc), 0);
+  entry.minutes = doneMins;
+
+  const pct = Math.min(100, Math.round((doneMins / Math.max(1, targetMins)) * 100));
+  const streak = computeCoachStreakDays();
+  const weekMins = computeCoachWeeklyMinutes();
+
+  const kpiToday = document.getElementById("coachKpiToday");
+  const kpiStreak = document.getElementById("coachKpiStreak");
+  const kpiWeek = document.getElementById("coachKpiWeek");
+  const fill = document.getElementById("coachProgressFill");
+  const listEl = document.getElementById("bachCoachBlocksList");
+
+  if (kpiToday) kpiToday.textContent = `Hoy: ${doneMins} / ${targetMins} min`;
+  if (kpiStreak) kpiStreak.textContent = `Racha: ${streak} ${streak === 1 ? "día" : "días"}`;
+  if (kpiWeek) kpiWeek.textContent = `Semana: ${weekMins} min`;
+  if (fill) fill.style.width = `${pct}%`;
+
+  if (listEl) {
+    listEl.innerHTML = blocks
+      .map((b, idx) => {
+        const isDone = doneSet.has(b.id);
+        const isRunning = coachTimerBlockIdx === idx && coachTimerInterval !== null;
+        const timerLabel = isRunning ? `⏸ ${formatTimerMMSS(coachTimerRemainingSec)}` : `▶ ${b.minutes}m`;
+        return `
+          <div class="bach-coach-block-item ${isDone ? "is-done" : ""}">
+            <label class="bach-coach-block-check">
+              <input type="checkbox" ${isDone ? "checked" : ""} onchange="toggleCoachBlockDone('${b.id}')" />
+              <span>${escapeBachHtml(b.label)}</span>
+            </label>
+            <button type="button" class="bach-coach-timer-btn ${isRunning ? "is-running" : ""}" onclick="toggleCoachBlockTimer(${idx}, ${b.minutes}, '${b.id}')">${timerLabel}</button>
+          </div>
+        `;
+      })
+      .join("");
+  }
+}
+
+function toggleBachCoachTrackerPanel() {
+  const panel = document.getElementById("bachCoachTrackerPanel");
+  const btn = document.getElementById("btnToggleCoachTracker");
+  if (!panel) return;
+  const nowHidden = panel.classList.toggle("hidden");
+  if (btn) btn.classList.toggle("is-active", !nowHidden);
+  if (!nowHidden) renderBachCoachTrackerUi();
+}
+
+function toggleCoachBlockDone(blockId) {
+  const entry = getTodayCoachEntry();
+  const set = new Set(Array.isArray(entry.doneIds) ? entry.doneIds : []);
+  if (set.has(blockId)) set.delete(blockId);
+  else set.add(blockId);
+  entry.doneIds = [...set];
+  renderBachCoachTrackerUi();
+  saveBachCoachTracker();
+}
+
+function toggleCoachBlockTimer(blockIdx, minutes, blockId) {
+  if (coachTimerBlockIdx === blockIdx && coachTimerInterval !== null) {
+    stopActiveCoachTimer();
+    renderBachCoachTrackerUi();
+    return;
+  }
+  stopActiveCoachTimer();
+  coachTimerBlockIdx = blockIdx;
+  coachTimerRemainingSec = Math.max(1, Number(minutes) || 10) * 60;
+  renderBachCoachTrackerUi();
+
+  coachTimerInterval = setInterval(() => {
+    coachTimerRemainingSec -= 1;
+    if (coachTimerRemainingSec <= 0) {
+      stopActiveCoachTimer();
+      const entry = getTodayCoachEntry();
+      const set = new Set(Array.isArray(entry.doneIds) ? entry.doneIds : []);
+      set.add(blockId);
+      entry.doneIds = [...set];
+      renderBachCoachTrackerUi();
+      saveBachCoachTracker();
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner("✓ Bloque de estudio completado");
+      }
+      return;
+    }
+    renderBachCoachTrackerUi();
+  }, 1000);
+}
 const CADENZA_TOUR_DONE_KEY = "cadenza_onboarding_tour_done_v1";
 const CADENZA_STUDY_TOUR_DONE_KEY = "cadenza_study_tour_done_v1";
 let activeBachSpeakingMsgIdx = null;
@@ -7648,6 +7844,7 @@ function loadBachPrefs() {
     }
   } catch (_) {}
   loadBachThreadsFromStorage();
+  loadBachCoachTracker();
 }
 
 function saveBachPrefs() {
@@ -7695,6 +7892,7 @@ function syncBachCoachSummaryUi() {
     const datePart = bachCoachConfig.targetDate ? ` (${bachCoachConfig.targetDate})` : "";
     lbl.textContent = `${bachCoachConfig.dailyMinutes || 45} min/día${goalPart}${datePart}`;
   }
+  renderBachCoachTrackerUi();
 }
 
 function toggleBachCoachParamsForm() {
@@ -7702,7 +7900,7 @@ function toggleBachCoachParamsForm() {
   const btn = document.getElementById("btnToggleCoachParams");
   if (!form) return;
   const nowHidden = form.classList.toggle("hidden");
-  if (btn) btn.textContent = nowHidden ? "Ajustar metas" : "Ocultar metas";
+  if (btn) btn.classList.toggle("is-active", !nowHidden);
 }
 
 function setBachResponseStyle(style) {
@@ -8363,8 +8561,11 @@ async function buildBachContextPayload(userQuestion) {
         studyStatus: s.studyStatus || "En estudio",
         passagesCount: ((typeof rehearsalPassagesByScore === "object" && rehearsalPassagesByScore[String(s.id)]) || []).length
       }));
+    const todayEntry = getTodayCoachEntry();
+    const trackerSummary = `Progreso real registrado en Cadenza: hoy ${todayEntry.minutes || 0}/${bachCoachConfig.dailyMinutes || 45} min, racha actual ${computeCoachStreakDays()} días, últimos 7 días ${computeCoachWeeklyMinutes()} min.`;
     payload.coachContext = {
       ...bachCoachConfig,
+      recentEvaluation: [trackerSummary, bachCoachConfig.recentEvaluation].filter(Boolean).join(" | "),
       activeWorks
     };
   } else if (bachContextMode === "notebook") {
@@ -19992,7 +20193,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=212", { updateViaCache: "none" })
+      .register("./sw.js?v=213", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
