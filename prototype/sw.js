@@ -1,6 +1,6 @@
-// Cadenza Service Worker V206 — Inicio limpio (sin PDFs genéricos ni programas de ejemplo; conserva cuentas y ajustes)
-const CACHE_NAME = "cadenza-runtime-v206";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=206"];
+// Cadenza Service Worker V207 — Legibilidad y contraste integral en los 4 modos oscuros
+const CACHE_NAME = "cadenza-runtime-v207";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=207"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

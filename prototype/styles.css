@@ -22831,25 +22831,26 @@ body.palette-atelier {
 }
 
 body.palette-atelier.theme-dark {
+  color-scheme: dark;
   --bg-canvas: #131210;
-  --glass-bg: rgba(28, 26, 24, 0.86);
-  --glass-border: rgba(244, 240, 232, 0.14);
-  --card-bg: rgba(35, 32, 29, 0.92);
-  --text-primary: #f4f0e8;
-  --text-secondary: #a39c92;
-  --accent: #d4a154;
+  --glass-bg: rgba(30, 28, 25, 0.90);
+  --glass-border: rgba(244, 240, 232, 0.20);
+  --card-bg: rgba(37, 34, 30, 0.94);
+  --text-primary: #f6f2ea;
+  --text-secondary: #c2bbb0;
+  --accent: #d8a75b;
   --accent-ink: #17130c;
   --paper-bg: #f6f2ea;
   --paper-ink: #1c1a17;
   --paper-line: rgba(28, 26, 23, 0.13);
   --pdf-paper-filter: sepia(0.14) brightness(0.95) contrast(0.99);
 
-  --drawer-surface: rgba(22, 20, 18, 0.97);
-  --drawer-card-bg: rgba(34, 31, 28, 0.94);
-  --drawer-card-border: rgba(244, 240, 232, 0.12);
-  --popover-surface: rgba(28, 26, 23, 0.97);
-  --control-surface: rgba(244, 240, 232, 0.075);
-  --control-border: rgba(244, 240, 232, 0.16);
+  --drawer-surface: rgba(22, 20, 18, 0.98);
+  --drawer-card-bg: rgba(36, 33, 30, 0.96);
+  --drawer-card-border: rgba(244, 240, 232, 0.17);
+  --popover-surface: rgba(30, 28, 25, 0.98);
+  --control-surface: rgba(244, 240, 232, 0.11);
+  --control-border: rgba(244, 240, 232, 0.22);
 
   --bach-wig: #e8e2d8;
   --bach-shade: #bab1a4;
@@ -22888,25 +22889,26 @@ body.palette-terracotta {
 }
 
 body.palette-terracotta.theme-dark {
+  color-scheme: dark;
   --bg-canvas: #171311;
-  --glass-bg: rgba(33, 27, 24, 0.86);
-  --glass-border: rgba(245, 239, 234, 0.14);
-  --card-bg: rgba(40, 33, 29, 0.92);
-  --text-primary: #f5efea;
-  --text-secondary: #b0a298;
-  --accent: #e0876a;
+  --glass-bg: rgba(35, 29, 25, 0.90);
+  --glass-border: rgba(245, 239, 234, 0.20);
+  --card-bg: rgba(42, 35, 31, 0.94);
+  --text-primary: #f7f1ec;
+  --text-secondary: #c9bcb2;
+  --accent: #e58e72;
   --accent-ink: #1d120e;
   --paper-bg: #f6f0e8;
   --paper-ink: #231d19;
   --paper-line: rgba(35, 29, 25, 0.13);
   --pdf-paper-filter: sepia(0.15) brightness(0.95) contrast(0.98);
 
-  --drawer-surface: rgba(27, 22, 19, 0.97);
-  --drawer-card-bg: rgba(39, 32, 28, 0.94);
-  --drawer-card-border: rgba(245, 239, 234, 0.13);
-  --popover-surface: rgba(33, 27, 24, 0.97);
-  --control-surface: rgba(245, 239, 234, 0.08);
-  --control-border: rgba(245, 239, 234, 0.16);
+  --drawer-surface: rgba(27, 22, 19, 0.98);
+  --drawer-card-bg: rgba(41, 34, 30, 0.96);
+  --drawer-card-border: rgba(245, 239, 234, 0.17);
+  --popover-surface: rgba(35, 29, 25, 0.98);
+  --control-surface: rgba(245, 239, 234, 0.11);
+  --control-border: rgba(245, 239, 234, 0.22);
 
   --bach-wig: #ebe1d8;
   --bach-shade: #bfb1a6;
@@ -22945,25 +22947,26 @@ body.palette-nocturne {
 }
 
 body.palette-nocturne.theme-dark {
+  color-scheme: dark;
   --bg-canvas: #0f121a;
-  --glass-bg: rgba(23, 27, 38, 0.86);
-  --glass-border: rgba(238, 241, 248, 0.14);
-  --card-bg: rgba(30, 36, 51, 0.92);
-  --text-primary: #eef1f8;
-  --text-secondary: #959eb5;
-  --accent: #8ea4e8;
+  --glass-bg: rgba(25, 30, 42, 0.90);
+  --glass-border: rgba(238, 241, 248, 0.20);
+  --card-bg: rgba(32, 38, 54, 0.94);
+  --text-primary: #f1f4fa;
+  --text-secondary: #b7c0d6;
+  --accent: #95abf0;
   --accent-ink: #101524;
   --paper-bg: #f5f6fa;
   --paper-ink: #161a26;
   --paper-line: rgba(22, 26, 38, 0.13);
   --pdf-paper-filter: sepia(0.06) brightness(0.96) contrast(0.99);
 
-  --drawer-surface: rgba(18, 22, 32, 0.97);
-  --drawer-card-bg: rgba(28, 34, 48, 0.94);
-  --drawer-card-border: rgba(238, 241, 248, 0.13);
-  --popover-surface: rgba(23, 27, 38, 0.97);
-  --control-surface: rgba(238, 241, 248, 0.08);
-  --control-border: rgba(238, 241, 248, 0.16);
+  --drawer-surface: rgba(18, 22, 32, 0.98);
+  --drawer-card-bg: rgba(30, 36, 51, 0.96);
+  --drawer-card-border: rgba(238, 241, 248, 0.17);
+  --popover-surface: rgba(25, 30, 42, 0.98);
+  --control-surface: rgba(238, 241, 248, 0.11);
+  --control-border: rgba(238, 241, 248, 0.22);
 
   --bach-wig: #e2e7f4;
   --bach-shade: #b1bad0;
@@ -23002,25 +23005,26 @@ body.palette-sage {
 }
 
 body.palette-sage.theme-dark {
+  color-scheme: dark;
   --bg-canvas: #141715;
-  --glass-bg: rgba(28, 33, 30, 0.86);
-  --glass-border: rgba(239, 243, 239, 0.14);
-  --card-bg: rgba(35, 41, 37, 0.92);
-  --text-primary: #eff3ef;
-  --text-secondary: #9ba69e;
-  --accent: #8ab89f;
+  --glass-bg: rgba(30, 35, 32, 0.90);
+  --glass-border: rgba(239, 243, 239, 0.20);
+  --card-bg: rgba(37, 43, 39, 0.94);
+  --text-primary: #f2f6f2;
+  --text-secondary: #b9c5bc;
+  --accent: #91c2a7;
   --accent-ink: #111914;
   --paper-bg: #f4f5f0;
   --paper-ink: #1c201c;
   --paper-line: rgba(28, 32, 28, 0.13);
   --pdf-paper-filter: sepia(0.09) brightness(0.95) contrast(0.99);
 
-  --drawer-surface: rgba(22, 26, 24, 0.97);
-  --drawer-card-bg: rgba(33, 39, 35, 0.94);
-  --drawer-card-border: rgba(239, 243, 239, 0.13);
-  --popover-surface: rgba(28, 33, 30, 0.97);
-  --control-surface: rgba(239, 243, 239, 0.08);
-  --control-border: rgba(239, 243, 239, 0.16);
+  --drawer-surface: rgba(22, 26, 24, 0.98);
+  --drawer-card-bg: rgba(35, 41, 37, 0.96);
+  --drawer-card-border: rgba(239, 243, 239, 0.17);
+  --popover-surface: rgba(30, 35, 32, 0.98);
+  --control-surface: rgba(239, 243, 239, 0.11);
+  --control-border: rgba(239, 243, 239, 0.22);
 
   --bach-wig: #e3ebe5;
   --bach-shade: #b4c1b7;
@@ -25697,4 +25701,326 @@ body.mode-concert-active .cadenza-pwa-banner {
 #mode-performer #stampPopover .stamp-ink-dot {
   width: 16px;
   height: 16px;
+}
+
+/* ==========================================================================
+   V207 — CONTRASTE Y LEGIBILIDAD INTEGRAL EN TODOS LOS MODOS OSCUROS
+   (Atelier, Terracota, Nocturno, Salvia)
+   ========================================================================== */
+
+/* 1. Controles nativos y desplegables (<select>, <option>, <input>) en modo oscuro */
+body.theme-dark {
+  color-scheme: dark;
+}
+
+body.theme-dark select,
+body.theme-dark option {
+  background-color: var(--drawer-card-bg);
+  color: var(--text-primary);
+}
+
+body.theme-dark .settings-select,
+body.theme-dark .settings-input,
+body.theme-dark .pedal-select {
+  background: var(--control-surface) !important;
+  border: 1px solid var(--control-border) !important;
+  color: var(--text-primary) !important;
+  line-height: 1.35 !important;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+  min-height: 36px !important;
+  height: auto !important;
+}
+
+body.theme-dark ::placeholder {
+  color: color-mix(in srgb, var(--text-secondary) 82%, transparent);
+  opacity: 1;
+}
+
+/* 2. Botones secundarios y acciones de Configuración / Modales / Programas */
+body.theme-dark .pdf-submodal-btn:not(.accent):not(.danger):not(.is-danger) {
+  color: var(--text-primary);
+  background: var(--control-surface);
+  border: 1px solid var(--control-border);
+}
+
+body.theme-dark .pdf-submodal-btn:not(.accent):not(.danger):not(.is-danger):hover {
+  background: color-mix(in srgb, var(--text-primary) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--control-border));
+}
+
+body.theme-dark .pdf-submodal-btn.danger,
+body.theme-dark .pdf-submodal-btn.is-danger {
+  color: #ff8e88;
+  border-color: rgba(255, 118, 110, 0.42);
+  background: rgba(224, 79, 95, 0.16);
+}
+
+body.theme-dark .settings-close-btn,
+body.theme-dark .btn-bare-x {
+  color: var(--text-primary) !important;
+  background: var(--control-surface) !important;
+  border: 1px solid var(--control-border) !important;
+  opacity: 0.92 !important;
+}
+
+body.theme-dark .settings-close-btn:hover,
+body.theme-dark .btn-bare-x:hover {
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  border-color: var(--accent) !important;
+  opacity: 1 !important;
+}
+
+body.theme-dark .settings-nav-item {
+  color: color-mix(in srgb, var(--text-primary) 86%, var(--text-secondary));
+}
+
+body.theme-dark .settings-nav-item .v-ico,
+body.theme-dark .settings-nav-item svg {
+  opacity: 0.9;
+}
+
+body.theme-dark .settings-nav-sub {
+  color: var(--text-secondary);
+  opacity: 0.92;
+}
+
+body.theme-dark .theme-mode-pill-btn:not(.active) {
+  color: var(--text-primary);
+  background: var(--control-surface);
+  border: 1px solid var(--control-border);
+}
+
+/* Miniatura "Modo oscuro" de papel PDF visible y clara */
+body.theme-dark .pps-dark,
+.pps-dark {
+  background: #1c1e22 !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  color: #e6e4de !important;
+}
+
+body.theme-dark .pps-dark svg,
+.pps-dark svg {
+  opacity: 0.85 !important;
+}
+
+/* 3. Programas en modo oscuro */
+body.theme-dark .programs-add-btn,
+body.theme-dark #btnNewProgram {
+  background: var(--control-surface) !important;
+  border: 1px solid var(--control-border) !important;
+  color: var(--accent) !important;
+}
+
+body.theme-dark .programs-play-btn:disabled,
+body.theme-dark .programs-start-btn:disabled {
+  background: var(--control-surface) !important;
+  color: var(--text-secondary) !important;
+  border: 1px solid var(--control-border) !important;
+  opacity: 0.65 !important;
+}
+
+/* 4. Biblioteca: borde estado vacío y menú + */
+body.theme-dark .empty-pilot-box.cadenza-empty-editorial {
+  border-color: color-mix(in srgb, var(--text-secondary) 38%, transparent);
+}
+
+body.theme-dark .import-pdf-menu {
+  background: var(--popover-surface) !important;
+  border: 1px solid var(--control-border) !important;
+}
+
+body.theme-dark .import-pdf-menu button,
+body.theme-dark .import-pdf-menu-item {
+  color: var(--text-primary) !important;
+}
+
+/* 5. BachGPT en modo oscuro: fondo sólido legible, iconos nítidos y ocultar FAB cuando el chat está abierto */
+body:has(#bachGptWindow:not(.hidden)) #bachGptFab {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: scale(0.86) !important;
+}
+
+body.theme-dark .bachgpt-chat-window {
+  background: color-mix(in srgb, var(--drawer-surface) 99%, #000000) !important;
+  border: 1px solid var(--control-border) !important;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.62) !important;
+}
+
+body.theme-dark .bach-header-action-btn,
+body.theme-dark .bach-msg-action-btn,
+body.theme-dark .bach-icon-btn,
+body.theme-dark #bachGptWindow .bach-close-btn {
+  color: var(--text-primary) !important;
+  opacity: 0.88 !important;
+}
+
+body.theme-dark .bach-header-action-btn:hover,
+body.theme-dark .bach-msg-action-btn:hover,
+body.theme-dark .bach-icon-btn:hover {
+  opacity: 1 !important;
+  background: var(--control-surface) !important;
+}
+
+body.theme-dark .bach-tab-btn:not(.active) {
+  color: var(--text-secondary) !important;
+}
+
+body.theme-dark .bach-quick-chip {
+  color: var(--text-primary) !important;
+  background: var(--control-surface) !important;
+  border: 1px solid var(--control-border) !important;
+}
+
+/* 6. Modo Estudio y Modo Concierto en modo oscuro (superficies oscuras sólidas sobre PDF blanco) */
+body.theme-dark #mode-performer .glass-pill,
+body.theme-dark #mode-performer .perf-back-btn,
+body.theme-dark #mode-performer .perf-util-btn:not(.perf-layout-btn),
+body.theme-dark #mode-performer .perf-star-chip,
+body.theme-dark #mode-performer .perf-layout-chip,
+body.theme-dark #mode-performer .perf-mode-switch,
+body.theme-dark #mode-performer .perf-live-chip,
+body.theme-dark #mode-performer #fountainPenAnchor,
+body.theme-dark #mode-performer .rail-collapse-tab,
+body.theme-dark #mode-performer .concepts-tool-rail,
+body.theme-dark #mode-performer .floating-bottom-bar,
+body.theme-dark #mode-performer .concert-linear-capsule,
+body.theme-dark #mode-performer .concert-audio-satellite,
+body.theme-dark.mode-performer-active #bottomNavDock,
+body.theme-dark.mode-performer-active #bottomNavDock .glass-pill,
+body.theme-dark.mode-performer-active #bottomNavDock .monolith-capsule {
+  background: color-mix(in srgb, var(--popover-surface) 95%, #000000) !important;
+  border-color: var(--control-border) !important;
+  color: var(--text-primary) !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+body.theme-dark #mode-performer .perf-back-btn,
+body.theme-dark #mode-performer .perf-util-btn,
+body.theme-dark #mode-performer .perf-chip-main,
+body.theme-dark #mode-performer .bookmark-star-btn,
+body.theme-dark #mode-performer .rail-tool,
+body.theme-dark.mode-performer-active #bottomNavDock button,
+body.theme-dark.mode-performer-active #bottomNavDock .scrubber-page-pill,
+body.theme-dark.mode-performer-active #bottomNavDock .bach-capsule-label {
+  color: var(--text-primary) !important;
+  opacity: 1 !important;
+}
+
+body.theme-dark #mode-performer .perf-switch-btn:not(.active) {
+  color: var(--text-secondary) !important;
+  background: transparent !important;
+  opacity: 1 !important;
+}
+
+body.theme-dark #mode-performer .perf-switch-btn:not(.active):hover {
+  color: var(--text-primary) !important;
+}
+
+body.theme-dark #mode-performer .perf-switch-btn.active {
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+}
+
+body.theme-dark #mode-performer .perf-switch-btn.active svg {
+  color: var(--accent-ink) !important;
+  stroke: var(--accent-ink) !important;
+}
+
+body.theme-dark #mode-performer .perf-star-caret,
+body.theme-dark #mode-performer .perf-layout-caret,
+body.theme-dark #mode-performer .perf-chip-caret {
+  color: var(--text-secondary) !important;
+  opacity: 0.92 !important;
+}
+
+body.theme-dark #mode-performer .perf-star-caret:hover,
+body.theme-dark #mode-performer .perf-layout-caret:hover,
+body.theme-dark #mode-performer .perf-chip-caret:hover {
+  color: var(--text-primary) !important;
+  opacity: 1 !important;
+}
+
+body.theme-dark #mode-performer .bookmark-star-btn.is-bookmarked,
+body.theme-dark #mode-performer .bookmark-star-btn.active {
+  color: var(--accent) !important;
+}
+
+body.theme-dark #mode-performer .rail-tool.active,
+body.theme-dark #mode-performer .metro-play-btn.is-playing {
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+}
+
+body.theme-dark #mode-performer .rail-tool.active svg {
+  color: var(--accent-ink) !important;
+  stroke: var(--accent-ink) !important;
+}
+
+/* Flechas laterales de cambio de página (‹ / ›) siempre nítidas sobre papel blanco o oscuro */
+body.theme-dark #mode-performer .invisible-page-zone {
+  color: rgba(28, 26, 23, 0.52) !important;
+  opacity: 0.9 !important;
+}
+
+body.theme-dark #mode-performer .invisible-page-zone:hover {
+  color: rgba(28, 26, 23, 0.88) !important;
+  opacity: 1 !important;
+}
+
+body.theme-dark.pdf-paper-dark #mode-performer .invisible-page-zone {
+  color: rgba(244, 240, 232, 0.65) !important;
+}
+
+body.theme-dark.pdf-paper-dark #mode-performer .invisible-page-zone:hover {
+  color: var(--accent) !important;
+}
+
+body.theme-dark #mode-performer #btnReturnToStudy.concert-return-btn.concert-return-icon-only {
+  background: var(--popover-surface) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--control-border) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4) !important;
+}
+
+body.theme-dark #mode-performer #btnReturnToStudy.concert-return-btn.concert-return-icon-only:hover,
+body.theme-dark #mode-performer #btnReturnToStudy.concert-return-btn.concert-return-icon-only:active {
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  border-color: var(--accent) !important;
+}
+
+body.theme-dark #mode-performer .perf-utility-popover,
+body.theme-dark #mode-performer .concepts-popover,
+body.theme-dark #mode-performer #bookmarksPopover,
+body.theme-dark #mode-performer #layoutOptionsPopover,
+body.theme-dark .metro-sound-menu,
+body.theme-dark .stamp-category-menu {
+  background: var(--popover-surface) !important;
+  border-color: var(--control-border) !important;
+  color: var(--text-primary) !important;
+}
+
+/* Iconos SVG sobre botones con fondo --accent en modo oscuro usan --accent-ink */
+body.theme-dark .empty-state-cta,
+body.theme-dark .ribbon-tab.active,
+body.theme-dark .seg-btn.active {
+  color: var(--accent-ink) !important;
+}
+
+/* Puntos de color de tinta negro (#201c19) visibles con aro sutil en modo oscuro */
+body.theme-dark .stamp-ink-dot,
+body.theme-dark .ink-preset-dot,
+body.theme-dark .rail-ink-dot {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+}
+
+/* Botón cerrar de paleta de sellos, metrónomo y audio */
+body.theme-dark .stamp-palette-close,
+body.theme-dark .stamp-add-custom-btn {
+  color: var(--text-primary);
+  background: var(--control-surface);
+  border-color: var(--control-border);
 }
