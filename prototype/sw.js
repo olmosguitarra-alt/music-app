@@ -1,6 +1,6 @@
-// Cadenza Service Worker V210 — Textura de papel real Algodón Urtext en visor PDF y Configuración
-const CACHE_NAME = "cadenza-runtime-v210";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=210"];
+// Cadenza Service Worker V211 — Logotipo unificado Cadenza en cabecera (C con calderón + adenza centrada en pentagrama)
+const CACHE_NAME = "cadenza-runtime-v211";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=211"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

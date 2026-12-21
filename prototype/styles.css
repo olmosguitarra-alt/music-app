@@ -26435,3 +26435,55 @@ body.theme-dark .stamp-add-custom-btn {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   V211 — LOGOTIPO UNIFICADO EN CABECERA (C CON CALDERÓN + ADENZA EN PENTAGRAMA)
+   Se adapta automáticamente a las 4 paletas y modos Claro/Oscuro vía tokens.
+   ========================================================================== */
+.cadenza-logo-badge.cadenza-logo-editorial.cadenza-logo-wordmark {
+  width: 152px !important;
+  height: 44px !important;
+  flex-shrink: 0;
+  border-radius: 0 !important;
+  overflow: visible !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.cadenza-logo-badge.cadenza-logo-wordmark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.cadenza-logo-tail {
+  font-family: "Playfair Display", "Didot", "Bodoni MT", Georgia, serif;
+  font-weight: 400;
+  font-synthesis: none;
+  text-rendering: geometricPrecision;
+}
+
+@media (max-width: 960px) {
+  .cadenza-logo-badge.cadenza-logo-editorial.cadenza-logo-wordmark {
+    width: 140px !important;
+    height: 40px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .cadenza-logo-badge.cadenza-logo-editorial.cadenza-logo-wordmark {
+    width: 122px !important;
+    height: 35px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .cadenza-logo-badge.cadenza-logo-editorial.cadenza-logo-wordmark {
+    width: 112px !important;
+    height: 32px !important;
+  }
+}
