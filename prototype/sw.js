@@ -1,6 +1,6 @@
-// Cadenza Service Worker V214 — Bloque 2C Sincronización en la nube de BachGPT y Coach (Supabase)
-const CACHE_NAME = "cadenza-runtime-v214";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=214"];
+// Cadenza Service Worker V215 — Bloque 2D Vista de Compás con IA (Beta · 3 recortes/día) + Network-First
+const CACHE_NAME = "cadenza-runtime-v215";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=215"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

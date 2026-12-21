@@ -3010,6 +3010,13 @@
     );
   }
 
+  async function requestBachGptVisionCloud(payload, opts = {}) {
+    return invokeBachGptCloud(
+      { action: "vision", ...(payload || {}) },
+      { timeoutMs: 26000, signal: opts.signal }
+    );
+  }
+
   async function normalizePdfMetadataCloud(payload) {
     return invokeBachGptCloud(
       { action: "normalize_metadata", ...(payload || {}) },
@@ -3077,6 +3084,7 @@
   window.invokeBachGptCloud = invokeBachGptCloud;
   window.fetchBachGptStatus = fetchBachGptStatus;
   window.requestBachGptTtsCloud = requestBachGptTtsCloud;
+  window.requestBachGptVisionCloud = requestBachGptVisionCloud;
   window.normalizePdfMetadataCloud = normalizePdfMetadataCloud;
   window.pullBachCloudState = pullBachCloudState;
   window.pushBachCloudState = pushBachCloudState;

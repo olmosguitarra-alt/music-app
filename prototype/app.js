@@ -8092,9 +8092,12 @@ function updateBachCloudStatusIndicators(statusObj) {
     pillConnected = true;
     badgeText = `Conectado · ${prov}`;
     const q = statusObj.quota;
-    quotaText = q
-      ? `${q.chatRemaining} / ${q.chatLimit} consultas hoy`
-      : "Cadenza Cloud activo";
+    if (q) {
+      const visPart = typeof q.visionRemaining === "number" ? ` · ${q.visionRemaining}/${q.visionLimit} compases` : "";
+      quotaText = `${q.chatRemaining}/${q.chatLimit} consultas${visPart} hoy`;
+    } else {
+      quotaText = "Cadenza Cloud activo";
+    }
   } else if (statusObj && statusObj.ok && !statusObj.configured) {
     pillText = "Pendiente";
     badgeText = "Pendiente de llave en Supabase";
@@ -9379,6 +9382,248 @@ async function sendUserMessageToBach() {
   if (!text) return;
   input.value = "";
   await sendPromptToBach(text);
+}
+
+// ==========================================================================
+// BLOQUE 2D — VISTA DE COMPÁS CON IA / VISIÓN (BETA · 3 RECORTES/DÍA)
+// Recorta solo 2–4 compases en el dispositivo · Cero almacenamiento en nube
+// ==========================================================================
+let bachVisionDragState = null;
+
+function startBachVisualCropSelection() {
+  const performerActive =
+    document.getElementById("mode-performer")?.classList.contains("active") ||
+    document.body.classList.contains("mode-performer-active");
+
+  const leftCanvas = document.getElementById("performerPdfRenderCanvas");
+  const rightCanvas = document.getElementById("performerPdfRenderCanvasRight");
+  const hasVisiblePdf =
+    performerActive &&
+    ((leftCanvas && !leftCanvas.classList.contains("hidden") && leftCanvas.width > 0) ||
+      (rightCanvas && !rightCanvas.classList.contains("hidden") && rightCanvas.width > 0));
+
+  if (!hasVisiblePdf) {
+    appendBachMessage(
+      `<p class="bach-md-p">Abre primero una partitura PDF en <strong>Modo Estudio</strong> para recortar 2–4 compases y consultarlos visualmente.</p>`,
+      false
+    );
+    return;
+  }
+
+  if (typeof window.isCadenzaCloudSignedIn !== "function" || !window.isCadenzaCloudSignedIn()) {
+    appendBachMessage(
+      `<div class="bach-local-notice">Vista de compás (Beta) requiere cuenta activa · <button type="button" class="bach-inline-link" onclick="openCadenzaAuthModal('login')">Iniciar sesión</button></div>`,
+      false
+    );
+    return;
+  }
+
+  if (navigator.onLine === false) {
+    appendBachMessage(
+      `<p class="bach-md-p">La Vista de Compás requiere conexión a internet para analizar el fragmento.</p>`,
+      false
+    );
+    return;
+  }
+
+  const overlay = document.getElementById("bachVisionCropOverlay");
+  const box = document.getElementById("bachVisionCropBox");
+  if (!overlay || !box) return;
+
+  // Ocultar temporalmente el chat para despejar la partitura
+  document.getElementById("bachGptWindow")?.classList.add("hidden");
+  document.body.classList.remove("bach-side-docked");
+
+  box.classList.add("hidden");
+  overlay.classList.remove("hidden");
+  bachVisionDragState = null;
+
+  overlay.onpointerdown = (e) => {
+    if (e.target.closest(".bach-vision-hud")) return;
+    e.preventDefault();
+    overlay.setPointerCapture?.(e.pointerId);
+    bachVisionDragState = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      curX: e.clientX,
+      curY: e.clientY
+    };
+    box.style.left = `${e.clientX}px`;
+    box.style.top = `${e.clientY}px`;
+    box.style.width = "0px";
+    box.style.height = "0px";
+    box.classList.remove("hidden");
+  };
+
+  overlay.onpointermove = (e) => {
+    if (!bachVisionDragState) return;
+    e.preventDefault();
+    bachVisionDragState.curX = e.clientX;
+    bachVisionDragState.curY = e.clientY;
+    const x = Math.min(bachVisionDragState.startX, e.clientX);
+    const y = Math.min(bachVisionDragState.startY, e.clientY);
+    const w = Math.abs(e.clientX - bachVisionDragState.startX);
+    const h = Math.abs(e.clientY - bachVisionDragState.startY);
+    box.style.left = `${x}px`;
+    box.style.top = `${y}px`;
+    box.style.width = `${w}px`;
+    box.style.height = `${h}px`;
+  };
+
+  overlay.onpointerup = (e) => {
+    if (!bachVisionDragState) return;
+    const x = Math.min(bachVisionDragState.startX, e.clientX);
+    const y = Math.min(bachVisionDragState.startY, e.clientY);
+    const w = Math.abs(e.clientX - bachVisionDragState.startX);
+    const h = Math.abs(e.clientY - bachVisionDragState.startY);
+    bachVisionDragState = null;
+    overlay.classList.add("hidden");
+    box.classList.add("hidden");
+    overlay.onpointerdown = null;
+    overlay.onpointermove = null;
+    overlay.onpointerup = null;
+
+    if (w < 28 || h < 24) {
+      openBachGptSpecificWorkMode(activeScore ? activeScore.id : bachSelectedWorkId);
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner("Arrastra un recuadro más amplio sobre los compases.");
+      }
+      return;
+    }
+
+    const croppedDataUrl = cropScoreCanvasFromViewportRect({ left: x, top: y, right: x + w, bottom: y + h });
+    openBachGptSpecificWorkMode(activeScore ? activeScore.id : bachSelectedWorkId);
+    if (!croppedDataUrl) {
+      appendBachMessage(
+        `<p class="bach-md-p">No se detectó partitura dentro del recuadro seleccionado. Intenta arrastrar directamente sobre el pentagrama.</p>`,
+        false
+      );
+      return;
+    }
+    sendCroppedPassageToBachVision(croppedDataUrl);
+  };
+}
+
+function cancelBachVisualCropSelection() {
+  bachVisionDragState = null;
+  const overlay = document.getElementById("bachVisionCropOverlay");
+  const box = document.getElementById("bachVisionCropBox");
+  if (overlay) {
+    overlay.classList.add("hidden");
+    overlay.onpointerdown = null;
+    overlay.onpointermove = null;
+    overlay.onpointerup = null;
+  }
+  if (box) box.classList.add("hidden");
+  openBachGptSpecificWorkMode(activeScore ? activeScore.id : bachSelectedWorkId);
+}
+
+function cropScoreCanvasFromViewportRect(sel) {
+  const candidates = [
+    document.getElementById("performerPdfRenderCanvas"),
+    document.getElementById("performerPdfRenderCanvasRight")
+  ].filter((c) => c && !c.classList.contains("hidden") && c.width > 0 && c.height > 0);
+
+  let bestCanvas = null;
+  let bestIntersection = null;
+  let bestArea = 0;
+
+  for (const canvas of candidates) {
+    const r = canvas.getBoundingClientRect();
+    const ix1 = Math.max(sel.left, r.left);
+    const iy1 = Math.max(sel.top, r.top);
+    const ix2 = Math.min(sel.right, r.right);
+    const iy2 = Math.min(sel.bottom, r.bottom);
+    const iw = ix2 - ix1;
+    const ih = iy2 - iy1;
+    if (iw > 20 && ih > 20 && iw * ih > bestArea) {
+      bestArea = iw * ih;
+      bestCanvas = canvas;
+      bestIntersection = { ix1, iy1, iw, ih, rect: r };
+    }
+  }
+
+  if (!bestCanvas || !bestIntersection) return null;
+
+  const { ix1, iy1, iw, ih, rect } = bestIntersection;
+  const scaleX = bestCanvas.width / rect.width;
+  const scaleY = bestCanvas.height / rect.height;
+  const sx = Math.max(0, Math.round((ix1 - rect.left) * scaleX));
+  const sy = Math.max(0, Math.round((iy1 - rect.top) * scaleY));
+  const sw = Math.min(bestCanvas.width - sx, Math.round(iw * scaleX));
+  const sh = Math.min(bestCanvas.height - sy, Math.round(ih * scaleY));
+  if (sw < 20 || sh < 20) return null;
+
+  const maxOutW = 1024;
+  const ratio = sw > maxOutW ? maxOutW / sw : 1;
+  const outW = Math.max(1, Math.round(sw * ratio));
+  const outH = Math.max(1, Math.round(sh * ratio));
+
+  const outCanvas = document.createElement("canvas");
+  outCanvas.width = outW;
+  outCanvas.height = outH;
+  const ctx = outCanvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, outW, outH);
+  ctx.drawImage(bestCanvas, sx, sy, sw, sh, 0, 0, outW, outH);
+  return outCanvas.toDataURL("image/jpeg", 0.84);
+}
+
+async function sendCroppedPassageToBachVision(imageDataUrl) {
+  const box = document.getElementById("bachChatMessages");
+  if (box) {
+    const userWrap = document.createElement("div");
+    userWrap.className = "chat-bubble user-bubble bach-vision-user-bubble";
+    userWrap.innerHTML = `<img src="${imageDataUrl}" alt="Fragmento de partitura" class="bach-vision-thumb" /><span>Analiza este pasaje (Vista visual · Beta)</span>`;
+    box.appendChild(userWrap);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  const loadingEl = appendBachLoadingBubble();
+  try {
+    const basePayload = await buildBachContextPayload("Analiza este pasaje recortado de mi partitura.");
+    const res =
+      typeof window.requestBachGptVisionCloud === "function"
+        ? await window.requestBachGptVisionCloud({
+            mode: "work",
+            responseStyle: bachResponseStyle,
+            profile: basePayload.profile,
+            scoreContext: basePayload.scoreContext,
+            message:
+              "Analiza este fragmento recortado de mi partitura: indicaciones visibles, textura, criterio musical/estilístico y cómo estudiarlo técnicamente en mi instrumento.",
+            imageDataUrl
+          })
+        : null;
+
+    if (loadingEl) loadingEl.remove();
+
+    if (res && res.ok && res.reply) {
+      updateBachCloudStatusIndicators({
+        ok: true,
+        configured: true,
+        provider: res.provider,
+        quota: res.quota
+      });
+      const rem = res.quota && typeof res.quota.visionRemaining === "number"
+        ? `<div class="bach-local-notice">Vista de compás (Beta) · La imagen no se almacena · Te quedan <strong>${res.quota.visionRemaining}/${res.quota.visionLimit}</strong> recortes hoy.</div>`
+        : "";
+      const formatted = formatBachMarkdownSafe(res.reply);
+      const standActionsHtml = buildBachStandActionsHtml(res.reply);
+      appendBachMessage(`${rem}${formatted}${standActionsHtml}`, true, res.reply);
+      return;
+    }
+
+    const errMsg = res?.message || "No se pudo completar el análisis visual en este momento.";
+    appendBachMessage(`<div class="bach-local-notice">${escapeBachHtml(errMsg)}</div>`, false);
+  } catch (_) {
+    if (loadingEl) loadingEl.remove();
+    appendBachMessage(
+      `<div class="bach-local-notice">Error de conexión al analizar el recorte visual.</div>`,
+      false
+    );
+  }
 }
 
 // ==========================================================================
@@ -20320,7 +20565,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=214", { updateViaCache: "none" })
+      .register("./sw.js?v=215", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
