@@ -1,6 +1,6 @@
-// Cadenza Service Worker V216 — Retrato pixel-art 20x20 Haussmann de BachGPT en camafeo editorial (4 paletas)
-const CACHE_NAME = "cadenza-runtime-v216";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=216"];
+// Cadenza Service Worker V217 — Fix reescalado 100% del avatar pixel-art 20x20 de BachGPT en ventana abierta
+const CACHE_NAME = "cadenza-runtime-v217";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=217"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",
