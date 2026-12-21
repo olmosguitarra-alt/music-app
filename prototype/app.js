@@ -9632,20 +9632,83 @@ function buildPortraitScoreSvg(activeSys = -1) {
 // ==========================================================================
 // 2. MODO ESTUDIO
 // ==========================================================================
+const STAMP_ORDER_STORAGE_KEY = "cadenza_stamp_category_order_v1";
+const STAMP_RECENT_STORAGE_KEY = "cadenza_stamp_recent_v1";
+const STAMP_CUSTOM_STORAGE_KEY = "cadenza_stamp_custom_v1";
+const STAMP_PREFS_STORAGE_KEY = "cadenza_stamp_prefs_v1";
+
+const STAMP_SIZE_MAP = { sm: 13.5, md: 18, lg: 24 };
+const STAMP_DEFAULT_RECENT = ["p", "mf", "f", "rit.", "//", "V.S."];
+
+const STAMP_CATEGORY_LABELS = {
+  recent: "Recientes",
+  accidentals: "Alteraciones y Octavas",
+  dynamics: "Dinámicas",
+  agogic: "Agógica y Tempo",
+  navigation: "Navegación y Ensayo",
+  articulation: "Articulación",
+  expression: "Expresión",
+  guitar: "Guitarra",
+  strings: "Cuerdas",
+  piano: "Piano",
+  winds: "Vientos y Voz"
+};
+
+const STAMP_DEFAULT_ORDER = [
+  "accidentals",
+  "dynamics",
+  "agogic",
+  "navigation",
+  "articulation",
+  "expression",
+  "guitar",
+  "strings",
+  "piano",
+  "winds"
+];
+
 const stampProfiles = {
-  // DINÁMICAS (Intensidad y volumen sonoro exclusivamente)
+  // ALTERACIONES Y OCTAVAS
+  accidentals: [
+    "♯", "♭", "♮",
+    "(♯)", "(♭)", "(♮)",
+    "×", "♭♭", "8va",
+    "8vb", "15ma", "loco"
+  ],
+
+  // DINÁMICAS (Intensidad y volumen sonoro)
   dynamics: [
     "ppp", "pp", "p", "mp", "mf", "f", "ff", "fff",
-    "sfz", "sfp", "fp", "rfz",
+    "sfz", "sffz", "sfp", "fp", "fz", "rfz",
+    "cresc.", "dim.", "decresc.", "morendo",
     "<", ">", "sub. p", "sub. f"
   ],
 
-  // AGÓGICA Y TEMPO (Velocidad, pulso y modificaciones de tiempo)
+  // AGÓGICA Y TEMPO
   agogic: [
-    "rit.", "rall.", "accel.", "a tempo",
-    "meno mosso", "più mosso", "rubato", "ad lib.",
-    "𝄐", "𝄑", "//", "’",
-    "𝄋", "𝄌", "D.C.", "Fine"
+    "rit.", "poco rit.", "rall.",
+    "accel.", "string.", "a tempo",
+    "meno mosso", "più mosso", "allarg.",
+    "smorz.", "calando", "rubato",
+    "ad lib.", "senza rit."
+  ],
+
+  // NAVEGACIÓN Y ENSAYO
+  navigation: [
+    "V.S.", "D.C.", "D.S.",
+    "Al Coda", "Fine", "Segno",
+    "Coda", "attacca", "tacet",
+    "G.P.", "solo", "tutti",
+    "sim.", "//", "’",
+    "(!)", "★", "→"
+  ],
+
+  // ARTICULACIÓN Y ADORNOS
+  articulation: [
+    "•", "▾", "—", "•—",
+    ">", "^", "tr", "tr~",
+    "arpeg.", "gliss.", "portato",
+    "non leg.", "sim."
   ],
 
   // EXPRESIÓN Y CARÁCTER
@@ -9654,18 +9717,62 @@ const stampProfiles = {
     "pesante", "leggiero", "sotto voce", "marcato"
   ],
 
-  // ARTICULACIÓN Y ACENTOS
-  articulation: [
-    "•", "▾", "—", "•—",
-    ">", "⋀", "tr~", "𝆝", "𝆞", "gliss."
+  // GUITARRA
+  guitar: [
+    "p", "i", "m", "a", "e",
+    "1", "2", "3", "4", "0",
+    "①", "②", "③", "④", "⑤", "⑥",
+    "C.I", "C.II", "C.III", "C.IV", "C.V", "C.VI",
+    "C.VII", "C.VIII", "C.IX", "C.X", "C.XII", "½C",
+    "arm.", "s.t.", "s.p.", "ord.",
+    "rasg.", "apoy.", "tir.", "tamb.", "golpe"
   ],
 
-  // FAMILIAS INSTRUMENTALES
-  strings: ["⨅", "⋁", "0", "1", "2", "3", "4", "I Pos.", "II Pos.", "III Pos.", "IV Pos.", "V Pos.", "pizz.", "arco", "con sord.", "◇"],
-  guitar: ["p", "i", "m", "a", "e", "1", "2", "3", "4", "0", "C.I", "C.II", "C.III", "C.IV", "C.V", "C.VI", "C.VII", "C.VIII", "C.IX", "½C", "①", "②", "③", "④", "⑤", "⑥", "rasg.", "apoy.", "tir.", "tamb."],
-  piano: ["Ped.", "^", "*", "u.c.", "t.c.", "m.d.", "m.s.", "1", "2", "3", "4", "5"],
-  winds: ["’", "O", "T-K", "frull.", "+", "○"]
+  // CUERDAS (Violín, Viola, Chelo, Contrabajo)
+  strings: [
+    "Π", "V", "0", "1", "2", "3", "4",
+    "I Pos.", "II Pos.", "III Pos.", "IV Pos.", "V Pos.",
+    "pizz.", "arco", "s.p.", "s.t.",
+    "col legno", "con sord.", "senza sord.",
+    "nat.", "ord.", "div.", "unis.",
+    "talón", "punta", "vib.", "senza vib.", "◇"
+  ],
+
+  // PIANO
+  piano: [
+    "Ped.", "*", "sost.", "senza Ped.",
+    "u.c.", "t.c.", "m.d.", "m.s.",
+    "1", "2", "3", "4", "5",
+    "8va", "8vb", "loco", "sim."
+  ],
+
+  // VIENTOS Y VOZ
+  winds: [
+    "’", "O", "+", "T-K", "T-K-T", "frull.",
+    "con sord.", "senza sord.", "aperto",
+    "vib.", "senza vib.", "mezza voce",
+    "bocca ch.", "solo", "tutti"
+  ]
 };
+
+const STAMP_ITALIC_EDITORIAL_SET = new Set([
+  "ppp", "pp", "p", "mp", "mf", "f", "ff", "fff",
+  "sfz", "sffz", "sfp", "fp", "fz", "rfz",
+  "cresc.", "dim.", "decresc.", "morendo", "sub. p", "sub. f",
+  "rit.", "poco rit.", "rall.", "accel.", "string.", "a tempo",
+  "meno mosso", "più mosso", "allarg.", "smorz.", "calando", "rubato", "ad lib.", "senza rit.",
+  "dolce", "espress.", "cantab.", "legato", "pesante", "leggiero", "sotto voce", "marcato",
+  "mezza voce", "bocca ch.", "gliss.", "arpeg.", "portato", "non leg.", "sim.",
+  "attacca", "tacet", "pizz.", "arco", "con sord.", "senza sord.", "col legno",
+  "Ped.", "u.c.", "t.c.", "m.d.", "m.s.", "sost.", "senza Ped.", "tr", "tr~"
+]);
+
+let stampCategoryOrder = [...STAMP_DEFAULT_ORDER];
+let stampRecentList = [];
+let stampCustomList = [];
+let currentStampCategory = "dynamics";
+let stampSizeKey = "md";
+let stampCategoryMenuOpen = false;
 
 let studyTool = "pen";
 let inkColor = "#201c19";
@@ -9872,31 +9979,376 @@ function discardRecentAccidentalPalmTouch() {
   saveStudyAnnotationsForCurrentPage();
 }
 
-function switchStampTab(key, btn) {
-  const sel = document.getElementById("stampCategorySelect");
-  if (sel && sel.value !== key) sel.value = key;
+function loadStampPreferences() {
+  try {
+    const rawOrder = localStorage.getItem(STAMP_ORDER_STORAGE_KEY);
+    if (rawOrder) {
+      const parsed = JSON.parse(rawOrder);
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter((k) => STAMP_DEFAULT_ORDER.includes(k));
+        const missing = STAMP_DEFAULT_ORDER.filter((k) => !valid.includes(k));
+        stampCategoryOrder = [...valid, ...missing];
+      }
+    }
+  } catch (_) {
+    stampCategoryOrder = [...STAMP_DEFAULT_ORDER];
+  }
+  try {
+    const rawRecent = localStorage.getItem(STAMP_RECENT_STORAGE_KEY);
+    if (rawRecent) {
+      const parsed = JSON.parse(rawRecent);
+      if (Array.isArray(parsed)) {
+        stampRecentList = parsed.filter((s) => typeof s === "string" && s.trim()).slice(0, 6);
+      }
+    }
+  } catch (_) {
+    stampRecentList = [];
+  }
+  try {
+    const rawCustom = localStorage.getItem(STAMP_CUSTOM_STORAGE_KEY);
+    if (rawCustom) {
+      const parsed = JSON.parse(rawCustom);
+      if (Array.isArray(parsed)) {
+        stampCustomList = parsed.filter((s) => typeof s === "string" && s.trim()).slice(0, 18);
+      }
+    }
+  } catch (_) {
+    stampCustomList = [];
+  }
+  try {
+    const rawPrefs = localStorage.getItem(STAMP_PREFS_STORAGE_KEY);
+    if (rawPrefs) {
+      const p = JSON.parse(rawPrefs);
+      if (p.sizeKey && STAMP_SIZE_MAP[p.sizeKey]) stampSizeKey = p.sizeKey;
+      if (p.lastCat && (p.lastCat === "recent" || stampProfiles[p.lastCat])) {
+        currentStampCategory = p.lastCat;
+      }
+    }
+  } catch (_) {}
+  syncStampSizeUI();
+}
+
+function saveStampPreferences() {
+  try {
+    localStorage.setItem(STAMP_PREFS_STORAGE_KEY, JSON.stringify({
+      sizeKey: stampSizeKey,
+      lastCat: currentStampCategory
+    }));
+  } catch (_) {}
+}
+
+function saveStampCategoryOrder() {
+  try {
+    localStorage.setItem(STAMP_ORDER_STORAGE_KEY, JSON.stringify(stampCategoryOrder));
+  } catch (_) {}
+}
+
+function isStampOrderCustomized() {
+  return stampCategoryOrder.some((k, idx) => STAMP_DEFAULT_ORDER[idx] !== k);
+}
+
+function getEditorialStampFontOverride(text) {
+  const clean = String(text || "").trim();
+  const isItalic = STAMP_ITALIC_EDITORIAL_SET.has(clean);
+  return {
+    fontFamily: "'EB Garamond', Georgia, serif",
+    fontStyle: isItalic ? "italic" : "normal",
+    fontWeight: "700",
+    letterSpacing: isItalic ? "0.01em" : "0.015em",
+    isItalic
+  };
+}
+
+function getStampListForCategory(key) {
+  if (key === "recent") {
+    const baseRecents = stampRecentList.length > 0 ? stampRecentList : STAMP_DEFAULT_RECENT;
+    const merged = [];
+    const seen = new Set();
+    for (const s of [...stampCustomList, ...baseRecents]) {
+      if (!seen.has(s)) {
+        seen.add(s);
+        merged.push(s);
+      }
+    }
+    return merged;
+  }
+  return stampProfiles[key] || [];
+}
+
+function recordRecentStamp(text) {
+  const clean = String(text || "").trim();
+  if (!clean) return;
+  stampRecentList = [clean, ...stampRecentList.filter((s) => s !== clean)].slice(0, 6);
+  try {
+    localStorage.setItem(STAMP_RECENT_STORAGE_KEY, JSON.stringify(stampRecentList));
+  } catch (_) {}
+  if (currentStampCategory === "recent") {
+    switchStampTab("recent");
+  }
+}
+
+function syncStampSizeUI() {
+  document.querySelectorAll(".stamp-size-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.stampSize === stampSizeKey);
+  });
+}
+
+function setStampSize(sizeKey) {
+  if (!STAMP_SIZE_MAP[sizeKey]) return;
+  stampSizeKey = sizeKey;
+  syncStampSizeUI();
+  saveStampPreferences();
+  resetToolRailInactivityTimer();
+}
+
+async function promptAddCustomStamp() {
+  closeStampCategoryMenu();
+  const val = await openCadenzaPrompt({
+    title: "Nuevo sello personalizado",
+    message: "Escribe un símbolo o indicación breve (ej. V.S., respirar, sul tasto):",
+    placeholder: "Ej. respirar",
+    defaultValue: "",
+    confirmText: "Agregar sello"
+  });
+  const clean = typeof val === "string" ? val.trim().slice(0, 14) : "";
+  if (!clean) return;
+  if (!stampCustomList.includes(clean)) {
+    stampCustomList.unshift(clean);
+    stampCustomList = stampCustomList.slice(0, 18);
+    try {
+      localStorage.setItem(STAMP_CUSTOM_STORAGE_KEY, JSON.stringify(stampCustomList));
+    } catch (_) {}
+  }
+  currentStampCategory = "recent";
+  selectedStamp = clean;
+  studyTool = "stamp";
+  saveStampPreferences();
+  switchStampTab("recent");
+  if (typeof showCadenzaToast === "function") {
+    showCadenzaToast(`Sello "${clean}" agregado en Recientes`, { duration: 2400 });
+  }
+}
+
+function deleteCustomStamp(idx, e) {
+  if (e) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  const list = getStampListForCategory("recent");
+  const target = list[idx];
+  if (!target) return;
+  stampCustomList = stampCustomList.filter((s) => s !== target);
+  try {
+    localStorage.setItem(STAMP_CUSTOM_STORAGE_KEY, JSON.stringify(stampCustomList));
+  } catch (_) {}
+  if (selectedStamp === target) selectedStamp = null;
+  switchStampTab("recent");
+}
+
+function ensureStampCategoryMenuPortal() {
+  const menu = document.getElementById("stampCategoryMenu");
+  if (menu && menu.parentElement !== document.body) {
+    document.body.appendChild(menu);
+  }
+  return menu;
+}
+
+function positionStampCategoryMenu() {
+  const trigger = document.getElementById("stampCategoryTrigger");
+  const menu = ensureStampCategoryMenuPortal();
+  if (!trigger || !menu) return;
+  const r = trigger.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const menuW = Math.max(226, Math.round(r.width + 20));
+  menu.style.width = `${menuW}px`;
+
+  const estH = Math.min(440, menu.scrollHeight || 395);
+  let left = r.left;
+  if (left + menuW > vw - 10) left = Math.max(10, vw - menuW - 10);
+
+  let top = r.bottom + 5;
+  if (top + estH > vh - 12 && r.top - estH - 5 >= 10) {
+    top = r.top - estH - 5;
+  } else if (top + estH > vh - 12) {
+    top = Math.max(10, vh - estH - 12);
+  }
+
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+}
+
+function renderStampCategoryMenu() {
+  const menu = ensureStampCategoryMenuPortal();
+  if (!menu) return;
+
+  const orderedKeys = ["recent", ...stampCategoryOrder];
+  const rowsHtml = orderedKeys.map((key, idx) => {
+    const label = STAMP_CATEGORY_LABELS[key] || key;
+    const isSel = currentStampCategory === key;
+    const isPinned = key === "recent";
+    const handleHtml = isPinned
+      ? `<span class="stamp-cat-pin" title="Fija arriba" aria-hidden="true">★</span>`
+      : `<span class="stamp-cat-grip" data-cat-grip="${key}" title="Arrastra para reordenar" aria-label="Reordenar ${label}">⋮⋮</span>`;
+    const divider = idx === 0 ? `<div class="stamp-cat-menu-divider" aria-hidden="true"></div>` : "";
+    return `<div class="stamp-cat-option${isSel ? " is-selected" : ""}" role="option" aria-selected="${isSel ? "true" : "false"}" data-cat-key="${key}" data-pinned="${isPinned ? "1" : "0"}">${handleHtml}<span class="stamp-cat-name">${label}</span>${isSel ? '<span class="stamp-cat-check" aria-hidden="true">✓</span>' : ""}</div>${divider}`;
+  }).join("");
+
+  const resetHtml = isStampOrderCustomized()
+    ? `<button type="button" class="stamp-cat-reset-btn" onclick="resetStampCategoryOrder()">Restablecer orden</button>`
+    : "";
+
+  menu.innerHTML = rowsHtml + resetHtml;
+
+  menu.querySelectorAll(".stamp-cat-option").forEach((row) => {
+    row.addEventListener("click", (e) => {
+      if (e.target.closest(".stamp-cat-grip")) return;
+      const key = row.dataset.catKey;
+      if (!key) return;
+      switchStampTab(key);
+      closeStampCategoryMenu();
+    });
+  });
+
+  bindStampCategoryDrag(menu);
+}
+
+function bindStampCategoryDrag(menu) {
+  menu.querySelectorAll(".stamp-cat-grip").forEach((grip) => {
+    grip.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const dragRow = grip.closest(".stamp-cat-option");
+      if (!dragRow) return;
+      const dragKey = dragRow.dataset.catKey;
+      if (!dragKey || dragKey === "recent") return;
+
+      dragRow.classList.add("is-dragging");
+      let dropTargetKey = null;
+      let dropPosition = "before";
+
+      const clearIndicators = () => {
+        menu.querySelectorAll(".stamp-cat-option").forEach((r) => {
+          r.classList.remove("is-drop-before", "is-drop-after");
+        });
+      };
+
+      const onMove = (ev) => {
+        ev.preventDefault();
+        const rows = Array.from(menu.querySelectorAll('.stamp-cat-option[data-pinned="0"]'));
+        clearIndicators();
+        dropTargetKey = null;
+
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          const rect = row.getBoundingClientRect();
+          if (ev.clientY <= rect.bottom || i === rows.length - 1) {
+            const midY = rect.top + rect.height / 2;
+            const pos = ev.clientY < midY ? "before" : "after";
+            if (row !== dragRow) {
+              dropTargetKey = row.dataset.catKey;
+              dropPosition = pos;
+              row.classList.add(pos === "before" ? "is-drop-before" : "is-drop-after");
+            }
+            break;
+          }
+        }
+      };
+
+      const onUp = () => {
+        dragRow.classList.remove("is-dragging");
+        clearIndicators();
+        window.removeEventListener("pointermove", onMove, true);
+        window.removeEventListener("pointerup", onUp, true);
+        window.removeEventListener("pointercancel", onUp, true);
+
+        if (dropTargetKey && dropTargetKey !== dragKey) {
+          const nextOrder = stampCategoryOrder.filter((k) => k !== dragKey);
+          const targetIdx = nextOrder.indexOf(dropTargetKey);
+          if (targetIdx >= 0) {
+            const insertIdx = dropPosition === "before" ? targetIdx : targetIdx + 1;
+            nextOrder.splice(insertIdx, 0, dragKey);
+            stampCategoryOrder = nextOrder;
+            saveStampCategoryOrder();
+            renderStampCategoryMenu();
+            positionStampCategoryMenu();
+          }
+        }
+      };
+
+      window.addEventListener("pointermove", onMove, true);
+      window.addEventListener("pointerup", onUp, true);
+      window.addEventListener("pointercancel", onUp, true);
+    });
+  });
+}
+
+function resetStampCategoryOrder() {
+  stampCategoryOrder = [...STAMP_DEFAULT_ORDER];
+  saveStampCategoryOrder();
+  renderStampCategoryMenu();
+  if (typeof showCadenzaToast === "function") {
+    showCadenzaToast("Orden de sellos restablecido", { duration: 2000 });
+  }
+}
+
+function toggleStampCategoryMenu(e) {
+  if (e) e.stopPropagation();
+  const menu = ensureStampCategoryMenuPortal();
+  const trigger = document.getElementById("stampCategoryTrigger");
+  if (!menu || !trigger) return;
+  if (stampCategoryMenuOpen) {
+    closeStampCategoryMenu();
+    return;
+  }
+  renderStampCategoryMenu();
+  menu.classList.remove("hidden");
+  stampCategoryMenuOpen = true;
+  trigger.setAttribute("aria-expanded", "true");
+  positionStampCategoryMenu();
+}
+
+function closeStampCategoryMenu() {
+  const menu = document.getElementById("stampCategoryMenu");
+  const trigger = document.getElementById("stampCategoryTrigger");
+  if (menu) menu.classList.add("hidden");
+  if (trigger) trigger.setAttribute("aria-expanded", "false");
+  stampCategoryMenuOpen = false;
+}
+
+function switchStampTab(key) {
+  const safeCat = key === "recent" || stampProfiles[key] ? key : "dynamics";
+  currentStampCategory = safeCat;
+  saveStampPreferences();
+
+  const lbl = document.getElementById("stampCategoryLabel");
+  if (lbl) lbl.textContent = STAMP_CATEGORY_LABELS[safeCat] || "Dinámicas";
+
   const grid = document.getElementById("stampGrid");
   if (!grid) return;
-  const list = stampProfiles[key] || [];
+  const list = getStampListForCategory(safeCat);
   if (studyTool === "stamp" && (!selectedStamp || !list.includes(selectedStamp))) {
     selectedStamp = list[0] || "mf";
   }
-  const chosenFont = typeof getSelectedSmartTextFont === "function" ? getSelectedSmartTextFont() : null;
-  const fontCss = chosenFont
-    ? ` style="font-family:${chosenFont.fontFamily};font-style:${chosenFont.fontStyle};font-weight:${chosenFont.fontWeight};letter-spacing:${chosenFont.letterSpacing};"`
-    : "";
+
   grid.innerHTML = list
     .map((st, idx) => {
       const activeCls = selectedStamp === st && studyTool === "stamp" ? " active" : "";
+      const ed = getEditorialStampFontOverride(st);
+      const italicCls = ed.isItalic ? " is-editorial-italic" : "";
       const longAttr = st.length >= 6 ? ' data-long="true"' : "";
-      const safeKey = String(key).replace(/'/g, "\\'");
-      return `<button type="button" class="stamp-btn${activeCls}"${longAttr}${fontCss} data-stamp-idx="${idx}" onclick="chooseStampByIndex('${safeKey}', ${idx}, this)">${st}</button>`;
+      const safeKey = String(safeCat).replace(/'/g, "\\'");
+      const isCustomInRecent = safeCat === "recent" && stampCustomList.includes(st);
+      const delHtml = isCustomInRecent
+        ? `<span class="stamp-custom-del" onclick="deleteCustomStamp(${idx}, event)" title="Quitar sello personalizado">×</span>`
+        : "";
+      return `<button type="button" class="stamp-btn${activeCls}${italicCls}"${longAttr} data-stamp-idx="${idx}" onclick="chooseStampByIndex('${safeKey}', ${idx}, this)">${st}${delHtml}</button>`;
     })
     .join("");
 }
 
 function chooseStampByIndex(catKey, idx, btn) {
-  const list = stampProfiles[catKey] || [];
+  const list = getStampListForCategory(catKey);
   const st = list[idx];
   if (!st) return;
   chooseStamp(st, btn);
@@ -9905,6 +10357,7 @@ function chooseStampByIndex(catKey, idx, btn) {
 function toggleStampPopover(forceState) {
   document.getElementById("brushPopover")?.classList.add("hidden");
   document.getElementById("smartFontPopover")?.classList.add("hidden");
+  closeStampCategoryMenu();
   const pop = document.getElementById("stampPopover");
   if (!pop) return;
   const show = typeof forceState === "boolean" ? forceState : pop.classList.contains("hidden");
@@ -9913,12 +10366,11 @@ function toggleStampPopover(forceState) {
   if (show) {
     studyTool = "stamp";
     if (!selectedStamp) {
-      const catSel = document.getElementById("stampCategorySelect");
-      const curCat = (catSel && catSel.value) || "dynamics";
-      const list = stampProfiles[curCat] || stampProfiles.dynamics || [];
+      const list = getStampListForCategory(currentStampCategory);
       selectedStamp = list[0] || "mf";
     }
-    switchStampTab((document.getElementById("stampCategorySelect")?.value) || "dynamics");
+    syncStampSizeUI();
+    switchStampTab(currentStampCategory);
     const fl = document.getElementById("performerFooterLeft");
     if (fl && performanceMode === "study") {
       fl.textContent = `Modo Estudio • Sello activo: ${selectedStamp}`;
@@ -10027,8 +10479,7 @@ function selectSmartTextFont(fontId) {
     localStorage.setItem(SMART_TEXT_FONT_STORAGE_KEY, fontId);
   } catch (_) {}
   renderSmartFontPopover();
-  const catSel = document.getElementById("stampCategorySelect");
-  switchStampTab((catSel && catSel.value) || "dynamics");
+  switchStampTab(currentStampCategory || "dynamics");
   if (selectedMoldId) {
     const chosenFont = getSelectedSmartTextFont();
     [0, 1].forEach((offset) => {
@@ -10185,8 +10636,16 @@ function bindFloatingPopoverDrag(popoverId, headerId, gripSelector) {
 }
 
 function initStampPaletteDrag() {
+  loadStampPreferences();
+  switchStampTab(currentStampCategory || "dynamics");
   bindFloatingPopoverDrag("stampPopover", "stampPaletteHeader", ".stamp-drag-grip");
   bindFloatingPopoverDrag("performerListenPopover", "studyAudioHeader", ".study-audio-drag-grip");
+  document.addEventListener("pointerdown", (e) => {
+    if (!stampCategoryMenuOpen) return;
+    if (e.target.closest("#stampCategoryMenu, #stampCategoryTrigger")) return;
+    closeStampCategoryMenu();
+  });
+  window.addEventListener("resize", closeStampCategoryMenu);
 }
 
 let brushWidth = 2.4;
@@ -11534,6 +11993,10 @@ function toggleToolRailCollapse(forceOpen) {
     document.getElementById("brushPopover")?.classList.add("hidden");
     document.getElementById("stampPopover")?.classList.add("hidden");
     document.getElementById("smartFontPopover")?.classList.add("hidden");
+    closeStampCategoryMenu();
+    if (studyTool === "stamp" || selectedStamp) {
+      setStudyTool("pen");
+    }
   }
 }
 
@@ -13440,6 +13903,7 @@ function addMoldBadge(x, y, text, color, pageOffset = activeAnnotationOffset, op
   const key = getStudyPageKey(pageOffset);
   if (!studyPageMoldItems[key]) studyPageMoldItems[key] = [];
   const chosenFont = typeof getSelectedSmartTextFont === "function" ? getSelectedSmartTextFont() : null;
+  const stampFont = opts.isStamp ? getEditorialStampFontOverride(text) : null;
   const badgeRect = getActivePdfContentRect(pageOffset);
   const item = {
     id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -13451,13 +13915,16 @@ function addMoldBadge(x, y, text, color, pageOffset = activeAnnotationOffset, op
     refH: badgeRect.h,
     text,
     color: color || inkColor,
-    fontSize: opts.isStamp ? 19.5 : 17.5,
+    fontSize: opts.isStamp ? (STAMP_SIZE_MAP[stampSizeKey] || 18) : 17.5,
     isStamp: Boolean(opts.isStamp),
-    fontFamily: opts.fontFamily || (chosenFont ? chosenFont.fontFamily : "'EB Garamond', Georgia, serif"),
-    fontStyle: opts.fontStyle || (chosenFont ? chosenFont.fontStyle : "normal"),
-    fontWeight: opts.fontWeight || (chosenFont ? chosenFont.fontWeight : "600"),
-    letterSpacing: opts.letterSpacing || (chosenFont ? chosenFont.letterSpacing : "0.01em")
+    fontFamily: opts.fontFamily || (stampFont ? stampFont.fontFamily : (chosenFont ? chosenFont.fontFamily : "'EB Garamond', Georgia, serif")),
+    fontStyle: opts.fontStyle || (stampFont ? stampFont.fontStyle : (chosenFont ? chosenFont.fontStyle : "normal")),
+    fontWeight: opts.fontWeight || (stampFont ? stampFont.fontWeight : (chosenFont ? chosenFont.fontWeight : "600")),
+    letterSpacing: opts.letterSpacing || (stampFont ? stampFont.letterSpacing : (chosenFont ? chosenFont.letterSpacing : "0.01em"))
   };
+  if (opts.isStamp) {
+    recordRecentStamp(text);
+  }
   const liveMeta = window.CadenzaLiveSession?.getActiveMetaForScore?.(activeScore?.id);
   if (liveMeta) {
     item.liveSessionId = liveMeta.sessionId;

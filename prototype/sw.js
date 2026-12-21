@@ -1,6 +1,6 @@
-// Cadenza Service Worker V204 — BachGPT Nivel 1 (memoria persistente, voz stop, BPM 1-toque, Guía Visual v2)
-const CACHE_NAME = "cadenza-runtime-v204";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=204"];
+// Cadenza Service Worker V205 — Sellos Especializados Profesionales (menú nativo reordenable, S/M/L, Recientes + propios)
+const CACHE_NAME = "cadenza-runtime-v205";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=205"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

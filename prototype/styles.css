@@ -16795,33 +16795,33 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
     height: 30px !important;
   }
 
-  /* 4. Paleta de Sellos Especializados compacta y discreta (~154px) junto al riel izquierdo */
+  /* 4. Paleta de Sellos Especializados cómoda (~198px) junto al riel izquierdo */
   #mode-performer #stampPopover.stamp-floating-palette:not(.is-user-dragged) {
     left: 46px !important;
     right: auto !important;
-    top: calc(max(8px, env(safe-area-inset-top)) + 136px) !important;
-    width: 154px !important;
-    max-width: 158px !important;
-    padding: 7px !important;
-    gap: 5px !important;
-    border-radius: 14px !important;
-    max-height: calc(100dvh - 188px) !important;
+    top: calc(max(8px, env(safe-area-inset-top)) + 128px) !important;
+    width: min(198px, calc(100vw - 56px)) !important;
+    max-width: calc(100vw - 56px) !important;
+    padding: 8px !important;
+    gap: 6px !important;
+    border-radius: 15px !important;
+    max-height: calc(100dvh - 180px) !important;
   }
 
   #mode-performer #stampPopover .stamp-grid-3col {
-    gap: 3.5px !important;
-    max-height: 174px !important;
+    gap: 4px !important;
+    max-height: 184px !important;
   }
 
   #mode-performer #stampPopover .stamp-grid-3col .stamp-btn {
-    height: 31px !important;
-    min-height: 31px !important;
-    font-size: 12px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    font-size: 12.5px !important;
     border-radius: 7px !important;
   }
 
   #mode-performer #stampPopover .stamp-grid-3col .stamp-btn[data-long="true"] {
-    font-size: 9.8px !important;
+    font-size: 10px !important;
   }
 }
 
@@ -25355,4 +25355,346 @@ body.mode-concert-active .cadenza-pwa-banner {
 .cadenza-tour-icon .v-ico {
   width: 20px;
   height: 20px;
+}
+
+/* ==========================================================================
+   V183 — SELLOS ESPECIALIZADOS PROFESIONALES (MENÚ NATIVO REORDENABLE + S/M/L)
+   ========================================================================== */
+#mode-performer #stampPopover.stamp-floating-palette {
+  width: 212px !important;
+  max-width: 220px !important;
+  padding: 9px 10px !important;
+  border-radius: 16px !important;
+  gap: 7px !important;
+}
+
+.stamp-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.stamp-add-custom-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid var(--glass-border);
+  background: var(--control-surface, rgba(32, 28, 25, 0.06));
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.stamp-add-custom-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* Disparador nativo de categoría */
+.stamp-cat-picker {
+  width: 100%;
+  position: relative;
+}
+
+.stamp-category-trigger {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid var(--glass-border);
+  background: color-mix(in srgb, var(--bg-canvas) 78%, transparent);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.stamp-category-trigger:hover,
+.stamp-category-trigger[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+
+.stamp-cat-trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stamp-cat-trigger-caret {
+  font-size: 10px;
+  opacity: 0.65;
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.stamp-category-trigger[aria-expanded="true"] .stamp-cat-trigger-caret {
+  transform: rotate(180deg);
+}
+
+/* Menú flotante portaleado a document.body (nunca recortado por la paleta) */
+.stamp-category-menu {
+  position: fixed;
+  z-index: 2350;
+  min-width: 222px;
+  max-width: min(248px, calc(100vw - 20px));
+  max-height: min(440px, calc(100dvh - 28px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border-radius: 13px;
+  background: var(--glass-surface-strong, var(--bg-canvas));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+  scrollbar-width: thin;
+}
+
+.stamp-category-menu.hidden {
+  display: none !important;
+}
+
+.stamp-cat-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 29px;
+  padding: 3px 8px 3px 5px;
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+  transition: background 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+}
+
+.stamp-cat-option:hover {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+
+.stamp-cat-option.is-selected {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.stamp-cat-option.is-dragging {
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg-canvas));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  opacity: 0.72;
+}
+
+.stamp-cat-option.is-drop-before::before,
+.stamp-cat-option.is-drop-after::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent);
+  pointer-events: none;
+}
+
+.stamp-cat-option.is-drop-before::before {
+  top: -1px;
+}
+
+.stamp-cat-option.is-drop-after::after {
+  bottom: -1px;
+}
+
+.stamp-cat-grip {
+  width: 18px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  letter-spacing: -1.5px;
+  color: var(--text-secondary);
+  opacity: 0.55;
+  cursor: grab;
+  touch-action: none;
+  flex-shrink: 0;
+  border-radius: 5px;
+}
+
+.stamp-cat-grip:hover {
+  opacity: 0.95;
+  background: color-mix(in srgb, var(--text-secondary) 12%, transparent);
+}
+
+.stamp-cat-grip:active {
+  cursor: grabbing;
+}
+
+.stamp-cat-pin {
+  width: 18px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+
+.stamp-cat-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stamp-cat-check {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.stamp-cat-menu-divider {
+  height: 1px;
+  margin: 3px 6px;
+  background: var(--glass-border);
+  opacity: 0.7;
+}
+
+.stamp-cat-reset-btn {
+  margin-top: 2px;
+  padding: 5px 8px;
+  border: none;
+  border-top: 1px solid var(--glass-border);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  border-radius: 0 0 8px 8px;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.stamp-cat-reset-btn:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* Botones de sello con tipografía editorial y borrado de personalizados */
+.stamp-grid-3col .stamp-btn {
+  position: relative;
+  font-family: "EB Garamond", Georgia, serif;
+}
+
+.stamp-grid-3col .stamp-btn.is-editorial-italic {
+  font-style: italic !important;
+  font-weight: 700 !important;
+}
+
+.stamp-custom-del {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 16%, transparent);
+  color: var(--text-primary);
+  font-family: system-ui, sans-serif;
+  font-style: normal;
+  font-size: 8.5px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.65;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.stamp-custom-del:hover {
+  opacity: 1;
+  background: #c0392b;
+  color: #fff;
+}
+
+/* Pie de paleta: tamaño S / M / L + colores */
+#mode-performer #stampPopover .stamp-ink-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--glass-border);
+}
+
+.stamp-size-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text-secondary) 10%, transparent);
+}
+
+.stamp-size-btn {
+  width: 22px;
+  height: 20px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.stamp-size-btn:hover {
+  color: var(--text-primary);
+}
+
+.stamp-size-btn.active {
+  background: var(--bg-canvas);
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.stamp-footer-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--glass-border);
+  flex-shrink: 0;
+}
+
+#mode-performer #stampPopover .stamp-ink-dots {
+  gap: 5px;
+}
+
+#mode-performer #stampPopover .stamp-ink-dot {
+  width: 16px;
+  height: 16px;
 }
