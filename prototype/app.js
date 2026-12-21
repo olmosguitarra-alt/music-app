@@ -8807,7 +8807,66 @@ function toggleBachGptChat(forceState) {
   }
 }
 
+function closeBachToolsMenu() {
+  document.getElementById("bachToolsPopover")?.classList.add("hidden");
+  document.getElementById("btnBachToolsMenu")?.classList.remove("is-open");
+}
+
+function toggleBachToolsMenu(e) {
+  if (e) e.stopPropagation();
+  const pop = document.getElementById("bachToolsPopover");
+  const btn = document.getElementById("btnBachToolsMenu");
+  if (!pop) return;
+  const willOpen = pop.classList.contains("hidden");
+  if (!willOpen) {
+    closeBachToolsMenu();
+    return;
+  }
+
+  let items = [];
+  if (bachContextMode === "work") {
+    items = [
+      { label: "Ver compás · Beta (3/día)", action: "closeBachToolsMenu(); startBachVisualCropSelection();" },
+      { label: "Armonía y Forma", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('harmony');" },
+      { label: "Plan de Ensayo", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('studyplan');" },
+      { label: "Técnica y Digitación", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('fingering');" },
+      { label: "Audios de referencia y Estilo", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('references');" }
+    ];
+  } else if (bachContextMode === "coach") {
+    items = [
+      { label: "Rutina de hoy", action: "closeBachToolsMenu(); runBachCoachAction('today');" },
+      { label: "Plan semanal", action: "closeBachToolsMenu(); runBachCoachAction('weekly');" },
+      { label: "Evaluar sesión", action: "closeBachToolsMenu(); runBachCoachAction('evaluate');" },
+      { label: "Abrir / ocultar Tablero", action: "closeBachToolsMenu(); toggleBachCoachTrackerPanel();" },
+      { label: "Ajustar metas diarias", action: "closeBachToolsMenu(); toggleBachCoachParamsForm();" }
+    ];
+  } else if (bachContextMode === "notebook") {
+    items = [
+      { label: "Subir libro o tratado PDF", action: "closeBachToolsMenu(); document.getElementById('theoryBookPdfInput').click();" },
+      { label: "Resumen estructurado", action: "closeBachToolsMenu(); askBachNotebook('summary');" },
+      { label: "Conceptos teóricos clave", action: "closeBachToolsMenu(); askBachNotebook('concepts');" },
+      { label: "Preguntas de repaso", action: "closeBachToolsMenu(); askBachNotebook('quiz');" }
+    ];
+  } else {
+    items = [
+      { label: "Guía visual de Cadenza", action: "closeBachToolsMenu(); startCadenzaOnboardingTour(true);" },
+      { label: "Cómo usar Cadenza y atajos", action: "closeBachToolsMenu(); sendPromptToBach('Explícame brevemente cómo sacar el máximo provecho a Cadenza (Biblioteca, Estudio, Concierto y atajos).');" },
+      { label: "Armonía y conducción de voces", action: "closeBachToolsMenu(); sendPromptToBach('Dame una guía práctica de análisis armónico y conducción de voces aplicable a mi repertorio.');" },
+      { label: "Principios de estudio consciente", action: "closeBachToolsMenu(); sendPromptToBach('Sugiere 3 principios fundamentales de estudio consciente para mejorar técnica y musicalidad.');" }
+    ];
+  }
+
+  pop.innerHTML = items
+    .map(
+      (it) => `<button type="button" class="bach-tool-menu-item" onclick="${it.action}">${escapeBachHtml(it.label)}</button>`
+    )
+    .join("");
+  pop.classList.remove("hidden");
+  if (btn) btn.classList.add("is-open");
+}
+
 function setActiveBachTabUi(mode) {
+  closeBachToolsMenu();
   document.getElementById("bctxGeneralBtn")?.classList.toggle("active", mode === "general");
   document.getElementById("bctxWorkBtn")?.classList.toggle("active", mode === "work");
   document.getElementById("bctxCoachBtn")?.classList.toggle("active", mode === "coach");
@@ -8816,7 +8875,7 @@ function setActiveBachTabUi(mode) {
   document.getElementById("cadenzaAiLiveBanner")?.classList.toggle("hidden", mode !== "work");
   document.getElementById("bachCoachBar")?.classList.toggle("hidden", mode !== "coach");
   document.getElementById("bachNotebookBar")?.classList.toggle("hidden", mode !== "notebook");
-  document.getElementById("bachQuickPrompts")?.classList.toggle("hidden", mode !== "general");
+  document.getElementById("bachQuickPrompts")?.classList.add("hidden");
 }
 
 function renderBachThreadOrWelcome(key, welcomeHtml) {
@@ -8828,7 +8887,10 @@ function renderBachThreadOrWelcome(key, welcomeHtml) {
   bachRenderedKey = key;
   box.innerHTML = "";
   if (thread.length === 0) {
-    appendBachMessage(welcomeHtml, false);
+    const emptyWrap = document.createElement("div");
+    emptyWrap.className = "bach-empty-state";
+    emptyWrap.innerHTML = welcomeHtml;
+    box.appendChild(emptyWrap);
     return;
   }
   for (const item of thread) {
@@ -8892,13 +8954,18 @@ function openBachGptGeneralMode(forceReset = false) {
   }
 
   const instGreeting = profile?.instrument
-    ? ` Veo en tu perfil que tu instrumento principal es <strong>${escapeBachHtml(profile.instrument)}</strong>, así que adaptaré mis explicaciones a tu práctica.`
-    : "";
+    ? `Adaptado a <strong>${escapeBachHtml(profile.instrument)}</strong>.`
+    : "Tu asistente musical de conservatorio.";
 
   renderBachThreadOrWelcome(
     "general",
-    `<p class="bach-md-p">Bienvenido a <strong>BachGPT</strong>, tu asistente musical de conservatorio en Cadenza.${instGreeting}</p>
-     <p class="bach-md-p">Pregúntame sobre armonía, contrapunto, historia, repertorio, técnica o cualquier función de la aplicación — o cambia a <strong>Obra</strong>, <strong>Coach</strong> o <strong>Fuentes</strong>.</p>`
+    `<div class="bach-empty-title">¿Qué estudiamos hoy?</div>
+     <div class="bach-empty-sub">${instGreeting}</div>
+     <div class="bach-empty-chips">
+       <button type="button" class="bach-suggest-chip" onclick="startCadenzaOnboardingTour(true)">Guía visual de Cadenza</button>
+       <button type="button" class="bach-suggest-chip" onclick="sendPromptToBach('Dame una guía práctica de análisis armónico y conducción de voces aplicable a mi repertorio.')">Armonía y conducción de voces</button>
+       <button type="button" class="bach-suggest-chip" onclick="sendPromptToBach('Sugiere 3 principios concretos de estudio consciente para mejorar técnica y musicalidad.')">Principios de estudio</button>
+     </div>`
   );
 }
 
@@ -8934,12 +9001,16 @@ function openBachGptSpecificWorkMode(scoreId) {
   document.getElementById("bachCurrentWorkLabel").textContent = `${title} — ${shortComposer} · Pág. ${displayPage}`;
   updateBachInputPlaceholder();
 
-  const linksHtml = buildExternalReferenceLinksHtml(work);
   renderBachThreadOrWelcome(
     `work:${targetId}`,
-    `<p class="bach-md-p">Contexto de atril listo sobre <strong>${escapeBachHtml(title)}</strong> de <em>${escapeBachHtml(work?.composer || shortComposer)}</em> (Pág. ${displayPage}).</p>
-     <p class="bach-md-p">Usa las acciones rápidas de arriba para análisis armónico, plan de ensayo o técnica, o pregúntame sobre cualquier pasaje.</p>
-     ${linksHtml}`
+    `<div class="bach-empty-title">${escapeBachHtml(title)}</div>
+     <div class="bach-empty-sub">${escapeBachHtml(work?.composer || shortComposer)} · Pág. ${displayPage}</div>
+     <div class="bach-empty-chips">
+       <button type="button" class="bach-suggest-chip" onclick="runCadenzaAiQuickAction('harmony')">Armonía y Forma</button>
+       <button type="button" class="bach-suggest-chip" onclick="runCadenzaAiQuickAction('studyplan')">Plan de Ensayo</button>
+       <button type="button" class="bach-suggest-chip" onclick="runCadenzaAiQuickAction('fingering')">Técnica y Digitación</button>
+       <button type="button" class="bach-suggest-chip" onclick="startBachVisualCropSelection()">Ver compás · Beta</button>
+     </div>`
   );
 }
 
@@ -8998,8 +9069,13 @@ function openBachGptCoachMode() {
 
   renderBachThreadOrWelcome(
     "coach",
-    `<p class="bach-md-p">Bienvenido a tu <strong>Coach de Estudio Musical</strong>. Ajusta tus minutos diarios y tu meta arriba, y diseñaré rutinas concretas usando las obras, BPM y pasajes que trabajas en Cadenza.</p>
-     <p class="bach-md-p">También puedes contarme cómo sentiste tu ensayo de hoy para ajustar tus objetivos a corto y mediano plazo.</p>`
+    `<div class="bach-empty-title">Coach de Estudio</div>
+     <div class="bach-empty-sub">Rutinas, metas y seguimiento con tu repertorio de Cadenza.</div>
+     <div class="bach-empty-chips">
+       <button type="button" class="bach-suggest-chip" onclick="runBachCoachAction('today')">Rutina de hoy</button>
+       <button type="button" class="bach-suggest-chip" onclick="runBachCoachAction('weekly')">Plan semanal</button>
+       <button type="button" class="bach-suggest-chip" onclick="runBachCoachAction('evaluate')">Evaluar sesión</button>
+     </div>`
   );
 }
 
@@ -9029,8 +9105,13 @@ function openBachGptNotebookMode() {
 
   renderBachThreadOrWelcome(
     "notebook",
-    `<p class="bach-md-p">En <strong>Fuentes PDF</strong> puedes cargar libros de texto, tratados de armonía, contrapunto o historia musical en PDF.</p>
-     <p class="bach-md-p">Extraeré su contenido por página para hacerte resúmenes, extraer conceptos clave, crear guías de repaso y responder preguntas citando el texto.</p>`
+    `<div class="bach-empty-title">Estudio con Fuentes PDF</div>
+     <div class="bach-empty-sub">Sube un tratado o libro de teoría en PDF para analizarlo juntos.</div>
+     <div class="bach-empty-chips">
+       <button type="button" class="bach-suggest-chip" onclick="document.getElementById('theoryBookPdfInput').click()">＋ Subir libro PDF</button>
+       <button type="button" class="bach-suggest-chip" onclick="askBachNotebook('summary')">Resumen</button>
+       <button type="button" class="bach-suggest-chip" onclick="askBachNotebook('concepts')">Conceptos clave</button>
+     </div>`
   );
 }
 
@@ -9155,6 +9236,7 @@ function applyBachSuggestedBpm(bpm) {
 function appendUserMessage(text, recordInThread = true) {
   const box = document.getElementById("bachChatMessages");
   if (!box) return;
+  box.querySelector(".bach-empty-state")?.remove();
   const msg = document.createElement("div");
   msg.className = "chat-bubble user-bubble";
   msg.textContent = text;
@@ -9169,6 +9251,7 @@ function appendUserMessage(text, recordInThread = true) {
 function appendBachMessage(htmlContent, shouldSpeak = true, recordPlainText = null) {
   const box = document.getElementById("bachChatMessages");
   if (!box) return;
+  box.querySelector(".bach-empty-state")?.remove();
   const msgIdx = bachSpokenMessagesHistory.length;
   bachSpokenMessagesHistory.push(htmlContent);
 
@@ -20541,7 +20624,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=217", { updateViaCache: "none" })
+      .register("./sw.js?v=218", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })

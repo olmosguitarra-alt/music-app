@@ -1,6 +1,6 @@
-// Cadenza Service Worker V217 — Fix reescalado 100% del avatar pixel-art 20x20 de BachGPT en ventana abierta
-const CACHE_NAME = "cadenza-runtime-v217";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=217"];
+// Cadenza Service Worker V218 — Rediseño minimalista de BachGPT estilo Gemini / ChatGPT
+const CACHE_NAME = "cadenza-runtime-v218";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=218"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",
