@@ -19192,33 +19192,110 @@ async function importCadenzaBackupFile(fileList) {
 }
 
 let deferredPwaInstallPrompt = null;
+const PWA_BANNER_DISMISS_KEY = "cadenza_pwa_banner_dismissed_v1";
+
+function isCadenzaRunningStandalone() {
+  try {
+    return (
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches ||
+      window.navigator.standalone === true
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+function isCadenzaIosBrowser() {
+  const ua = navigator.userAgent || "";
+  const isIosUa = /iPad|iPhone|iPod/i.test(ua);
+  const isIpadDesktopMode = /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
+  return isIosUa || isIpadDesktopMode;
+}
+
+function wasPwaBannerRecentlyDismissed() {
+  try {
+    const ts = Number(localStorage.getItem(PWA_BANNER_DISMISS_KEY) || 0);
+    return ts > 0 && Date.now() - ts < 3 * 24 * 60 * 60 * 1000; // 3 días
+  } catch (_) {
+    return false;
+  }
+}
+
+function showCadenzaPwaInstallBanner(mode = "native") {
+  if (isCadenzaRunningStandalone() || wasPwaBannerRecentlyDismissed()) return;
+  const banner = document.getElementById("cadenzaPwaInstallBanner");
+  const sub = document.getElementById("cadenzaPwaBannerSub");
+  const installBtn = document.getElementById("btnBannerInstallCadenza");
+  if (!banner) return;
+
+  if (mode === "ios") {
+    if (sub) {
+      sub.innerHTML = 'En Safari toca <strong>Compartir (↑)</strong> y elige <strong>"Agregar a pantalla de inicio"</strong>.';
+    }
+    if (installBtn) installBtn.classList.add("hidden");
+  } else {
+    if (sub) {
+      sub.textContent = "Ábrela en pantalla completa como app, incluso sin internet.";
+    }
+    if (installBtn) installBtn.classList.remove("hidden");
+  }
+  banner.classList.remove("hidden");
+}
+
+function dismissCadenzaPwaInstallBanner() {
+  document.getElementById("cadenzaPwaInstallBanner")?.classList.add("hidden");
+  try {
+    localStorage.setItem(PWA_BANNER_DISMISS_KEY, String(Date.now()));
+  } catch (_) {}
+}
 
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredPwaInstallPrompt = e;
   document.getElementById("btnInstallCadenzaPwa")?.classList.remove("hidden");
+  showCadenzaPwaInstallBanner("native");
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredPwaInstallPrompt = null;
+  document.getElementById("btnInstallCadenzaPwa")?.classList.add("hidden");
+  document.getElementById("cadenzaPwaInstallBanner")?.classList.add("hidden");
+  if (typeof showPilotBanner === "function") {
+    showPilotBanner("✓ Cadenza instalada en tu dispositivo");
+  }
 });
 
 async function triggerCadenzaPwaInstall() {
   if (!deferredPwaInstallPrompt) return;
   deferredPwaInstallPrompt.prompt();
   try {
-    await deferredPwaInstallPrompt.userChoice;
+    const choice = await deferredPwaInstallPrompt.userChoice;
+    if (choice && choice.outcome === "accepted") {
+      document.getElementById("cadenzaPwaInstallBanner")?.classList.add("hidden");
+    }
   } catch (_) {}
   deferredPwaInstallPrompt = null;
   document.getElementById("btnInstallCadenzaPwa")?.classList.add("hidden");
 }
 
 function initCadenzaPwaServiceWorker() {
-  if (!("serviceWorker" in navigator)) return;
-  navigator.serviceWorker
-    .register("./sw.js?v=122", { updateViaCache: "none" })
-    .then((reg) => {
-      reg.update().catch(() => {});
-    })
-    .catch((err) => {
-      console.warn("Service Worker registro omitido:", err);
-    });
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker
+      .register("./sw.js?v=203", { updateViaCache: "none" })
+      .then((reg) => {
+        reg.update().catch(() => {});
+      })
+      .catch((err) => {
+        console.warn("Service Worker registro omitido:", err);
+      });
+  }
+  // En iPhone / iPad (Safari), mostrar guía visual de instalación si no está instalada
+  if (!isCadenzaRunningStandalone() && isCadenzaIosBrowser() && !wasPwaBannerRecentlyDismissed()) {
+    setTimeout(() => {
+      if (!deferredPwaInstallPrompt) showCadenzaPwaInstallBanner("ios");
+    }, 1200);
+  }
 }
 
 async function forceRefreshCadenzaVersion() {

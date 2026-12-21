@@ -25193,3 +25193,105 @@ body.theme-dark .bachgpt-chat-window {
   z-index: 265 !important;
   box-shadow: 0 0 0 3px var(--accent), 0 0 24px color-mix(in srgb, var(--accent) 45%, transparent) !important;
 }
+
+/* Aviso Editorial Inteligente de Instalación PWA (Android / Desktop / iOS) */
+.cadenza-pwa-banner {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 140;
+  width: min(460px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--drawer-surface, var(--card-bg));
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.2);
+  animation: pwaBannerDrop 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body.theme-dark .cadenza-pwa-banner {
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.52);
+}
+
+body.mode-concert-active .cadenza-pwa-banner {
+  display: none !important;
+}
+
+@keyframes pwaBannerDrop {
+  from { opacity: 0; transform: translate(-50%, -10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.cadenza-pwa-banner-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  border: 1px solid var(--control-border, var(--glass-border));
+}
+
+.cadenza-pwa-banner-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cadenza-pwa-banner-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.cadenza-pwa-banner-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.cadenza-pwa-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cadenza-pwa-banner-btn {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cadenza-pwa-banner-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cadenza-pwa-banner-close:hover {
+  background: var(--control-surface);
+  color: var(--text-primary);
+}
