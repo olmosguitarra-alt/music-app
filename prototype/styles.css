@@ -26030,3 +26030,402 @@ body.theme-dark .stamp-add-custom-btn {
   background: var(--control-surface);
   border-color: var(--control-border);
 }
+
+/* ==========================================================================
+   V209 — PULIDO VISUAL DEL MENÚ DE CONFIGURACIÓN
+   Tamaño proporcionado, aire editorial, cero cajas anidadas y disposiciones
+   uniformes en PC, Tablet y Celular (Modo Claro y los 4 Modos Oscuros).
+   ========================================================================== */
+
+/* 1. Proporción equilibrada en Escritorio */
+#settingsDrawer.settings-hybrid-modal {
+  width: min(880px, calc(100vw - 40px)) !important;
+  max-width: 880px !important;
+  height: min(640px, calc(100dvh - 56px)) !important;
+  max-height: calc(100dvh - 56px) !important;
+  border-radius: 24px !important;
+  grid-template-columns: 262px minmax(0, 1fr) !important;
+}
+
+/* Tablet horizontal / vertical (769px–960px): sidebar compacta para dar aire al detalle */
+@media (max-width: 960px) and (min-width: 769px) {
+  #settingsDrawer.settings-hybrid-modal {
+    width: min(820px, calc(100vw - 32px)) !important;
+    grid-template-columns: 228px minmax(0, 1fr) !important;
+  }
+}
+
+/* 2. Sidebar izquierda más respirable */
+#settingsDrawer.settings-hybrid-modal .settings-nav-pane {
+  padding: 24px 16px 20px;
+  gap: 16px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-nav-head {
+  padding: 2px 10px 4px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-cat-list {
+  gap: 6px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-cat-btn {
+  padding: 11px 12px;
+  gap: 11px;
+  border-radius: 13px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-cat-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-cat-copy {
+  gap: 2px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-cat-copy strong {
+  font-size: 13px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-cat-copy small {
+  font-size: 11px;
+}
+
+/* 3. Panel derecho: cabecera, márgenes y ritmo entre tarjetas */
+#settingsDrawer.settings-hybrid-modal .settings-detail-head {
+  padding: 20px 26px 16px !important;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-detail-title {
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-detail-scroll {
+  padding: 22px 26px 28px;
+  gap: 18px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-panel {
+  gap: 18px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-section {
+  border-radius: 16px !important;
+  padding: 18px 20px !important;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-label {
+  font-size: 10.5px !important;
+  letter-spacing: 0.075em;
+  margin-bottom: 12px !important;
+}
+
+/* 4. Apariencia y Papel PDF: aire entre switch, paletas y 5 papeles alineados */
+#settingsDrawer.settings-hybrid-modal .theme-mode-switch {
+  margin-bottom: 14px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-palette-list {
+  gap: 10px !important;
+}
+
+#settingsDrawer.settings-hybrid-modal .palette-opt {
+  padding: 11px 8px 10px !important;
+  gap: 7px !important;
+  border-radius: 13px !important;
+  font-size: 11.5px !important;
+}
+
+#settingsDrawer.settings-hybrid-modal .palette-opt .pal-circle {
+  width: 26px !important;
+  height: 26px !important;
+}
+
+#settingsDrawer.settings-hybrid-modal .pdf-paper-grid {
+  gap: 9px;
+  margin-bottom: 2px;
+}
+
+#settingsDrawer.settings-hybrid-modal .pdf-paper-opt {
+  padding: 11px 6px 10px;
+  gap: 8px;
+  border-radius: 13px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+#settingsDrawer.settings-hybrid-modal .pdf-paper-swatch {
+  width: 42px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+/* 5. Eliminar doble caja en Pedal Bluetooth y dar aire a sus controles */
+#settingsDrawer.settings-hybrid-modal .settings-pedal-box {
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  gap: 13px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-pedal-tester {
+  padding: 11px 14px;
+  border-radius: 11px;
+  font-size: 12px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-pedal-learn-grid {
+  gap: 10px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-pedal-learn-btn {
+  padding: 10px 13px;
+  gap: 3px;
+  border-radius: 11px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-pedal-check-row {
+  padding: 10px 0;
+  font-size: 13px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-pedal-select-row {
+  padding-top: 10px;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-pedal-select {
+  height: auto !important;
+  min-height: 38px !important;
+  line-height: 1.35 !important;
+  padding: 8px 30px 8px 12px !important;
+  border-radius: 10px !important;
+}
+
+/* 6. Panel Cuenta: jerarquía limpia (sin caja anidada) y 3 botones sin hueco vacío */
+#settingsDrawer.settings-hybrid-modal .settings-account-box,
+#settingsDrawer.settings-hybrid-modal .settings-storage-box {
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+#settingsDrawer.settings-hybrid-modal .account-section-head {
+  margin-bottom: 12px;
+}
+
+#settingsDrawer.settings-hybrid-modal .account-hero-card,
+#settingsDrawer.settings-hybrid-modal .account-hero-loggedout {
+  gap: 16px;
+  margin-bottom: 15px;
+}
+
+#settingsDrawer.settings-hybrid-modal .account-avatar-monogram {
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+}
+
+#settingsDrawer.settings-hybrid-modal .account-profile-grid {
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+#settingsDrawer.settings-hybrid-modal .account-field {
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+#settingsDrawer.settings-hybrid-modal .account-select {
+  height: auto !important;
+  min-height: 38px !important;
+  line-height: 1.35 !important;
+  padding: 8px 30px 8px 11px !important;
+}
+
+#settingsDrawer.settings-hybrid-modal .account-text-input {
+  height: 38px !important;
+  min-height: 38px !important;
+}
+
+#settingsDrawer.settings-hybrid-modal #settingsAccountLoggedIn .settings-backup-actions {
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 0;
+}
+
+#settingsDrawer.settings-hybrid-modal #settingsAccountLoggedIn .account-signout-btn {
+  grid-column: 1 / -1;
+  background: transparent;
+  border-style: dashed;
+  opacity: 0.88;
+}
+
+#settingsDrawer.settings-hybrid-modal #settingsAccountLoggedIn .account-signout-btn:hover {
+  opacity: 1;
+}
+
+/* 7. Biblioteca y Respaldos + PWA: botones más cómodos */
+#settingsDrawer.settings-hybrid-modal .settings-storage-box {
+  gap: 12px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-backup-actions {
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-backup-btn,
+#settingsDrawer.settings-hybrid-modal .settings-pwa-btn {
+  height: 38px;
+  font-size: 12.5px;
+  border-radius: 11px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-pwa-box {
+  gap: 11px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-pwa-version {
+  font-size: 12px;
+}
+
+/* 8. Eliminar doble caja en BachGPT, pill switch consistente y 2 columnas de acciones */
+#settingsDrawer.settings-hybrid-modal .settings-bach-card {
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  gap: 14px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-bach-group {
+  gap: 8px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-bach-seg {
+  gap: 8px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-bach-seg-btn {
+  padding: 9px 12px;
+  border-radius: 11px;
+  font-size: 12.5px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-bach-toggle-row {
+  padding: 11px 0;
+  border-top: 1px solid var(--drawer-card-border);
+  border-bottom: 1px solid var(--drawer-card-border);
+  font-size: 13px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-bach-toggle-row input.cz-pill-switch {
+  width: 38px;
+  height: 22px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-bach-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+#settingsDrawer.settings-hybrid-modal .settings-apikey-note {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* 9. Móvil (<= 768px): hoja inferior más aireada y legible */
+@media (max-width: 768px) {
+  #settingsDrawer.settings-hybrid-modal {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: min(88dvh, 700px) !important;
+    max-height: 88dvh !important;
+    border-radius: 26px 26px 0 0 !important;
+    grid-template-columns: 1fr !important;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .settings-nav-pane {
+    padding: 10px 16px 28px;
+    gap: 14px;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .settings-mobile-quick-card {
+    padding: 15px 16px;
+    gap: 14px;
+    border-radius: 18px;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .settings-cat-list {
+    gap: 0;
+    border-radius: 18px;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .settings-cat-btn {
+    padding: 13px 14px;
+    border-radius: 0;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .settings-detail-head {
+    padding: 12px 16px 14px !important;
+    gap: 10px;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .settings-mobile-back {
+    font-size: 12.5px;
+    flex-shrink: 0;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .settings-detail-title {
+    font-size: 15.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .settings-detail-scroll {
+    padding: 16px 18px 30px;
+    gap: 16px;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .settings-panel {
+    gap: 16px;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .settings-section {
+    padding: 16px 16px !important;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .pdf-paper-grid {
+    gap: 6px;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .pdf-paper-opt {
+    padding: 9px 4px 8px;
+    font-size: 10.5px;
+  }
+
+  #settingsDrawer.settings-hybrid-modal .pdf-paper-swatch {
+    width: 36px;
+    height: 24px;
+  }
+}
+
+@media (max-width: 560px) {
+  #settingsDrawer.settings-hybrid-modal .settings-bach-actions,
+  #settingsDrawer.settings-hybrid-modal .settings-backup-actions,
+  #settingsDrawer.settings-hybrid-modal #settingsAccountLoggedIn .settings-backup-actions {
+    grid-template-columns: 1fr;
+  }
+}
