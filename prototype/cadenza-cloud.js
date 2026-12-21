@@ -2881,7 +2881,146 @@
   window.syncAppearancePrefsToCloud = syncAppearancePrefsToCloud;
   window.copyCadenzaHandle = copyCadenzaHandle;
   window.sendCadenzaPasswordReset = sendCadenzaPasswordReset;
+  // ==========================================================================
+  // BLOQUE 3 — BACHGPT CLOUD BRIDGE (Supabase Edge Function: bach-gpt)
+  // Sin API keys en el cliente · JWT automático · Timeout y cancelación limpia
+  // ==========================================================================
+  function isCadenzaCloudSignedIn() {
+    return Boolean(currentUser);
+  }
+
+  async function invokeBachGptCloud(payload, opts = {}) {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return { ok: false, code: "OFFLINE", message: "Sin conexión a internet." };
+    }
+
+    let session = await ensureActiveCloudSession(false);
+    if (!session || !session.access_token) {
+      return {
+        ok: false,
+        code: "AUTH_REQUIRED",
+        message: "Inicia sesión en Cadenza para usar BachGPT en la nube."
+      };
+    }
+
+    const endpoint = `${SUPABASE_URL}/functions/v1/bach-gpt`;
+    const timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 18000;
+
+    async function doFetch(accessToken) {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        if (controller) controller.abort();
+      }, timeoutMs);
+
+      const externalSignal = opts.signal;
+      const onExternalAbort = () => {
+        if (controller) controller.abort();
+      };
+      if (externalSignal) {
+        if (externalSignal.aborted) {
+          clearTimeout(timer);
+          return { ok: false, code: "ABORTED", message: "Consulta cancelada." };
+        }
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+
+      try {
+        const resp = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${accessToken}`
+          },
+          body: JSON.stringify(payload || {}),
+          signal: controller ? controller.signal : undefined
+        });
+
+        let data = null;
+        try {
+          data = await resp.json();
+        } catch (_) {
+          data = null;
+        }
+
+        if (resp.status === 401) {
+          return {
+            ok: false,
+            status: 401,
+            code: data?.code || "INVALID_SESSION",
+            message: data?.message || "Tu sesión expiró."
+          };
+        }
+
+        if (data && typeof data === "object") {
+          return { ...data, status: resp.status };
+        }
+
+        return {
+          ok: resp.ok,
+          status: resp.status,
+          code: resp.ok ? "OK" : "HTTP_ERROR",
+          message: resp.ok ? "" : `Error del servidor (${resp.status}).`
+        };
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          return {
+            ok: false,
+            code: timedOut ? "TIMEOUT" : "ABORTED",
+            message: timedOut
+              ? "BachGPT tardó demasiado en responder. Se usará el modo local."
+              : "Consulta cancelada."
+          };
+        }
+        return {
+          ok: false,
+          code: "NETWORK_ERROR",
+          message: "No se pudo conectar con Cadenza Cloud."
+        };
+      } finally {
+        clearTimeout(timer);
+        if (externalSignal) {
+          externalSignal.removeEventListener("abort", onExternalAbort);
+        }
+      }
+    }
+
+    let result = await doFetch(session.access_token);
+    if (result.status === 401) {
+      const refreshed = await ensureActiveCloudSession(true);
+      if (refreshed && refreshed.access_token) {
+        result = await doFetch(refreshed.access_token);
+      }
+    }
+    return result;
+  }
+
+  async function fetchBachGptStatus() {
+    return invokeBachGptCloud({ action: "status" }, { timeoutMs: 8000 });
+  }
+
+  async function requestBachGptTtsCloud(text, opts = {}) {
+    return invokeBachGptCloud(
+      { action: "tts", text: String(text || "").slice(0, 1500) },
+      { timeoutMs: 16000, signal: opts.signal }
+    );
+  }
+
+  async function normalizePdfMetadataCloud(payload) {
+    return invokeBachGptCloud(
+      { action: "normalize_metadata", ...(payload || {}) },
+      { timeoutMs: 12000 }
+    );
+  }
+
   window.getCadenzaMusicalProfile = getCadenzaMusicalProfile;
+  window.isCadenzaCloudSignedIn = isCadenzaCloudSignedIn;
+  window.invokeBachGptCloud = invokeBachGptCloud;
+  window.fetchBachGptStatus = fetchBachGptStatus;
+  window.requestBachGptTtsCloud = requestBachGptTtsCloud;
+  window.normalizePdfMetadataCloud = normalizePdfMetadataCloud;
   window.triggerCadenzaAvatarPicker = triggerCadenzaAvatarPicker;
   window.handleCadenzaAvatarSelected = handleCadenzaAvatarSelected;
   window.removeCadenzaAvatar = removeCadenzaAvatar;

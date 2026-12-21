@@ -7595,61 +7595,310 @@ function openProgFromWorkMenu(e, scoreId) {
 }
 
 // ==========================================================================
-// BACHGPT: CHATBOT FLOTANTE 8 BITS CON 3 MODALIDADES DIFERENCIADAS:
-// 1. MODO GENERAL (En la pantalla principal: Teoría, Guía de la App, Consultas de todo tipo)
-// 2. MODO OBRA PDF ESPECÍFICA (Al tocar el icono de BachGPT sobre una partitura PDF)
-// 3. MODO NOTEBOOK DE TEORÍA (Tipo Gemini NotebookLM para libros de texto y tratados en PDF)
+// BACHGPT EDITORIAL — ASISTENTE MUSICAL DE CONSERVATORIO (BLOQUE 3)
+// 4 Modos: General | Obra en Atril | Coach de Estudio | Fuentes PDF
+// + Voz neuronal vía Supabase Edge Function + Guía visual de primera vez
 // ==========================================================================
-let bachContextMode = "general"; // 'general' | 'work' | 'notebook'
+let bachContextMode = "general"; // 'general' | 'work' | 'coach' | 'notebook'
 let bachSelectedWorkId = 1;
-// Por defecto BachGPT inicia en modo lectura silenciosa (sin voz activada) para no interrumpir al músico
 let bachVoiceEnabled = false;
+let bachResponseStyle = "concise"; // 'concise' | 'deep'
 let bachSpeechRecognition = null;
 let isBachListeningMic = false;
 let bachMouthAnimTimer = null;
-let currentBachAudioSource = null;
-let bachAudioCtx = null;
+let currentBachHtmlAudio = null;
+let currentBachAudioUrl = null;
 let bachTtsFetchAbortController = null;
-let bachGeneralInitialized = false;
-let bachNotebookInitialized = false;
-let bachLastInitializedWorkId = null;
+let bachChatAbortController = null;
 let bachSpokenMessagesHistory = [];
+let bachLastCloudStatus = null;
+let bachThreadMessages = {
+  general: [],
+  coach: [],
+  notebook: []
+};
+let bachRenderedKey = "";
 
-// Configuración segura de Gemini API Key (sin claves expuestas en repositorio)
-const GEMINI_KEY_STORAGE = "CADENZA_GEMINI_API_KEY";
-function getGeminiApiKey() {
-  return (
-    localStorage.getItem(GEMINI_KEY_STORAGE) ||
-    localStorage.getItem("ATRIL_GEMINI_KEY") ||
-    ""
-  ).trim();
+const BACH_PREFS_STORAGE_KEY = "cadenza_bach_prefs_v1";
+const BACH_COACH_STORAGE_KEY = "cadenza_bach_coach_v1";
+const CADENZA_TOUR_DONE_KEY = "cadenza_onboarding_tour_done_v1";
+
+let bachCoachConfig = {
+  dailyMinutes: 45,
+  goalTitle: "",
+  targetDate: "",
+  focusArea: "Equilibrado (técnica y repertorio)",
+  recentEvaluation: ""
+};
+
+// Limpieza de llaves heredadas en navegador (Bloque 3 usa exclusivamente Supabase Secrets)
+function clearLegacyClientAiKeys() {
+  try {
+    localStorage.removeItem("CADENZA_GEMINI_API_KEY");
+    localStorage.removeItem("ATRIL_GEMINI_KEY");
+  } catch (_) {}
 }
 
-function saveCustomGeminiApiKey(val) {
-  const clean = (val || "").trim();
+function loadBachPrefs() {
   try {
-    if (clean) {
-      localStorage.setItem(GEMINI_KEY_STORAGE, clean);
-    } else {
-      localStorage.removeItem(GEMINI_KEY_STORAGE);
-      localStorage.removeItem("ATRIL_GEMINI_KEY");
+    const raw = localStorage.getItem(BACH_PREFS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      bachResponseStyle = parsed.responseStyle === "deep" ? "deep" : "concise";
+      bachVoiceEnabled = Boolean(parsed.voiceAuto);
+    }
+  } catch (_) {}
+  try {
+    const rawCoach = localStorage.getItem(BACH_COACH_STORAGE_KEY);
+    if (rawCoach) {
+      const parsedCoach = JSON.parse(rawCoach);
+      bachCoachConfig = {
+        dailyMinutes: Number(parsedCoach.dailyMinutes) || 45,
+        goalTitle: String(parsedCoach.goalTitle || "").slice(0, 100),
+        targetDate: String(parsedCoach.targetDate || "").slice(0, 20),
+        focusArea: String(parsedCoach.focusArea || "Equilibrado (técnica y repertorio)"),
+        recentEvaluation: String(parsedCoach.recentEvaluation || "").slice(0, 400)
+      };
     }
   } catch (_) {}
 }
 
-function syncSettingsGeminiKeyInput() {
-  const inp = document.getElementById("settingsGeminiKeyInput");
-  if (inp) inp.value = getGeminiApiKey();
+function saveBachPrefs() {
+  try {
+    localStorage.setItem(
+      BACH_PREFS_STORAGE_KEY,
+      JSON.stringify({ responseStyle: bachResponseStyle, voiceAuto: bachVoiceEnabled })
+    );
+  } catch (_) {}
 }
 
-// Estado del Libro de Texto / Teoría (Modo NotebookLM)
+function saveBachCoachConfig() {
+  const minEl = document.getElementById("coachDailyMinutes");
+  const focusEl = document.getElementById("coachFocusArea");
+  const goalEl = document.getElementById("coachGoalInput");
+  const dateEl = document.getElementById("coachDateInput");
+
+  if (minEl) bachCoachConfig.dailyMinutes = Number(minEl.value) || 45;
+  if (focusEl) bachCoachConfig.focusArea = focusEl.value || "Equilibrado (técnica y repertorio)";
+  if (goalEl) bachCoachConfig.goalTitle = String(goalEl.value || "").trim().slice(0, 100);
+  if (dateEl) bachCoachConfig.targetDate = String(dateEl.value || "").trim().slice(0, 20);
+
+  try {
+    localStorage.setItem(BACH_COACH_STORAGE_KEY, JSON.stringify(bachCoachConfig));
+  } catch (_) {}
+  syncBachCoachSummaryUi();
+}
+
+function syncBachCoachSummaryUi() {
+  const lbl = document.getElementById("bachCoachSummaryLbl");
+  const minEl = document.getElementById("coachDailyMinutes");
+  const focusEl = document.getElementById("coachFocusArea");
+  const goalEl = document.getElementById("coachGoalInput");
+  const dateEl = document.getElementById("coachDateInput");
+
+  if (minEl) minEl.value = String(bachCoachConfig.dailyMinutes || 45);
+  if (focusEl && [...focusEl.options].some((o) => o.value === bachCoachConfig.focusArea)) {
+    focusEl.value = bachCoachConfig.focusArea;
+  }
+  if (goalEl && document.activeElement !== goalEl) goalEl.value = bachCoachConfig.goalTitle || "";
+  if (dateEl && document.activeElement !== dateEl) dateEl.value = bachCoachConfig.targetDate || "";
+
+  if (lbl) {
+    const goalPart = bachCoachConfig.goalTitle ? ` · ${bachCoachConfig.goalTitle}` : ` · ${bachCoachConfig.focusArea.split("(")[0].trim()}`;
+    const datePart = bachCoachConfig.targetDate ? ` (${bachCoachConfig.targetDate})` : "";
+    lbl.textContent = `${bachCoachConfig.dailyMinutes || 45} min/día${goalPart}${datePart}`;
+  }
+}
+
+function toggleBachCoachParamsForm() {
+  const form = document.getElementById("bachCoachParamsForm");
+  const btn = document.getElementById("btnToggleCoachParams");
+  if (!form) return;
+  const nowHidden = form.classList.toggle("hidden");
+  if (btn) btn.textContent = nowHidden ? "Ajustar metas" : "Ocultar metas";
+}
+
+function setBachResponseStyle(style) {
+  bachResponseStyle = style === "deep" ? "deep" : "concise";
+  saveBachPrefs();
+  syncBachSettingsUi();
+}
+
+function setBachVoiceEnabledFromSettings(enabled) {
+  bachVoiceEnabled = Boolean(enabled);
+  saveBachPrefs();
+  syncBachVoiceToggleUi();
+  if (!bachVoiceEnabled) stopActiveBachAudio();
+}
+
+function syncBachVoiceToggleUi() {
+  const btn = document.getElementById("bachVoiceToggleBtn");
+  const chk = document.getElementById("settingsBachVoiceToggle");
+  if (chk) chk.checked = Boolean(bachVoiceEnabled);
+  if (btn) {
+    btn.classList.toggle("active", bachVoiceEnabled);
+    btn.title = bachVoiceEnabled ? "Silenciar voz neuronal de BachGPT" : "Activar voz neuronal de BachGPT";
+    btn.innerHTML = bachVoiceEnabled
+      ? `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`
+      : `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
+  }
+}
+
+function syncBachSettingsUi() {
+  document.getElementById("btnBachStyleConcise")?.classList.toggle("active", bachResponseStyle === "concise");
+  document.getElementById("btnBachStyleDeep")?.classList.toggle("active", bachResponseStyle === "deep");
+  syncBachVoiceToggleUi();
+}
+
+function updateBachCloudStatusIndicators(statusObj) {
+  bachLastCloudStatus = statusObj || null;
+  const headerPill = document.getElementById("bachCloudStatusPill");
+  const settingsBadge = document.getElementById("settingsBachStatusBadge");
+  const settingsQuota = document.getElementById("settingsBachQuotaLabel");
+  const loginBtn = document.getElementById("btnSettingsBachLogin");
+
+  const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+  const isSignedIn = typeof window.isCadenzaCloudSignedIn === "function" && window.isCadenzaCloudSignedIn();
+
+  let pillText = "Local";
+  let pillConnected = false;
+  let badgeText = "Modo local";
+  let quotaText = "Disponible sin conexión";
+  let showLogin = false;
+
+  if (isOffline) {
+    pillText = "Sin red";
+    badgeText = "Sin conexión · Local";
+    quotaText = "Modo local inteligente activo en tu atril";
+  } else if (!isSignedIn) {
+    pillText = "Local";
+    badgeText = "Cuenta requerida para IA";
+    quotaText = "Inicia sesión para activar IA en la nube y voz neuronal";
+    showLogin = true;
+  } else if (statusObj && statusObj.ok && statusObj.configured) {
+    const prov = statusObj.provider === "gemini" ? "Gemini" : "OpenAI";
+    pillText = "IA · Nube";
+    pillConnected = true;
+    badgeText = `Conectado · ${prov}`;
+    const q = statusObj.quota;
+    quotaText = q
+      ? `${q.chatRemaining} / ${q.chatLimit} consultas hoy`
+      : "Cadenza Cloud activo";
+  } else if (statusObj && statusObj.ok && !statusObj.configured) {
+    pillText = "Pendiente";
+    badgeText = "Pendiente de llave en Supabase";
+    quotaText = "Agrega OPENAI_API_KEY en Supabase Secrets";
+  } else {
+    pillText = "IA · Nube";
+    pillConnected = true;
+    badgeText = "Conectado · Cadenza Cloud";
+    quotaText = "Listo para consultar";
+  }
+
+  if (headerPill) {
+    headerPill.textContent = pillText;
+    headerPill.classList.toggle("is-connected", pillConnected);
+  }
+  if (settingsBadge) {
+    settingsBadge.textContent = badgeText;
+    settingsBadge.classList.toggle("is-connected", pillConnected);
+  }
+  if (settingsQuota) settingsQuota.textContent = quotaText;
+  if (loginBtn) loginBtn.classList.toggle("hidden", !showLogin);
+}
+
+async function refreshBachSettingsStatus() {
+  syncBachSettingsUi();
+  if (typeof window.fetchBachGptStatus !== "function") {
+    updateBachCloudStatusIndicators(null);
+    return;
+  }
+  const res = await window.fetchBachGptStatus();
+  updateBachCloudStatusIndicators(res);
+}
+
+// Compatibilidad con hook de inicio existente
+function syncSettingsGeminiKeyInput() {
+  clearLegacyClientAiKeys();
+  refreshBachSettingsStatus();
+}
+
+// Estado del Libro de Texto / Teoría (Modo Fuentes PDF / Notebook)
 let activeTheoryBook = {
   loaded: false,
-  title: "Tratado de Armonía y Contrapunto (Ejemplo Base)",
+  title: "",
   pages: 0,
-  extractedText: "El contrapunto barroco se fundamenta en la independencia melódica y rítmica de las voces. En la conducción de voces se evitan las quintas y octavas paralelas, priorizando el movimiento contrario y oblicuo. El bajo continuo sostiene la arquitectura armónica mediante cifrados interválicos sobre la línea del bajo.",
-  chapters: ["I. Conducción de Voces y Contrapunto", "II. El Bajo Continuo y Cifrados", "III. Ornamentación y Retórica Musical en el Barroco"]
+  pageChunks: [],
+  extractedText: ""
 };
+
+// Escape HTML seguro + Markdown editorial limpio (anti-XSS)
+function escapeBachHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatBachMarkdownSafe(rawText) {
+  const safe = escapeBachHtml(rawText);
+  const lines = safe.split(/\r?\n/);
+  const out = [];
+  let inList = false;
+
+  const formatInline = (line) =>
+    line
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      if (inList) {
+        out.push("</ul>");
+        inList = false;
+      }
+      continue;
+    }
+    const headingMatch = trimmed.match(/^#{1,3}\s+(.+)$/);
+    if (headingMatch) {
+      if (inList) {
+        out.push("</ul>");
+        inList = false;
+      }
+      out.push(`<div class="bach-md-heading">${formatInline(headingMatch[1])}</div>`);
+      continue;
+    }
+    const bulletMatch = trimmed.match(/^[-•*]\s+(.+)$/);
+    if (bulletMatch) {
+      if (!inList) {
+        out.push('<ul class="bach-md-list">');
+        inList = true;
+      }
+      out.push(`<li>${formatInline(bulletMatch[1])}</li>`);
+      continue;
+    }
+    const numMatch = trimmed.match(/^(\d+\.)\s+(.+)$/);
+    if (numMatch) {
+      if (!inList) {
+        out.push('<ul class="bach-md-list bach-md-num">');
+        inList = true;
+      }
+      out.push(`<li><strong>${numMatch[1]}</strong> ${formatInline(numMatch[2])}</li>`);
+      continue;
+    }
+    if (inList) {
+      out.push("</ul>");
+      inList = false;
+    }
+    out.push(`<p class="bach-md-p">${formatInline(trimmed)}</p>`);
+  }
+  if (inList) out.push("</ul>");
+  return out.join("");
+}
 
 // Generador de Retrato en Pixel Art de 8 Bits de J. S. Bach (con animación de boca al hablar)
 function build8BitBachSvg(mouthOpen = false) {
@@ -7721,53 +7970,26 @@ function setBach8BitTalkingAnimation(isTalking) {
   }, 165);
 }
 
-// SINTETIZADOR DE VOZ DE BACHGPT: Voz Grave con Acento Alemán Marcado hablando Español
-function germanizeSpanishTextForSpeech(cleanText) {
-  let txt = cleanText
-    .replace(/<button[\s\S]*?<\/button>/gi, "")
-    .replace(/<a[\s\S]*?<\/a>/gi, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/[📜🎼🎸▶🏛️✦💬🔊🎙️↗🌐📖]/g, "")
-    .replace(/BWV/g, "B V V")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  // Fonética hispano-germana marcada para el motor TTS
-  txt = txt
-    .replace(/\bBueno\b/gi, "Also")
-    .replace(/\bHola\b/gi, "Guten Tag")
-    .replace(/\bamigo\b/gi, "main Froind")
-    .replace(/\bmein Freund\b/gi, "main Froind")
-    .replace(/\bquerido colega\b/gi, "main líber Kollegue")
-    .replace(/\bmein lieber Kollege\b/gi, "main líber Kollegue")
-    .replace(/\bwunderbar\b/gi, "vúnderbar")
-    .replace(/\bnatürlich\b/gi, "natúrlij")
-    .replace(/\bKapellmeister\b/gi, "Kapélmaister")
-    .replace(/\bsí\b/gi, "ja")
-    .replace(/\bclaro\b/gi, "natúrlij")
-    .replace(/\bverdad\b/gi, "ferdad")
-    .replace(/\bvida\b/gi, "fida")
-    .replace(/\bobra\b/gi, "óbrra")
-    .replace(/\bguitarra\b/gi, "guitárrra");
-
-  return txt;
-}
-
-// MOTOR DE VOZ NEURONAL REALISTA DE GEMINI (Voz unificada 'Charon', sin voz en off, sin cortes y con fade-out anti-hiss)
+// ==========================================================================
+// VOZ NEURONAL (OpenAI vía Supabase Edge Function) + Respaldo local offline
+// ==========================================================================
 function stopActiveBachAudio() {
   if (bachTtsFetchAbortController) {
-    try {
-      bachTtsFetchAbortController.abort();
-    } catch {}
+    try { bachTtsFetchAbortController.abort(); } catch (_) {}
     bachTtsFetchAbortController = null;
   }
-  if (currentBachAudioSource) {
+  if (currentBachHtmlAudio) {
     try {
-      currentBachAudioSource.onended = null;
-      currentBachAudioSource.stop();
-      currentBachAudioSource.disconnect();
-    } catch {}
-    currentBachAudioSource = null;
+      currentBachHtmlAudio.onended = null;
+      currentBachHtmlAudio.onerror = null;
+      currentBachHtmlAudio.pause();
+      currentBachHtmlAudio.src = "";
+    } catch (_) {}
+    currentBachHtmlAudio = null;
+  }
+  if (currentBachAudioUrl) {
+    try { URL.revokeObjectURL(currentBachAudioUrl); } catch (_) {}
+    currentBachAudioUrl = null;
   }
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
@@ -7776,109 +7998,21 @@ function stopActiveBachAudio() {
 }
 
 function cleanHtmlForTtsReading(htmlMessage) {
-  let clean = htmlMessage
+  let clean = String(htmlMessage || "")
     .replace(/<button[\s\S]*?<\/button>/gi, "")
     .replace(/<a[\s\S]*?<\/a>/gi, "")
     .replace(/<small[\s\S]*?<\/small>/gi, "")
     .replace(/<[^>]+>/g, " ")
-    .replace(/[📜🎼🎸▶🏛️✦💬🔊🎙️↗🌐📖🧭📑🔑❓•]/g, "")
+    .replace(/[📜🎼🎸▶🏛️✦💬🔊🎙️↗🌐📖🧭📑🔑❓•★♩♪]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 
-  // Cortar únicamente en un punto final o cierre de oración completo para que NUNCA se corte a mitad de frase
-  if (clean.length > 420) {
-    const sub = clean.slice(0, 420);
+  if (clean.length > 780) {
+    const sub = clean.slice(0, 780);
     const lastEnd = Math.max(sub.lastIndexOf(". "), sub.lastIndexOf("! "), sub.lastIndexOf("? "));
-    if (lastEnd > 80) {
-      clean = sub.slice(0, lastEnd + 1);
-    }
+    if (lastEnd > 100) clean = sub.slice(0, lastEnd + 1);
   }
   return clean;
-}
-
-// Fonética unificada sutil para que el modelo TTS de Gemini pronuncie SIEMPRE con el mismo acento alemán constante
-// sin tener que meter instrucciones de "voz en off" dentro del texto
-function applyConsistentGermanAccentPhonetics(text) {
-  return text
-    .replace(/\bBWV\b/g, "B V V")
-    .replace(/\bGuten Tag\b/gi, "Gúten Tak")
-    .replace(/\bmein lieber Kollege\b/gi, "main líber Kolégue")
-    .replace(/\bmein Kollege\b/gi, "main Kolégue")
-    .replace(/\bmein Freund\b/gi, "main Froind")
-    .replace(/\bwunderbar\b/gi, "vúnderbar")
-    .replace(/\bnatürlich\b/gi, "natúrlij")
-    .replace(/\bWillkommen\b/gi, "Vilkómen")
-    .replace(/\bKapellmeister\b/gi, "Kapélmaister")
-    .replace(/\bLeipzig\b/gi, "Láiptsik")
-    .replace(/\bBach\b/g, "Baj");
-}
-
-async function playPcm24kBase64(base64Pcm) {
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return false;
-  if (!bachAudioCtx) {
-    bachAudioCtx = new AudioCtx({ sampleRate: 24000 });
-  }
-  if (bachAudioCtx.state === "suspended") {
-    await bachAudioCtx.resume();
-  }
-
-  const binaryStr = atob(base64Pcm);
-  // Asegurar longitud par de bytes para Int16 PCM sin byte huérfano al final (que causa chasquido/hiss)
-  const evenByteLen = binaryStr.length - (binaryStr.length % 2);
-  const bytes = new Uint8Array(evenByteLen);
-  for (let i = 0; i < evenByteLen; i++) {
-    bytes[i] = binaryStr.charCodeAt(i);
-  }
-
-  const int16 = new Int16Array(bytes.buffer, 0, evenByteLen / 2);
-  const totalSamples = int16.length;
-
-  // Recortar cola final de ruido blanco/artefacto de fin de bloque del codec TTS (últimos ~45ms)
-  // y aplicar fade-in (15ms) + fade-out suave (85ms) para eliminar el hiss/corto final al 100%
-  const trimTailSamples = Math.min(1080, Math.floor(totalSamples * 0.04));
-  const cleanLen = Math.max(1, totalSamples - trimTailSamples);
-  const float32 = new Float32Array(cleanLen);
-
-  const fadeInSamples = Math.min(360, Math.floor(cleanLen * 0.05));
-  const fadeOutSamples = Math.min(2040, Math.floor(cleanLen * 0.12));
-
-  for (let i = 0; i < cleanLen; i++) {
-    let sample = int16[i] / 32768.0;
-    if (i < fadeInSamples) {
-      sample *= i / fadeInSamples;
-    } else if (i > cleanLen - fadeOutSamples) {
-      const remaining = cleanLen - i;
-      sample *= remaining / fadeOutSamples;
-    }
-    float32[i] = sample;
-  }
-
-  const audioBuffer = bachAudioCtx.createBuffer(1, cleanLen, 24000);
-  audioBuffer.getChannelData(0).set(float32);
-
-  stopActiveBachAudio();
-  const source = bachAudioCtx.createBufferSource();
-  source.buffer = audioBuffer;
-
-  // Filtro pasa-bajos suave a 7.5 kHz para eliminar siseo digital agudo ("hiss") de la síntesis PCM
-  const lowpass = bachAudioCtx.createBiquadFilter();
-  lowpass.type = "lowpass";
-  lowpass.frequency.value = 7500;
-
-  source.connect(lowpass);
-  lowpass.connect(bachAudioCtx.destination);
-
-  currentBachAudioSource = source;
-  setBach8BitTalkingAnimation(true);
-  source.onended = () => {
-    if (currentBachAudioSource === source) {
-      currentBachAudioSource = null;
-      setBach8BitTalkingAnimation(false);
-    }
-  };
-  source.start(0);
-  return true;
 }
 
 async function speakAsBachGpt(htmlMessage, forceReplay = false) {
@@ -7887,65 +8021,48 @@ async function speakAsBachGpt(htmlMessage, forceReplay = false) {
   if (!cleanText) return;
 
   stopActiveBachAudio();
-  const apiKey = getGeminiApiKey();
+  const win = document.getElementById("bachGptWindow");
+  if (!win || win.classList.contains("hidden")) return;
 
-  // Enviar ÚNICAMENTE el texto puro del diálogo (CERO instrucciones de "Lee con voz...") para que nunca lea voz en off,
-  // fijando un solo modelo TTS y la voz grave 'Charon' con fonética germana consistente
-  if (apiKey) {
-    const pureDialogueToRead = applyConsistentGermanAccentPhonetics(cleanText);
-    const ttsModels = ["gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"];
-    bachTtsFetchAbortController = new AbortController();
+  // 1. Intentar voz neuronal de OpenAI vía Supabase (si hay sesión e internet)
+  if (
+    typeof window.requestBachGptTtsCloud === "function" &&
+    typeof window.isCadenzaCloudSignedIn === "function" &&
+    window.isCadenzaCloudSignedIn() &&
+    navigator.onLine !== false
+  ) {
+    try {
+      bachTtsFetchAbortController = new AbortController();
+      const res = await window.requestBachGptTtsCloud(cleanText, {
+        signal: bachTtsFetchAbortController.signal
+      });
+      if (res && res.ok && res.audioBase64 && !win.classList.contains("hidden")) {
+        const binStr = atob(res.audioBase64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        const blob = new Blob([bytes], { type: res.mimeType || "audio/mpeg" });
+        const url = URL.createObjectURL(blob);
+        currentBachAudioUrl = url;
 
-    for (const modelName of ttsModels) {
-      try {
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: bachTtsFetchAbortController.signal,
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: pureDialogueToRead }] }],
-              generationConfig: {
-                temperature: 0.2,
-                responseModalities: ["AUDIO"],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: {
-                      voiceName: "Charon"
-                    }
-                  }
-                }
-              }
-            })
-          }
-        );
-
-        if (resp.ok) {
-          const data = await resp.json();
-          const b64 = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-          // Verificar que la ventana de BachGPT siga abierta antes de reproducir
-          const win = document.getElementById("bachGptWindow");
-          if (b64 && win && !win.classList.contains("hidden")) {
-            await playPcm24kBase64(b64);
-            return;
-          }
-          return;
-        }
-      } catch (err) {
-        if (err && err.name === "AbortError") return;
-        console.warn(`TTS model ${modelName} error:`, err);
+        const audio = new Audio(url);
+        currentBachHtmlAudio = audio;
+        audio.onplay = () => setBach8BitTalkingAnimation(true);
+        audio.onended = () => stopActiveBachAudio();
+        audio.onerror = () => stopActiveBachAudio();
+        await audio.play();
+        return;
       }
+    } catch (_) {
+      // Fallback limpio a síntesis local del navegador
     }
   }
 
-  // Respaldo offline si no hay internet
-  const win = document.getElementById("bachGptWindow");
-  if ("speechSynthesis" in window && win && !win.classList.contains("hidden")) {
-    const utter = new SpeechSynthesisUtterance(germanizeSpanishTextForSpeech(cleanText));
+  // 2. Respaldo gratuito offline del navegador
+  if ("speechSynthesis" in window && !win.classList.contains("hidden")) {
+    const utter = new SpeechSynthesisUtterance(cleanText);
     utter.lang = "es-MX";
-    utter.pitch = 0.72;
-    utter.rate = 0.90;
+    utter.pitch = 0.88;
+    utter.rate = 0.96;
     utter.onstart = () => setBach8BitTalkingAnimation(true);
     utter.onend = () => setBach8BitTalkingAnimation(false);
     utter.onerror = () => setBach8BitTalkingAnimation(false);
@@ -7960,63 +8077,36 @@ function replaySpecificBachMessage(msgIndex) {
   }
 }
 
-// MOTOR DE INTELIGENCIA REAL GEMINI 3.5 FLASH LITE (Responde en ~1.8 seg para cualquier consulta del mundo real)
-async function askRealGeminiBachBrain(userQuestion, contextSystemPrompt) {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) return null;
-
-  const sysText =
-    `Eres BachGPT, la encarnación en 8 bits de Johann Sebastian Bach dentro de la aplicación profesional de partituras 'Atril', creada para el guitarrista clásico mexicano Daniel Olmos. ` +
-    `Hablas en español con un tono cálido, culto, sabio y apasionado, con breves expresiones alemanas ('¡Guten Tag, mein lieber Kollege!', '¡Ja, natürlich!', '¡Wunderbar!', 'mein Freund'). ` +
-    `Responde directamente sobre cualquier compositor, obra, intérprete, historia, teoría, acordes o tema del mundo real que el usuario te pregunte. ` +
-    `Sé conciso y sustancioso (máximo 3 a 4 oraciones claras) para que tu voz neuronal se reproduzca al instante. ` +
-    contextSystemPrompt;
-
-  // Modelos ordenados del más rápido (~1.8s) al respaldo
-  const fastModels = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview"];
-
-  for (const modelName of fastModels) {
-    try {
-      const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: sysText }] },
-            contents: [{ role: "user", parts: [{ text: userQuestion }] }]
-          })
-        }
-      );
-      if (resp.ok) {
-        const data = await resp.json();
-        const replyText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (replyText) return replyText;
-      }
-    } catch (e) {
-      console.warn(`Gemini model ${modelName} error:`, e);
+async function copyBachMessageText(msgIndex, btnEl) {
+  const html = bachSpokenMessagesHistory[msgIndex] || "";
+  const plain = html
+    .replace(/<div class="bach-links-stack">[\s\S]*?<\/div>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|li|div)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  try {
+    await navigator.clipboard.writeText(plain);
+    if (btnEl) {
+      btnEl.classList.add("is-copied");
+      setTimeout(() => btnEl.classList.remove("is-copied"), 1400);
     }
-  }
-  return null;
+  } catch (_) {}
 }
 
 function toggleBachVoiceOutput() {
   bachVoiceEnabled = !bachVoiceEnabled;
-  const btn = document.getElementById("bachVoiceToggleBtn");
-  if (btn) {
-    btn.classList.toggle("active", bachVoiceEnabled);
-    btn.innerHTML = bachVoiceEnabled
-      ? `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg><span>Voz</span>`
-      : `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg><span>Muda</span>`;
-  }
+  saveBachPrefs();
+  syncBachVoiceToggleUi();
   if (!bachVoiceEnabled) {
     stopActiveBachAudio();
   } else {
-    speakAsBachGpt("¡Ja, mein Freund! Mi voz grave desde Leipzig está lista.");
+    speakAsBachGpt("Voz neuronal activada. Listo para acompañarte en el estudio.", true);
   }
 }
 
-// ENTRADA POR VOZ DEL USUARIO
+// ENTRADA POR VOZ DEL USUARIO (Micrófono nativo — costo $0)
 function toggleBachSpeechRecognition() {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   const micBtn = document.getElementById("bachMicBtn");
@@ -8024,7 +8114,8 @@ function toggleBachSpeechRecognition() {
 
   if (!SpeechRec) {
     appendBachMessage(
-      "Ach, mein Freund! Este navegador no tiene habilitado el micrófono directo, pero puedes usar el micrófono del teclado de tu tablet o escribirme."
+      "Este navegador no admite dictado directo con micrófono, pero puedes usar el micrófono del teclado de tu teléfono o tablet, o escribir tu consulta.",
+      false
     );
     return;
   }
@@ -8034,10 +8125,7 @@ function toggleBachSpeechRecognition() {
     return;
   }
 
-  if ("speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-    setBach8BitTalkingAnimation(false);
-  }
+  stopActiveBachAudio();
 
   bachSpeechRecognition = new SpeechRec();
   bachSpeechRecognition.lang = "es-MX";
@@ -8047,7 +8135,7 @@ function toggleBachSpeechRecognition() {
   bachSpeechRecognition.onstart = () => {
     isBachListeningMic = true;
     if (micBtn) micBtn.classList.add("listening");
-    if (input) input.placeholder = "🎙️ Escuchando tu voz... habla ahora";
+    if (input) input.placeholder = "Escuchando tu voz...";
   };
 
   bachSpeechRecognition.onresult = (event) => {
@@ -8062,7 +8150,7 @@ function toggleBachSpeechRecognition() {
     isBachListeningMic = false;
     if (micBtn) micBtn.classList.remove("listening");
     if (input) {
-      input.placeholder = "Habla con 🎙️ o escribe al Maestro...";
+      updateBachInputPlaceholder();
       if (input.value.trim().length > 0) {
         sendUserMessageToBach();
       }
@@ -8072,13 +8160,192 @@ function toggleBachSpeechRecognition() {
   bachSpeechRecognition.onerror = () => {
     isBachListeningMic = false;
     if (micBtn) micBtn.classList.remove("listening");
-    if (input) input.placeholder = "Habla con 🎙️ o escribe al Maestro...";
+    updateBachInputPlaceholder();
   };
 
   bachSpeechRecognition.start();
 }
 
+// ==========================================================================
+// CONTEXTO VIVO DEL ATRIL, PERFIL MUSICAL Y ENLACES EXTERNOS
+// ==========================================================================
+function getCurrentBachThreadKey() {
+  if (bachContextMode === "work") return `work:${Number(bachSelectedWorkId) || 1}`;
+  return bachContextMode;
+}
+
+function getBachThreadArray(key) {
+  if (!bachThreadMessages[key]) bachThreadMessages[key] = [];
+  return bachThreadMessages[key];
+}
+
+function getWorkBookmarkList(scoreId, coverOffset = 0) {
+  if (typeof studyBookmarks !== "object" || !studyBookmarks || !studyBookmarks[scoreId]) return [];
+  const raw = studyBookmarks[scoreId] instanceof Set
+    ? [...studyBookmarks[scoreId]]
+    : Array.isArray(studyBookmarks[scoreId])
+    ? studyBookmarks[scoreId]
+    : [];
+  return raw
+    .map((p) => Number(p) - coverOffset)
+    .filter((p) => p > 0)
+    .sort((a, b) => a - b);
+}
+
+function buildExternalReferenceLinksHtml(work, extraQuery = "") {
+  if (!work) return "";
+  const title = work.clean || work.title || "";
+  const composerShort = (work.composer || "").split("(")[0].trim();
+  const baseQuery = `${composerShort} ${title} ${extraQuery}`.trim();
+  const enc = encodeURIComponent(baseQuery);
+  const imslpEnc = encodeURIComponent(`${title} ${composerShort}`.trim());
+
+  const curated = Array.isArray(work.aiData?.links) ? work.aiData.links.slice(0, 2) : [];
+  const links = [
+    ...curated,
+    { label: `YouTube — Interpretaciones de ${title}`, url: `https://www.youtube.com/results?search_query=${enc}` },
+    { label: `Spotify — Grabaciones de referencia`, url: `https://open.spotify.com/search/${enc}` },
+    { label: `Apple Music Classical / Web`, url: `https://music.apple.com/search?term=${enc}` },
+    { label: `IMSLP — Partituras y ediciones`, url: `https://imslp.org/index.php?search=${imslpEnc}` }
+  ];
+
+  // Quitar duplicados por URL
+  const seen = new Set();
+  const unique = links.filter((l) => {
+    if (!l?.url || seen.has(l.url)) return false;
+    seen.add(l.url);
+    return true;
+  }).slice(0, 4);
+
+  return `<div class="bach-links-stack">${unique
+    .map(
+      (lnk) =>
+        `<a href="${escapeBachHtml(lnk.url)}" target="_blank" rel="noopener noreferrer" class="bach-chat-link">${escapeBachHtml(lnk.label)} ↗</a>`
+    )
+    .join("")}</div>`;
+}
+
+function selectRelevantBookExcerpts(query, maxChars = 6200) {
+  if (!activeTheoryBook.loaded) return "";
+  const chunks = Array.isArray(activeTheoryBook.pageChunks) ? activeTheoryBook.pageChunks : [];
+  if (chunks.length === 0) return String(activeTheoryBook.extractedText || "").slice(0, maxChars);
+
+  const terms = String(query || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 4);
+
+  if (terms.length === 0) {
+    return chunks.map((c) => `[Pág. ${c.page}]: ${c.text}`).join("\n\n").slice(0, maxChars);
+  }
+
+  const scored = chunks.map((c, idx) => {
+    const norm = c.text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    let score = idx < 2 ? 0.5 : 0; // leve prioridad a portada/índice
+    for (const t of terms) {
+      if (norm.includes(t)) score += 2;
+    }
+    return { ...c, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score || a.page - b.page);
+  const picked = [];
+  let total = 0;
+  for (const item of scored) {
+    const entry = `[Pág. ${item.page}]: ${item.text}`;
+    if (total + entry.length > maxChars && picked.length > 0) break;
+    picked.push(item);
+    total += entry.length;
+  }
+  picked.sort((a, b) => a.page - b.page);
+  return picked.map((c) => `[Pág. ${c.page}]: ${c.text}`).join("\n\n").slice(0, maxChars);
+}
+
+async function extractCurrentViewerPageTextExcerpt() {
+  try {
+    if (!pdfDoc || typeof pdfDoc.getPage !== "function") return "";
+    const p = await pdfDoc.getPage(Math.max(1, Number(pageNum) || 1));
+    const tc = await p.getTextContent();
+    return tc.items.map((it) => it.str).join(" ").replace(/\s+/g, " ").trim().slice(0, 1400);
+  } catch (_) {
+    return "";
+  }
+}
+
+async function buildBachContextPayload(userQuestion) {
+  const profile =
+    typeof window.getCadenzaMusicalProfile === "function"
+      ? window.getCadenzaMusicalProfile()
+      : { displayName: "", username: "", instrument: "", role: "concertista", institution: "" };
+
+  const payload = {
+    action: "chat",
+    mode: bachContextMode,
+    responseStyle: bachResponseStyle,
+    message: userQuestion,
+    profile,
+    history: getBachThreadArray(getCurrentBachThreadKey()).slice(-6)
+  };
+
+  if (bachContextMode === "work") {
+    const work = scores.find((s) => s.id === Number(bachSelectedWorkId)) || activeScore || scores[0];
+    if (work) {
+      const isCurrentActive = Boolean(activeScore && activeScore.id === work.id);
+      const coverOffset = typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(work.id) : 0;
+      const rawPage = isCurrentActive ? Number(pageNum) || 1 : 1;
+      const displayPage = Math.max(1, rawPage - coverOffset);
+      const totalP = Math.max(1, (work.pageCount || 10) - coverOffset);
+      const bookmarks = getWorkBookmarkList(work.id, coverOffset);
+      const passages = (typeof rehearsalPassagesByScore === "object" && rehearsalPassagesByScore[String(work.id)]) || [];
+      const pageTextExcerpt = isCurrentActive ? await extractCurrentViewerPageTextExcerpt() : "";
+
+      payload.scoreContext = {
+        title: work.clean || work.title || "",
+        composer: work.composer || "",
+        period: work.period || "",
+        group: work.group || "",
+        currentPage: displayPage,
+        totalPages: totalP,
+        isBookmarked: bookmarks.includes(displayPage),
+        bookmarks,
+        bpm: typeof metroBpm === "number" ? metroBpm : 76,
+        studyStatus: work.studyStatus || "En estudio",
+        passages,
+        pageTextExcerpt
+      };
+    }
+  } else if (bachContextMode === "coach") {
+    const activeWorks = (Array.isArray(scores) ? scores : [])
+      .slice(0, 8)
+      .map((s) => ({
+        title: s.clean || s.title || "",
+        composer: (s.composer || "").split("(")[0].trim(),
+        studyStatus: s.studyStatus || "En estudio",
+        passagesCount: ((typeof rehearsalPassagesByScore === "object" && rehearsalPassagesByScore[String(s.id)]) || []).length
+      }));
+    payload.coachContext = {
+      ...bachCoachConfig,
+      activeWorks
+    };
+  } else if (bachContextMode === "notebook") {
+    payload.notebookContext = {
+      title: activeTheoryBook.title || "",
+      pages: activeTheoryBook.pages || 0,
+      excerpt: selectRelevantBookExcerpts(userQuestion, 6200)
+    };
+  }
+
+  return payload;
+}
+
+// ==========================================================================
+// INICIALIZACIÓN Y NAVEGACIÓN DE LOS 4 MODOS DE BACHGPT
+// ==========================================================================
 function initBachGptWidget() {
+  clearLegacyClientAiKeys();
+  loadBachPrefs();
   const fabIcon = document.getElementById("bachFabIcon");
   const headerAvatar = document.getElementById("bachHeaderAvatar");
   const svg8Bit = build8BitBachSvg(false);
@@ -8087,20 +8354,45 @@ function initBachGptWidget() {
   if ("speechSynthesis" in window) {
     window.speechSynthesis.getVoices();
   }
+  syncBachSettingsUi();
+  syncBachCoachSummaryUi();
   populateBachWorkSelect();
+  updateBachCloudStatusIndicators(null);
+  scheduleFirstTimeOnboardingIfNeeded();
 }
 
 function populateBachWorkSelect() {
   const sel = document.getElementById("bachWorkSelect");
   if (!sel) return;
   sel.innerHTML = scores
-    .map((s) => `<option value="${s.id}" ${s.id === bachSelectedWorkId ? "selected" : ""}>${s.clean || s.title} (${s.composer.split("(")[0].trim()})</option>`)
+    .map(
+      (s) =>
+        `<option value="${s.id}" ${s.id === bachSelectedWorkId ? "selected" : ""}>${escapeBachHtml(s.clean || s.title)} (${escapeBachHtml((s.composer || "").split("(")[0].trim())})</option>`
+    )
     .join("");
 }
 
-// Al tocar el botón flotante principal de BachGPT -> Si está en Modo Estudio, precarga automáticamente el contexto del PDF actual (Modo Obra Actual)
+function updateBachInputPlaceholder() {
+  const input = document.getElementById("bachUserInput");
+  if (!input) return;
+  if (bachContextMode === "work") {
+    const work = scores.find((s) => s.id === Number(bachSelectedWorkId)) || scores[0];
+    const title = work ? work.clean || work.title : "esta obra";
+    input.placeholder = `Pregunta sobre "${title}"...`;
+  } else if (bachContextMode === "coach") {
+    input.placeholder = "Cuéntame cómo fue tu sesión o qué meta buscas...";
+  } else if (bachContextMode === "notebook") {
+    input.placeholder = activeTheoryBook.loaded
+      ? `Pregunta sobre "${activeTheoryBook.title}"...`
+      : "Sube un libro PDF o haz una consulta teórica...";
+  } else {
+    input.placeholder = "Teoría, historia, técnica o cómo usar Cadenza...";
+  }
+}
+
 function handleMainBachFabClick() {
   const win = document.getElementById("bachGptWindow");
+  if (!win) return;
   if (!win.classList.contains("hidden")) {
     toggleBachGptChat(false);
     return;
@@ -8109,10 +8401,11 @@ function handleMainBachFabClick() {
     document.getElementById("mode-performer")?.classList.contains("active") ||
     document.body.classList.contains("mode-performer-active");
   if (performerActive && activeScore) {
-    openBachGptSpecificWorkMode(activeScore.id, { fromStudyViewer: true });
+    openBachGptSpecificWorkMode(activeScore.id);
   } else {
     openBachGptGeneralMode(false);
   }
+  refreshBachSettingsStatus();
 }
 
 function toggleBachGptChat(forceState) {
@@ -8121,174 +8414,143 @@ function toggleBachGptChat(forceState) {
   const shouldOpen = typeof forceState === "boolean" ? forceState : win.classList.contains("hidden");
   if (shouldOpen) {
     win.classList.remove("hidden");
+    refreshBachSettingsStatus();
   } else {
     win.classList.add("hidden");
-    // Cortar el audio y cualquier petición TTS de inmediato al cerrar la ventana
     stopActiveBachAudio();
+    if (bachChatAbortController) {
+      try { bachChatAbortController.abort(); } catch (_) {}
+      bachChatAbortController = null;
+    }
   }
 }
 
-// ==========================================================================
-// MODO 1 DE BACHGPT: MODO CONSULTA GENERAL (Pantalla Principal)
-// ==========================================================================
-function openBachGptGeneralMode(forceReset = false) {
-  const wasAlreadyGeneral = bachContextMode === "general" && bachGeneralInitialized;
-  bachContextMode = "general";
-  toggleBachGptChat(true);
+function setActiveBachTabUi(mode) {
+  document.getElementById("bctxGeneralBtn")?.classList.toggle("active", mode === "general");
+  document.getElementById("bctxWorkBtn")?.classList.toggle("active", mode === "work");
+  document.getElementById("bctxCoachBtn")?.classList.toggle("active", mode === "coach");
+  document.getElementById("bctxNotebookBtn")?.classList.toggle("active", mode === "notebook");
 
-  document.getElementById("bctxGeneralBtn").classList.add("active");
-  document.getElementById("bctxWorkBtn").classList.remove("active");
-  document.getElementById("bctxNotebookBtn").classList.remove("active");
+  document.getElementById("cadenzaAiLiveBanner")?.classList.toggle("hidden", mode !== "work");
+  document.getElementById("bachCoachBar")?.classList.toggle("hidden", mode !== "coach");
+  document.getElementById("bachNotebookBar")?.classList.toggle("hidden", mode !== "notebook");
+  document.getElementById("bachQuickPrompts")?.classList.toggle("hidden", mode !== "general");
+}
 
-  document.getElementById("bachWorkSelectRow").classList.add("hidden");
-  document.getElementById("bachNotebookBar").classList.add("hidden");
-  document.getElementById("cadenzaAiLiveBanner")?.classList.add("hidden");
+function renderBachThreadOrWelcome(key, welcomeHtml) {
+  const box = document.getElementById("bachChatMessages");
+  if (!box) return;
+  const thread = getBachThreadArray(key);
+  if (bachRenderedKey === key && box.children.length > 0) return;
 
-  document.getElementById("bachModeTag").textContent = "MODO GENERAL";
-  document.getElementById("bachCurrentWorkLabel").textContent = "Consultas de todo tipo: Teoría, Historia, Técnica y Guía de la App";
-
-  document.getElementById("bachQuickPrompts").innerHTML = `
-    <button class="bach-chip" onclick="askBachGeneral('app-guide')">🧭 ¿Cómo funciona la App?</button>
-    <button class="bach-chip" onclick="askBachGeneral('harmony')">🎼 Consulta de Armonía / Teoría</button>
-    <button class="bach-chip" onclick="askBachGeneral('technique')">🎸 Técnica e Interpretación</button>
-    <button class="bach-chip" onclick="openBachGptNotebookMode()">📖 Estudiar Libro PDF (Notebook)</button>
-  `;
-
-  // Si ya había sido abierto antes, NO borrar el historial ni volver a leer el saludo desde el inicio
-  if (wasAlreadyGeneral && !forceReset) {
+  bachRenderedKey = key;
+  box.innerHTML = "";
+  if (thread.length === 0) {
+    appendBachMessage(welcomeHtml, false);
     return;
   }
-
-  if (!bachGeneralInitialized || forceReset) {
-    bachGeneralInitialized = true;
-    const box = document.getElementById("bachChatMessages");
-    box.innerHTML = "";
-    appendBachMessage(
-      `¡Guten Tag, mein lieber Kollege! Estás en mi <strong>Modo de Consulta General</strong>. Aquí puedes preguntarme de todo tipo de temas: <strong>teoría musical, análisis armónico, historia, técnica instrumental, búsqueda de videos/audios</strong> o pedirme que te explique <strong>cómo funciona cada modo de esta aplicación</strong>. También puedes abrir la pestaña <em>"Libro PDF"</em> para que estudiemos juntos un libro o tratado en PDF.`,
-      false // No hablar automáticamente al abrir el saludo inicial
-    );
+  for (const item of thread) {
+    if (item.role === "user") {
+      appendUserMessage(item.content, false);
+    } else {
+      appendBachMessage(item.html || formatBachMarkdownSafe(item.content), false);
+    }
   }
 }
 
-function askBachGeneral(topic) {
-  if (topic === "app-guide") {
-    appendUserMessage("Maestro Bach, explícame cómo funciona la aplicación y sus modos.");
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>🧭 Guía de la App por tu Kapellmeister:</strong><br>
-        ¡Ja, natürlich! Esta aplicación se organiza en <strong>3 flujos principales</strong>:<br>
-        1. <strong>Biblioteca</strong>: Importa tus PDFs reales con <em>"＋ Importar PDF"</em>, alterna entre vista <em>Folio</em> y <em>Lista</em>, usa el taller <em>✂</em> para editar y organizar páginas PDF, o toca mi rostro de 8 bits en cada partitura para hablar exclusivamente de esa obra.<br>
-        2. <strong>Estudio</strong>: Lee tu partitura en Hoja Parada, escribe con el lápiz óptico, usa <em>"✦ A Molde"</em> para volver limpio tu trazo y estampa sellos de digitación.<br>
-        3. <strong>Concierto</strong>: Lectura limpia al 100% con <em>Escucha Activa</em> y compatibilidad con pedal Bluetooth para cambio de página.`
-      );
-    }, 220);
-  } else if (topic === "harmony") {
-    appendUserMessage("Háblame sobre análisis armónico, contrapunto y conducción de voces.");
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>🎼 Teoría y Análisis Armónico:</strong><br>
-        ¡Ach, el contrapunto es el orden del cosmos! Cuando analices cualquier obra, identifica primero la línea del <strong>bajo estructural</strong> y las cadencias que definen la arquitectura tonal. En la guitarra clásica, escuchar las voces internas (como en una fuga o sarabanda) te revelará qué notas deben sostenerse y cuáles deben respirar. ¿Sobre qué acorde, cadencia o forma musical quieres profundizar, mein Freund?`
-      );
-    }, 220);
-  } else if (topic === "technique") {
-    appendUserMessage("Dame consejos generales de estudio, técnica y preparación para concierto.");
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>🎸 Sabiduría de Estudio y Técnica:</strong><br>
-        ¡Ja! Como decía a mis alumnos en Leipzig: estudia primero a un tempo donde tu mente gobierne cada dedo sin tensión. Separa las voces cantando la línea superior mientras tocas el bajo, y registra tus digitaciones definitivas en el <strong>Modo Estudio</strong> para que tu memoria muscular sea infalible en el escenario.`
-      );
-    }, 220);
+function clearCurrentBachConversation() {
+  const key = getCurrentBachThreadKey();
+  bachThreadMessages[key] = [];
+  bachRenderedKey = "";
+  if (bachContextMode === "work") openBachGptSpecificWorkMode(bachSelectedWorkId);
+  else if (bachContextMode === "coach") openBachGptCoachMode();
+  else if (bachContextMode === "notebook") openBachGptNotebookMode();
+  else openBachGptGeneralMode(true);
+}
+
+function clearAllBachConversations() {
+  bachThreadMessages = { general: [], coach: [], notebook: [] };
+  bachRenderedKey = "";
+  const box = document.getElementById("bachChatMessages");
+  if (box) box.innerHTML = "";
+  if (typeof showPilotBanner === "function") {
+    showPilotBanner("Historial de BachGPT borrado ✓");
   }
 }
 
-// ==========================================================================
-// MODO 2 DE BACHGPT: MODO OBRA PDF ESPECÍFICA (Al tocar el icono en una partitura)
-// Conversación 100% dirigida a esa obra: compositor, estilo, época, contexto, links
-// ==========================================================================
+// MODO 1: GENERAL + GUÍA DE CADENZA
+function openBachGptGeneralMode(forceReset = false) {
+  bachContextMode = "general";
+  toggleBachGptChat(true);
+  setActiveBachTabUi("general");
+
+  const profile = typeof window.getCadenzaMusicalProfile === "function" ? window.getCadenzaMusicalProfile() : null;
+  const instNote = profile?.instrument ? ` · ${profile.instrument}` : "";
+
+  document.getElementById("bachModeTag").textContent = "General";
+  document.getElementById("bachCurrentWorkLabel").textContent = `Teoría, historia, técnica y guía de Cadenza${instNote}`;
+  updateBachInputPlaceholder();
+
+  const quick = document.getElementById("bachQuickPrompts");
+  if (quick) {
+    quick.innerHTML = `
+      <button type="button" class="bach-chip" onclick="startCadenzaOnboardingTour(true)">✦ Guía visual de Cadenza</button>
+      <button type="button" class="bach-chip" onclick="sendPromptToBach('Explícame brevemente cómo sacar el máximo provecho a Cadenza (Biblioteca, Estudio, Concierto y atajos).')">Cómo usar la App</button>
+      <button type="button" class="bach-chip" onclick="sendPromptToBach('Dame una guía práctica de análisis armónico y conducción de voces aplicable a mi repertorio.')">Armonía y Teoría</button>
+      <button type="button" class="bach-chip" onclick="sendPromptToBach('Sugiere 3 principios fundamentales de estudio consciente para mejorar técnica y musicalidad.')">Técnica y Estudio</button>
+    `;
+  }
+
+  if (forceReset) {
+    bachThreadMessages.general = [];
+    bachRenderedKey = "";
+  }
+
+  const instGreeting = profile?.instrument
+    ? ` Veo en tu perfil que tu instrumento principal es <strong>${escapeBachHtml(profile.instrument)}</strong>, así que adaptaré mis explicaciones a tu práctica.`
+    : "";
+
+  renderBachThreadOrWelcome(
+    "general",
+    `<p class="bach-md-p">Bienvenido a <strong>BachGPT</strong>, tu asistente musical de conservatorio en Cadenza.${instGreeting}</p>
+     <p class="bach-md-p">Pregúntame sobre armonía, contrapunto, historia, repertorio, técnica o cualquier función de la aplicación — o cambia a <strong>Obra</strong>, <strong>Coach</strong> o <strong>Fuentes</strong>.</p>`
+  );
+}
+
+// MODO 2: OBRA EN ATRIL
 function openAiForWork(scoreId) {
   openBachGptSpecificWorkMode(scoreId);
 }
 
-function openBachGptSpecificWorkMode(scoreId, opts = {}) {
+function openBachGptSpecificWorkMode(scoreId) {
   const targetId = Number(scoreId) || (activeScore ? activeScore.id : 1);
-  const isSameWorkAlreadyLoaded =
-    bachContextMode === "work" && bachLastInitializedWorkId === targetId;
-
   bachContextMode = "work";
   bachSelectedWorkId = targetId;
   toggleBachGptChat(true);
-
-  document.getElementById("bctxGeneralBtn").classList.remove("active");
-  document.getElementById("bctxWorkBtn").classList.add("active");
-  document.getElementById("bctxNotebookBtn").classList.remove("active");
-
-  document.getElementById("bachWorkSelectRow").classList.remove("hidden");
-  document.getElementById("bachNotebookBar").classList.add("hidden");
-  document.getElementById("cadenzaAiLiveBanner")?.classList.remove("hidden");
-  syncCadenzaAiLiveBanner(targetId);
+  setActiveBachTabUi("work");
 
   populateBachWorkSelect();
   const sel = document.getElementById("bachWorkSelect");
   if (sel) sel.value = String(bachSelectedWorkId);
+  syncCadenzaAiLiveBanner(targetId);
 
   const work = scores.find((s) => s.id === bachSelectedWorkId) || scores[0];
-  const title = work.clean || work.title;
-  const shortComposer = (work.composer || "Compositor").split("(")[0].trim();
-  const isCurrentActive = Boolean(activeScore && activeScore.id === work.id);
-  const currentPage = isCurrentActive ? pageNum || 1 : 1;
+  const title = work ? work.clean || work.title : "Obra";
+  const shortComposer = ((work?.composer || "Compositor").split("(")[0]).trim();
+  const isCurrentActive = Boolean(activeScore && work && activeScore.id === work.id);
+  const coverOffset = work && typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(work.id) : 0;
+  const displayPage = isCurrentActive ? Math.max(1, (pageNum || 1) - coverOffset) : 1;
 
-  document.getElementById("bachModeTag").textContent = "OBRA ACTUAL";
-  document.getElementById("bachCurrentWorkLabel").textContent = `${title} — ${shortComposer} • Pág. ${currentPage}`;
+  document.getElementById("bachModeTag").textContent = "Obra";
+  document.getElementById("bachCurrentWorkLabel").textContent = `${title} — ${shortComposer} · Pág. ${displayPage}`;
+  updateBachInputPlaceholder();
 
-  const userInput = document.getElementById("bachUserInput");
-  if (userInput) {
-    userInput.placeholder = `Consulta sobre "${title}" (${shortComposer}, Pág. ${currentPage})...`;
-    if (opts.fromStudyViewer) {
-      const currentVal = userInput.value || "";
-      if (!currentVal.trim() || userInput.dataset.autoPreloaded === "1") {
-        userInput.value = `Sobre "${title}" de ${shortComposer} (Pág. ${currentPage}): `;
-        userInput.dataset.autoPreloaded = "1";
-      }
-      setTimeout(() => {
-        try {
-          userInput.focus();
-          const endPos = userInput.value.length;
-          userInput.setSelectionRange(endPos, endPos);
-        } catch (_) {}
-      }, 40);
-    }
-  }
-
-  document.getElementById("bachQuickPrompts").innerHTML = `
-    <button class="bach-chip" onclick="askBachTopic('history')">📜 Contexto Histórico y Época</button>
-    <button class="bach-chip" onclick="askBachTopic('theory')">🎼 Estilo y Análisis Armónico</button>
-    <button class="bach-chip" onclick="askBachTopic('performance')">🎸 Técnica e Interpretación</button>
-    <button class="bach-chip" onclick="askBachTopic('links')">▶ Videos, Audios y Versiones</button>
-  `;
-
-  // Si ya estaba cargada esta misma obra y solo reabrió la ventana, conservar el historial actualizando cabecera y página
-  if (isSameWorkAlreadyLoaded) {
-    return;
-  }
-
-  bachLastInitializedWorkId = targetId;
-  const box = document.getElementById("bachChatMessages");
-  box.innerHTML = "";
-
-  const linksHtml = (work.aiData?.links || [])
-    .map(
-      (lnk) =>
-        `<a href="${lnk.url}" target="_blank" rel="noopener noreferrer" class="bach-chat-link">${lnk.label} ↗</a>`
-    )
-    .join("");
-
-  appendBachMessage(
-    `¡Ja, mein lieber Kollege! Me has invocado en <strong>Modo Obra Actual</strong> sobre <strong>"${title}"</strong>.<br>
-    • <strong>Compositor:</strong> ${work.composer}<br>
-    • <strong>Página actual en visor:</strong> Pág. ${currentPage} de ${work.pageCount || 10}<br>
-    • <strong>Época y Estilo:</strong> Periodo ${work.period} (${work.group})<br>
-    • <strong>Contexto Histórico:</strong> ${work.aiData?.history || ""}<br><br>
-    Aquí tienes <strong>referencias externas, videos, audios y versiones de estudio</strong>:<div class="bach-links-stack">${linksHtml}</div>`
+  const linksHtml = buildExternalReferenceLinksHtml(work);
+  renderBachThreadOrWelcome(
+    `work:${targetId}`,
+    `<p class="bach-md-p">Contexto de atril listo sobre <strong>${escapeBachHtml(title)}</strong> de <em>${escapeBachHtml(work?.composer || shortComposer)}</em> (Pág. ${displayPage}).</p>
+     <p class="bach-md-p">Usa las acciones rápidas de arriba para análisis armónico, plan de ensayo o técnica, o pregúntame sobre cualquier pasaje.</p>
+     ${linksHtml}`
   );
 }
 
@@ -8300,103 +8562,96 @@ function syncCadenzaAiLiveBanner(scoreId) {
   const summaryEl = document.getElementById("cadenzaAiLiveSummary");
   if (!summaryEl) return;
   const work = scores.find((s) => s.id === Number(scoreId)) || activeScore || scores[0];
-  const isCurrentActive = activeScore && work && activeScore.id === work.id;
-  const p = isCurrentActive ? pageNum || 1 : 1;
-  const totalP = work?.pageCount || 10;
+  if (!work) return;
+  const isCurrentActive = Boolean(activeScore && activeScore.id === work.id);
+  const coverOffset = typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(work.id) : 0;
+  const p = isCurrentActive ? Math.max(1, (pageNum || 1) - coverOffset) : 1;
+  const totalP = Math.max(1, (work.pageCount || 10) - coverOffset);
   const bpmVal = typeof metroBpm === "number" ? metroBpm : 76;
+  const bookmarks = getWorkBookmarkList(work.id, coverOffset);
+  const starStr = bookmarks.includes(p) ? " · ★" : "";
   const passages = (typeof rehearsalPassagesByScore === "object" && rehearsalPassagesByScore[String(work.id)]) || [];
-  const statusStr = work?.studyStatus ? ` • ${work.studyStatus}` : "";
-  const passageStr = passages.length > 0 ? ` • ${passages.length} pasaje(s)` : "";
-  summaryEl.textContent = `Atril: Pág. ${p}/${totalP} • ♩ = ${bpmVal} BPM${statusStr}${passageStr}`;
+  const passageStr = passages.length > 0 ? ` · ${passages.length} pas.` : "";
+  summaryEl.textContent = `Pág. ${p}/${totalP}${starStr} · ♩=${bpmVal}${passageStr}`;
 }
 
 function runCadenzaAiQuickAction(actionKey) {
   const work = scores.find((s) => s.id === Number(bachSelectedWorkId)) || activeScore || scores[0];
+  if (!work) return;
   const title = work.clean || work.title;
-  const p = activeScore && activeScore.id === work.id ? pageNum || 1 : 1;
+  const coverOffset = typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(work.id) : 0;
+  const p = activeScore && activeScore.id === work.id ? Math.max(1, (pageNum || 1) - coverOffset) : 1;
   const bpmVal = typeof metroBpm === "number" ? metroBpm : 76;
-  const targetVal = typeof metroLadderTarget === "number" ? metroLadderTarget : bpmVal + 12;
 
   if (actionKey === "harmony") {
-    appendUserMessage(`Analiza la armonía, estructura y forma de "${title}" (Pág. ${p}).`);
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>🎼 Análisis Armónico y Formal — ${title} (Pág. ${p}):</strong><br>
-        ${work.aiData?.theory || "Esta sección articula la tensión tonal entre el centro principal y las modulaciones intermedias."}<br>
-        • <strong>Foco en Pág. ${p}:</strong> Identifica los puntos de cadencia y el movimiento del bajo antes de acelerar el tempo por encima de ♩ = ${bpmVal}.`
-      );
-    }, 200);
+    sendPromptToBach(`Analiza la armonía, estructura formal y dirección del fraseo de "${title}" (enfocándote en lo relevante para la página ${p}).`);
   } else if (actionKey === "studyplan") {
-    appendUserMessage(`Crea un plan de estudio para hoy en "${title}" partiendo de ${bpmVal} BPM.`);
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>📋 Plan de Estudio Contextual — ${title} (Pág. ${p}):</strong><br>
-        1. <strong>Lectura consciente (5 min):</strong> Toca la Pág. ${p} a <strong>${Math.max(40, bpmVal - 12)} BPM</strong> cuidando relajación y balance de voces.<br>
-        2. <strong>Escalera en Entrenador (10 min):</strong> Configura el Entrenador en modo <em>Escalera</em> de <strong>${bpmVal} → ${targetVal} BPM</strong> (+2 BPM cada 4 compases).<br>
-        3. <strong>Pulso interno (5 min):</strong> Activa <em>Compás Mudo</em> (3 compases sonando / 1 en silencio) para afianzar la memoria rítmica.`
-      );
-    }, 200);
+    sendPromptToBach(`Diseña un plan de ensayo práctico para hoy en "${title}" (Pág. ${p}), partiendo de mi tempo actual de ${bpmVal} BPM y mis pasajes guardados.`);
   } else if (actionKey === "fingering") {
-    appendUserMessage(`Dame recomendaciones de digitación y articulación para "${title}" (${work.group}).`);
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>🎸 Digitación y Articulación — ${title} (${work.group}):</strong><br>
-        ${work.aiData?.performance || "Prioriza digitaciones que mantengan la resonancia de las voces extremas y eviten saltos bruscos de posición en cambios de compás."}<br>
-        <em>Sugerencia:</em> Activa <strong>✎ Anotar → Sellos</strong> en la barra superior para estampar tus digitaciones definitivas sobre la Pág. ${p}.`
-      );
-    }, 200);
-  } else if (actionKey === "exercise") {
-    appendUserMessage(`Diseña un ejercicio técnico específico para dominar los pasajes de la Pág. ${p} en "${title}".`);
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>⚡ Ejercicio Técnico Aplicado — ${title} (Pág. ${p}):</strong><br>
-        • <strong>Variante rítmica con puntillo:</strong> En el panel <em>▶ Ensayar</em>, selecciona la subdivisión <strong>♩.♪ (Puntillo)</strong> a <strong>${Math.max(44, bpmVal - 8)} BPM</strong> y practica el pasaje invirtiendo el patrón largo-corto.<br>
-        • <strong>Registro:</strong> Pulsa <em>"＋ Guardar pasaje"</em> en el panel del Metrónomo para registrar la Pág. ${p} y medir tu evolución mañana.`
-      );
-    }, 200);
+    sendPromptToBach(`Dame recomendaciones de técnica, digitación y articulación adaptadas a mi instrumento para estudiar "${title}" (Pág. ${p}).`);
+  } else if (actionKey === "references") {
+    sendPromptToBach(`Explica el contexto histórico, criterios de interpretación estilística (HIP) y qué detalles escuchar en grabaciones de referencia de "${title}".`, {
+      includeRefLinks: true
+    });
   }
 }
 
-// ==========================================================================
-// MODO 3 DE BACHGPT: MODO NOTEBOOK DE TEORÍA (Tipo Gemini NotebookLM)
-// Exclusivo para libros de texto, tratados e historia en PDF
-// ==========================================================================
+// MODO 3: COACH DE ESTUDIO MUSICAL ("FITNESS PARA MÚSICOS")
+function openBachGptCoachMode() {
+  bachContextMode = "coach";
+  toggleBachGptChat(true);
+  setActiveBachTabUi("coach");
+  syncBachCoachSummaryUi();
+
+  document.getElementById("bachModeTag").textContent = "Coach";
+  document.getElementById("bachCurrentWorkLabel").textContent = "Rutinas, metas y seguimiento de estudio";
+  updateBachInputPlaceholder();
+
+  renderBachThreadOrWelcome(
+    "coach",
+    `<p class="bach-md-p">Bienvenido a tu <strong>Coach de Estudio Musical</strong>. Ajusta tus minutos diarios y tu meta arriba, y diseñaré rutinas concretas usando las obras, BPM y pasajes que trabajas en Cadenza.</p>
+     <p class="bach-md-p">También puedes contarme cómo sentiste tu ensayo de hoy para ajustar tus objetivos a corto y mediano plazo.</p>`
+  );
+}
+
+function runBachCoachAction(actionKey) {
+  const mins = bachCoachConfig.dailyMinutes || 45;
+  const goal = bachCoachConfig.goalTitle || "mejorar mi repertorio actual";
+  if (actionKey === "today") {
+    sendPromptToBach(`Diseña mi rutina de estudio exacta para hoy (${mins} minutos), repartida por bloques claros para avanzar hacia "${goal}".`);
+  } else if (actionKey === "weekly") {
+    sendPromptToBach(`Organiza un plan semanal de objetivos a corto y mediano plazo (${mins} min/día) integrando mi repertorio activo y pasajes difíciles.`);
+  } else if (actionKey === "evaluate") {
+    sendPromptToBach(`Hazme una breve evaluación guiada de 3 preguntas concretas sobre mi estudio reciente (tempo, limpieza técnica y memoria) para recalibrar mi siguiente rutina.`);
+  }
+}
+
+// MODO 4: FUENTES PDF (NOTEBOOK DE TEORÍA)
 function openBachGptNotebookMode() {
   bachContextMode = "notebook";
   toggleBachGptChat(true);
+  setActiveBachTabUi("notebook");
 
-  document.getElementById("bctxGeneralBtn").classList.remove("active");
-  document.getElementById("bctxWorkBtn").classList.remove("active");
-  document.getElementById("bctxNotebookBtn").classList.add("active");
+  document.getElementById("bachModeTag").textContent = "Fuentes";
+  document.getElementById("bachCurrentWorkLabel").textContent = activeTheoryBook.loaded
+    ? `${activeTheoryBook.title} (${activeTheoryBook.pages} págs.)`
+    : "Estudio de libros y tratados en PDF";
+  updateBachInputPlaceholder();
 
-  document.getElementById("bachWorkSelectRow").classList.add("hidden");
-  document.getElementById("bachNotebookBar").classList.remove("hidden");
-  document.getElementById("cadenzaAiLiveBanner")?.classList.add("hidden");
-
-  document.getElementById("bachModeTag").textContent = "NOTEBOOK TEORÍA";
-  document.getElementById("bachCurrentWorkLabel").textContent = "Estudio y Comprensión de Libros de Texto y Teoría";
-
-  document.getElementById("bachQuickPrompts").innerHTML = `
-    <button class="bach-chip" onclick="askBachNotebook('summary')">📑 Resumen Ejecutivo del Libro</button>
-    <button class="bach-chip" onclick="askBachNotebook('concepts')">🔑 Conceptos Teóricos Clave</button>
-    <button class="bach-chip" onclick="askBachNotebook('quiz')">❓ Guía de Estudio / Preguntas</button>
-    <button class="bach-chip" onclick="document.getElementById('theoryBookPdfInput').click()">＋ Cargar otro Libro PDF</button>
-  `;
-
-  const box = document.getElementById("bachChatMessages");
-  box.innerHTML = "";
-  appendBachMessage(
-    `¡Willkommen a mi <strong>Cuaderno de Estudio Teórico (estilo Gemini Notebook)</strong>! Esta sección es <strong>exclusiva para libros de texto, tratados de armonía, contrapunto o historia musical en PDF</strong>.<br><br>
-    Sube cualquier PDF de texto con el botón <em>"＋ Subir PDF de Texto/Teoría"</em> de aquí arriba: yo leeré sus páginas completas para hacerte resúmenes, explicarte capítulos complejos, responder dudas sobre el texto y ayudarte a estudiarlo.`
+  renderBachThreadOrWelcome(
+    "notebook",
+    `<p class="bach-md-p">En <strong>Fuentes PDF</strong> puedes cargar libros de texto, tratados de armonía, contrapunto o historia musical en PDF.</p>
+     <p class="bach-md-p">Extraeré su contenido por página para hacerte resúmenes, extraer conceptos clave, crear guías de repaso y responder preguntas citando el texto.</p>`
   );
 }
 
 async function handleTheoryBookUpload(files) {
   if (!files || files.length === 0) return;
   const file = files[0];
-  document.getElementById("nbLoadedBookName").textContent = `⏳ Analizando libro "${file.name}"...`;
+  const lbl = document.getElementById("nbLoadedBookName");
+  if (lbl) lbl.textContent = `Analizando "${file.name}"...`;
 
-  let extracted = "";
+  const pageChunks = [];
   let totalPages = 1;
 
   if (window.pdfjsLib) {
@@ -8404,80 +8659,66 @@ async function handleTheoryBookUpload(files) {
       const buf = await file.arrayBuffer();
       const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
       totalPages = pdf.numPages;
-      const maxPagesToRead = Math.min(totalPages, 15);
-      const chunks = [];
+      const maxPagesToRead = Math.min(totalPages, 40);
       for (let p = 1; p <= maxPagesToRead; p++) {
         const page = await pdf.getPage(p);
         const content = await page.getTextContent();
-        const pageText = content.items.map((it) => it.str).join(" ");
-        if (pageText.trim()) chunks.push(`[Pág. ${p}]: ${pageText.trim()}`);
+        const pageText = content.items.map((it) => it.str).join(" ").replace(/\s+/g, " ").trim();
+        if (pageText.length > 15) {
+          pageChunks.push({ page: p, text: pageText.slice(0, 1400) });
+        }
       }
-      extracted = chunks.join(" ");
+      if (typeof pdf.destroy === "function") await pdf.destroy();
     } catch (e) {
       console.warn("Error leyendo texto del libro PDF:", e);
     }
   }
 
+  const cleanTitle = file.name.replace(/\.pdf$/i, "");
   activeTheoryBook = {
     loaded: true,
-    title: file.name.replace(/\.pdf$/i, ""),
+    title: cleanTitle,
     pages: totalPages,
-    extractedText:
-      extracted.length > 40
-        ? extracted
-        : `Libro de teoría e investigación musical "${file.name}" (${totalPages} páginas). Contiene fundamentos teóricos, análisis formal, historia y práctica interpretativa.`
+    pageChunks,
+    extractedText: pageChunks.map((c) => `[Pág. ${c.page}]: ${c.text}`).join("\n\n")
   };
 
-  document.getElementById("nbLoadedBookName").textContent = `📖 Libro activo: ${activeTheoryBook.title} (${totalPages} págs.)`;
-  document.getElementById("theoryBookPdfInput").value = "";
+  if (lbl) lbl.textContent = `${cleanTitle} (${totalPages} págs. · ${pageChunks.length} con texto)`;
+  document.getElementById("bachCurrentWorkLabel").textContent = `${cleanTitle} (${totalPages} págs.)`;
+  const inp = document.getElementById("theoryBookPdfInput");
+  if (inp) inp.value = "";
+  updateBachInputPlaceholder();
 
-  const previewSnippet = activeTheoryBook.extractedText.slice(0, 320);
-  appendBachMessage(
-    `¡Wunderbar! He leído y analizado tu libro de teoría <strong>"${activeTheoryBook.title}"</strong> (${totalPages} páginas).<br>
-    <em>Extracto procesado:</em> "${previewSnippet}..."<br><br>
-    ¿Quieres que te prepare un <strong>resumen general</strong>, que desglosemos sus <strong>conceptos teóricos clave</strong> o me haces una pregunta específica sobre su contenido?`
-  );
+  const note =
+    pageChunks.length > 0
+      ? `He indexado <strong>${pageChunks.length} páginas con texto</strong> de <strong>"${escapeBachHtml(cleanTitle)}"</strong> (${totalPages} págs. en total). Ya puedes pedirme un resumen, conceptos clave o preguntar por cualquier tema del libro.`
+      : `Cargué <strong>"${escapeBachHtml(cleanTitle)}"</strong> (${totalPages} págs.), pero parece ser un PDF escaneado sin capa de texto seleccionable. Aún puedo ayudarte con el tema general del libro si me indicas el capítulo o concepto.`;
+
+  appendBachMessage(`<p class="bach-md-p">${note}</p>`, false);
 }
 
 function askBachNotebook(action) {
+  if (!activeTheoryBook.loaded) {
+    appendBachMessage(
+      `<p class="bach-md-p">Primero carga un libro o tratado en PDF con el botón <strong>＋ Subir PDF</strong> de arriba.</p>`,
+      false
+    );
+    return;
+  }
   const title = activeTheoryBook.title;
-  const snippet = activeTheoryBook.extractedText.slice(0, 420);
-
   if (action === "summary") {
-    appendUserMessage(`Hazme un resumen de estudio del libro "${title}".`);
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>📑 Resumen de Estudio (Notebook) — ${title}:</strong><br>
-        ¡Ja, mein Freund! Tras analizar el texto del documento, las ideas centrales son:<br>
-        • <strong>Síntesis del contenido:</strong> ${snippet}...<br>
-        • <strong>Aplicación práctica para el músico:</strong> Este tratado conecta la comprensión teórica de la estructura con la toma de decisiones interpretativas en el instrumento.`
-      );
-    }, 240);
+    sendPromptToBach(`Haz un resumen estructurado y claro de las ideas principales del libro "${title}", citando las páginas disponibles.`);
   } else if (action === "concepts") {
-    appendUserMessage(`¿Cuáles son los conceptos teóricos clave en "${title}"?`);
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>🔑 Conceptos Clave Extraídos de "${title}":</strong><br>
-        1. <strong>Arquitectura y Conducción Melódica:</strong> Relación entre tensión armónica y dirección del fraseo.<br>
-        2. <strong>Sintaxis y Articulación:</strong> Cómo agrupar los motivos según las reglas estilísticas del texto.<br>
-        3. <strong>Referencia textual directa:</strong> <em>"${activeTheoryBook.extractedText.slice(0, 220)}..."</em>`
-      );
-    }, 240);
+    sendPromptToBach(`Extrae y explica los conceptos teóricos y musicales más importantes presentes en "${title}".`);
   } else if (action === "quiz") {
-    appendUserMessage(`Prepárame preguntas de repaso para estudiar "${title}".`);
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>❓ Guía de Estudio y Repaso — ${title}:</strong><br>
-        ¡Excelente método pedagógico! Reflexiona sobre estas 3 preguntas basadas en tu PDF:<br>
-        1. ¿Cómo define el autor la relación entre la estructura armónica y el fraseo en este capítulo?<br>
-        2. ¿Qué principios del texto puedes aplicar directamente a la obra que estás estudiando hoy en tu atril?<br>
-        3. ¿Qué diferencias estilísticas señala el documento entre épocas?`
-      );
-    }, 240);
+    sendPromptToBach(`Crea 4 preguntas de estudio de nivel conservatorio basadas en "${title}" para autoevaluar mi comprensión.`);
   }
 }
 
-function appendUserMessage(text) {
+// ==========================================================================
+// MENSAJES, MOTOR DE IA EN LA NUBE Y RESPALDO LOCAL INTELIGENTE
+// ==========================================================================
+function appendUserMessage(text, recordInThread = true) {
   const box = document.getElementById("bachChatMessages");
   if (!box) return;
   const msg = document.createElement("div");
@@ -8485,9 +8726,12 @@ function appendUserMessage(text) {
   msg.textContent = text;
   box.appendChild(msg);
   box.scrollTop = box.scrollHeight;
+  if (recordInThread) {
+    getBachThreadArray(getCurrentBachThreadKey()).push({ role: "user", content: text });
+  }
 }
 
-function appendBachMessage(htmlContent, shouldSpeak = true) {
+function appendBachMessage(htmlContent, shouldSpeak = true, recordPlainText = null) {
   const box = document.getElementById("bachChatMessages");
   if (!box) return;
   const msgIdx = bachSpokenMessagesHistory.length;
@@ -8499,61 +8743,28 @@ function appendBachMessage(htmlContent, shouldSpeak = true) {
     <div class="bach-mini-8bit">${build8BitBachSvg(false)}</div>
     <div class="chat-bubble bach-bubble">
       <div class="bach-bubble-content">${htmlContent}</div>
-      <div class="bach-bubble-Controls">
-        <button class="bach-replay-btn" onclick="replaySpecificBachMessage(${msgIdx})" title="Reproducir o volver a escuchar esta respuesta">
-          🔊 Escuchar respuesta
+      <div class="bach-bubble-actions">
+        <button type="button" class="bach-mini-action" onclick="copyBachMessageText(${msgIdx}, this)" title="Copiar respuesta" aria-label="Copiar respuesta">
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button type="button" class="bach-mini-action" onclick="replaySpecificBachMessage(${msgIdx})" title="Escuchar respuesta" aria-label="Escuchar respuesta">
+          <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
         </button>
       </div>
     </div>
   `;
   box.appendChild(wrap);
   box.scrollTop = box.scrollHeight;
-  if (shouldSpeak && bachVoiceEnabled) {
-    speakAsBachGpt(htmlContent);
+
+  if (recordPlainText !== null) {
+    getBachThreadArray(getCurrentBachThreadKey()).push({
+      role: "assistant",
+      content: recordPlainText,
+      html: htmlContent
+    });
   }
-}
-
-function askBachTopic(topic) {
-  const work = scores.find((s) => s.id === Number(bachSelectedWorkId)) || scores[0];
-  const title = work.clean || work.title;
-
-  if (topic === "history") {
-    appendUserMessage(`Maestro Bach, cuéntame la historia y época de "${title}".`);
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>📜 Contexto Histórico y Época (${title}):</strong><br>¡Ja, escucha bien, mein Freund! ${work.aiData.history}<br><small style="opacity:0.75">Periodo: ${work.period} • Compositor: ${work.composer}</small>`
-      );
-    }, 220);
-  } else if (topic === "theory") {
-    appendUserMessage(`¿Cuál es el estilo y análisis armónico de "${title}"?`);
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>🎼 Estilo, Forma y Análisis Armónico (${title}):</strong><br>¡Ach, la arquitectura de esta obra es fascinante! ${work.aiData.theory}<br><small style="opacity:0.75">Dotación: ${work.group} • Extensión: ${work.pages}</small>`
-      );
-    }, 220);
-  } else if (topic === "performance") {
-    appendUserMessage(`¿Qué consejos técnicos y de digitación me das para "${title}"?`);
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>🎸 Técnica e Interpretación (${title}):</strong><br>En el atril, mein Kollege: ${work.aiData.performance}<br>
-        <button class="bach-inline-btn" onclick="openScoreById(${work.id}, 'study'); toggleBachGptChat(false);">
-          ✎ Abrir "${title}" en Modo Estudio para anotar
-        </button>`
-      );
-    }, 220);
-  } else if (topic === "links") {
-    appendUserMessage(`Muéstrame videos, audios y versiones de "${title}".`);
-    const linksHtml = work.aiData.links
-      .map(
-        (lnk) =>
-          `<a href="${lnk.url}" target="_blank" rel="noopener noreferrer" class="bach-chat-link">${lnk.label} ↗</a>`
-      )
-      .join("");
-    setTimeout(() => {
-      appendBachMessage(
-        `<strong>▶ Videos, Audios de Referencia y Versiones (${title}):</strong><br>¡Ja, wunderbar! Aquí tienes enlaces externos directos a distintas interpretaciones y ediciones de <em>${title}</em>:<div class="bach-links-stack">${linksHtml}</div>`
-      );
-    }, 220);
+  if (shouldSpeak && bachVoiceEnabled) {
+    speakAsBachGpt(htmlContent, false);
   }
 }
 
@@ -8564,85 +8775,277 @@ function appendBachLoadingBubble() {
   wrap.className = "bach-msg-row";
   wrap.innerHTML = `
     <div class="bach-mini-8bit">${build8BitBachSvg(true)}</div>
-    <div class="chat-bubble bach-bubble" style="opacity:0.75"><em>🎼 Consultando en Leipzig...</em></div>
+    <div class="chat-bubble bach-bubble bach-loading-bubble"><em>Analizando en tu atril...</em></div>
   `;
   box.appendChild(wrap);
   box.scrollTop = box.scrollHeight;
   return wrap;
 }
 
+function buildLocalFallbackReplyHtml(text, reasonCode, extraLinksHtml = "") {
+  const profile = typeof window.getCadenzaMusicalProfile === "function" ? window.getCadenzaMusicalProfile() : {};
+  const inst = profile.instrument || "tu instrumento";
+  let notice = "";
+  if (reasonCode === "AUTH_REQUIRED") {
+    notice = `<div class="bach-local-notice">Modo local · <button type="button" class="bach-inline-link" onclick="openCadenzaAuthModal('login')">Inicia sesión</button> para activar IA en la nube.</div>`;
+  } else if (reasonCode === "OFFLINE" || reasonCode === "NETWORK_ERROR") {
+    notice = `<div class="bach-local-notice">Sin conexión · Respuesta generada en modo local.</div>`;
+  } else if (reasonCode === "DAILY_QUOTA_EXCEEDED" || reasonCode === "RATE_LIMITED") {
+    notice = `<div class="bach-local-notice">Límite temporal alcanzado · Modo local activo.</div>`;
+  } else if (reasonCode === "AI_NOT_CONFIGURED") {
+    notice = `<div class="bach-local-notice">IA en la nube pendiente de llave en Supabase · Modo local activo.</div>`;
+  }
+
+  if (bachContextMode === "notebook") {
+    const snippet = selectRelevantBookExcerpts(text, 420);
+    return `${notice}<p class="bach-md-p"><strong>Extracto relevante de "${escapeBachHtml(activeTheoryBook.title || "tu documento")}":</strong></p>
+      <p class="bach-md-p">${escapeBachHtml(snippet || "Sube un libro PDF con texto seleccionable para consultar fragmentos directos.")}</p>`;
+  }
+
+  if (bachContextMode === "coach") {
+    const mins = bachCoachConfig.dailyMinutes || 45;
+    const b1 = Math.max(5, Math.round(mins * 0.2));
+    const b2 = Math.max(10, Math.round(mins * 0.45));
+    const b3 = Math.max(5, mins - b1 - b2);
+    return `${notice}<p class="bach-md-p"><strong>Rutina sugerida (${mins} min · ${escapeBachHtml(inst)}):</strong></p>
+      <ul class="bach-md-list">
+        <li><strong>${b1} min — Calentamiento consciente:</strong> sonido, postura y pulso estable a tempo cómodo.</li>
+        <li><strong>${b2} min — Pasajes difíciles:</strong> trabaja por fragmentos cortos en escalera de BPM (+2 BPM cada 4 repeticiones limpias).</li>
+        <li><strong>${b3} min — Pasada musical:</strong> enlaza la sección completa cuidando respiración y fraseo.</li>
+      </ul>`;
+  }
+
+  if (bachContextMode === "work") {
+    const work = scores.find((s) => s.id === Number(bachSelectedWorkId)) || activeScore || scores[0];
+    const title = work ? work.clean || work.title : "tu obra";
+    const coverOffset = work && typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(work.id) : 0;
+    const p = activeScore && work && activeScore.id === work.id ? Math.max(1, (pageNum || 1) - coverOffset) : 1;
+    const bpmVal = typeof metroBpm === "number" ? metroBpm : 76;
+    const theory = work?.aiData?.theory || "Observa la línea del bajo, las cadencias principales y el balance entre melodía y acompañamiento.";
+    const perf = work?.aiData?.performance || `Estudia la Pág. ${p} a ${Math.max(40, bpmVal - 10)} BPM cuidando relajación y articulación en ${inst}.`;
+    return `${notice}<p class="bach-md-p"><strong>${escapeBachHtml(title)}</strong> (Pág. ${p} · ♩=${bpmVal}):</p>
+      <p class="bach-md-p">${escapeBachHtml(theory)}</p>
+      <p class="bach-md-p">${escapeBachHtml(perf)}</p>${extraLinksHtml}`;
+  }
+
+  const lower = text.toLowerCase();
+  if (lower.includes("app") || lower.includes("cadenza") || lower.includes("funciona") || lower.includes("atajo")) {
+    return `${notice}<p class="bach-md-p"><strong>Guía rápida de Cadenza:</strong></p>
+      <ul class="bach-md-list">
+        <li><strong>Biblioteca:</strong> importa PDFs o carpetas (+), filtra por compositor/periodo/dotación, organiza Programas y edita hojas en el Taller PDF (✂).</li>
+        <li><strong>Modo Estudio:</strong> elige entre 5 tonos de papel PDF, anota con lápiz óptico, usa sellos, marcadores ★, metrónomo con escalera y Anotaciones en vivo.</li>
+        <li><strong>Modo Concierto:</strong> lectura 100% limpia compatible con pedal Bluetooth.</li>
+      </ul>`;
+  }
+
+  return `${notice}<p class="bach-md-p">Sobre <strong>"${escapeBachHtml(text)}"</strong> en ${escapeBachHtml(inst)}: analiza primero la estructura tonal y el pulso interno antes de aumentar la velocidad, manteniendo la claridad de voces y una articulación coherente con el estilo de la obra.</p>`;
+}
+
+async function sendPromptToBach(text, opts = {}) {
+  const clean = String(text || "").trim();
+  if (!clean) return;
+  appendUserMessage(clean, true);
+
+  if (bachContextMode === "coach" && !opts.skipCoachEvalSave) {
+    bachCoachConfig.recentEvaluation = clean.slice(0, 380);
+    try { localStorage.setItem(BACH_COACH_STORAGE_KEY, JSON.stringify(bachCoachConfig)); } catch (_) {}
+  }
+
+  const loadingEl = appendBachLoadingBubble();
+  const sendBtn = document.getElementById("bachSendBtn");
+  if (sendBtn) sendBtn.disabled = true;
+
+  if (bachChatAbortController) {
+    try { bachChatAbortController.abort(); } catch (_) {}
+  }
+  bachChatAbortController = new AbortController();
+
+  const work = bachContextMode === "work"
+    ? scores.find((s) => s.id === Number(bachSelectedWorkId)) || activeScore || scores[0]
+    : null;
+  const extraLinksHtml = opts.includeRefLinks && work ? buildExternalReferenceLinksHtml(work) : "";
+
+  try {
+    const payload = await buildBachContextPayload(clean);
+    // Quitar el último mensaje de history porque ya va en payload.message
+    if (Array.isArray(payload.history) && payload.history.length > 0) {
+      payload.history = payload.history.slice(0, -1);
+    }
+
+    let cloudRes = null;
+    if (typeof window.invokeBachGptCloud === "function") {
+      cloudRes = await window.invokeBachGptCloud(payload, {
+        signal: bachChatAbortController.signal,
+        timeoutMs: 22000
+      });
+    }
+
+    if (loadingEl) loadingEl.remove();
+
+    if (cloudRes && cloudRes.code === "ABORTED") {
+      return;
+    }
+
+    if (cloudRes && cloudRes.ok && cloudRes.reply) {
+      updateBachCloudStatusIndicators({
+        ok: true,
+        configured: true,
+        provider: cloudRes.provider,
+        quota: cloudRes.quota
+      });
+      const formatted = formatBachMarkdownSafe(cloudRes.reply);
+      appendBachMessage(`${formatted}${extraLinksHtml}`, true, cloudRes.reply);
+      return;
+    }
+
+    // Fallback local transparente
+    if (cloudRes) {
+      updateBachCloudStatusIndicators(cloudRes);
+    }
+    const fallbackHtml = buildLocalFallbackReplyHtml(clean, cloudRes?.code || "OFFLINE", extraLinksHtml);
+    appendBachMessage(fallbackHtml, true, cleanHtmlForTtsReading(fallbackHtml));
+  } catch (_) {
+    if (loadingEl) loadingEl.remove();
+    const fallbackHtml = buildLocalFallbackReplyHtml(clean, "NETWORK_ERROR", extraLinksHtml);
+    appendBachMessage(fallbackHtml, true, cleanHtmlForTtsReading(fallbackHtml));
+  } finally {
+    bachChatAbortController = null;
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
+
 async function sendUserMessageToBach() {
   const input = document.getElementById("bachUserInput");
+  if (!input) return;
   const text = (input.value || "").trim();
   if (!text) return;
   input.value = "";
-  delete input.dataset.autoPreloaded;
-  appendUserMessage(text);
+  await sendPromptToBach(text);
+}
 
-  const loadingEl = appendBachLoadingBubble();
+// ==========================================================================
+// GUÍA VISUAL INTERACTIVA DE PRIMERA VEZ (TOUR DE CADENZA — 5 PASOS)
+// ==========================================================================
+const CADENZA_ONBOARDING_STEPS = [
+  {
+    icon: "✦",
+    title: "Bienvenido a Cadenza",
+    desc: "Tu atril digital editorial diseñado para estudiar, anotar y tocar en concierto desde computadora, tablet o teléfono.",
+    selector: ".app-brand"
+  },
+  {
+    icon: "＋",
+    title: "Importa tus partituras PDF",
+    desc: "Toca el botón (+) para agregar partituras individuales, carpetas completas o crear hojas pautadas. También puedes editar páginas en el Taller PDF (✂).",
+    selector: "#floatingImportFab"
+  },
+  {
+    icon: "✎",
+    title: "Modo Estudio y Atril vivo",
+    desc: "Abre cualquier obra para leer con 5 tonos de papel PDF, anotar con lápiz óptico, guardar pasajes difíciles en el Metrónomo y marcar páginas con estrella (★).",
+    selector: ".bottom-mode-capsule"
+  },
+  {
+    icon: "⚙",
+    title: "Tu perfil musical y 4 paletas",
+    desc: "En Configuración elige tu paleta editorial (claro u oscuro), tu tono de papel PDF y tu instrumento principal para que Cadenza y BachGPT se adapten a ti.",
+    selector: "#btnSettingsDrawer"
+  },
+  {
+    icon: "♫",
+    title: "BachGPT: tu asistente de conservatorio",
+    desc: "Consulta armonía y forma sobre tu obra abierta, diseña rutinas diarias con el Coach de Estudio, estudia libros PDF y activa la voz neuronal cuando quieras.",
+    selector: "#bachGptFab"
+  }
+];
 
-  const lower = text.toLowerCase();
+let cadenzaTourIndex = 0;
 
-  // Preparar contexto para Gemini 2.5 Flash según el modo activo de BachGPT
-  let ctxInstruction = "";
-  let extraLinksHtml = "";
+function clearCadenzaTourHighlight() {
+  document.querySelectorAll(".cadenza-tour-spotlight").forEach((el) => {
+    el.classList.remove("cadenza-tour-spotlight");
+  });
+}
 
-  if (bachContextMode === "notebook") {
-    ctxInstruction =
-      `Estás en el Modo Notebook de Teoría Musical (como Gemini NotebookLM), exclusivo para analizar libros de texto y tratados en PDF. ` +
-      `El usuario está estudiando el libro "${activeTheoryBook.title}" (${activeTheoryBook.pages} páginas). ` +
-      `Contenido extraído del PDF del usuario: "${activeTheoryBook.extractedText.slice(0, 3500)}". ` +
-      `Responde basándote en ese libro y en la teoría musical académica.`;
-  } else if (bachContextMode === "work") {
-    const work = scores.find((s) => s.id === Number(bachSelectedWorkId)) || scores[0];
-    const title = work.clean || work.title;
-    const activeP = activeScore && activeScore.id === work.id ? pageNum || 1 : 1;
-    const passages = (typeof rehearsalPassagesByScore === "object" && rehearsalPassagesByScore[String(work.id)]) || [];
-    ctxInstruction =
-      `Estás en Cadenza AI (personalidad Maestro BachGPT), enfocado en la obra "${title}" del compositor ${work.composer} (Periodo ${work.period}, dotación: ${work.group}). ` +
-      `Contexto vivo del atril del músico: Página actual ${activeP} de ${work.pageCount || 10}, tempo de estudio actual ♩ = ${metroBpm} BPM, estado de estudio: "${work.studyStatus || "En estudio"}", pasajes difíciles guardados: ${passages.length}. ` +
-      `Datos de referencia de esta partitura: Historia: ${work.aiData.history} | Teoría: ${work.aiData.theory} | Interpretación: ${work.aiData.performance}.`;
-    const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(work.composer.split("(")[0] + " " + title + " " + text)}`;
-    extraLinksHtml = `<div class="bach-links-stack"><a href="${searchUrl}" target="_blank" rel="noopener noreferrer" class="bach-chat-link">▶ Buscar "${text}" sobre ${title} en YouTube ↗</a></div>`;
-  } else {
-    ctxInstruction =
-      `Estás en el Modo de Consulta General en la pantalla principal de la app 'Cadenza'. ` +
-      `Puedes responder consultas abiertas de teoría musical, armonía, contrapunto, historia, técnica de guitarra clásica u otros instrumentos, o explicar cómo funciona la aplicación 'Cadenza' (Biblioteca con Editor de PDF, Modo Estudio con anotaciones y sellos, y Modo Concierto con lectura limpia y pedal Bluetooth).`;
-    const ytQuery = encodeURIComponent(text + " classical music guitar");
-    extraLinksHtml = `<div class="bach-links-stack"><a href="https://www.youtube.com/results?search_query=${ytQuery}" target="_blank" rel="noopener noreferrer" class="bach-chat-link">▶ Ver referencias en YouTube sobre "${text}" ↗</a></div>`;
+function renderCadenzaTourStep() {
+  const step = CADENZA_ONBOARDING_STEPS[cadenzaTourIndex];
+  if (!step) return;
+  clearCadenzaTourHighlight();
+
+  const stepLbl = document.getElementById("cadenzaTourStepLbl");
+  const iconEl = document.getElementById("cadenzaTourIcon");
+  const titleEl = document.getElementById("cadenzaTourTitle");
+  const descEl = document.getElementById("cadenzaTourDesc");
+  const dotsEl = document.getElementById("cadenzaTourDots");
+  const prevBtn = document.getElementById("cadenzaTourPrevBtn");
+  const nextBtn = document.getElementById("cadenzaTourNextBtn");
+
+  if (stepLbl) stepLbl.textContent = `Paso ${cadenzaTourIndex + 1} de ${CADENZA_ONBOARDING_STEPS.length}`;
+  if (iconEl) iconEl.textContent = step.icon;
+  if (titleEl) titleEl.textContent = step.title;
+  if (descEl) descEl.textContent = step.desc;
+  if (dotsEl) {
+    dotsEl.innerHTML = CADENZA_ONBOARDING_STEPS.map(
+      (_, i) => `<span class="cadenza-tour-dot ${i === cadenzaTourIndex ? "active" : ""}"></span>`
+    ).join("");
+  }
+  if (prevBtn) prevBtn.disabled = cadenzaTourIndex === 0;
+  if (nextBtn) {
+    nextBtn.textContent =
+      cadenzaTourIndex === CADENZA_ONBOARDING_STEPS.length - 1 ? "Empezar a estudiar ✓" : "Siguiente →";
   }
 
-  // Consultar a Gemini 3.5 Flash Lite en vivo (~1.8s)
-  const aiResponse = await askRealGeminiBachBrain(text, ctxInstruction);
-  if (loadingEl) loadingEl.remove();
-  if (aiResponse) {
-    const formatted = aiResponse
-      .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
-      .replace(/\*(.*?)\*/g, "<em>$1</em>")
-      .replace(/\n/g, "<br>");
-    appendBachMessage(`${formatted}${extraLinksHtml}`);
+  if (step.selector) {
+    const target = document.querySelector(step.selector);
+    if (target) target.classList.add("cadenza-tour-spotlight");
+  }
+}
+
+function startCadenzaOnboardingTour(manualTrigger = false) {
+  if (!manualTrigger) {
+    try {
+      if (localStorage.getItem(CADENZA_TOUR_DONE_KEY) === "1") return;
+    } catch (_) {}
+  }
+  toggleBachGptChat(false);
+  cadenzaTourIndex = 0;
+  const overlay = document.getElementById("cadenzaOnboardingOverlay");
+  if (!overlay) return;
+  overlay.classList.remove("hidden");
+  renderCadenzaTourStep();
+}
+
+function stepCadenzaOnboardingTour(delta) {
+  const next = cadenzaTourIndex + delta;
+  if (next < 0) return;
+  if (next >= CADENZA_ONBOARDING_STEPS.length) {
+    closeCadenzaOnboardingTour(true);
     return;
   }
+  cadenzaTourIndex = next;
+  renderCadenzaTourStep();
+}
 
-  // Fallback local si no hay conexión
-  if (loadingEl) loadingEl.remove();
-  if (bachContextMode === "notebook") {
-    appendBachMessage(
-      `<strong>📖 Análisis en tu Libro "${activeTheoryBook.title}":</strong><br>
-      Respecto a tu consulta <em>"${text}"</em>, basándome en el texto estudiado (<em>"${activeTheoryBook.extractedText.slice(0, 240)}..."</em>), este concepto es fundamental para comprender la estructura y la praxis musical.`
-    );
-  } else if (bachContextMode === "general") {
-    if (lower.includes("app") || lower.includes("funciona") || lower.includes("modo")) {
-      askBachGeneral("app-guide");
-    } else {
-      appendBachMessage(`¡Ja, excelente consulta general, mein Freund! Sobre <strong>"${text}"</strong>: recuerda siempre vincular el análisis estructural con la calidad del sonido y la claridad polifónica.${extraLinksHtml}`);
-    }
-  } else {
-    const work = scores.find((s) => s.id === Number(bachSelectedWorkId)) || scores[0];
-    const title = work.clean || work.title;
-    const activeP = activeScore && activeScore.id === work.id ? pageNum || 1 : 1;
-    appendBachMessage(`Hablando específicamente de tu partitura <strong>${title}</strong> de <em>${work.composer}</em> (Pág. ${activeP}): ${work.aiData.performance}${extraLinksHtml}`);
+function closeCadenzaOnboardingTour(markDone = true) {
+  clearCadenzaTourHighlight();
+  document.getElementById("cadenzaOnboardingOverlay")?.classList.add("hidden");
+  if (markDone) {
+    try { localStorage.setItem(CADENZA_TOUR_DONE_KEY, "1"); } catch (_) {}
   }
+}
+
+function scheduleFirstTimeOnboardingIfNeeded() {
+  try {
+    if (localStorage.getItem(CADENZA_TOUR_DONE_KEY) === "1") return;
+  } catch (_) {
+    return;
+  }
+  setTimeout(() => {
+    const anyModalOpen =
+      !document.getElementById("settingsDrawer")?.classList.contains("hidden") ||
+      !document.getElementById("cadenzaAuthBackdrop")?.classList.contains("hidden");
+    if (!anyModalOpen) startCadenzaOnboardingTour(false);
+  }, 1400);
 }
 
 async function extractRealPdfTextAndMeta(pdfBytes) {
@@ -8683,50 +9086,19 @@ async function extractRealPdfTextAndMeta(pdfBytes) {
   }
 }
 
-async function normalizePdfMetadataWithGemini(rawName, pdfMeta, thumbDataUrl) {
-  const apiKey = typeof getGeminiApiKey === "function" ? getGeminiApiKey() : "";
-  if (!apiKey) return null;
-
-  const prompt = `Eres un archivista de partituras musicales clásicas. Normaliza los metadatos de este archivo PDF real observando su portada/página 1 (imagen adjunta si está disponible), su texto y su nombre original.
-Nombre de archivo original: "${rawName}"
-Metadatos PDF Title: "${pdfMeta.infoTitle}" | Author: "${pdfMeta.infoAuthor}"
-Texto extraído de la página 1: "${pdfMeta.page1Text}"
-
-Responde ÚNICAMENTE con un JSON válido (sin markdown ni texto extra) con estas 4 claves:
-{
-  "title": "Título limpio y formal de la obra (sin .pdf, sin códigos IMSLP, sin guiones bajos)",
-  "composer": "Nombre completo del compositor (si se conoce, ej. J. S. Bach (1685–1750))",
-  "period": "uno de: Renacimiento | Barroco | Clasicismo | Romanticismo | Siglo XX",
-  "group": "uno de: Guitarra Sola | Dúo / Cámara | Guitarra y Orquesta | Otro Instrumento"
-}`;
-
-  const parts = [{ text: prompt }];
-  if (thumbDataUrl && thumbDataUrl.startsWith("data:image/")) {
-    const base64Data = thumbDataUrl.split(",")[1];
-    if (base64Data) {
-      parts.push({ inlineData: { mimeType: "image/jpeg", data: base64Data } });
-    }
-  }
-
+async function normalizePdfMetadataWithGemini(rawName, pdfMeta, _thumbDataUrl) {
+  if (typeof window.normalizePdfMetadataCloud !== "function") return null;
+  if (typeof window.isCadenzaCloudSignedIn !== "function" || !window.isCadenzaCloudSignedIn()) return null;
   try {
-    const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts }],
-          generationConfig: { temperature: 0.15, maxOutputTokens: 250 }
-        })
-      }
-    );
-    if (!resp.ok) return null;
-    const data = await resp.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return null;
-    const parsed = JSON.parse(jsonMatch[0]);
-    if (parsed && parsed.title) return parsed;
+    const res = await window.normalizePdfMetadataCloud({
+      rawName: rawName || "",
+      infoTitle: pdfMeta?.infoTitle || "",
+      infoAuthor: pdfMeta?.infoAuthor || "",
+      page1Text: pdfMeta?.page1Text || ""
+    });
+    if (res && res.ok && res.metadata && res.metadata.title) {
+      return res.metadata;
+    }
     return null;
   } catch (_) {
     return null;
@@ -13224,7 +13596,7 @@ function hasOpenPerformerOverlay() {
     "brushPopover",
     "stampPopover",
     "settingsDrawer",
-    "bachChatWindow"
+    "bachGptWindow"
   ];
   return ids.some((id) => {
     if (id === "performerListenPopover" && typeof refYtActive !== "undefined" && refYtActive) {

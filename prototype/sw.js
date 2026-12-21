@@ -1,6 +1,6 @@
-// Cadenza Service Worker V201 — Fullscreen WebAPK + +15% PNG icons + Network-First 2.8s timeout
-const CACHE_NAME = "cadenza-runtime-v201";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=201"];
+// Cadenza Service Worker V202 — Bloque 3 BachGPT Editorial + Fullscreen WebAPK + Network-First 2.8s timeout
+const CACHE_NAME = "cadenza-runtime-v202";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=202"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

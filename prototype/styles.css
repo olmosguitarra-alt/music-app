@@ -20987,12 +20987,8 @@ body.mode-library-active #bachGptFab.bachgpt-fab {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.18s ease !important;
 }
 
-body.palette-luthier.mode-library-active #floatingImportFab.floating-import-fab,
-body.palette-henle.mode-library-active #floatingImportFab.floating-import-fab,
-body.palette-velvet.mode-library-active #floatingImportFab.floating-import-fab,
-body.palette-luthier.mode-library-active #bachGptFab.bachgpt-fab,
-body.palette-henle.mode-library-active #bachGptFab.bachgpt-fab,
-body.palette-velvet.mode-library-active #bachGptFab.bachgpt-fab {
+body.theme-dark.mode-library-active #floatingImportFab.floating-import-fab,
+body.theme-dark.mode-library-active #bachGptFab.bachgpt-fab {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
     0 18px 38px rgba(0, 0, 0, 0.52),
@@ -24562,4 +24558,638 @@ body .lib-unified-row .view-toggle-pill.view-toggle-single .vt-single-btn:hover 
   background: var(--accent) !important;
   color: var(--accent-ink) !important;
   border-color: var(--accent) !important;
+}
+
+/* ==========================================================================
+   BLOQUE 3 — BACHGPT EDITORIAL (4 PALETAS · CLARO/OSCURO · ATRIL · TOUR)
+   100% tokens semánticos · Cero colores hardcodeados · Desktop / Tablet / Móvil
+   ========================================================================== */
+.bachgpt-chat-window {
+  width: 392px;
+  height: min(560px, calc(100dvh - 128px));
+  max-height: calc(100dvh - 128px);
+  background: var(--drawer-surface, var(--glass-bg));
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+  border-radius: 20px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.24);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+body.theme-dark .bachgpt-chat-window {
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+}
+
+.bach-chat-header {
+  background: var(--control-surface);
+  border-bottom: 1px solid var(--drawer-card-border, var(--glass-border));
+  padding: 11px 12px;
+  gap: 10px;
+}
+
+.bach-8bit-icon,
+.bach-avatar-badge,
+.bach-mini-8bit {
+  background: var(--control-surface);
+  border: 1px solid var(--control-border, var(--glass-border));
+}
+
+.bach-name-row {
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.bach-name-row strong {
+  font-family: "Cormorant Garamond", "EB Garamond", Georgia, serif;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+}
+
+.bach-8bit-tag {
+  font-family: "Inter", sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.bach-cloud-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--control-surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--control-border, var(--glass-border));
+  white-space: nowrap;
+}
+
+.bach-cloud-pill.is-connected {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.bach-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.bach-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.bach-icon-btn .v-ico {
+  width: 15px;
+  height: 15px;
+}
+
+.bach-icon-btn:hover {
+  background: var(--control-surface);
+  color: var(--text-primary);
+  border-color: var(--control-border, var(--glass-border));
+}
+
+.bach-icon-btn.bach-voice-toggle.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+
+/* Selector limpio de 4 pestañas */
+.bach-context-switcher {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 6px 10px;
+  background: transparent;
+  border-bottom: 1px solid var(--drawer-card-border, var(--glass-border));
+}
+
+.bctx-tab {
+  color: var(--text-secondary);
+  padding: 6px 4px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.bctx-tab:hover:not(.active) {
+  background: var(--control-surface);
+  color: var(--text-primary);
+}
+
+.bctx-tab.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+/* Sub-barras compactas: Obra, Coach y Fuentes */
+.cadenza-ai-live-banner,
+.bach-coach-bar,
+.bach-notebook-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 11px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--drawer-surface, var(--bg-canvas)));
+  border-bottom: 1px solid var(--drawer-card-border, var(--glass-border));
+}
+
+.cai-work-top-row,
+.bach-coach-head,
+.nb-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cai-work-select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  background: var(--card-bg);
+  border: 1px solid var(--control-border, var(--glass-border));
+  color: var(--text-primary);
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  outline: none;
+}
+
+.cai-live-badge,
+.bach-coach-summary {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bach-coach-edit-btn {
+  background: var(--card-bg);
+  border: 1px solid var(--control-border, var(--glass-border));
+  color: var(--text-primary);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bach-coach-edit-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.bach-coach-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: var(--card-bg);
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+}
+
+.bach-coach-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.bach-coach-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bach-coach-field span {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.bach-coach-field select,
+.bach-coach-field input {
+  width: 100%;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--control-border, var(--glass-border));
+  background: var(--drawer-surface, var(--bg-canvas));
+  color: var(--text-primary);
+  font-size: 11.5px;
+  outline: none;
+}
+
+.nb-top-row .nb-upload-btn {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.cai-actions-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 5px;
+  scrollbar-width: none;
+}
+
+.cai-actions-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.cai-action-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--control-border, var(--glass-border));
+  background: var(--card-bg);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cai-action-pill:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+/* Burbujas editoriales y Markdown limpio */
+.bach-chat-messages {
+  padding: 12px;
+  gap: 10px;
+}
+
+.chat-bubble {
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  max-width: 88%;
+}
+
+.bach-bubble {
+  background: var(--card-bg);
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+  color: var(--text-primary);
+}
+
+.bach-loading-bubble {
+  opacity: 0.78;
+  color: var(--text-secondary);
+}
+
+.bach-md-p {
+  margin: 0 0 7px 0;
+}
+
+.bach-md-p:last-child {
+  margin-bottom: 0;
+}
+
+.bach-md-heading {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--accent);
+  margin: 8px 0 4px 0;
+}
+
+.bach-md-heading:first-child {
+  margin-top: 0;
+}
+
+.bach-md-list {
+  margin: 4px 0 7px 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bach-md-list.bach-md-num {
+  list-style: none;
+  padding-left: 2px;
+}
+
+.bach-bubble code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  background: var(--control-surface);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.bach-local-notice {
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--control-surface);
+  border: 1px solid var(--control-border, var(--glass-border));
+  border-radius: 8px;
+  padding: 5px 8px;
+  margin-bottom: 7px;
+}
+
+.bach-inline-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.bach-bubble-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.bach-mini-action {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.bach-mini-action .v-ico {
+  width: 13px;
+  height: 13px;
+}
+
+.bach-mini-action:hover,
+.bach-mini-action.is-copied {
+  background: var(--control-surface);
+  color: var(--accent);
+}
+
+.bach-chat-link {
+  background: var(--control-surface);
+  border: 1px solid var(--control-border, var(--glass-border));
+  color: var(--accent);
+}
+
+.bach-chat-input-bar {
+  background: var(--control-surface);
+  border-top: 1px solid var(--drawer-card-border, var(--glass-border));
+  padding: 9px 10px;
+}
+
+.bach-chat-input-bar input {
+  background: var(--card-bg);
+  border: 1px solid var(--control-border, var(--glass-border));
+  color: var(--text-primary);
+}
+
+.bach-chat-input-bar input:focus {
+  border-color: var(--accent);
+}
+
+/* Panel renovado: Aplicación y BachGPT en Configuración */
+.settings-bach-card {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--drawer-card-bg, var(--card-bg));
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+}
+
+.settings-bach-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-bach-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--control-surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--control-border, var(--glass-border));
+}
+
+.settings-bach-pill.is-connected {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.settings-bach-quota {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.settings-bach-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-bach-sublabel {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.settings-bach-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.settings-bach-seg-btn {
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--control-border, var(--glass-border));
+  background: var(--control-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.settings-bach-seg-btn.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.settings-bach-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.settings-bach-toggle-row input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+
+.settings-bach-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Guía Visual Interactiva de Primera Vez (Tour de Cadenza) */
+.cadenza-tour-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  background: rgba(12, 11, 10, 0.48);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.cadenza-tour-card {
+  width: min(390px, 100%);
+  background: var(--drawer-surface, var(--card-bg));
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+  border-radius: 20px;
+  padding: 18px 18px 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: bachPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cadenza-tour-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cadenza-tour-step {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.cadenza-tour-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.cadenza-tour-title {
+  margin: 0;
+  font-family: "Cormorant Garamond", "EB Garamond", Georgia, serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.cadenza-tour-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.52;
+  color: var(--text-secondary);
+}
+
+.cadenza-tour-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.cadenza-tour-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--control-border, var(--glass-border));
+  transition: width 0.2s ease, background 0.2s ease;
+}
+
+.cadenza-tour-dot.active {
+  width: 20px;
+  background: var(--accent);
+}
+
+.cadenza-tour-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.cadenza-tour-footer .pdf-submodal-btn {
+  flex: 1;
+}
+
+.cadenza-tour-spotlight {
+  position: relative;
+  z-index: 265 !important;
+  box-shadow: 0 0 0 3px var(--accent), 0 0 24px color-mix(in srgb, var(--accent) 45%, transparent) !important;
 }
