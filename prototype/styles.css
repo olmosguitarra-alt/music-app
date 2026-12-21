@@ -25882,19 +25882,25 @@ body.theme-dark #mode-performer .perf-star-chip,
 body.theme-dark #mode-performer .perf-layout-chip,
 body.theme-dark #mode-performer .perf-mode-switch,
 body.theme-dark #mode-performer .perf-live-chip,
-body.theme-dark #mode-performer #fountainPenAnchor,
 body.theme-dark #mode-performer .rail-collapse-tab,
-body.theme-dark #mode-performer .concepts-tool-rail,
+body.theme-dark #mode-performer .concepts-tool-rail:not(.rail-collapsed),
 body.theme-dark #mode-performer .floating-bottom-bar,
 body.theme-dark #mode-performer .concert-linear-capsule,
 body.theme-dark #mode-performer .concert-audio-satellite,
-body.theme-dark.mode-performer-active #bottomNavDock,
 body.theme-dark.mode-performer-active #bottomNavDock .glass-pill,
-body.theme-dark.mode-performer-active #bottomNavDock .monolith-capsule {
+body.theme-dark.mode-performer-active:not(.mode-concert-active) #bottomNavDock .bottom-mode-capsule.monolithic-capsule {
   background: color-mix(in srgb, var(--popover-surface) 95%, #000000) !important;
   border-color: var(--control-border) !important;
   color: var(--text-primary) !important;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Mantener totalmente transparentes los contenedores envolventes (sin rectángulos fantasma) */
+body.theme-dark #mode-performer #fountainPenAnchor,
+body.theme-dark.mode-performer-active #bottomNavDock {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 body.theme-dark #mode-performer .perf-back-btn,

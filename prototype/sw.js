@@ -1,6 +1,6 @@
-// Cadenza Service Worker V207 — Legibilidad y contraste integral en los 4 modos oscuros
-const CACHE_NAME = "cadenza-runtime-v207";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=207"];
+// Cadenza Service Worker V208 — Eliminar rectángulos fantasma en riel de pluma y cápsula inferior en modo oscuro
+const CACHE_NAME = "cadenza-runtime-v208";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=208"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",
