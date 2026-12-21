@@ -1,6 +1,6 @@
-// Cadenza Service Worker V209 — Pulido visual del menú de Configuración (tamaño, aire y disposiciones)
-const CACHE_NAME = "cadenza-runtime-v209";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=209"];
+// Cadenza Service Worker V210 — Textura de papel real Algodón Urtext en visor PDF y Configuración
+const CACHE_NAME = "cadenza-runtime-v210";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=210"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

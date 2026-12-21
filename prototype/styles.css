@@ -23591,7 +23591,14 @@ input[type="checkbox"].cz-pill-switch:checked::after {
 }
 
 .pps-white   { background: #ffffff; color: #1c1c1c; }
-.pps-texture { background: radial-gradient(circle at 22% 20%, #f9f5eb, #ece4d2); color: #3a3329; }
+.pps-texture {
+  background-color: #f4efe3;
+  background-image:
+    radial-gradient(ellipse at 50% 45%, rgba(255, 253, 247, 0.45) 0%, rgba(215, 200, 172, 0.28) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting in='noise' lighting-color='%23fffdf7' surfaceScale='1.15'%3E%3CfeDistantLight azimuth='45' elevation='62'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 140px 140px;
+  color: #3a3329;
+}
 .pps-ochre   { background: #efe0c2; color: #47361d; }
 .pps-matte   { background: #e5e3de; color: #2b2b28; }
 .pps-dark    { background: #19191b; color: #e6e4de; }
@@ -23752,22 +23759,21 @@ body.pdf-paper-white #mode-performer .pdf-page-canvas {
   mix-blend-mode: normal !important;
 }
 
-/* 2. Textura (papel de algodón fino con grano sutil) */
+/* 2. Textura (Algodón Urtext — fibra microscópica de celulosa prensada) */
 body.pdf-paper-texture #mode-performer .score-folio.folio-real-pdf-clean,
 body.pdf-paper-texture #mode-performer .folio-staff-area,
 body.pdf-paper-texture #mode-performer .folio-transform-layer {
   background-color: #f4efe3 !important;
   background-image:
-    radial-gradient(rgba(68, 56, 38, 0.045) 1px, transparent 0),
-    radial-gradient(rgba(110, 92, 66, 0.035) 1px, transparent 0),
-    linear-gradient(135deg, rgba(255, 252, 245, 0.45), rgba(232, 222, 200, 0.35)) !important;
-  background-size: 14px 14px, 23px 23px, 100% 100% !important;
-  background-position: 0 0, 7px 9px, 0 0 !important;
+    radial-gradient(ellipse at 50% 45%, rgba(255, 253, 247, 0.45) 0%, rgba(215, 200, 172, 0.28) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting in='noise' lighting-color='%23fffdf7' surfaceScale='1.15'%3E%3CfeDistantLight azimuth='45' elevation='62'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23n)' opacity='0.52'/%3E%3C/svg%3E") !important;
+  background-size: 100% 100%, 260px 260px !important;
+  background-position: 0 0, 0 0 !important;
 }
 body.pdf-paper-texture #mode-performer .pdf-page-canvas {
   background: transparent !important;
   mix-blend-mode: multiply !important;
-  filter: contrast(1.02) !important;
+  filter: contrast(1.03) !important;
 }
 
 /* 3. Papel ocre (pergamino Urtext cálido anti-fatiga) */
