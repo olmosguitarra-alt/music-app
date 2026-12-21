@@ -1,6 +1,6 @@
-// Cadenza Service Worker V205 — Sellos Especializados Profesionales (menú nativo reordenable, S/M/L, Recientes + propios)
-const CACHE_NAME = "cadenza-runtime-v205";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=205"];
+// Cadenza Service Worker V206 — Inicio limpio (sin PDFs genéricos ni programas de ejemplo; conserva cuentas y ajustes)
+const CACHE_NAME = "cadenza-runtime-v206";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=206"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

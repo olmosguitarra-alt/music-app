@@ -9,84 +9,12 @@ if (window.pdfjsLib) {
     "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 }
 
-// Catálogo base + tus PDFs reales cargados de IndexedDB
-const scores = [
-  {
-    id: 1,
-    title: "Sonata en Mi menor, BWV 1034",
-    subtitle: "Transcr. David Russell (orig. Flauta y Continuo)",
-    composer: "J. S. Bach (1685–1750)",
-    period: "Barroco",
-    group: "Guitarra Sola",
-    program: "Bach Programa",
-    pages: "10 págs.",
-    pageCount: 10,
-    tuning: "6ª en Re",
-    raw: false,
-    isRealPdf: false,
-    aiData: {
-      history: "Compuesta hacia 1724 en Leipzig originalmente para flauta travesera y bajo continuo. La transcripción para guitarra clásica de David Russell traslada con maestría la escritura contrapuntística del continuo y la línea solista a un solo instrumento.",
-      theory: "Estructurada en 4 movimientos (Sonata da chiesa: Adagio ma non tanto – Allegro – Andante – Allegro). El primer movimiento en Mi menor emplea un motivo de siciliana ornamentada con un bajo caminante continuo.",
-      performance: "Cuidar la independencia de planos sonoros entre el pulgar (que asume el rol del violoncello/continuo) y los dedos i-m-a. En el Adagio inicial, las apoyaturas deben resolverse dentro del pulso.",
-      links: [
-        { label: "▶ YouTube: David Russell interpreta Bach BWV 1034", url: "https://www.youtube.com/results?search_query=David+Russell+Bach+BWV+1034+guitar" },
-        { label: "▶ YouTube: Comparativa en Flauta Traversa Barroca", url: "https://www.youtube.com/results?search_query=Bach+BWV+1034+baroque+flute" },
-        { label: "🏛️ IMSLP: Manuscrito y Ediciones Urtext BWV 1034", url: "https://imslp.org/wiki/Flute_Sonata_in_E_minor,_BWV_1034_(Bach,_Johann_Sebastian)" }
-      ]
-    }
-  },
-  {
-    id: 2,
-    title: "(Partition) Bach - Suite Inglesa Nº 2 BWV 807",
-    clean: "Suite Inglesa Nº 2 en La menor, BWV 807",
-    subtitle: "Prélude, Allemande, Courante, Sarabande, Bourrées I/II, Gigue",
-    composer: "J. S. Bach (1685–1750)",
-    period: "Barroco",
-    group: "Guitarra Sola",
-    program: "Bach Programa",
-    pages: "14 págs.",
-    pageCount: 14,
-    tuning: "Estándar",
-    raw: true,
-    isRealPdf: false,
-    aiData: {
-      history: "Las Suites Inglesas (BWV 806–811) fueron compuestas en Weimar alrededor de 1715. Representan la síntesis de Bach entre la danza cortesana francesa y el concierto italiano.",
-      theory: "El Preludio está construido en una forma Da Capo monumental (A–B–A) impulsada por un motivo motor en semicorcheas.",
-      performance: "Mantener la claridad articulatoria y reservar peso dinámico para las cadencias estructurales.",
-      links: [
-        { label: "▶ YouTube: Suite Inglesa BWV 807 en Guitarra / Dúo", url: "https://www.youtube.com/results?search_query=Bach+BWV+807+guitar" },
-        { label: "🏛️ IMSLP: Partitura Urtext BWV 807", url: "https://imslp.org/wiki/English_Suite_No.2_in_A_minor,_BWV_807_(Bach,_Johann_Sebastian)" }
-      ]
-    }
-  },
-  {
-    id: 3,
-    title: "0000040517.pdf (Págs. 01–03)",
-    clean: "Concierto del Sur (Guitarra y Orquesta)",
-    subtitle: "I. Allegretto — II. Andante — III. Allegro moderato e festivo",
-    composer: "Manuel M. Ponce (1882–1948)",
-    period: "Siglo XX",
-    group: "Guitarra y Orquesta",
-    program: "Programa Manuel Hernández",
-    pages: "18 págs.",
-    pageCount: 18,
-    tuning: "Estándar",
-    raw: true,
-    isRealPdf: false,
-    aiData: {
-      history: "Dedicado a Andrés Segovia y estrenado en Montevideo en 1941 bajo la batuta del propio Manuel M. Ponce. Obra cumbre del repertorio concertante mexicano.",
-      theory: "El I. Allegretto combina la forma sonata con giros modales e impresionistas y ritmos de raíz hispanoamericana.",
-      performance: "Obra emblemática en la trayectoria de Daniel Olmos. Cuidar la proyección tímbrica en los diálogos con maderas y cuerdas.",
-      links: [
-        { label: "▶ YouTube: Manuel M. Ponce — Concierto del Sur", url: "https://www.youtube.com/results?search_query=Manuel+M+Ponce+Concierto+del+Sur+guitarra" }
-      ]
-    }
-  }
-];
+// Catálogo vacío inicial: solo tus PDFs reales cargados desde IndexedDB
+const scores = [];
 
 let libraryViewMode = "folio";
 let currentClassification = "all";
-let activeScore = scores[0];
+let activeScore = null;
 let activeWorkshopScoreId = null;
 let selectedWorkshopPages = new Set([1, 2]);
 let currentPdfDocInstance = null;
@@ -430,6 +358,9 @@ async function loadSavedPdfsFromDb() {
       if (item && !scores.some((s) => s.id === item.id)) {
         scores.unshift(item);
       }
+    }
+    if (!activeScore && scores.length > 0) {
+      activeScore = scores[0];
     }
     return saved.length;
   } catch {
@@ -8469,6 +8400,10 @@ function initBachGptWidget() {
 function populateBachWorkSelect() {
   const sel = document.getElementById("bachWorkSelect");
   if (!sel) return;
+  if (!scores.length) {
+    sel.innerHTML = `<option value="">Sin obras importadas</option>`;
+    return;
+  }
   sel.innerHTML = scores
     .map(
       (s) =>
@@ -8642,7 +8577,11 @@ function openBachGptSpecificWorkMode(scoreId) {
   syncCadenzaAiLiveBanner(targetId);
 
   const work = scores.find((s) => s.id === bachSelectedWorkId) || scores[0];
-  const title = work ? work.clean || work.title : "Obra";
+  if (!work) {
+    openBachGptGeneralMode();
+    return;
+  }
+  const title = work.clean || work.title;
   const shortComposer = ((work?.composer || "Compositor").split("(")[0]).trim();
   const isCurrentActive = Boolean(activeScore && work && activeScore.id === work.id);
   const coverOffset = work && typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(work.id) : 0;
@@ -15380,11 +15319,8 @@ function clearExternalStudyAudio(opts = {}) {
 // ==========================================================================
 const PROGRAMS_STORAGE_KEY = "atrilProgramsV13";
 let programsState = {
-  activeId: "prog-1",
-  list: [
-    { id: "prog-1", name: "Recital Bellas Artes", scoreIds: [1, 3] },
-    { id: "prog-2", name: "Bach Integral", scoreIds: [1, 2] }
-  ]
+  activeId: null,
+  list: []
 };
 let activeProgramScoreIndex = 0;
 
@@ -15394,6 +15330,11 @@ function loadProgramsState() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.list)) {
+        const validIds = new Set(scores.map((s) => Number(s.id)));
+        parsed.list = parsed.list.map((p) => ({
+          ...p,
+          scoreIds: Array.isArray(p.scoreIds) ? p.scoreIds.filter((id) => validIds.has(Number(id))) : []
+        }));
         programsState = parsed;
       }
     }
@@ -19112,10 +19053,56 @@ document.addEventListener("pointerdown", (e) => {
   }
 }, true);
 
+const CADENZA_CLEAN_SLATE_V206_KEY = "cadenza_clean_slate_v206_done";
+
+async function runCleanSlateV206IfNeeded() {
+  try {
+    if (localStorage.getItem(CADENZA_CLEAN_SLATE_V206_KEY) === "1") return;
+
+    // 1. Limpiar exclusivamente la base local de PDFs y anotaciones en IndexedDB
+    try {
+      const db = await openPilotDb();
+      const storeNames = [STORE_NAME, PDF_BLOBS_STORE, ANNOTATIONS_IDB_STORE].filter((name) =>
+        db.objectStoreNames.contains(name)
+      );
+      if (storeNames.length > 0) {
+        await new Promise((resolve) => {
+          const tx = db.transaction(storeNames, "readwrite");
+          storeNames.forEach((name) => {
+            try { tx.objectStore(name).clear(); } catch (_) {}
+          });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      }
+    } catch (_) {}
+
+    // 2. Limpiar exclusivamente claves de Biblioteca y Programas (CONSERVA cuentas/sesión Supabase, temas, stylus, afinador, sellos y BachGPT)
+    const keysToReset = [
+      PROGRAMS_STORAGE_KEY,
+      FAVORITES_STORAGE_KEY,
+      BOOKMARKS_STORAGE_KEY,
+      PDF_COVER_PREFS_STORAGE_KEY,
+      ANNOTATIONS_STORAGE_KEY,
+      typeof SCORES_META_STORAGE_KEY !== "undefined" ? SCORES_META_STORAGE_KEY : "atrilScoresMetaV1",
+      "cadenza_rehearsal_passages_v1",
+      "cadenza_study_audio_prefs_v1",
+      "cadenza_recent_scores_v1",
+      "cadenza_metro_practice_log_v1"
+    ];
+    keysToReset.forEach((k) => {
+      try { if (k) localStorage.removeItem(k); } catch (_) {}
+    });
+
+    localStorage.setItem(CADENZA_CLEAN_SLATE_V206_KEY, "1");
+  } catch (_) {}
+}
+
 window.addEventListener("DOMContentLoaded", async () => {
   loadAppearancePrefs();
   requestPersistentStorageIfAvailable();
   getStorageQuotaStatus();
+  await runCleanSlateV206IfNeeded();
   await loadSavedPdfsFromDb();
   loadScoreMetadataOverrides();
   loadFavoritesState();
