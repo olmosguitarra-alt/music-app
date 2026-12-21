@@ -75,14 +75,22 @@ body.palette-velvet {
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  height: 100%;
+  background: var(--bg-canvas, #f5f2ec);
+  overscroll-behavior: none;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
   background: var(--bg-canvas);
   color: var(--text-primary);
-  height: 100dvh;
+  height: 100%;
+  min-height: 100dvh;
   width: 100vw;
   overflow: hidden;
   position: relative;
+  overscroll-behavior: none;
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 

@@ -1,5 +1,5 @@
-// Cadenza Service Worker V198 — Network-First con timeout rápido (2.8s) para datos móviles
-const CACHE_NAME = "cadenza-runtime-v198";
+// Cadenza Service Worker V199 — Network-First con timeout rápido (2.8s) para datos móviles
+const CACHE_NAME = "cadenza-runtime-v199";
 const CORE_SHELL = ["./index.html", "./manifest.json"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

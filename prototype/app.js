@@ -5822,11 +5822,12 @@ const CADENZA_THEME_META_COLORS = {
 
 function syncMetaThemeColor() {
   const meta = document.getElementById("metaThemeColor") || document.querySelector('meta[name="theme-color"]');
-  if (!meta) return;
   const activePal = CADENZA_PALETTES.find((p) => document.body.classList.contains(p)) || "palette-atelier";
   const isDark = document.body.classList.contains("theme-dark");
   const entry = CADENZA_THEME_META_COLORS[activePal] || CADENZA_THEME_META_COLORS["palette-atelier"];
-  meta.setAttribute("content", isDark ? entry.dark : entry.light);
+  const color = isDark ? entry.dark : entry.light;
+  if (meta) meta.setAttribute("content", color);
+  document.documentElement.style.backgroundColor = color;
 }
 
 const CADENZA_PALETTE_ACCENTS = {
