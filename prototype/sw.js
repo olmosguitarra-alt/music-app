@@ -1,6 +1,6 @@
-// Cadenza Service Worker V211 — Logotipo unificado Cadenza en cabecera (C con calderón + adenza centrada en pentagrama)
-const CACHE_NAME = "cadenza-runtime-v211";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=211"];
+// Cadenza Service Worker V212 — Bloque 2A Panel Lateral BachGPT (iPad/Escritorio) + Network-First
+const CACHE_NAME = "cadenza-runtime-v212";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=212"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

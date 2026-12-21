@@ -25368,6 +25368,72 @@ body.mode-concert-active .cadenza-pwa-banner {
 }
 
 /* ==========================================================================
+   V205 — BLOQUE 2A: PANEL LATERAL ACOPLABLE DE BACHGPT (IPAD / ESCRITORIO)
+   Solo activo en >= 900px · Cero impacto en móvil · Desactivado en Concierto
+   ========================================================================== */
+@media (max-width: 899px) {
+  #btnBachDockSide {
+    display: none !important;
+  }
+}
+
+#btnBachDockSide.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  color: var(--accent);
+}
+
+@media (min-width: 900px) {
+  body.bach-side-docked:not(.mode-concert-active) {
+    --bach-dock-w: 390px;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) .bachgpt-widget-root {
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: auto !important;
+    z-index: 120 !important;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) .bachgpt-chat-window {
+    width: var(--bach-dock-w, 390px) !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border-top: none !important;
+    border-right: none !important;
+    border-bottom: none !important;
+    border-left: 1px solid var(--drawer-card-border, var(--glass-border)) !important;
+    box-shadow: -12px 0 36px rgba(0, 0, 0, 0.14) !important;
+    animation: none !important;
+  }
+
+  body.theme-dark.bach-side-docked:not(.mode-concert-active) .bachgpt-chat-window {
+    box-shadow: -14px 0 42px rgba(0, 0, 0, 0.42) !important;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) #mode-library,
+  body.bach-side-docked:not(.mode-concert-active) #mode-performer {
+    padding-right: var(--bach-dock-w, 390px) !important;
+    transition: padding-right 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) .floating-hud-top,
+  body.bach-side-docked:not(.mode-concert-active) .performer-top-bar {
+    right: calc(var(--bach-dock-w, 390px) + 12px) !important;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) #bottomNavDock {
+    left: calc((100vw - var(--bach-dock-w, 390px)) / 2) !important;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) #bachGptFab {
+    display: none !important;
+  }
+}
+
+/* ==========================================================================
    V183 — SELLOS ESPECIALIZADOS PROFESIONALES (MENÚ NATIVO REORDENABLE + S/M/L)
    ========================================================================== */
 #mode-performer #stampPopover.stamp-floating-palette {

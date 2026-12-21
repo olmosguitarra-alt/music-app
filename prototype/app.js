@@ -7537,6 +7537,7 @@ let bachContextMode = "general"; // 'general' | 'work' | 'coach' | 'notebook'
 let bachSelectedWorkId = 1;
 let bachVoiceEnabled = false;
 let bachResponseStyle = "concise"; // 'concise' | 'deep'
+let bachSideDocked = false;
 let bachSpeechRecognition = null;
 let isBachListeningMic = false;
 let bachMouthAnimTimer = null;
@@ -7630,6 +7631,7 @@ function loadBachPrefs() {
       const parsed = JSON.parse(raw);
       bachResponseStyle = parsed.responseStyle === "deep" ? "deep" : "concise";
       bachVoiceEnabled = Boolean(parsed.voiceAuto);
+      bachSideDocked = Boolean(parsed.sideDocked);
     }
   } catch (_) {}
   try {
@@ -7652,7 +7654,7 @@ function saveBachPrefs() {
   try {
     localStorage.setItem(
       BACH_PREFS_STORAGE_KEY,
-      JSON.stringify({ responseStyle: bachResponseStyle, voiceAuto: bachVoiceEnabled })
+      JSON.stringify({ responseStyle: bachResponseStyle, voiceAuto: bachVoiceEnabled, sideDocked: bachSideDocked })
     );
   } catch (_) {}
 }
@@ -8448,6 +8450,34 @@ function handleMainBachFabClick() {
   refreshBachSettingsStatus();
 }
 
+function syncBachSideDockUi() {
+  const win = document.getElementById("bachGptWindow");
+  const btn = document.getElementById("btnBachDockSide");
+  const isOpen = Boolean(win && !win.classList.contains("hidden"));
+  const canDock = window.innerWidth >= 900 && !document.body.classList.contains("mode-concert-active");
+  const activeDock = Boolean(bachSideDocked && isOpen && canDock);
+
+  document.body.classList.toggle("bach-side-docked", activeDock);
+  if (btn) {
+    btn.classList.toggle("active", Boolean(bachSideDocked));
+    btn.title = bachSideDocked
+      ? "Volver a ventana flotante"
+      : "Fijar como panel lateral (sin tapar la partitura)";
+  }
+}
+
+function toggleBachSideDock() {
+  bachSideDocked = !bachSideDocked;
+  saveBachPrefs();
+  syncBachSideDockUi();
+  // Reajustar suavemente el lienzo de la partitura al nuevo ancho disponible
+  setTimeout(() => {
+    try {
+      window.dispatchEvent(new Event("resize"));
+    } catch (_) {}
+  }, 180);
+}
+
 function toggleBachGptChat(forceState) {
   const win = document.getElementById("bachGptWindow");
   if (!win) return;
@@ -8462,6 +8492,12 @@ function toggleBachGptChat(forceState) {
       try { bachChatAbortController.abort(); } catch (_) {}
       bachChatAbortController = null;
     }
+  }
+  syncBachSideDockUi();
+  if (bachSideDocked && window.innerWidth >= 900) {
+    setTimeout(() => {
+      try { window.dispatchEvent(new Event("resize")); } catch (_) {}
+    }, 180);
   }
 }
 
@@ -19956,7 +19992,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=204", { updateViaCache: "none" })
+      .register("./sw.js?v=212", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
