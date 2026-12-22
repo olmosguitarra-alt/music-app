@@ -27316,3 +27316,37 @@ body.pdf-paper-dark #mode-performer .pdf-paper-surface {
   background: #161618 !important;
   background-image: none !important;
 }
+
+/* ==========================================================================
+   V221 — TRANSICIÓN FLUIDA AL ABRIR PDFs (CERO FOTOGRAMAS DEL PDF ANTERIOR)
+   ========================================================================== */
+#mode-performer .performer-spread-wrap {
+  opacity: 1;
+  transition: opacity 0.18s ease-out;
+}
+
+#mode-performer .performer-spread-wrap.is-score-loading {
+  opacity: 0 !important;
+  transition: none !important;
+  pointer-events: none !important;
+}
+
+#mode-performer .performer-stage.is-score-loading-slow::after {
+  content: "";
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  border-top-color: var(--accent);
+  animation: czScoreSpin 0.65s linear infinite;
+  z-index: 60;
+  pointer-events: none;
+}
+
+@keyframes czScoreSpin {
+  to { transform: rotate(360deg); }
+}

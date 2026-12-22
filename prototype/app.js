@@ -1673,9 +1673,73 @@ function renderContinueStudyingBanner() {
   banner.classList.remove("hidden");
 }
 
+let activeScoreOpenSeq = 0;
+let scoreStageLoadingTimer = null;
+
+function clearPerformerVisualStage({ showLoader = true } = {}) {
+  if (scoreStageLoadingTimer) {
+    clearTimeout(scoreStageLoadingTimer);
+    scoreStageLoadingTimer = null;
+  }
+  const stage = document.getElementById("performerStage") || document.querySelector("#mode-performer .performer-stage");
+  const spreadWrap = document.getElementById("performerSpreadWrap");
+  if (spreadWrap) spreadWrap.classList.add("is-score-loading");
+  if (stage) stage.classList.remove("is-score-loading-slow");
+
+  // Limpiar de inmediato los lienzos de PDF y capas de anotación visibles para que jamás se vea la obra anterior
+  ["performerPdfRenderCanvas", "performerPdfRenderCanvasRight", "performerCanvas", "performerCanvasRight"].forEach((id) => {
+    const c = document.getElementById(id);
+    if (c && c.getContext) {
+      const ctx = c.getContext("2d");
+      if (ctx) ctx.clearRect(0, 0, c.width || 0, c.height || 0);
+    }
+  });
+  ["performerMoldLayer", "performerMoldLayerRight"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = "";
+  });
+  ["performerPdfPaperSurface", "performerPdfPaperSurfaceRight"].forEach((id) => {
+    const surf = document.getElementById(id);
+    if (surf) {
+      surf.classList.add("hidden");
+      surf.style.width = "";
+      surf.style.height = "";
+    }
+  });
+
+  if (showLoader && stage) {
+    scoreStageLoadingTimer = setTimeout(() => {
+      const wrapNow = document.getElementById("performerSpreadWrap");
+      if (wrapNow && wrapNow.classList.contains("is-score-loading")) {
+        stage.classList.add("is-score-loading-slow");
+      }
+    }, 140);
+  }
+}
+
+function finishPerformerVisualStage() {
+  if (scoreStageLoadingTimer) {
+    clearTimeout(scoreStageLoadingTimer);
+    scoreStageLoadingTimer = null;
+  }
+  const stage = document.getElementById("performerStage") || document.querySelector("#mode-performer .performer-stage");
+  const spreadWrap = document.getElementById("performerSpreadWrap");
+  if (stage) stage.classList.remove("is-score-loading-slow");
+  if (spreadWrap) {
+    requestAnimationFrame(() => {
+      spreadWrap.classList.remove("is-score-loading");
+    });
+  }
+}
+
 async function openScoreById(scoreId, targetMode = "study", initialPage = 1) {
   const found = scores.find((s) => Number(s.id) === Number(scoreId));
   if (!found) return;
+  const openSeq = ++activeScoreOpenSeq;
+
+  // Limpiar cualquier fotograma del PDF anterior ANTES de mostrar el visor
+  clearPerformerVisualStage({ showLoader: true });
+
   activeScore = found;
   pageNum = Math.max(1, parseInt(initialPage, 10) || 1);
   halfPagePhase = 0;
@@ -1701,27 +1765,37 @@ async function openScoreById(scoreId, targetMode = "study", initialPage = 1) {
   loadMetronomePresetForScore(found.id);
   if (typeof loadStudyAudioPrefsForScore === "function") loadStudyAudioPrefsForScore(found.id);
 
-  await releaseCurrentPdfDocInstance();
+  try {
+    await releaseCurrentPdfDocInstance();
+    if (openSeq !== activeScoreOpenSeq) return;
 
-  if (found.isRealPdf && window.pdfjsLib) {
-    const bytes = found.pdfBytes || (await loadRealPdfBytesFromDb(found.id));
-    if (bytes) {
-      try {
-        currentPdfLoadingTask = window.pdfjsLib.getDocument({ data: bytes.slice(0) });
-        currentPdfDocInstance = await currentPdfLoadingTask.promise;
-        found.pageCount = currentPdfDocInstance.numPages;
-        pageNum = Math.max(1, Math.min(found.pageCount, pageNum));
-      } catch (err) {
-        console.warn("Error abriendo PDF real:", err);
-        await releaseCurrentPdfDocInstance();
-        showPilotBanner("No se pudo abrir este PDF. Puede estar dañado o protegido.", { duration: 7500 });
+    if (found.isRealPdf && window.pdfjsLib) {
+      const bytes = found.pdfBytes || (await loadRealPdfBytesFromDb(found.id));
+      if (openSeq !== activeScoreOpenSeq) return;
+      if (bytes) {
+        try {
+          currentPdfLoadingTask = window.pdfjsLib.getDocument({ data: bytes.slice(0) });
+          currentPdfDocInstance = await currentPdfLoadingTask.promise;
+          if (openSeq !== activeScoreOpenSeq) return;
+          found.pageCount = currentPdfDocInstance.numPages;
+          pageNum = Math.max(1, Math.min(found.pageCount, pageNum));
+        } catch (err) {
+          if (openSeq !== activeScoreOpenSeq) return;
+          console.warn("Error abriendo PDF real:", err);
+          await releaseCurrentPdfDocInstance();
+          showPilotBanner("No se pudo abrir este PDF. Puede estar dañado o protegido.", { duration: 7500 });
+        }
+      } else {
+        showPilotBanner("No se encontró el archivo PDF guardado en este dispositivo.", { duration: 7500 });
       }
+      await renderActiveScorePage();
     } else {
-      showPilotBanner("No se encontró el archivo PDF guardado en este dispositivo.", { duration: 7500 });
+      await renderActiveScorePage();
     }
-    await renderActiveScorePage();
-  } else {
-    await renderActiveScorePage();
+  } finally {
+    if (openSeq === activeScoreOpenSeq) {
+      finishPerformerVisualStage();
+    }
   }
 }
 
@@ -5643,6 +5717,9 @@ function switchMode(mode, opts = {}) {
     if (typeof stopReferenceAudioPlayback === "function") {
       stopReferenceAudioPlayback();
     }
+    if (typeof clearPerformerVisualStage === "function") {
+      clearPerformerVisualStage({ showLoader: false });
+    }
     if (typeof closePerformerListenPopover === "function") {
       closePerformerListenPopover({ force: true });
     }
@@ -5695,6 +5772,9 @@ function setPerformanceMode(modeState, opts = {}) {
     }
     if (typeof stopReferenceAudioPlayback === "function") {
       stopReferenceAudioPlayback();
+    }
+    if (typeof clearPerformerVisualStage === "function") {
+      clearPerformerVisualStage({ showLoader: false });
     }
     // Zero-Chrome Start: iniciar Concierto directamente limpio
     closePerformerListenPopover({ force: true });

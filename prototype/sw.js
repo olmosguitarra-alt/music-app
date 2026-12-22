@@ -1,6 +1,6 @@
-// Cadenza Service Worker V220 — Partitura a pantalla completa real (Edge-to-Edge) y fondo sobrante adaptable Claro/Oscuro
-const CACHE_NAME = "cadenza-runtime-v220";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=220"];
+// Cadenza Service Worker V221 — Transición fluida al abrir PDFs (limpieza instantánea + fade-in sin fotogramas previos)
+const CACHE_NAME = "cadenza-runtime-v221";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=221"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",
