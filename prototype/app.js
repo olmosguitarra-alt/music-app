@@ -19737,6 +19737,51 @@ function triggerMultiPdfFromIosFolderFallback() {
   document.getElementById("realPdfFileInput")?.click();
 }
 
+function buildFastFolderDuplicateSets() {
+  const rawNames = new Set();
+  const titles = new Set();
+  if (Array.isArray(scores)) {
+    for (let i = 0; i < scores.length; i++) {
+      const s = scores[i];
+      if (!s || !s.isRealPdf) continue;
+      if (s.rawFilename) rawNames.add(String(s.rawFilename).trim().toLowerCase());
+      if (s.title) titles.add(String(s.title).trim().toLowerCase());
+    }
+  }
+  return { rawNames, titles };
+}
+
+function showPdfFolderScanningState(folderName) {
+  const backdrop = document.getElementById("pdfFolderPreviewBackdrop");
+  if (!backdrop) return;
+  const titleEl = document.getElementById("pdfFolderModalTitle");
+  const subEl = document.getElementById("pdfFolderModalSub");
+  const previewBody = document.getElementById("pdfFolderPreviewBody");
+  const iosBody = document.getElementById("pdfFolderIosBody");
+  const statsRow = document.getElementById("pdfFolderStatsRow");
+  const warnEl = document.getElementById("pdfFolderSpaceWarn");
+  const listEl = document.getElementById("pdfFolderSampleList");
+  const confirmBtn = document.getElementById("btnConfirmFolderImport");
+
+  if (titleEl) titleEl.textContent = String(folderName || "Carpeta").trim() || "Carpeta";
+  if (subEl) subEl.textContent = "Leyendo archivos PDF de esta carpeta...";
+  if (iosBody) iosBody.classList.add("hidden");
+  if (previewBody) previewBody.classList.remove("hidden");
+  if (statsRow) statsRow.innerHTML = `<span class="pdf-folder-stat-pill">Escaneando...</span>`;
+  if (warnEl) {
+    warnEl.textContent = "";
+    warnEl.classList.add("hidden");
+  }
+  if (listEl) {
+    listEl.innerHTML = `<div class="pdf-folder-more">Preparando lista de partituras...</div>`;
+  }
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = "Leyendo...";
+  }
+  backdrop.classList.remove("hidden");
+}
+
 async function openPdfFolderPreviewModal({ folderName, files, subfolderCount = 0, truncated = false }) {
   const backdrop = document.getElementById("pdfFolderPreviewBackdrop");
   if (!backdrop || !files || files.length === 0) {
@@ -19745,16 +19790,24 @@ async function openPdfFolderPreviewModal({ folderName, files, subfolderCount = 0
   }
 
   const cleanFolder = String(folderName || "Carpeta").trim() || "Carpeta";
-  const totalBytes = files.reduce((acc, f) => acc + (Number(f?.size) || 0), 0);
+  const dupSets = buildFastFolderDuplicateSets();
+  let totalBytes = 0;
   let likelyDuplicates = 0;
-  for (const f of files) {
-    const inferred = inferMusicMetadataFromFilename(f.name);
-    if (findDuplicateScoreForImport(f, "", inferred.title)) {
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    totalBytes += Number(f?.size) || 0;
+    const rawLower = String(f?.name || "").trim().toLowerCase();
+    if (rawLower && dupSets.rawNames.has(rawLower)) {
       likelyDuplicates++;
+    } else if (dupSets.titles.size > 0) {
+      const inferred = inferMusicMetadataFromFilename(f.name);
+      const tLower = String(inferred?.title || "").trim().toLowerCase();
+      if (tLower && dupSets.titles.has(tLower)) likelyDuplicates++;
     }
   }
 
-  pendingFolderImportState = { folderName: cleanFolder, files };
+  const stateToken = { folderName: cleanFolder, files };
+  pendingFolderImportState = stateToken;
 
   const titleEl = document.getElementById("pdfFolderModalTitle");
   const subEl = document.getElementById("pdfFolderModalSub");
@@ -19793,23 +19846,8 @@ async function openPdfFolderPreviewModal({ folderName, files, subfolderCount = 0
   }
 
   if (warnEl) {
-    const quota = await getStorageQuotaStatus();
-    let warnMsg = "";
-    if (quota.supported && quota.quota > 0) {
-      const projectedRatio = (quota.usage + totalBytes) / quota.quota;
-      if (totalBytes > quota.available * 0.95 || projectedRatio >= STORAGE_CRITICAL_RATIO) {
-        warnMsg = `Espacio insuficiente: esta carpeta pesa ${formatStorageBytes(totalBytes)} y tienes ${formatStorageBytes(quota.available)} libres. Es posible que no quepan todas las obras.`;
-      } else if (projectedRatio >= STORAGE_WARN_RATIO) {
-        warnMsg = `Aviso de espacio: tras importar esta carpeta usarás aprox. ${Math.round(projectedRatio * 100)}% del almacenamiento disponible.`;
-      }
-    }
-    if (warnMsg) {
-      warnEl.textContent = warnMsg;
-      warnEl.classList.remove("hidden");
-    } else {
-      warnEl.textContent = "";
-      warnEl.classList.add("hidden");
-    }
+    warnEl.textContent = "";
+    warnEl.classList.add("hidden");
   }
 
   if (listEl) {
@@ -19834,10 +19872,33 @@ async function openPdfFolderPreviewModal({ folderName, files, subfolderCount = 0
     progLabel.textContent = `Agrupar en el Programa "${cleanFolder}"`;
   }
   if (confirmBtn) {
+    confirmBtn.disabled = false;
     confirmBtn.textContent = `Importar ${files.length} ${files.length === 1 ? "PDF" : "PDFs"}`;
   }
 
+  // Abrir al instante sin bloquear esperando el cálculo de cuota de almacenamiento
   backdrop.classList.remove("hidden");
+
+  if (warnEl) {
+    getStorageQuotaStatus()
+      .then((quota) => {
+        if (pendingFolderImportState !== stateToken) return;
+        let warnMsg = "";
+        if (quota.supported && quota.quota > 0) {
+          const projectedRatio = (quota.usage + totalBytes) / quota.quota;
+          if (totalBytes > quota.available * 0.95 || projectedRatio >= STORAGE_CRITICAL_RATIO) {
+            warnMsg = `Espacio insuficiente: esta carpeta pesa ${formatStorageBytes(totalBytes)} y tienes ${formatStorageBytes(quota.available)} libres. Es posible que no quepan todas las obras.`;
+          } else if (projectedRatio >= STORAGE_WARN_RATIO) {
+            warnMsg = `Aviso de espacio: tras importar esta carpeta usarás aprox. ${Math.round(projectedRatio * 100)}% del almacenamiento disponible.`;
+          }
+        }
+        if (warnMsg) {
+          warnEl.textContent = warnMsg;
+          warnEl.classList.remove("hidden");
+        }
+      })
+      .catch(() => {});
+  }
 }
 
 function closePdfFolderPreviewModal() {
@@ -19858,6 +19919,8 @@ async function confirmPdfFolderImport() {
   });
 }
 
+let folderPickerFocusArmed = false;
+
 async function triggerFolderPdfImport() {
   document.getElementById("importPdfMenu")?.classList.add("hidden");
   const caps = getFolderImportCapabilities();
@@ -19866,9 +19929,10 @@ async function triggerFolderPdfImport() {
   if (caps.hasDirectoryPicker) {
     try {
       const dirHandle = await window.showDirectoryPicker({ mode: "read" });
-      showPilotBanner(`Escaneando carpeta "${dirHandle.name}"...`, { duration: 4000 });
+      showPdfFolderScanningState(dirHandle.name);
       const scan = await scanDirectoryHandleForPdfs(dirHandle);
       if (scan.files.length === 0) {
+        closePdfFolderPreviewModal();
         showPilotBanner(`No se encontraron archivos PDF dentro de "${scan.folderName}".`);
         return;
       }
@@ -19876,6 +19940,7 @@ async function triggerFolderPdfImport() {
       return;
     } catch (err) {
       if (err && err.name === "AbortError") return;
+      closePdfFolderPreviewModal();
       // Si el navegador bloquea showDirectoryPicker, caer suavemente a webkitdirectory
     }
   }
@@ -19888,6 +19953,21 @@ async function triggerFolderPdfImport() {
 
   // 3. Android / Firefox / resto de navegadores con webkitdirectory
   if (caps.hasWebkitDirectory) {
+    folderPickerFocusArmed = true;
+    const onReturnFocus = () => {
+      window.removeEventListener("focus", onReturnFocus);
+      if (!folderPickerFocusArmed) return;
+      // Dar un breve respiro por si el usuario canceló; si Android está enumerando, avisar
+      setTimeout(() => {
+        if (!folderPickerFocusArmed) return;
+        const inp = document.getElementById("realPdfFolderInput");
+        if (inp && inp.files && inp.files.length > 0) {
+          showPilotBanner("Leyendo carpeta seleccionada...", { duration: 2500 });
+        }
+        folderPickerFocusArmed = false;
+      }, 280);
+    };
+    window.addEventListener("focus", onReturnFocus, { once: true });
     document.getElementById("realPdfFolderInput")?.click();
     return;
   }
@@ -19898,7 +19978,13 @@ async function triggerFolderPdfImport() {
 }
 
 async function handleRealPdfFolderUpload(fileList) {
-  if (!fileList || fileList.length === 0) return;
+  folderPickerFocusArmed = false;
+  if (!fileList || fileList.length === 0) {
+    showPilotBanner("No se recibieron archivos de esa carpeta. Prueba elegir los PDFs con el botón Importar PDF.");
+    const folderInp = document.getElementById("realPdfFolderInput");
+    if (folderInp) folderInp.value = "";
+    return;
+  }
   const all = Array.from(fileList);
   const pdfFiles = all.filter(
     (f) => f && (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"))
@@ -19913,8 +19999,8 @@ async function handleRealPdfFolderUpload(fileList) {
   // Detectar nombre de carpeta y subcarpetas desde webkitRelativePath
   let folderName = "Carpeta importada";
   const subdirs = new Set();
-  for (const f of pdfFiles) {
-    const rel = String(f.webkitRelativePath || "");
+  for (let i = 0; i < pdfFiles.length; i++) {
+    const rel = String(pdfFiles[i].webkitRelativePath || "");
     if (rel.includes("/")) {
       const segs = rel.split("/").filter(Boolean);
       if (segs.length >= 2) {

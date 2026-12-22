@@ -1,7 +1,7 @@
-// Cadenza Service Worker V225 — Importación V221 restaurada + Compartir/Abrir con Cadenza (PWA)
-const CACHE_NAME = "cadenza-runtime-v225";
+// Cadenza Service Worker V226 — Apertura instantánea de carpetas (sin bloqueo de cuota + duplicados O(N))
+const CACHE_NAME = "cadenza-runtime-v226";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=225"];
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=226"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",
