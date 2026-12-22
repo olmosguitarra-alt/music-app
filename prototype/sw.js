@@ -1,6 +1,7 @@
-// Cadenza Service Worker V221 — Transición fluida al abrir PDFs (limpieza instantánea + fade-in sin fotogramas previos)
-const CACHE_NAME = "cadenza-runtime-v221";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=221"];
+// Cadenza Service Worker V222 — Importación fluida: Compartir/Abrir con Cadenza + Explorador propio de carpeta
+const CACHE_NAME = "cadenza-runtime-v222";
+const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=222"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",
@@ -28,7 +29,9 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.map((k) => (k !== CACHE_NAME ? caches.delete(k) : Promise.resolve()))
+          keys.map((k) =>
+            k !== CACHE_NAME && k !== SHARE_INBOX_CACHE ? caches.delete(k) : Promise.resolve()
+          )
         )
       )
       .then(() => self.clients.claim())
@@ -57,8 +60,62 @@ function fetchWithTimeout(url, options = {}, timeoutMs = 2800) {
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET") return;
   const url = new URL(req.url);
+
+  // 0. Recepción de PDFs vía "Compartir → Cadenza" (Web Share Target POST)
+  if (
+    req.method === "POST" &&
+    url.origin === self.location.origin &&
+    url.pathname.endsWith("/share-target")
+  ) {
+    event.respondWith(
+      (async () => {
+        try {
+          const formData = await req.formData();
+          const rawEntries = [];
+          for (const val of formData.getAll("pdfs")) {
+            if (val && typeof val === "object" && typeof val.arrayBuffer === "function") {
+              rawEntries.push(val);
+            }
+          }
+          if (rawEntries.length === 0) {
+            for (const val of formData.values()) {
+              if (val && typeof val === "object" && typeof val.arrayBuffer === "function") {
+                rawEntries.push(val);
+              }
+            }
+          }
+          const pdfEntries = rawEntries.filter((f) => {
+            const name = String(f.name || "").toLowerCase();
+            const type = String(f.type || "").toLowerCase();
+            return type === "application/pdf" || name.endsWith(".pdf");
+          });
+          if (pdfEntries.length > 0) {
+            const cache = await caches.open(SHARE_INBOX_CACHE);
+            const stamp = Date.now();
+            for (let i = 0; i < pdfEntries.length; i++) {
+              const file = pdfEntries[i];
+              const buf = await file.arrayBuffer();
+              const safeName = encodeURIComponent(file.name || `partitura-${i + 1}.pdf`);
+              const keyUrl = new URL(`./__cadenza_shared__/pdf-${stamp}-${i}.pdf`, self.location.href).href;
+              const resp = new Response(buf, {
+                headers: {
+                  "Content-Type": "application/pdf",
+                  "X-Cadenza-Filename": safeName,
+                  "X-Cadenza-LastModified": String(file.lastModified || stamp)
+                }
+              });
+              await cache.put(keyUrl, resp);
+            }
+          }
+        } catch (_) {}
+        return Response.redirect("./index.html?share_target=1", 303);
+      })()
+    );
+    return;
+  }
+
+  if (req.method !== "GET") return;
 
   // 1. Librerías externas (PDF.js, pdf-lib, Supabase JS, fuentes): Cache-First con actualización segura
   if (
