@@ -24676,7 +24676,21 @@ body .lib-unified-row .view-toggle-pill.view-toggle-single .vt-single-btn:hover 
   justify-content: center;
   max-width: 100%;
   max-height: 100%;
+  min-width: 0;
+  min-height: 0;
   touch-action: none;
+}
+
+.pdf-scan-canvas-stage .pdf-scan-preview-canvas {
+  position: relative;
+  inset: auto;
+  margin: 0;
+  max-width: 100%;
+  max-height: min(56dvh, 100%);
+  width: auto;
+  height: auto;
+  display: block;
+  object-fit: contain;
 }
 
 .pdf-scan-quad-overlay {
