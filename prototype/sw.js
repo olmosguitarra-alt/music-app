@@ -1,7 +1,7 @@
-// Cadenza Service Worker V232 — SebastIAn comandos físicos locales ($0 OpenAI)
-const CACHE_NAME = "cadenza-runtime-v232";
+// Cadenza Service Worker V233 — SebastIAn Fase 1A (órdenes compuestas, 3 estilos, diccionario estilístico)
+const CACHE_NAME = "cadenza-runtime-v233";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=232"];
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=233"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

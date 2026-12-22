@@ -8148,10 +8148,10 @@ function applyBachCloudStateFromSupabase(remote) {
       try { localStorage.setItem(BACH_COACH_STORAGE_KEY, JSON.stringify(bachCoachConfig)); } catch (_) {}
     }
 
-    // 3. Fusionar preferencias de BachGPT
+    // 3. Fusionar preferencias de SebastIAn
     if (remote.prefs && typeof remote.prefs === "object") {
-      if (remote.prefs.responseStyle === "deep" || remote.prefs.responseStyle === "concise") {
-        bachResponseStyle = remote.prefs.responseStyle;
+      if (remote.prefs.responseStyle) {
+        bachResponseStyle = normalizeBachResponseStyle(remote.prefs.responseStyle);
       }
       if (typeof remote.prefs.voiceAuto === "boolean") bachVoiceEnabled = remote.prefs.voiceAuto;
       if (typeof remote.prefs.sideDocked === "boolean") bachSideDocked = remote.prefs.sideDocked;
@@ -8225,12 +8225,41 @@ function clearLegacyClientAiKeys() {
   } catch (_) {}
 }
 
+function normalizeBachResponseStyle(val) {
+  if (val === "conservatory" || val === "deep") return "conservatory";
+  if (val === "pedagogical") return "pedagogical";
+  return "concise";
+}
+
+function getBachStyleMeta(style) {
+  const norm = normalizeBachResponseStyle(style);
+  if (norm === "conservatory") {
+    return {
+      key: "conservatory",
+      label: "Conservatorio",
+      hint: "Rigor académico completo, cifrado armónico, técnica detallada y referencias históricas."
+    };
+  }
+  if (norm === "pedagogical") {
+    return {
+      key: "pedagogical",
+      label: "Pedagógico",
+      hint: "Tono cercano y motivador, explicaciones paso a paso ideales para estudio guiado."
+    };
+  }
+  return {
+    key: "concise",
+    label: "Conciso",
+    hint: "Respuestas ultracortas de 2–3 líneas pensadas para leer en el atril sin perder tiempo."
+  };
+}
+
 function loadBachPrefs() {
   try {
     const raw = localStorage.getItem(BACH_PREFS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      bachResponseStyle = parsed.responseStyle === "deep" ? "deep" : "concise";
+      bachResponseStyle = normalizeBachResponseStyle(parsed.responseStyle);
       bachVoiceEnabled = Boolean(parsed.voiceAuto);
       bachSideDocked = Boolean(parsed.sideDocked);
     }
@@ -8312,9 +8341,31 @@ function toggleBachCoachParamsForm() {
 }
 
 function setBachResponseStyle(style) {
-  bachResponseStyle = style === "deep" ? "deep" : "concise";
+  bachResponseStyle = normalizeBachResponseStyle(style);
   saveBachPrefs();
   syncBachSettingsUi();
+}
+
+function cycleSebastianStyleFromMenu() {
+  const order = ["concise", "conservatory", "pedagogical"];
+  const idx = order.indexOf(normalizeBachResponseStyle(bachResponseStyle));
+  const next = order[(idx + 1) % order.length];
+  setBachResponseStyle(next);
+  const meta = getBachStyleMeta(next);
+  appendBachMessage(
+    `<p class="bach-md-p">✓ Estilo de SebastIAn cambiado a <strong>${escapeBachHtml(meta.label)}</strong>: ${escapeBachHtml(meta.hint)}</p>`,
+    false
+  );
+}
+
+function promptSebastianGlossaryLookup() {
+  const inp = document.getElementById("bachUserInput");
+  if (!inp) return;
+  inp.value = "Qué significa ";
+  inp.focus();
+  try {
+    inp.setSelectionRange(inp.value.length, inp.value.length);
+  } catch (_) {}
 }
 
 function setBachVoiceEnabledFromSettings(enabled) {
@@ -8338,8 +8389,12 @@ function syncBachVoiceToggleUi() {
 }
 
 function syncBachSettingsUi() {
-  document.getElementById("btnBachStyleConcise")?.classList.toggle("active", bachResponseStyle === "concise");
-  document.getElementById("btnBachStyleDeep")?.classList.toggle("active", bachResponseStyle === "deep");
+  const norm = normalizeBachResponseStyle(bachResponseStyle);
+  document.getElementById("btnBachStyleConservatory")?.classList.toggle("active", norm === "conservatory");
+  document.getElementById("btnBachStyleConcise")?.classList.toggle("active", norm === "concise");
+  document.getElementById("btnBachStylePedagogical")?.classList.toggle("active", norm === "pedagogical");
+  const hintEl = document.getElementById("settingsBachStyleHint");
+  if (hintEl) hintEl.textContent = getBachStyleMeta(norm).hint;
   syncBachVoiceToggleUi();
 }
 
@@ -8957,7 +9012,8 @@ async function buildBachContextPayload(userQuestion) {
   const payload = {
     action: "chat",
     mode: bachContextMode,
-    responseStyle: bachResponseStyle,
+    responseStyle: normalizeBachResponseStyle(bachResponseStyle),
+    glossaryQuery: isSebastianGlossaryQuery(userQuestion),
     message: userQuestion,
     profile,
     history: getBachThreadArray(getCurrentBachThreadKey()).slice(-6)
@@ -9157,13 +9213,16 @@ function toggleBachToolsMenu(e) {
   }
 
   let items = [];
+  const styleLabel = getBachStyleMeta(bachResponseStyle).label;
   if (bachContextMode === "work") {
     items = [
       { label: "Ver compás · Beta (3/día)", action: "closeBachToolsMenu(); startBachVisualCropSelection();" },
+      { label: "Diccionario estilístico de atril", action: "closeBachToolsMenu(); promptSebastianGlossaryLookup();" },
       { label: "Armonía y Forma", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('harmony');" },
       { label: "Plan de Ensayo", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('studyplan');" },
       { label: "Técnica y Digitación", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('fingering');" },
-      { label: "Audios de referencia y Estilo", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('references');" }
+      { label: "Audios de referencia y Estilo", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('references');" },
+      { label: `Estilo: ${styleLabel} (cambiar)`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
     ];
   } else if (bachContextMode === "coach") {
     items = [
@@ -9171,22 +9230,24 @@ function toggleBachToolsMenu(e) {
       { label: "Plan semanal", action: "closeBachToolsMenu(); runBachCoachAction('weekly');" },
       { label: "Evaluar sesión", action: "closeBachToolsMenu(); runBachCoachAction('evaluate');" },
       { label: "Abrir / ocultar Tablero", action: "closeBachToolsMenu(); toggleBachCoachTrackerPanel();" },
-      { label: "Ajustar metas diarias", action: "closeBachToolsMenu(); toggleBachCoachParamsForm();" }
+      { label: "Ajustar metas diarias", action: "closeBachToolsMenu(); toggleBachCoachParamsForm();" },
+      { label: `Estilo: ${styleLabel} (cambiar)`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
     ];
   } else if (bachContextMode === "notebook") {
     items = [
       { label: "Subir libro o tratado PDF", action: "closeBachToolsMenu(); document.getElementById('theoryBookPdfInput').click();" },
       { label: "Resumen estructurado", action: "closeBachToolsMenu(); askBachNotebook('summary');" },
       { label: "Conceptos teóricos clave", action: "closeBachToolsMenu(); askBachNotebook('concepts');" },
-      { label: "Preguntas de repaso", action: "closeBachToolsMenu(); askBachNotebook('quiz');" }
+      { label: "Preguntas de repaso", action: "closeBachToolsMenu(); askBachNotebook('quiz');" },
+      { label: `Estilo: ${styleLabel} (cambiar)`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
     ];
   } else {
     items = [
+      { label: "Diccionario estilístico de atril", action: "closeBachToolsMenu(); promptSebastianGlossaryLookup();" },
       { label: "Comandos de voz de Cadenza", action: "closeBachToolsMenu(); sendPromptToBach('Comandos de voz');" },
+      { label: `Estilo: ${styleLabel} (cambiar)`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" },
       { label: "Guía visual de Cadenza", action: "closeBachToolsMenu(); startCadenzaOnboardingTour(true);" },
-      { label: "Cómo usar Cadenza y atajos", action: "closeBachToolsMenu(); sendPromptToBach('Explícame brevemente cómo sacar el máximo provecho a Cadenza (Biblioteca, Estudio, Concierto y atajos).');" },
-      { label: "Armonía y conducción de voces", action: "closeBachToolsMenu(); sendPromptToBach('Dame una guía práctica de análisis armónico y conducción de voces aplicable a mi repertorio.');" },
-      { label: "Principios de estudio consciente", action: "closeBachToolsMenu(); sendPromptToBach('Sugiere 3 principios fundamentales de estudio consciente para mejorar técnica y musicalidad.');" }
+      { label: "Cómo usar Cadenza y atajos", action: "closeBachToolsMenu(); sendPromptToBach('Explícame brevemente cómo sacar el máximo provecho a Cadenza (Biblioteca, Estudio, Concierto y atajos).');" }
     ];
   }
 
@@ -9689,6 +9750,8 @@ function buildLocalFallbackReplyHtml(text, reasonCode, extraLinksHtml = "") {
   }
 
   const lower = text.toLowerCase();
+  const offlineGlossaryHtml = buildOfflineGlossaryReplyHtml(text, notice);
+  if (offlineGlossaryHtml) return offlineGlossaryHtml;
   if (lower.includes("app") || lower.includes("cadenza") || lower.includes("funciona") || lower.includes("atajo")) {
     return `${notice}<p class="bach-md-p"><strong>Guía rápida de Cadenza:</strong></p>
       <ul class="bach-md-list">
@@ -9771,23 +9834,71 @@ function isPerformerViewActive() {
   );
 }
 
+const SEBASTIAN_OFFLINE_GLOSSARY = {
+  morendo: ["Muriendo (italiano)", "Desvanecimiento conjunto de volumen y pulso al cierre de una frase o movimiento.", "Reduce intensidad y cede levemente el tempo sin cortar el sonido de golpe."],
+  smorzando: ["Apagándose (italiano)", "Pérdida gradual de energía sonora y agógica, más íntima que un simple diminuendo.", "Disminuye peso y velocidad de ataque manteniendo el timbre cálido."],
+  perdendosi: ["Perdiéndose (italiano)", "Sensación de alejamiento hasta casi el silencio absoluto.", "Sostén el apoyo interno mientras llevas la dinámica al límite de lo audible."],
+  rubato: ["Robado (italiano)", "Flexibilidad expresiva del pulso que cede y recupera tiempo dentro de la frase.", "Mantén el pulso estructural estable en el acompañamiento y flexibiliza la melodía."],
+  "senza rigore": ["Sin rigor estricto (italiano)", "Libertad agógica y declamatoria propia de introducciones o pasajes líricos.", "Prioriza la respiración de la frase sobre la subdivisión mecánica."],
+  "sotto voce": ["A media voz (italiano)", "Carácter confidencial y contenido, con tensión expresiva interna.", "Toca suave pero con articulación definida para que no suene vacío."],
+  leggiero: ["Ligero (italiano)", "Articulación ágil, despejada y sin pesadez en los acentos.", "Aligera el ataque y evita apoyar en exceso los tiempos débiles."],
+  cantabile: ["Cantable (italiano)", "Conducción melódica ligada que imita el fraseo vocal.", "Proyecta la voz principal sobre el acompañamiento cuidando las respiraciones."],
+  pesante: ["Pesado (italiano)", "Carácter grave, sólido y con apoyo pleno en cada nota.", "Usa peso completo y separa ligeramente para dar densidad sin perder pulso."],
+  marcato: ["Marcado (italiano)", "Énfasis claro en el ataque de cada nota o motivo destacado.", "Define el inicio de cada nota sin endurecer ni acelerar el tempo."],
+  tenuto: ["Sostenido (italiano)", "Valor completo de la nota con una leve intención expresiva.", "Respeta toda la duración escrita y evita acortar el final de la figura."],
+  espressivo: ["Expresivo (italiano)", "Mayor implicación cantabile, color tímbrico y micro-inflexión de frase.", "Dirige la frase hacia su punto culminante armónico y relaja la resolución."],
+  "con fuoco": ["Con fuego (italiano)", "Energía apasionada, impulso rítmico y contraste dinámico marcado.", "Aumenta proyección y claridad rítmica sin perder control técnico."],
+  subito: ["De repente (italiano)", "Cambio inmediato de dinámica o carácter sin transición gradual.", "Prepara el cambio físico una fracción antes para que el contraste sea nítido."],
+  "mit innigster empfindung": ["Con el sentimiento más íntimo (alemán)", "Indicativo romántico (Schumann/Beethoven) de máxima sinceridad interior sin grandilocuencia.", "Busca un legato cálido, dinámica contenida y fraseo muy vocal."],
+  "sehr ruhig": ["Muy tranquilo (alemán)", "Calma estable y respiración amplia, sin apresurar las subdivisiones.", "Siente el pulso en unidades largas y evita micro-aceleraciones."],
+  bewegt: ["Movido / agitado (alemán)", "Impulso fluido hacia adelante con carácter vivo.", "Mantén dirección constante hacia los puntos de apoyo de cada frase."],
+  langsam: ["Lento (alemán)", "Tempo reposado con peso expresivo en cada armonía.", "Subdivide internamente para sostener la línea sin que se estanque."],
+  ausdrucksvoll: ["Lleno de expresión (alemán)", "Equivalente alemán a espressivo, con énfasis en el relieve cantabile.", "Diferencia claramente planos sonoros entre melodía y voces internas."],
+  cedant: ["Cediendo (francés)", "Retención sutil y elegante del tempo (frecuente en Debussy y Ravel).", "Abre espacio antes de la nueva armonía sin volverlo pesado."],
+  "en retenant": ["Reteniendo (francés)", "Frenado progresivo controlado que prepara una transición o cadencia.", "Gradúa el rallentando de forma pareja hasta el punto de reposo."],
+  "tres doux": ["Muy dulce (francés)", "Sonoridad aterciopelada, íntima y transparente.", "Suaviza el ataque y privilegia el color tímbrico sobre el volumen."]
+};
+
+function isSebastianGlossaryQuery(rawText) {
+  const norm = normalizeSebastianCmdText(rawText);
+  return /^(que significa|que quiere decir|significado de|diccionario( musical)?|termino musical|traduce|traduccion de|como se toca|que indica)\s+.{2,}/.test(norm);
+}
+
+function buildOfflineGlossaryReplyHtml(rawText, notice = "") {
+  if (!isSebastianGlossaryQuery(rawText)) return "";
+  const norm = normalizeSebastianCmdText(rawText);
+  for (const [term, [tr, style, stand]] of Object.entries(SEBASTIAN_OFFLINE_GLOSSARY)) {
+    if (norm.includes(term)) {
+      return `${notice}<p class="bach-md-p"><strong>${escapeBachHtml(term)}</strong></p>
+        <p class="bach-md-p"><strong>Traducción:</strong> ${escapeBachHtml(tr)}</p>
+        <p class="bach-md-p"><strong>Sentido estilístico:</strong> ${escapeBachHtml(style)}</p>
+        <p class="bach-md-p"><strong>En el atril ahora:</strong> ${escapeBachHtml(stand)}</p>`;
+    }
+  }
+  return "";
+}
+
 function buildSebastianCommandsHelpHtml() {
   return `
     <p class="bach-md-p"><strong>Comandos rápidos de SebastIAn</strong> (ejecución instantánea · sin consumo de IA · funcionan sin internet):</p>
     <ul class="bach-md-list">
+      <li><strong>Órdenes compuestas:</strong> Combina varias en una sola frase, ej. <em>"Abre Bach, ve a la página 3 y pon el metrónomo a 66"</em>.</li>
       <li><strong>Metrónomo:</strong> "Pon el metrónomo a 60", "Inicia metrónomo", "Para el metrónomo", "Sube 5 BPM", "Baja 10 BPM", "Activa halo visual".</li>
       <li><strong>Afinador y diapasón:</strong> "Abre el afinador", "Cierra el afinador", "Toca La 440" / "Diapasón".</li>
       <li><strong>Obras y páginas:</strong> "Abre [nombre de tu obra]", "Ve a la página 4", "Página siguiente", "Página anterior", "Marca esta página", "Vuelve a la biblioteca".</li>
-      <li><strong>Creación y PDF:</strong> "Abre una hoja en blanco", "Abre el editor de PDF [con nombre de obra]", "Abre el escáner", "Importar PDF".</li>
-      <li><strong>Vista y apariencia:</strong> "Modo concierto", "Modo estudio", "Vista de 1 página", "Vista de 2 páginas", "Modo oscuro", "Modo claro", "Papel ocre / textura / mate / blanco / oscuro", "Paleta Atelier / Terracota / Nocturno / Salvia", "Abre configuración".</li>
+      <li><strong>Creación y PDF:</strong> "Abre una hoja en blanco", "Abre el editor de PDF [con obra]", "Abre el escáner", "Importar PDF".</li>
+      <li><strong>Vista, apariencia y estilo:</strong> "Modo concierto", "Modo estudio", "Vista de 1/2 páginas", "Modo oscuro/claro", "Papel ocre/textura/mate/blanco/oscuro", "Paleta Atelier/Terracota/Nocturno/Salvia", "Estilo conservatorio/conciso/pedagógico", "Abre configuración".</li>
       <li><strong>Coach:</strong> "Inicia bloque de estudio".</li>
     </ul>
   `;
 }
 
-async function tryHandleSebastianLocalCommand(rawText) {
-  const norm = normalizeSebastianCmdText(rawText);
+async function tryHandleSingleSebastianCommand(norm, rawText, opts = {}) {
   if (!norm) return null;
+  const deferClose = Boolean(opts.deferClose);
+  const maybeClose = () => {
+    if (!deferClose) closeSebastianFloatingIfNotDocked();
+  };
 
   // 0) Lista de comandos de voz disponibles
   if (
@@ -9801,9 +9912,22 @@ async function tryHandleSebastianLocalCommand(rawText) {
 
   // Guardia: si es una pregunta musical o académica, dejar que responda OpenAI
   const hasQuestionMark = String(rawText || "").includes("?");
-  const startsInterrogative = /^(por que|porque|como|cual|cuales|que es|que son|explicame|explica|analiza|dime sobre|cuentame|quien|cuando|donde|cual es|sugiere|dame una guia|recomiendame)\b/.test(norm);
+  const startsInterrogative = /^(por que|porque|como|cual|cuales|que es|que son|que significa|que quiere decir|explicame|explica|analiza|dime sobre|cuentame|quien|cuando|donde|cual es|sugiere|dame una guia|recomiendame)\b/.test(norm);
   if (hasQuestionMark || startsInterrogative) {
     return null;
+  }
+
+  // 0.5) ESTILO DE MAESTRO DE SEBASTIAN
+  const styleMatch = norm.match(/^(?:pon|cambia a|usa|activa)?\s*(?:estilo|modo|tono)\s+(conservatorio|conciso|atril|pedagogico|estudiante)$/);
+  if (styleMatch) {
+    const rawKey = styleMatch[1];
+    const nextKey = rawKey === "conservatorio" ? "conservatory" : (rawKey === "pedagogico" || rawKey === "estudiante") ? "pedagogical" : "concise";
+    setBachResponseStyle(nextKey);
+    const meta = getBachStyleMeta(nextKey);
+    return {
+      html: `<p class="bach-md-p">✓ Estilo de SebastIAn cambiado a <strong>${escapeBachHtml(meta.label)}</strong>.</p>`,
+      spoken: `Estilo ${meta.label} activado.`
+    };
   }
 
   // 1) METRÓNOMO — BPM específico (ej. "pon el metrónomo a 40", "metrónomo 72", "tempo a 96")
@@ -9824,7 +9948,7 @@ async function tryHandleSebastianLocalCommand(rawText) {
     };
   }
 
-  // Metrónomo — subir / bajar BPM relativo (ej. "sube 5 bpm", "baja el metrónomo 10")
+  // Metrónomo — subir / bajar BPM relativo
   const metroDeltaMatch = norm.match(/\b(sube|aumenta|acelera|baja|reduce|disminuye|frena)\b.*?(?:metronomo|tempo|bpm|pulso)?.*?(\d{1,2})?\s*(?:bpm|pulsos)?$/);
   if (metroDeltaMatch && /\b(metronomo|tempo|bpm|pulso)\b/.test(norm)) {
     const isUp = /^(sube|aumenta|acelera)$/.test(metroDeltaMatch[1]);
@@ -9873,10 +9997,11 @@ async function tryHandleSebastianLocalCommand(rawText) {
     if (pop && pop.classList.contains("hidden") && typeof toggleMetronomePopover === "function") {
       toggleMetronomePopover();
     }
-    closeSebastianFloatingIfNotDocked();
+    maybeClose();
     return {
       html: `<p class="bach-md-p">✓ Panel del <strong>Metrónomo</strong> abierto.</p>`,
-      spoken: "Metrónomo abierto."
+      spoken: "Metrónomo abierto.",
+      wantsClose: true
     };
   }
 
@@ -9922,29 +10047,32 @@ async function tryHandleSebastianLocalCommand(rawText) {
     if (pop && pop.classList.contains("hidden") && typeof toggleTunerPopover === "function") {
       toggleTunerPopover();
     }
-    closeSebastianFloatingIfNotDocked();
+    maybeClose();
     return {
       html: `<p class="bach-md-p">✓ <strong>Afinador</strong> abierto y escuchando.</p>`,
-      spoken: ""
+      spoken: "",
+      wantsClose: true
     };
   }
 
   // 3) CREACIÓN Y TALLER PDF
   if (/\b(hoja en blanco|documento nuevo|nueva hoja|partitura en blanco|papel pautado nuevo)\b/.test(norm)) {
     if (typeof openNewDocumentModal === "function") openNewDocumentModal();
-    closeSebastianFloatingIfNotDocked();
+    maybeClose();
     return {
       html: `<p class="bach-md-p">✓ Abriendo <strong>Hoja en blanco / Nuevo documento</strong>.</p>`,
-      spoken: "Abriendo hoja en blanco."
+      spoken: "Abriendo hoja en blanco.",
+      wantsClose: true
     };
   }
 
   if (/^(abre|inicia|pon|activa)?\s*(el\s+)?escaner(\s+pdf)?$/.test(norm) || /^escanear?\s+(una\s+)?(partitura|hoja|pdf)$/.test(norm)) {
     if (typeof openPdfScanModal === "function") openPdfScanModal("workshop");
-    closeSebastianFloatingIfNotDocked();
+    maybeClose();
     return {
       html: `<p class="bach-md-p">✓ Abriendo el <strong>Escáner de partituras</strong>.</p>`,
-      spoken: "Escáner abierto."
+      spoken: "Escáner abierto.",
+      wantsClose: true
     };
   }
 
@@ -9969,20 +10097,22 @@ async function tryHandleSebastianLocalCommand(rawText) {
     if (typeof openPdfModalById === "function") {
       await openPdfModalById(target.id);
     }
-    closeSebastianFloatingIfNotDocked();
+    maybeClose();
     return {
       html: `<p class="bach-md-p">✓ Abriendo <strong>Taller PDF</strong> con <strong>${escapeBachHtml(target.title)}</strong>.</p>`,
-      spoken: `Abriendo el editor de PDF con ${target.title}.`
+      spoken: `Abriendo el editor de PDF con ${target.title}.`,
+      wantsClose: true
     };
   }
 
   // 4) NAVEGACIÓN DE PÁGINAS, MARCADORES Y BIBLIOTECA
   if (/^(vuelve|volver|ve|ir|regresa|regresar|abre)\s+(a\s+)?(la\s+)?biblioteca$/.test(norm)) {
     if (typeof switchMode === "function") switchMode("library");
-    closeSebastianFloatingIfNotDocked();
+    maybeClose();
     return {
       html: `<p class="bach-md-p">✓ De vuelta en tu <strong>Biblioteca</strong>.</p>`,
-      spoken: "Volviendo a la biblioteca."
+      spoken: "Volviendo a la biblioteca.",
+      wantsClose: true
     };
   }
 
@@ -10041,10 +10171,11 @@ async function tryHandleSebastianLocalCommand(rawText) {
     } else if (typeof switchMode === "function") {
       switchMode("performer", { targetPerfState: "concert" });
     }
-    if (typeof toggleBachGptChat === "function") setTimeout(() => toggleBachGptChat(false), 320);
+    if (!deferClose && typeof toggleBachGptChat === "function") setTimeout(() => toggleBachGptChat(false), 320);
     return {
       html: `<p class="bach-md-p">✓ Activando <strong>Modo Concierto</strong> (pantalla limpia).</p>`,
-      spoken: "Modo concierto activado."
+      spoken: "Modo concierto activado.",
+      wantsForceClose: true
     };
   }
 
@@ -10125,10 +10256,11 @@ async function tryHandleSebastianLocalCommand(rawText) {
 
   if (/^(abre|muestra)\s+(la\s+)?(configuracion|ajustes|preferencias)$/.test(norm)) {
     if (typeof toggleSettingsDrawer === "function") toggleSettingsDrawer(true);
-    closeSebastianFloatingIfNotDocked();
+    maybeClose();
     return {
       html: `<p class="bach-md-p">✓ Abriendo <strong>Configuración</strong>.</p>`,
-      spoken: "Configuración abierta."
+      spoken: "Configuración abierta.",
+      wantsClose: true
     };
   }
 
@@ -10153,22 +10285,74 @@ async function tryHandleSebastianLocalCommand(rawText) {
     };
   }
 
-  // 7) ABRIR OBRA POR NOMBRE / COMPOSITOR (ej. "abre la sonata", "abre bach", "abre nocturno")
+  // 7) ABRIR OBRA POR NOMBRE / COMPOSITOR
   const openScoreMatch = norm.match(/^(?:abre|abrir|pon|ponme|carga|cargar|muestra)\s+(?:la\s+obra\s+|la\s+partitura\s+|el\s+pdf\s+)?(.+)$/);
   if (openScoreMatch) {
     const query = openScoreMatch[1].trim();
     const matched = findScoreByVoiceQuery(query);
     if (matched && typeof openScoreById === "function") {
       await openScoreById(matched.id, "study", 1);
-      closeSebastianFloatingIfNotDocked();
+      maybeClose();
       return {
         html: `<p class="bach-md-p">✓ Abriendo <strong>${escapeBachHtml(matched.title)}</strong>${matched.composer ? ` (${escapeBachHtml(matched.composer)})` : ""} en Modo Estudio.</p>`,
-        spoken: `Abriendo ${matched.title}.`
+        spoken: `Abriendo ${matched.title}.`,
+        wantsClose: true
       };
     }
   }
 
   return null;
+}
+
+async function tryHandleSebastianLocalCommand(rawText) {
+  const raw = String(rawText || "").trim();
+  const norm = normalizeSebastianCmdText(raw);
+  if (!norm) return null;
+
+  // Primero intentar como orden simple completa (evita partir títulos como "Preludio y Fuga")
+  const single = await tryHandleSingleSebastianCommand(norm, raw, { deferClose: false });
+  if (single) return single;
+
+  // Guardia: si es una pregunta musical o de diccionario, no intentar partir en comandos compuestos
+  if (raw.includes("?") || isSebastianGlossaryQuery(raw)) return null;
+
+  // Órdenes compuestas en una sola frase (separadas por comas, ";", "y", "luego", "después", "también")
+  const rawClauses = raw
+    .split(/\s*(?:,|;|\b(?:y|luego|despu[eé]s|tambi[eé]n)\b)\s+/i)
+    .map((c) => c.trim())
+    .filter((c) => c.length >= 3);
+
+  if (rawClauses.length < 2 || rawClauses.length > 5) return null;
+
+  const executed = [];
+  let wantsClose = false;
+  let wantsForceClose = false;
+
+  for (const clause of rawClauses) {
+    const cNorm = normalizeSebastianCmdText(clause);
+    const res = await tryHandleSingleSebastianCommand(cNorm, clause, { deferClose: true });
+    if (res) {
+      executed.push(res);
+      if (res.wantsClose) wantsClose = true;
+      if (res.wantsForceClose) wantsForceClose = true;
+    }
+  }
+
+  // Solo aceptar como orden compuesta si se ejecutaron al menos 2 acciones válidas
+  if (executed.length < 2) return null;
+
+  if (wantsForceClose && typeof toggleBachGptChat === "function") {
+    setTimeout(() => toggleBachGptChat(false), 380);
+  } else if (wantsClose) {
+    closeSebastianFloatingIfNotDocked();
+  }
+
+  const combinedHtml = executed.map((r) => r.html).join("");
+  const combinedSpoken = executed.map((r) => r.spoken).filter(Boolean).join(" ");
+  return {
+    html: combinedHtml,
+    spoken: combinedSpoken
+  };
 }
 
 async function sendPromptToBach(text, opts = {}) {
@@ -22033,7 +22217,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=232", { updateViaCache: "none" })
+      .register("./sw.js?v=233", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
