@@ -19681,10 +19681,11 @@ function getFolderImportCapabilities() {
 
 async function scanDirectoryHandleForPdfs(dirHandle) {
   const files = [];
+  const subfolderMap = new WeakMap();
   let subfolderCount = 0;
   let truncated = false;
 
-  async function walk(handle, depth = 0) {
+  async function walk(handle, depth = 0, relPath = "") {
     if (!handle || depth > FOLDER_SCAN_MAX_DEPTH) return;
     for await (const [, entry] of handle.entries()) {
       if (files.length >= FOLDER_SCAN_MAX_FILES) {
@@ -19695,20 +19696,25 @@ async function scanDirectoryHandleForPdfs(dirHandle) {
         if (entry.name.toLowerCase().endsWith(".pdf")) {
           try {
             const file = await entry.getFile();
-            if (file) files.push(file);
+            if (file) {
+              if (relPath) subfolderMap.set(file, relPath);
+              files.push(file);
+            }
           } catch (_) {}
         }
       } else if (entry.kind === "directory") {
         subfolderCount++;
-        await walk(entry, depth + 1);
+        const nextRel = relPath ? `${relPath}/${entry.name}` : entry.name;
+        await walk(entry, depth + 1, nextRel);
       }
     }
   }
 
-  await walk(dirHandle, 0);
+  await walk(dirHandle, 0, "");
   return {
     folderName: dirHandle?.name || "Carpeta",
     files,
+    subfolderMap,
     subfolderCount,
     truncated
   };
@@ -19782,7 +19788,7 @@ function showPdfFolderScanningState(folderName) {
   backdrop.classList.remove("hidden");
 }
 
-async function openPdfFolderPreviewModal({ folderName, files, subfolderCount = 0, truncated = false }) {
+async function openPdfFolderPreviewModal({ folderName, files, subfolderMap = null, subfolderCount = 0, truncated = false }) {
   const backdrop = document.getElementById("pdfFolderPreviewBackdrop");
   if (!backdrop || !files || files.length === 0) {
     if (files && files.length > 0) await handleRealPdfUpload(files);
@@ -19830,19 +19836,19 @@ async function openPdfFolderPreviewModal({ folderName, files, subfolderCount = 0
   if (previewBody) previewBody.classList.remove("hidden");
 
   if (statsRow) {
-    const pills = [
-      `${files.length} ${files.length === 1 ? "PDF" : "PDFs"}`,
-      formatStorageBytes(totalBytes)
+    const parts = [
+      `<span class="pdf-folder-stat-item">${files.length} ${files.length === 1 ? "partitura" : "partituras"}</span>`,
+      `<span class="pdf-folder-stat-item">${escapeHtmlSafe(formatStorageBytes(totalBytes))}</span>`
     ];
     if (subfolderCount > 0) {
-      pills.push(`${subfolderCount} ${subfolderCount === 1 ? "subcarpeta" : "subcarpetas"}`);
+      parts.push(`<span>${subfolderCount} ${subfolderCount === 1 ? "subcarpeta" : "subcarpetas"}</span>`);
     }
     if (likelyDuplicates > 0) {
-      pills.push(`${likelyDuplicates} ${likelyDuplicates === 1 ? "posible duplicado" : "posibles duplicados"}`);
+      parts.push(
+        `<span class="pdf-folder-stat-dup">${likelyDuplicates} ${likelyDuplicates === 1 ? "ya en biblioteca" : "ya en biblioteca"}</span>`
+      );
     }
-    statsRow.innerHTML = pills
-      .map((txt) => `<span class="pdf-folder-stat-pill">${escapeHtmlSafe(txt)}</span>`)
-      .join("");
+    statsRow.innerHTML = parts.join(`<span class="pdf-folder-stat-dot" aria-hidden="true">·</span>`);
   }
 
   if (warnEl) {
@@ -19851,20 +19857,29 @@ async function openPdfFolderPreviewModal({ folderName, files, subfolderCount = 0
   }
 
   if (listEl) {
-    const sample = files.slice(0, 6);
-    let html = sample
-      .map(
-        (f) => `
+    const padDigits = files.length >= 100 ? 3 : 2;
+    listEl.innerHTML = files
+      .map((f, idx) => {
+        let sub = "";
+        if (subfolderMap && typeof subfolderMap.get === "function") {
+          sub = subfolderMap.get(f) || "";
+        } else if (f.webkitRelativePath && f.webkitRelativePath.includes("/")) {
+          const segs = f.webkitRelativePath.split("/").filter(Boolean);
+          if (segs.length > 2) sub = segs.slice(1, -1).join(" / ");
+        }
+        const num = String(idx + 1).padStart(padDigits, "0");
+        return `
           <div class="pdf-folder-item">
-            <span class="pdf-folder-item-name">${escapeHtmlSafe(f.name)}</span>
-            <span class="pdf-folder-item-size">${formatStorageBytes(f.size)}</span>
-          </div>`
-      )
+            <span class="pdf-folder-item-idx">${num}</span>
+            <span class="pdf-folder-item-info">
+              <span class="pdf-folder-item-name">${escapeHtmlSafe(f.name)}</span>
+              ${sub ? `<span class="pdf-folder-item-sub">${escapeHtmlSafe(sub)}</span>` : ""}
+            </span>
+            <span class="pdf-folder-item-size">${escapeHtmlSafe(formatStorageBytes(f.size))}</span>
+          </div>`;
+      })
       .join("");
-    if (files.length > sample.length) {
-      html += `<div class="pdf-folder-more">+ ${files.length - sample.length} archivos PDF más...</div>`;
-    }
-    listEl.innerHTML = html;
+    listEl.scrollTop = 0;
   }
 
   if (progCheck) progCheck.checked = files.length >= 2;

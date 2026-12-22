@@ -18578,62 +18578,168 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
 
 
 /* ==========================================================================
-   BLOQUE 3: VISTA PREVIA DE CARPETA Y FALLBACK iOS/iPadOS
+   BLOQUE 3: VISTA PREVIA EDITORIAL DE CARPETA Y FALLBACK iOS/iPadOS (V227)
    ========================================================================== */
 .pdf-folder-modal {
-  width: min(460px, 100%);
+  width: min(520px, 100%);
+  max-height: min(86dvh, 720px);
+  padding: 22px 24px 20px !important;
+  gap: 15px !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.pdf-folder-modal .pdf-dup-head {
+  align-items: center;
+  gap: 13px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.pdf-folder-modal .pdf-dup-head-ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  color: var(--accent);
+}
+
+.pdf-folder-kicker {
+  display: block;
+  font-size: 0.67rem;
+  font-weight: 650;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+
+.pdf-folder-modal .pdf-dup-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 1.24rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--text-primary);
+  margin-bottom: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pdf-folder-modal .pdf-dup-sub {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
 }
 
 .pdf-folder-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 13px;
+  min-height: 0;
+  flex: 1;
 }
 
 .pdf-folder-stats {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 7px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  padding: 0 2px;
 }
 
-.pdf-folder-stat-pill {
-  font-size: 0.76rem;
+.pdf-folder-stat-item {
   font-weight: 550;
   color: var(--text-primary);
-  background: rgba(127, 127, 127, 0.12);
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  padding: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-folder-stat-dot {
+  opacity: 0.4;
+  user-select: none;
+}
+
+.pdf-folder-stat-dup {
+  font-weight: 600;
+  color: var(--accent);
 }
 
 .pdf-folder-warn {
   font-size: 0.78rem;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--text-primary);
-  background: rgba(207, 169, 114, 0.16);
-  border: 1px solid rgba(207, 169, 114, 0.42);
-  border-radius: 11px;
-  padding: 9px 11px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  border-radius: 12px;
+  padding: 10px 12px;
 }
 
 .pdf-folder-list {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  max-height: 154px;
+  gap: 0;
+  max-height: min(360px, 46dvh);
+  min-height: 92px;
   overflow-y: auto;
-  background: rgba(127, 127, 127, 0.07);
-  border: 1px solid var(--glass-border);
-  border-radius: 12px;
-  padding: 9px 11px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  background: transparent;
+  border-top: 1px solid var(--glass-border);
+  border-bottom: 1px solid var(--glass-border);
+  border-radius: 0;
+  padding: 2px 2px 2px 0;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-secondary) 35%, transparent) transparent;
+}
+
+.pdf-folder-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.pdf-folder-list::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-secondary) 35%, transparent);
+  border-radius: 999px;
 }
 
 .pdf-folder-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 0.79rem;
+  gap: 11px;
+  padding: 10px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--glass-border) 55%, transparent);
+  border-radius: 8px;
+  transition: background 0.14s ease;
+}
+
+.pdf-folder-item:last-child {
+  border-bottom: none;
+}
+
+.pdf-folder-item:hover {
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.pdf-folder-item-idx {
+  flex-shrink: 0;
+  width: 22px;
+  font-size: 0.71rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  opacity: 0.72;
+  text-align: right;
+}
+
+.pdf-folder-item-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .pdf-folder-item-name {
@@ -18641,33 +18747,82 @@ body.concert-immersion #mode-performer.is-concert-mode #concertExitOverlay.conce
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-size: 0.85rem;
+  font-weight: 520;
   color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.pdf-folder-item-sub {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pdf-folder-item-size {
   flex-shrink: 0;
   font-size: 0.73rem;
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
+  padding-left: 6px;
 }
 
 .pdf-folder-more {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   color: var(--text-secondary);
-  padding-top: 2px;
+  padding: 14px 8px;
+  text-align: center;
 }
 
 .pdf-folder-ios-note {
   font-size: 0.84rem;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--text-secondary);
-  background: rgba(127, 127, 127, 0.08);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   border: 1px solid var(--glass-border);
   border-radius: 12px;
-  padding: 12px 13px;
+  padding: 13px 14px;
 }
 
 .pdf-folder-ios-note strong {
   color: var(--text-primary);
+}
+
+.pdf-folder-modal .pdf-dup-apply-all {
+  padding: 2px 2px 0;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+}
+
+.pdf-folder-modal .pdf-dup-actions {
+  padding-top: 2px;
+  gap: 10px;
+}
+
+.pdf-folder-modal .pdf-dup-actions .pdf-submodal-btn {
+  min-height: 40px;
+  border-radius: 11px;
+  font-size: 0.84rem;
+}
+
+@media (max-width: 640px) {
+  .pdf-folder-modal {
+    padding: 18px 16px 16px !important;
+    max-height: 88dvh;
+    gap: 12px !important;
+  }
+  .pdf-folder-modal .pdf-dup-title {
+    font-size: 1.12rem;
+  }
+  .pdf-folder-list {
+    max-height: 44dvh;
+  }
+  .pdf-folder-item {
+    padding: 9px 4px;
+    gap: 9px;
+  }
 }
 
 
