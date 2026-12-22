@@ -9182,6 +9182,7 @@ function toggleBachToolsMenu(e) {
     ];
   } else {
     items = [
+      { label: "Comandos de voz de Cadenza", action: "closeBachToolsMenu(); sendPromptToBach('Comandos de voz');" },
       { label: "Guía visual de Cadenza", action: "closeBachToolsMenu(); startCadenzaOnboardingTour(true);" },
       { label: "Cómo usar Cadenza y atajos", action: "closeBachToolsMenu(); sendPromptToBach('Explícame brevemente cómo sacar el máximo provecho a Cadenza (Biblioteca, Estudio, Concierto y atajos).');" },
       { label: "Armonía y conducción de voces", action: "closeBachToolsMenu(); sendPromptToBach('Dame una guía práctica de análisis armónico y conducción de voces aplicable a mi repertorio.');" },
@@ -9700,10 +9701,491 @@ function buildLocalFallbackReplyHtml(text, reasonCode, extraLinksHtml = "") {
   return `${notice}<p class="bach-md-p">Sobre <strong>"${escapeBachHtml(text)}"</strong> en ${escapeBachHtml(inst)}: analiza primero la estructura tonal y el pulso interno antes de aumentar la velocidad, manteniendo la claridad de voces y una articulación coherente con el estilo de la obra.</p>`;
 }
 
+function normalizeSebastianCmdText(str) {
+  return String(str || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[¡!¿?.,;:"'()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function findScoreByVoiceQuery(rawQuery) {
+  if (!Array.isArray(scores) || scores.length === 0) return null;
+  const q = normalizeSebastianCmdText(rawQuery)
+    .replace(/^(la|el|los|las|un|una|de|del|con|obra|partitura|pieza|pdf)\s+/g, "")
+    .trim();
+  if (!q || q.length < 2) return null;
+
+  const tokens = q.split(" ").filter((t) => t.length >= 2 && !["de", "la", "el", "en", "con", "para", "del", "las", "los"].includes(t));
+  let best = null;
+  let bestScore = 0;
+
+  for (const s of scores) {
+    const titleNorm = normalizeSebastianCmdText(s.title || "");
+    const compNorm = normalizeSebastianCmdText(s.composer || "");
+    const hay = `${titleNorm} ${compNorm}`.trim();
+    if (!hay) continue;
+
+    let score = 0;
+    if (titleNorm === q) score += 120;
+    else if (titleNorm.includes(q)) score += 80;
+    else if (hay.includes(q)) score += 60;
+
+    if (tokens.length > 0) {
+      let matched = 0;
+      for (const tok of tokens) {
+        if (titleNorm.includes(tok)) {
+          score += 22;
+          matched++;
+        } else if (compNorm.includes(tok)) {
+          score += 14;
+          matched++;
+        }
+      }
+      if (matched === tokens.length) score += 25;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = s;
+    }
+  }
+  return bestScore >= 22 ? best : null;
+}
+
+function closeSebastianFloatingIfNotDocked() {
+  const win = document.getElementById("bachChatWindow");
+  if (!win || win.classList.contains("hidden")) return;
+  const isDocked = document.body.classList.contains("bach-docked-active") && window.innerWidth >= 900;
+  if (!isDocked && typeof toggleBachGptChat === "function") {
+    setTimeout(() => toggleBachGptChat(false), 380);
+  }
+}
+
+function isPerformerViewActive() {
+  return Boolean(
+    document.getElementById("mode-performer")?.classList.contains("active") ||
+    document.body.classList.contains("mode-performer-active")
+  );
+}
+
+function buildSebastianCommandsHelpHtml() {
+  return `
+    <p class="bach-md-p"><strong>Comandos rápidos de SebastIAn</strong> (ejecución instantánea · sin consumo de IA · funcionan sin internet):</p>
+    <ul class="bach-md-list">
+      <li><strong>Metrónomo:</strong> "Pon el metrónomo a 60", "Inicia metrónomo", "Para el metrónomo", "Sube 5 BPM", "Baja 10 BPM", "Activa halo visual".</li>
+      <li><strong>Afinador y diapasón:</strong> "Abre el afinador", "Cierra el afinador", "Toca La 440" / "Diapasón".</li>
+      <li><strong>Obras y páginas:</strong> "Abre [nombre de tu obra]", "Ve a la página 4", "Página siguiente", "Página anterior", "Marca esta página", "Vuelve a la biblioteca".</li>
+      <li><strong>Creación y PDF:</strong> "Abre una hoja en blanco", "Abre el editor de PDF [con nombre de obra]", "Abre el escáner", "Importar PDF".</li>
+      <li><strong>Vista y apariencia:</strong> "Modo concierto", "Modo estudio", "Vista de 1 página", "Vista de 2 páginas", "Modo oscuro", "Modo claro", "Papel ocre / textura / mate / blanco / oscuro", "Paleta Atelier / Terracota / Nocturno / Salvia", "Abre configuración".</li>
+      <li><strong>Coach:</strong> "Inicia bloque de estudio".</li>
+    </ul>
+  `;
+}
+
+async function tryHandleSebastianLocalCommand(rawText) {
+  const norm = normalizeSebastianCmdText(rawText);
+  if (!norm) return null;
+
+  // 0) Lista de comandos de voz disponibles
+  if (
+    /^(comandos( de voz)?|lista de comandos|que comandos|que puedes controlar|que acciones puedes hacer|que funciones puedes operar)/.test(norm)
+  ) {
+    return {
+      html: buildSebastianCommandsHelpHtml(),
+      spoken: "Aquí tienes la lista de comandos físicos que puedo operar al instante en Cadenza sin consumir tu cuota."
+    };
+  }
+
+  // Guardia: si es una pregunta musical o académica, dejar que responda OpenAI
+  const hasQuestionMark = String(rawText || "").includes("?");
+  const startsInterrogative = /^(por que|porque|como|cual|cuales|que es|que son|explicame|explica|analiza|dime sobre|cuentame|quien|cuando|donde|cual es|sugiere|dame una guia|recomiendame)\b/.test(norm);
+  if (hasQuestionMark || startsInterrogative) {
+    return null;
+  }
+
+  // 1) METRÓNOMO — BPM específico (ej. "pon el metrónomo a 40", "metrónomo 72", "tempo a 96")
+  const metroSetMatch = norm.match(
+    /(?:pon|pone|ponme|ajusta|fija|cambia|coloca|inicia|enciende|prende|activa|arranca|toca)?\s*(?:el\s+)?(?:metronomo|tempo|pulso|bpm)\s*(?:a|en)?\s*(\d{2,3})\b/
+  ) || norm.match(/^(\d{2,3})\s*bpm$/);
+  if (metroSetMatch) {
+    const bpm = Math.max(20, Math.min(260, parseInt(metroSetMatch[1], 10)));
+    if (typeof setMetronomeBpm === "function") setMetronomeBpm(bpm);
+    const wantsStart = /\b(pon|pone|ponme|inicia|enciende|prende|activa|arranca|toca|empieza)\b/.test(norm);
+    if (wantsStart && !metroIsPlaying && typeof toggleMetronomePlay === "function") {
+      toggleMetronomePlay();
+    }
+    const playingTxt = metroIsPlaying ? " y en marcha" : "";
+    return {
+      html: `<p class="bach-md-p">✓ Metrónomo ajustado a <strong>${bpm} BPM</strong>${playingTxt}.</p>`,
+      spoken: `Metrónomo en ${bpm} pulsos por minuto.`
+    };
+  }
+
+  // Metrónomo — subir / bajar BPM relativo (ej. "sube 5 bpm", "baja el metrónomo 10")
+  const metroDeltaMatch = norm.match(/\b(sube|aumenta|acelera|baja|reduce|disminuye|frena)\b.*?(?:metronomo|tempo|bpm|pulso)?.*?(\d{1,2})?\s*(?:bpm|pulsos)?$/);
+  if (metroDeltaMatch && /\b(metronomo|tempo|bpm|pulso)\b/.test(norm)) {
+    const isUp = /^(sube|aumenta|acelera)$/.test(metroDeltaMatch[1]);
+    const delta = metroDeltaMatch[2] ? parseInt(metroDeltaMatch[2], 10) : 5;
+    const current = typeof metroBpm === "number" ? metroBpm : 76;
+    const nextBpm = Math.max(20, Math.min(260, current + (isUp ? delta : -delta)));
+    if (typeof setMetronomeBpm === "function") setMetronomeBpm(nextBpm);
+    return {
+      html: `<p class="bach-md-p">✓ Metrónomo ${isUp ? "subido" : "bajado"} a <strong>${nextBpm} BPM</strong>.</p>`,
+      spoken: `Metrónomo en ${nextBpm} BPM.`
+    };
+  }
+
+  // Metrónomo — encender / iniciar
+  if (/^(inicia|enciende|prende|activa|arranca|empieza|pon|ponme|toca)\s+(el\s+)?metronomo$/.test(norm)) {
+    if (!metroIsPlaying && typeof toggleMetronomePlay === "function") {
+      toggleMetronomePlay();
+    }
+    const current = typeof metroBpm === "number" ? metroBpm : 76;
+    return {
+      html: `<p class="bach-md-p">✓ Metrónomo iniciado a <strong>${current} BPM</strong>.</p>`,
+      spoken: `Metrónomo iniciado a ${current} BPM.`
+    };
+  }
+
+  // Metrónomo — parar / detener / apagar
+  if (/^(para|deten|detener|apaga|silencia|pausa|quita|cierra)\s+(el\s+)?metronomo$/.test(norm)) {
+    if (metroIsPlaying && typeof toggleMetronomePlay === "function") {
+      toggleMetronomePlay();
+    }
+    if (norm.startsWith("cierra")) {
+      document.getElementById("metronomePopover")?.classList.add("hidden");
+    }
+    return {
+      html: `<p class="bach-md-p">✓ Metrónomo detenido.</p>`,
+      spoken: "Metrónomo detenido."
+    };
+  }
+
+  // Metrónomo — abrir panel
+  if (/^(abre|muestra)\s+(el\s+)?metronomo$/.test(norm)) {
+    if (!isPerformerViewActive() && scores.length > 0 && typeof openScoreById === "function") {
+      await openScoreById((activeScore || scores[0]).id, "study", pageNum || 1);
+    }
+    const pop = document.getElementById("metronomePopover");
+    if (pop && pop.classList.contains("hidden") && typeof toggleMetronomePopover === "function") {
+      toggleMetronomePopover();
+    }
+    closeSebastianFloatingIfNotDocked();
+    return {
+      html: `<p class="bach-md-p">✓ Panel del <strong>Metrónomo</strong> abierto.</p>`,
+      spoken: "Metrónomo abierto."
+    };
+  }
+
+  // Metrónomo — halo visual
+  if (/\bhalo( visual)?\b/.test(norm)) {
+    const turnOff = /\b(apaga|quita|desactiva|oculta)\b/.test(norm);
+    if (typeof toggleMetronomeVisualHalo === "function") {
+      toggleMetronomeVisualHalo(!turnOff);
+    }
+    return {
+      html: `<p class="bach-md-p">✓ Halo visual del metrónomo <strong>${turnOff ? "desactivado" : "activado"}</strong>.</p>`,
+      spoken: turnOff ? "Halo visual desactivado." : "Halo visual activado."
+    };
+  }
+
+  // 2) AFINADOR Y DIAPASÓN LA 440
+  if (/^(apaga|para|deten|silencia|quita)\s+(el\s+)?(diapason|la 440|tono de referencia)$/.test(norm)) {
+    if (typeof stopTunerForkTone === "function") stopTunerForkTone();
+    return {
+      html: `<p class="bach-md-p">✓ Diapasón silenciado.</p>`,
+      spoken: "Diapasón silenciado."
+    };
+  }
+  if (/^(toca|suena|pon|activa|enciende|abre)?\s*(el\s+)?(diapason|la 440|tono la 440|tono de referencia)$/.test(norm)) {
+    if (typeof toggleTunerForkTone === "function") toggleTunerForkTone();
+    return {
+      html: `<p class="bach-md-p">✓ Diapasón <strong>La 440 Hz</strong> alternado.</p>`,
+      spoken: ""
+    };
+  }
+  if (/^(cierra|apaga|deten|para|quita)\s+(el\s+)?afinador$/.test(norm)) {
+    if (typeof closeTunerPopoverAndStop === "function") closeTunerPopoverAndStop();
+    return {
+      html: `<p class="bach-md-p">✓ Afinador cerrado.</p>`,
+      spoken: "Afinador cerrado."
+    };
+  }
+  if (/^(abre|enciende|prende|activa|pon|muestra)\s+(el\s+)?afinador$/.test(norm)) {
+    if (!isPerformerViewActive() && scores.length > 0 && typeof openScoreById === "function") {
+      await openScoreById((activeScore || scores[0]).id, "study", pageNum || 1);
+    }
+    const pop = document.getElementById("tunerPopover");
+    if (pop && pop.classList.contains("hidden") && typeof toggleTunerPopover === "function") {
+      toggleTunerPopover();
+    }
+    closeSebastianFloatingIfNotDocked();
+    return {
+      html: `<p class="bach-md-p">✓ <strong>Afinador</strong> abierto y escuchando.</p>`,
+      spoken: ""
+    };
+  }
+
+  // 3) CREACIÓN Y TALLER PDF
+  if (/\b(hoja en blanco|documento nuevo|nueva hoja|partitura en blanco|papel pautado nuevo)\b/.test(norm)) {
+    if (typeof openNewDocumentModal === "function") openNewDocumentModal();
+    closeSebastianFloatingIfNotDocked();
+    return {
+      html: `<p class="bach-md-p">✓ Abriendo <strong>Hoja en blanco / Nuevo documento</strong>.</p>`,
+      spoken: "Abriendo hoja en blanco."
+    };
+  }
+
+  if (/^(abre|inicia|pon|activa)?\s*(el\s+)?escaner(\s+pdf)?$/.test(norm) || /^escanear?\s+(una\s+)?(partitura|hoja|pdf)$/.test(norm)) {
+    if (typeof openPdfScanModal === "function") openPdfScanModal("workshop");
+    closeSebastianFloatingIfNotDocked();
+    return {
+      html: `<p class="bach-md-p">✓ Abriendo el <strong>Escáner de partituras</strong>.</p>`,
+      spoken: "Escáner abierto."
+    };
+  }
+
+  if (/^(importa|importar|sube|subir|anade|anadir|agrega|agregar)\s+(un\s+)?pdf$/.test(norm)) {
+    if (typeof triggerSinglePdfImport === "function") triggerSinglePdfImport();
+    return {
+      html: `<p class="bach-md-p">✓ Abriendo selector para <strong>importar PDF</strong>.</p>`,
+      spoken: "Selecciona el PDF que deseas importar."
+    };
+  }
+
+  const pdfEditorMatch = norm.match(/^(?:abre|abrir|edita|editar|pon)\s+(?:el\s+)?(?:editor|taller)(?:\s+de)?\s+pdf(?:\s+(?:con|de|para)\s+(.+))?$/);
+  if (pdfEditorMatch) {
+    const query = (pdfEditorMatch[1] || "").trim();
+    let target = query ? findScoreByVoiceQuery(query) : activeScore || scores[0];
+    if (!target) {
+      return {
+        html: `<p class="bach-md-p">No encontré ninguna obra que coincida con <strong>"${escapeBachHtml(query)}"</strong> en tu biblioteca.</p>`,
+        spoken: "No encontré esa obra en tu biblioteca."
+      };
+    }
+    if (typeof openPdfModalById === "function") {
+      await openPdfModalById(target.id);
+    }
+    closeSebastianFloatingIfNotDocked();
+    return {
+      html: `<p class="bach-md-p">✓ Abriendo <strong>Taller PDF</strong> con <strong>${escapeBachHtml(target.title)}</strong>.</p>`,
+      spoken: `Abriendo el editor de PDF con ${target.title}.`
+    };
+  }
+
+  // 4) NAVEGACIÓN DE PÁGINAS, MARCADORES Y BIBLIOTECA
+  if (/^(vuelve|volver|ve|ir|regresa|regresar|abre)\s+(a\s+)?(la\s+)?biblioteca$/.test(norm)) {
+    if (typeof switchMode === "function") switchMode("library");
+    closeSebastianFloatingIfNotDocked();
+    return {
+      html: `<p class="bach-md-p">✓ De vuelta en tu <strong>Biblioteca</strong>.</p>`,
+      spoken: "Volviendo a la biblioteca."
+    };
+  }
+
+  if (/^(pagina siguiente|siguiente pagina|pasa(r)?( de)? pagina|avanza(r)?( de)? pagina)$/.test(norm)) {
+    if (!isPerformerViewActive() || !activeScore) {
+      return { html: `<p class="bach-md-p">Abre primero una partitura para pasar de página.</p>`, spoken: "Abre primero una partitura." };
+    }
+    const step = layoutIdx === 1 ? 2 : 1;
+    if (typeof jumpToPage === "function") await jumpToPage((pageNum || 1) + step);
+    return {
+      html: `<p class="bach-md-p">✓ Página <strong>${pageNum}</strong>.</p>`,
+      spoken: `Página ${pageNum}.`
+    };
+  }
+
+  if (/^(pagina anterior|anterior pagina|regresa(r)?( de)? pagina|retrocede(r)?( de)? pagina)$/.test(norm)) {
+    if (!isPerformerViewActive() || !activeScore) {
+      return { html: `<p class="bach-md-p">Abre primero una partitura para cambiar de página.</p>`, spoken: "Abre primero una partitura." };
+    }
+    const step = layoutIdx === 1 ? 2 : 1;
+    if (typeof jumpToPage === "function") await jumpToPage(Math.max(1, (pageNum || 1) - step));
+    return {
+      html: `<p class="bach-md-p">✓ Página <strong>${pageNum}</strong>.</p>`,
+      spoken: `Página ${pageNum}.`
+    };
+  }
+
+  const pageJumpMatch = norm.match(/^(?:ve a|ir a|salta a|pasa a|abre)?\s*(?:la\s+)?pagina\s+(\d{1,4})$/);
+  if (pageJumpMatch) {
+    if (!isPerformerViewActive() || !activeScore) {
+      return { html: `<p class="bach-md-p">Abre primero una partitura para ir a una página específica.</p>`, spoken: "Abre primero una partitura." };
+    }
+    const targetPage = Math.max(1, parseInt(pageJumpMatch[1], 10));
+    if (typeof jumpToPage === "function") await jumpToPage(targetPage);
+    return {
+      html: `<p class="bach-md-p">✓ Saltando a la <strong>página ${pageNum}</strong>.</p>`,
+      spoken: `Página ${pageNum}.`
+    };
+  }
+
+  if (/^(marca|marcar|pon estrella|agrega marcador|guarda marcador|quita estrella|desmarca)\s*(en\s+)?(esta\s+)?(pagina)?$/.test(norm)) {
+    if (!isPerformerViewActive() || !activeScore) {
+      return { html: `<p class="bach-md-p">Abre una partitura en Modo Estudio para marcar una página.</p>`, spoken: "Abre primero una partitura." };
+    }
+    if (typeof togglePageBookmark === "function") togglePageBookmark();
+    return {
+      html: `<p class="bach-md-p">✓ Marcador ★ actualizado en la <strong>página ${pageNum}</strong>.</p>`,
+      spoken: `Marcador actualizado en la página ${pageNum}.`
+    };
+  }
+
+  // 5) MODOS DE LECTURA Y APARIENCIA
+  if (/^(pon|activa|cambia a|ve a|abre|entra a|ir a)?\s*modo concierto$/.test(norm)) {
+    if (!activeScore && scores.length > 0 && typeof openScoreById === "function") {
+      await openScoreById(scores[0].id, "concert", 1);
+    } else if (typeof switchMode === "function") {
+      switchMode("performer", { targetPerfState: "concert" });
+    }
+    if (typeof toggleBachGptChat === "function") setTimeout(() => toggleBachGptChat(false), 320);
+    return {
+      html: `<p class="bach-md-p">✓ Activando <strong>Modo Concierto</strong> (pantalla limpia).</p>`,
+      spoken: "Modo concierto activado."
+    };
+  }
+
+  if (/^(pon|activa|cambia a|ve a|abre|entra a|ir a)?\s*modo estudio$/.test(norm)) {
+    if (!activeScore && scores.length > 0 && typeof openScoreById === "function") {
+      await openScoreById(scores[0].id, "study", 1);
+    } else if (typeof switchMode === "function") {
+      switchMode("performer", { targetPerfState: "study" });
+    }
+    return {
+      html: `<p class="bach-md-p">✓ Activando <strong>Modo Estudio</strong>.</p>`,
+      spoken: "Modo estudio activado."
+    };
+  }
+
+  if (/^(vista de |pon |cambia a )?(1|una) pagina$/.test(norm) || /^pagina individual$/.test(norm)) {
+    if (typeof setPageLayoutMode === "function") await setPageLayoutMode(0);
+    return {
+      html: `<p class="bach-md-p">✓ Vista cambiada a <strong>1 página</strong>.</p>`,
+      spoken: "Vista de una página."
+    };
+  }
+
+  if (/^(vista de |pon |cambia a )?(2|dos) paginas$/.test(norm) || /^doble pagina$/.test(norm)) {
+    if (typeof setPageLayoutMode === "function") await setPageLayoutMode(1);
+    return {
+      html: `<p class="bach-md-p">✓ Vista cambiada a <strong>2 páginas</strong>.</p>`,
+      spoken: "Vista de dos páginas."
+    };
+  }
+
+  if (/^(pon|activa|cambia a)?\s*(modo|tema) oscuro$/.test(norm)) {
+    if (typeof setThemeMode === "function") setThemeMode("dark");
+    return {
+      html: `<p class="bach-md-p">✓ <strong>Modo oscuro</strong> activado.</p>`,
+      spoken: "Modo oscuro activado."
+    };
+  }
+
+  if (/^(pon|activa|cambia a)?\s*(modo|tema) claro$/.test(norm)) {
+    if (typeof setThemeMode === "function") setThemeMode("light");
+    return {
+      html: `<p class="bach-md-p">✓ <strong>Modo claro</strong> activado.</p>`,
+      spoken: "Modo claro activado."
+    };
+  }
+
+  const paperMatch = norm.match(/^(?:pon|cambia a|usa|activa)?\s*papel(?:\s+pdf)?\s+(blanco|textura|ocre|mate|oscuro)$/);
+  if (paperMatch) {
+    const map = { blanco: "white", textura: "texture", ocre: "ochre", mate: "matte", oscuro: "dark" };
+    const mode = map[paperMatch[1]];
+    if (mode && typeof setPdfPaperMode === "function") setPdfPaperMode(mode);
+    return {
+      html: `<p class="bach-md-p">✓ Papel PDF cambiado a <strong>${paperMatch[1]}</strong>.</p>`,
+      spoken: `Papel ${paperMatch[1]} activado.`
+    };
+  }
+
+  const paletteMatch = norm.match(/^(?:pon|cambia a|usa|activa)?\s*paleta\s+(atelier|oro|terracota|piedra|nocturno|plata|salvia)$/);
+  if (paletteMatch) {
+    const k = paletteMatch[1];
+    const pMap = {
+      atelier: ["palette-atelier", "Atelier & Oro"],
+      oro: ["palette-atelier", "Atelier & Oro"],
+      terracota: ["palette-terracotta", "Terracota & Piedra"],
+      piedra: ["palette-terracotta", "Terracota & Piedra"],
+      nocturno: ["palette-nocturne", "Nocturno & Plata"],
+      plata: ["palette-nocturne", "Nocturno & Plata"],
+      salvia: ["palette-sage", "Salvia & Papel Mate"]
+    };
+    const [cls, lbl] = pMap[k];
+    if (typeof setPalette === "function") setPalette(cls, null, lbl);
+    return {
+      html: `<p class="bach-md-p">✓ Paleta cambiada a <strong>${lbl}</strong>.</p>`,
+      spoken: `Paleta ${lbl} activada.`
+    };
+  }
+
+  if (/^(abre|muestra)\s+(la\s+)?(configuracion|ajustes|preferencias)$/.test(norm)) {
+    if (typeof toggleSettingsDrawer === "function") toggleSettingsDrawer(true);
+    closeSebastianFloatingIfNotDocked();
+    return {
+      html: `<p class="bach-md-p">✓ Abriendo <strong>Configuración</strong>.</p>`,
+      spoken: "Configuración abierta."
+    };
+  }
+
+  // 6) COACH — iniciar bloque de estudio
+  if (/^(inicia|empieza|arranca|pon)\s+(el\s+)?(bloque|temporizador|rutina)(\s+de\s+estudio)?$/.test(norm)) {
+    const entry = typeof getTodayCoachEntry === "function" ? getTodayCoachEntry() : null;
+    const blocks = Array.isArray(entry?.blocks) ? entry.blocks : [];
+    const doneSet = new Set(Array.isArray(entry?.doneIds) ? entry.doneIds : []);
+    const nextIdx = blocks.findIndex((b) => !doneSet.has(b.id));
+    if (nextIdx >= 0 && typeof toggleCoachBlockTimer === "function") {
+      const blk = blocks[nextIdx];
+      if (typeof switchBachContextMode === "function") switchBachContextMode("coach");
+      toggleCoachBlockTimer(nextIdx, blk.minutes || 15, blk.id);
+      return {
+        html: `<p class="bach-md-p">✓ Temporizador iniciado para <strong>${escapeBachHtml(blk.label || "Bloque de estudio")}</strong> (${blk.minutes || 15} min).</p>`,
+        spoken: `Temporizador iniciado para ${blk.label || "tu bloque de estudio"}.`
+      };
+    }
+    return {
+      html: `<p class="bach-md-p">Todos tus bloques de estudio de hoy ya están completados. ¡Gran trabajo!</p>`,
+      spoken: "Todos tus bloques de estudio de hoy ya están completados."
+    };
+  }
+
+  // 7) ABRIR OBRA POR NOMBRE / COMPOSITOR (ej. "abre la sonata", "abre bach", "abre nocturno")
+  const openScoreMatch = norm.match(/^(?:abre|abrir|pon|ponme|carga|cargar|muestra)\s+(?:la\s+obra\s+|la\s+partitura\s+|el\s+pdf\s+)?(.+)$/);
+  if (openScoreMatch) {
+    const query = openScoreMatch[1].trim();
+    const matched = findScoreByVoiceQuery(query);
+    if (matched && typeof openScoreById === "function") {
+      await openScoreById(matched.id, "study", 1);
+      closeSebastianFloatingIfNotDocked();
+      return {
+        html: `<p class="bach-md-p">✓ Abriendo <strong>${escapeBachHtml(matched.title)}</strong>${matched.composer ? ` (${escapeBachHtml(matched.composer)})` : ""} en Modo Estudio.</p>`,
+        spoken: `Abriendo ${matched.title}.`
+      };
+    }
+  }
+
+  return null;
+}
+
 async function sendPromptToBach(text, opts = {}) {
   const clean = String(text || "").trim();
   if (!clean) return;
   appendUserMessage(clean, true);
+
+  // Router local instantáneo: opera funciones físicas de Cadenza a $0 consumo OpenAI
+  if (!opts.skipLocalCommand) {
+    try {
+      const localCmd = await tryHandleSebastianLocalCommand(clean);
+      if (localCmd && localCmd.html) {
+        appendBachMessage(localCmd.html, true, localCmd.spoken || "");
+        return;
+      }
+    } catch (_) {}
+  }
 
   if (bachContextMode === "coach" && !opts.skipCoachEvalSave) {
     bachCoachConfig.recentEvaluation = clean.slice(0, 380);
@@ -21551,7 +22033,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=231", { updateViaCache: "none" })
+      .register("./sw.js?v=232", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })

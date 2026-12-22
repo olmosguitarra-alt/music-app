@@ -1,7 +1,7 @@
-// Cadenza Service Worker V231 — SebastIAn (identidad oficial) + dictado por voz limpio "Escuchando..."
-const CACHE_NAME = "cadenza-runtime-v231";
+// Cadenza Service Worker V232 — SebastIAn comandos físicos locales ($0 OpenAI)
+const CACHE_NAME = "cadenza-runtime-v232";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=231"];
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=232"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",
