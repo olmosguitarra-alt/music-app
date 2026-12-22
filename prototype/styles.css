@@ -26528,6 +26528,23 @@ body.palette-sage { --bach-cameo-bg: #1e2722; }
   background: var(--card-bg);
 }
 
+/* V220 — Detalle tipográfico SebastIAn + estado limpio "Escuchando..." */
+.sebastian-ia {
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.bach-minimal-ui .bach-chat-input-bar.is-voice-listening {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--card-bg));
+}
+
+.bach-minimal-ui .bach-chat-input-bar.is-voice-listening input::placeholder {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 /* ==========================================================================
    V183 — SELLOS ESPECIALIZADOS PROFESIONALES (MENÚ NATIVO REORDENABLE + S/M/L)
    ========================================================================== */

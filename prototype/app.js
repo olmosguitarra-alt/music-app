@@ -5909,7 +5909,7 @@ const SETTINGS_CATEGORY_TITLES = {
   pedal: "Pedal Bluetooth / MIDI",
   account: "Cuenta",
   data: "Biblioteca y Respaldos",
-  app: "Aplicación y BachGPT",
+  app: "Aplicación y SebastIAn",
 };
 const CADENZA_THEME_META_COLORS = {
   "palette-atelier":    { light: "#f5f2ec", dark: "#131210" },
@@ -7246,7 +7246,7 @@ function renderWorkActionsMenuItems(menu, id) {
   menu.innerHTML = `
     <button type="button" class="wa-menu-item bach-card-btn" onclick="closeWorkActionsMenu(); openAiForWork(${id})">
       ${aiHead}
-      <span>BachGPT</span>
+      <span>SebastIAn</span>
     </button>
     <button type="button" class="wa-menu-item add-prog-btn" onclick="openProgFromWorkMenu(event, ${id})">
       ${addSvg}
@@ -8330,7 +8330,7 @@ function syncBachVoiceToggleUi() {
   if (chk) chk.checked = Boolean(bachVoiceEnabled);
   if (btn) {
     btn.classList.toggle("active", bachVoiceEnabled);
-    btn.title = bachVoiceEnabled ? "Silenciar voz neuronal de BachGPT" : "Activar voz neuronal de BachGPT";
+    btn.title = bachVoiceEnabled ? "Silenciar voz neuronal de SebastIAn" : "Activar voz neuronal de SebastIAn";
     btn.innerHTML = bachVoiceEnabled
       ? `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`
       : `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
@@ -8761,11 +8761,14 @@ function toggleBachVoiceOutput() {
   }
 }
 
-// ENTRADA POR VOZ DEL USUARIO (Micrófono nativo — costo $0)
+// ENTRADA POR VOZ DEL USUARIO (Micrófono nativo — modo limpio "Escuchando..." sin tipeo intermedio)
+let bachVoiceDraftTranscript = "";
+
 function toggleBachSpeechRecognition() {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   const micBtn = document.getElementById("bachMicBtn");
   const input = document.getElementById("bachUserInput");
+  const composerBar = input?.closest(".bach-chat-input-bar");
 
   if (!SpeechRec) {
     appendBachMessage(
@@ -8781,6 +8784,7 @@ function toggleBachSpeechRecognition() {
   }
 
   stopActiveBachAudio();
+  bachVoiceDraftTranscript = "";
 
   bachSpeechRecognition = new SpeechRec();
   bachSpeechRecognition.lang = "es-MX";
@@ -8789,33 +8793,48 @@ function toggleBachSpeechRecognition() {
 
   bachSpeechRecognition.onstart = () => {
     isBachListeningMic = true;
+    bachVoiceDraftTranscript = "";
     if (micBtn) micBtn.classList.add("listening");
-    if (input) input.placeholder = "Escuchando tu voz...";
+    if (composerBar) composerBar.classList.add("is-voice-listening");
+    if (input) {
+      input.value = "";
+      input.readOnly = true;
+      input.placeholder = "Escuchando...";
+    }
   };
 
   bachSpeechRecognition.onresult = (event) => {
     let transcript = "";
-    for (let i = event.resultIndex; i < event.results.length; i++) {
+    for (let i = 0; i < event.results.length; i++) {
       transcript += event.results[i][0].transcript;
     }
-    if (input) input.value = transcript;
+    bachVoiceDraftTranscript = transcript.trim();
   };
 
   bachSpeechRecognition.onend = () => {
     isBachListeningMic = false;
     if (micBtn) micBtn.classList.remove("listening");
+    if (composerBar) composerBar.classList.remove("is-voice-listening");
     if (input) {
+      input.readOnly = false;
       updateBachInputPlaceholder();
-      if (input.value.trim().length > 0) {
-        sendUserMessageToBach();
-      }
+    }
+    const spoken = bachVoiceDraftTranscript.trim();
+    bachVoiceDraftTranscript = "";
+    if (spoken.length > 0) {
+      sendPromptToBach(spoken);
     }
   };
 
   bachSpeechRecognition.onerror = () => {
     isBachListeningMic = false;
+    bachVoiceDraftTranscript = "";
     if (micBtn) micBtn.classList.remove("listening");
-    updateBachInputPlaceholder();
+    if (composerBar) composerBar.classList.remove("is-voice-listening");
+    if (input) {
+      input.readOnly = false;
+      updateBachInputPlaceholder();
+    }
   };
 
   bachSpeechRecognition.start();
@@ -9242,7 +9261,7 @@ function clearAllBachConversations() {
   const box = document.getElementById("bachChatMessages");
   if (box) box.innerHTML = "";
   if (typeof showPilotBanner === "function") {
-    showPilotBanner("Historial de BachGPT borrado ✓");
+    showPilotBanner("Historial de SebastIAn borrado ✓");
   }
 }
 
@@ -10056,7 +10075,7 @@ const CADENZA_ONBOARDING_STEPS = [
   {
     id: "bachgpt",
     iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
-    title: "BachGPT, tu asistente musical",
+    title: "SebastIAn, tu asistente musical",
     desc: () =>
       "Consulta armonía, digitación y forma, arma rutinas de práctica y activa la lectura con voz neuronal cuando lo necesites.",
     selector: "#bachGptFab",
@@ -21532,7 +21551,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=228", { updateViaCache: "none" })
+      .register("./sw.js?v=231", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
