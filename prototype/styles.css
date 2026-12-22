@@ -25234,6 +25234,173 @@ body.theme-dark .bachgpt-chat-window {
   color: var(--text-muted);
 }
 
+/* Fase 1B — Notas de página, Bibliotecario inteligente y Bienestar ergonómico */
+.bach-work-notes-wrap {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle, var(--glass-border));
+}
+
+.bach-work-notes-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px;
+  background: transparent;
+  border: 0;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bach-work-notes-toggle:hover {
+  color: var(--accent);
+}
+
+.bach-work-notes-list {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.bach-work-note-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: var(--control-surface);
+  border: 1px solid var(--border-subtle, var(--glass-border));
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--text-primary);
+}
+
+.bach-work-note-del {
+  flex: 0 0 auto;
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.bach-work-note-del:hover {
+  color: var(--accent);
+}
+
+.bach-lib-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+
+.bach-lib-card-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--control-border, var(--glass-border));
+  background: var(--control-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.bach-lib-card-btn:hover {
+  border-color: var(--accent);
+}
+
+.bach-lib-card-title {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bach-lib-card-meta {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
+.bach-lib-card-go {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.bach-wellness-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin: 0 12px 6px;
+  border-radius: 11px;
+  background: var(--control-surface);
+  border: 1px solid var(--accent-soft, var(--glass-border));
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.bach-wellness-text {
+  line-height: 1.3;
+  font-weight: 500;
+}
+
+.bach-wellness-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.bach-wellness-btn {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--control-border, var(--glass-border));
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bach-wellness-btn.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.bach-fab.has-wellness-dot::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface, #fff);
+}
+
 .settings-bach-seg-btn {
   padding: 7px 10px;
   border-radius: 10px;

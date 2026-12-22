@@ -8093,8 +8093,345 @@ function getBachLocalSyncSnapshot() {
     prefs: {
       responseStyle: bachResponseStyle,
       voiceAuto: bachVoiceEnabled,
-      sideDocked: bachSideDocked
+      sideDocked: bachSideDocked,
+      pageNotes: bachPageNotesByKey
     }
+  };
+}
+
+// Fase 1B — Notas dictadas por voz por obra/página + Bibliotecario inteligente + Bienestar ergonómico
+const BACH_PAGE_NOTES_STORAGE_KEY = "cadenza_sebastian_page_notes_v1";
+let bachPageNotesByKey = {};
+let bachWorkPageNotesExpanded = false;
+let sebastianContinuousStudyMin = 0;
+let sebastianLastActivityTs = Date.now();
+let sebastianWellnessDismissedAtMin = -1;
+let sebastianWellnessIntervalId = null;
+
+function loadBachPageNotes() {
+  try {
+    const raw = localStorage.getItem(BACH_PAGE_NOTES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") bachPageNotesByKey = parsed;
+    }
+  } catch (_) {
+    bachPageNotesByKey = {};
+  }
+}
+
+function saveBachPageNotes() {
+  try {
+    localStorage.setItem(BACH_PAGE_NOTES_STORAGE_KEY, JSON.stringify(bachPageNotesByKey));
+  } catch (_) {}
+  scheduleBachCloudSync();
+}
+
+function getBachPageNoteKey(scoreId, pageNumber) {
+  return `${Number(scoreId) || 0}:${Math.max(1, Number(pageNumber) || 1)}`;
+}
+
+function getNotesForWorkPage(scoreId, pageNumber) {
+  const key = getBachPageNoteKey(scoreId, pageNumber);
+  const arr = bachPageNotesByKey[key];
+  return Array.isArray(arr) ? arr : [];
+}
+
+function addSebastianPageNote(scoreId, pageNumber, rawNoteText) {
+  const clean = String(rawNoteText || "").trim().slice(0, 260);
+  if (!clean) return null;
+  const key = getBachPageNoteKey(scoreId, pageNumber);
+  if (!Array.isArray(bachPageNotesByKey[key])) bachPageNotesByKey[key] = [];
+  const item = {
+    id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    text: clean,
+    createdAt: new Date().toISOString()
+  };
+  bachPageNotesByKey[key].push(item);
+  bachPageNotesByKey[key] = bachPageNotesByKey[key].slice(-12);
+  saveBachPageNotes();
+  renderSebastianWorkPageNotesUi(scoreId, pageNumber);
+  return item;
+}
+
+function deleteSebastianPageNote(scoreId, pageNumber, noteId) {
+  const key = getBachPageNoteKey(scoreId, pageNumber);
+  const arr = Array.isArray(bachPageNotesByKey[key]) ? bachPageNotesByKey[key] : [];
+  bachPageNotesByKey[key] = arr.filter((n) => n && n.id !== noteId);
+  if (bachPageNotesByKey[key].length === 0) delete bachPageNotesByKey[key];
+  saveBachPageNotes();
+  renderSebastianWorkPageNotesUi(scoreId, pageNumber);
+}
+
+function toggleSebastianWorkPageNotesPanel() {
+  bachWorkPageNotesExpanded = !bachWorkPageNotesExpanded;
+  const listEl = document.getElementById("bachWorkPageNotesList");
+  const caretEl = document.getElementById("bachWorkNotesCaret");
+  if (listEl) listEl.classList.toggle("hidden", !bachWorkPageNotesExpanded);
+  if (caretEl) caretEl.textContent = bachWorkPageNotesExpanded ? "▴" : "▾";
+}
+
+function renderSebastianWorkPageNotesUi(scoreId, pageNumber) {
+  const wrap = document.getElementById("bachWorkPageNotesWrap");
+  const lbl = document.getElementById("bachWorkNotesSummaryLbl");
+  const listEl = document.getElementById("bachWorkPageNotesList");
+  const caretEl = document.getElementById("bachWorkNotesCaret");
+  if (!wrap || !lbl || !listEl) return;
+
+  const notes = getNotesForWorkPage(scoreId, pageNumber);
+  if (notes.length === 0) {
+    wrap.classList.add("hidden");
+    listEl.innerHTML = "";
+    return;
+  }
+
+  wrap.classList.remove("hidden");
+  lbl.textContent = `Notas de esta página (${notes.length})`;
+  listEl.classList.toggle("hidden", !bachWorkPageNotesExpanded);
+  if (caretEl) caretEl.textContent = bachWorkPageNotesExpanded ? "▴" : "▾";
+
+  listEl.innerHTML = notes
+    .map(
+      (n) => `
+      <div class="bach-work-note-item">
+        <span>${escapeBachHtml(n.text)}</span>
+        <button type="button" class="bach-work-note-del" onclick="deleteSebastianPageNote(${Number(scoreId)}, ${Number(pageNumber)}, '${String(n.id).replace(/'/g, "")}')" title="Eliminar nota" aria-label="Eliminar nota">×</button>
+      </div>`
+    )
+    .join("");
+}
+
+function buildSebastianWellnessStretchHtml() {
+  const profile =
+    typeof window.getCadenzaMusicalProfile === "function"
+      ? window.getCadenzaMusicalProfile()
+      : { instrument: "" };
+  const inst = String(profile?.instrument || "").trim();
+  const instLow = normalizeSebastianCmdText(inst);
+
+  let title = inst ? `Pausa activa de 2 min para ${inst}` : "Pausa activa de 2 min para músicos";
+  let tips = [
+    "<strong>Muñecas y antebrazos (40 s):</strong> Extiende un brazo al frente con la palma hacia arriba y flexiona suavemente los dedos hacia ti con la otra mano sin dolor; repite del otro lado.",
+    "<strong>Hombros y cuello (40 s):</strong> Haz 5 círculos lentos de hombros hacia atrás, deja caer los brazos pesados e inclina la oreja hacia cada hombro durante 15 s.",
+    "<strong>Respiración y vista (40 s):</strong> Mira un punto lejano para relajar la vista del atril y haz 4 exhalaciones largas soltando la mandíbula."
+  ];
+
+  if (/(guitarra|laud|vihuela|arpa|ukelele)/.test(instLow)) {
+    tips = [
+      "<strong>Flexores y extensores de dedos (40 s):</strong> Abre ambas manos como abanico 5 segundos y suéltalas completamente flojas; luego estira suavemente la palma hacia atrás sin forzar.",
+      "<strong>Espalda dorsal y hombro derecho (40 s):</strong> Entrelaza los dedos al frente, redondea suavemente la espalda alta y haz 5 rotaciones lentas de hombros hacia atrás.",
+      "<strong>Cuello y vista (40 s):</strong> Gira lentamente la cabeza hacia ambos lados y enfoca un punto lejano por 20 segundos antes de volver a la partitura."
+    ];
+  } else if (/(piano|teclado|organo|clavecin|acordeon)/.test(instLow)) {
+    tips = [
+      "<strong>Antebrazos y muñecas (40 s):</strong> Sacude suavemente las manos hacia abajo como secando agua y estira flexores de muñeca con presión muy suave (15 s por lado).",
+      "<strong>Zona lumbar y escápulas (40 s):</strong> Ponte de pie, junta suavemente los omóplatos atrás y estira los brazos hacia arriba tomando aire profundo.",
+      "<strong>Cuello y vista (40 s):</strong> Relaja mandíbula y hombros, realiza 3 exhalaciones lentas mirando lejos del atril."
+    ];
+  } else if (/(violin|viola|chelo|violonchelo|contrabajo)/.test(instLow)) {
+    tips = [
+      "<strong>Cuello, trapecio y mandíbula (45 s):</strong> Suelta el instrumento, inclina suavemente la cabeza hacia el lado contrario al apoyo y haz círculos amplios de hombros hacia atrás.",
+      "<strong>Mano izquierda y brazo de arco (40 s):</strong> Estira suavemente los dedos de la mano izquierda y rota lentamente el antebrazo derecho con el brazo relajado al costado.",
+      "<strong>Espalda y respiración (35 s):</strong> Ponte de pie, suelta la tensión de rodillas y realiza 4 respiraciones diafragmáticas profundas."
+    ];
+  } else if (/(canto|voz|flauta|clarinete|oboe|fagot|saxofon|trompeta|trombon|corno|tuba)/.test(instLow)) {
+    tips = [
+      "<strong>Mandíbula y cuello (40 s):</strong> Masajea suavemente las mejillas y la articulación mandibular, bosteza de forma relajada y moviliza el cuello sin tensión.",
+      "<strong>Costillas y diafragma (45 s):</strong> De pie, eleva un brazo e inclínate suavemente hacia el lado contrario respirando profundo para abrir las costillas (20 s por lado).",
+      "<strong>Hidratación y descanso visual (35 s):</strong> Toma un sorbo de agua a temperatura ambiente y mira un punto lejano durante 20 segundos."
+    ];
+  }
+
+  return `
+    <p class="bach-md-p"><strong>${escapeBachHtml(title)}</strong></p>
+    <ul class="bach-md-list">
+      ${tips.map((t) => `<li>${t}</li>`).join("")}
+    </ul>
+    <p class="bach-md-p">He reiniciado tu contador de estudio continuo. Cuando vuelvas al instrumento, retoma con 2 compases lentos para recuperar relajación.</p>
+  `;
+}
+
+function dismissSebastianWellnessBanner() {
+  document.getElementById("bachWellnessBanner")?.classList.add("hidden");
+  document.getElementById("bachFabBtn")?.classList.remove("has-wellness-dot");
+  sebastianWellnessDismissedAtMin = sebastianContinuousStudyMin;
+}
+
+function openSebastianWellnessStretch() {
+  dismissSebastianWellnessBanner();
+  sebastianContinuousStudyMin = 0;
+  sebastianWellnessDismissedAtMin = -1;
+  toggleBachGptChat(true);
+  appendBachMessage(buildSebastianWellnessStretchHtml(), false);
+}
+
+function startSebastianWellnessMonitorOnce() {
+  if (sebastianWellnessIntervalId !== null) return;
+  const markActive = () => { sebastianLastActivityTs = Date.now(); };
+  window.addEventListener("pointerdown", markActive, { passive: true });
+  window.addEventListener("keydown", markActive, { passive: true });
+
+  sebastianWellnessIntervalId = setInterval(() => {
+    const isStudying =
+      Boolean(typeof metroIsPlaying !== "undefined" && metroIsPlaying) ||
+      Boolean(typeof coachTimerInterval !== "undefined" && coachTimerInterval !== null) ||
+      (isPerformerViewActive() && Date.now() - sebastianLastActivityTs < 180000);
+
+    if (!isStudying) {
+      if (Date.now() - sebastianLastActivityTs > 300000) {
+        sebastianContinuousStudyMin = 0;
+        sebastianWellnessDismissedAtMin = -1;
+      }
+      return;
+    }
+
+    sebastianContinuousStudyMin += 1;
+    if (
+      sebastianContinuousStudyMin >= 45 &&
+      (sebastianWellnessDismissedAtMin < 0 || sebastianContinuousStudyMin - sebastianWellnessDismissedAtMin >= 25)
+    ) {
+      const banner = document.getElementById("bachWellnessBanner");
+      const txt = document.getElementById("bachWellnessBannerText");
+      if (txt) txt.textContent = `Llevas ${sebastianContinuousStudyMin} min de estudio · ¿Pausa activa de 2 min?`;
+      if (banner) banner.classList.remove("hidden");
+      document.getElementById("bachFabBtn")?.classList.add("has-wellness-dot");
+    }
+  }, 60000);
+}
+
+function createProgramFromSebastianSearch(programName, scoreIds) {
+  if (typeof ensureAndAttachScoresToProgram !== "function") return;
+  const res = ensureAndAttachScoresToProgram(programName, scoreIds);
+  if (res && res.prog) {
+    if (typeof renderProgramsGrid === "function") renderProgramsGrid();
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(`✓ Programa "${res.prog.name}" listo (${res.prog.scoreIds.length} obras)`);
+    }
+    appendBachMessage(
+      `<p class="bach-md-p">✓ Programa <strong>"${escapeBachHtml(res.prog.name)}"</strong> creado/actualizado con <strong>${res.prog.scoreIds.length}</strong> obras en tu Biblioteca.</p>`,
+      false
+    );
+  }
+}
+
+function promptSebastianLibrarySearch() {
+  const inp = document.getElementById("bachUserInput");
+  if (!inp) return;
+  inp.value = "Qué obras tengo de ";
+  inp.focus();
+  try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (_) {}
+}
+
+function tryHandleSebastianLibrarianQuery(norm, rawText) {
+  const isCreateProgram = /^(arma|armame|crea|creame|haz|hazme)\s+(un\s+)?programa\s+(con|de)\s+(.+)$/.test(norm);
+  const isSearchQuery =
+    isCreateProgram ||
+    /^(que obras|cuales obras|que partituras|que piezas|muestrame mis obras|busca en mi biblioteca|buscar en mi biblioteca|mis obras|mis partituras|mis piezas)\b/.test(norm);
+
+  if (!isSearchQuery) return null;
+  if (!Array.isArray(scores) || scores.length === 0) {
+    return {
+      html: `<p class="bach-md-p">Tu biblioteca aún no tiene obras cargadas. Puedes importar un PDF con el botón <strong>＋</strong>.</p>`,
+      spoken: "Tu biblioteca aún no tiene obras cargadas."
+    };
+  }
+
+  let filterText = norm
+    .replace(/^(arma|armame|crea|creame|haz|hazme)\s+(un\s+)?programa\s+(con|de)\s+/, "")
+    .replace(/^(que obras|cuales obras|que partituras|que piezas|muestrame mis obras|busca en mi biblioteca|buscar en mi biblioteca|mis obras|mis partituras|mis piezas)\s*/, "")
+    .replace(/\b(tengo|hay|en mi biblioteca|en cadenza|mis|las|los|de|del|sobre|con|para|obras|partituras|piezas)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const periodAliases = [
+    [/barroc[oa]s?/, "barroco"],
+    [/renacim/, "renacimiento"],
+    [/clasic[oa]s?/, "clasicismo"],
+    [/romantic[oa]s?/, "romanticismo"],
+    [/siglo\s*(xx|20)|contemporane[oa]s?|modern[oa]s?/, "siglo xx"]
+  ];
+  let matchedPeriod = "";
+  for (const [rx, label] of periodAliases) {
+    if (rx.test(filterText)) {
+      matchedPeriod = label;
+      break;
+    }
+  }
+
+  let matchedStatus = "";
+  if (/\b(en estudio|estudiando)\b/.test(norm)) matchedStatus = "en estudio";
+  else if (/\b(dominad[oa]s?|list[oa]s?|concierto)\b/.test(norm)) matchedStatus = "dominada";
+  else if (/\b(pendientes?|por estudiar)\b/.test(norm)) matchedStatus = "pendiente";
+
+  const tokens = filterText
+    .split(" ")
+    .filter((t) => t.length >= 2 && !["barroco", "barroca", "barrocas", "barrocos", "clasico", "clasica", "clasicas", "romantico", "romantica", "romanticas", "renacimiento", "estudio", "dominada", "dominadas", "pendiente", "pendientes"].includes(t));
+
+  const results = scores.filter((s) => {
+    const titleN = normalizeSebastianCmdText(s.title || "");
+    const compN = normalizeSebastianCmdText(s.composer || "");
+    const perN = normalizeSebastianCmdText(s.period || "");
+    const grpN = normalizeSebastianCmdText(s.group || "");
+    const stN = normalizeSebastianCmdText(s.studyStatus || "");
+    const hay = `${titleN} ${compN} ${perN} ${grpN} ${stN}`;
+
+    if (matchedPeriod && !perN.includes(matchedPeriod)) return false;
+    if (matchedStatus && !stN.includes(matchedStatus)) return false;
+    if (tokens.length > 0) {
+      return tokens.every((tok) => hay.includes(tok));
+    }
+    return Boolean(matchedPeriod || matchedStatus || !filterText);
+  });
+
+  if (results.length === 0) {
+    return {
+      html: `<p class="bach-md-p">No encontré obras que coincidan con <strong>"${escapeBachHtml(filterText || rawText)}"</strong> en tu biblioteca (${scores.length} obras en total).</p>`,
+      spoken: "No encontré obras con ese criterio en tu biblioteca."
+    };
+  }
+
+  const labelPretty = filterText
+    ? filterText.charAt(0).toUpperCase() + filterText.slice(1)
+    : matchedPeriod
+      ? matchedPeriod.charAt(0).toUpperCase() + matchedPeriod.slice(1)
+      : "Selección SebastIAn";
+  const progName = `Programa · ${labelPretty}`.slice(0, 48);
+  const topIds = results.slice(0, 12).map((s) => Number(s.id));
+
+  let autoCreatedMsg = "";
+  if (isCreateProgram && typeof ensureAndAttachScoresToProgram === "function") {
+    const created = ensureAndAttachScoresToProgram(progName, topIds);
+    if (created && created.prog) {
+      if (typeof renderProgramsGrid === "function") renderProgramsGrid();
+      autoCreatedMsg = `<p class="bach-md-p">✓ Programa <strong>"${escapeBachHtml(created.prog.name)}"</strong> creado con <strong>${created.prog.scoreIds.length}</strong> obras.</p>`;
+    }
+  }
+
+  const cardsHtml = results
+    .slice(0, 8)
+    .map((s) => {
+      const metaParts = [s.composer, s.period, s.group].filter(Boolean).join(" · ");
+      return `
+        <button type="button" class="bach-lib-card-btn" onclick="openScoreById(${Number(s.id)}, 'study', 1); closeSebastianFloatingIfNotDocked();">
+          <span>
+            <span class="bach-lib-card-title">${escapeBachHtml(s.title || "Obra")}</span>
+            <span class="bach-lib-card-meta">${escapeBachHtml(metaParts || "Biblioteca Cadenza")}</span>
+          </span>
+          <span class="bach-lib-card-go">Abrir →</span>
+        </button>`;
+    })
+    .join("");
+
+  const moreTxt = results.length > 8 ? `<p class="bach-md-p"><small>Mostrando 8 de ${results.length} obras encontradas.</small></p>` : "";
+  const createBtnHtml = !isCreateProgram
+    ? `<div class="bach-stand-actions"><button type="button" class="bach-stand-action-pill" onclick='createProgramFromSebastianSearch(${JSON.stringify(progName)}, ${JSON.stringify(topIds)})'>＋ Crear Programa con estas ${topIds.length} obras</button></div>`
+    : "";
+
+  return {
+    html: `${autoCreatedMsg}<p class="bach-md-p">Encontré <strong>${results.length}</strong> ${results.length === 1 ? "obra" : "obras"} en tu biblioteca:</p><div class="bach-lib-results">${cardsHtml}</div>${moreTxt}${createBtnHtml}`,
+    spoken: isCreateProgram
+      ? `Creé el programa ${progName} con ${topIds.length} obras.`
+      : `Encontré ${results.length} obras en tu biblioteca.`
   };
 }
 
@@ -8155,6 +8492,21 @@ function applyBachCloudStateFromSupabase(remote) {
       }
       if (typeof remote.prefs.voiceAuto === "boolean") bachVoiceEnabled = remote.prefs.voiceAuto;
       if (typeof remote.prefs.sideDocked === "boolean") bachSideDocked = remote.prefs.sideDocked;
+      if (remote.prefs.pageNotes && typeof remote.prefs.pageNotes === "object") {
+        Object.entries(remote.prefs.pageNotes).forEach(([k, arr]) => {
+          if (!Array.isArray(arr)) return;
+          const localArr = Array.isArray(bachPageNotesByKey[k]) ? bachPageNotesByKey[k] : [];
+          const seen = new Set(localArr.map((n) => n && n.id));
+          arr.forEach((item) => {
+            if (item && item.id && !seen.has(item.id)) {
+              localArr.push(item);
+              seen.add(item.id);
+            }
+          });
+          if (localArr.length > 0) bachPageNotesByKey[k] = localArr.slice(-12);
+        });
+        try { localStorage.setItem(BACH_PAGE_NOTES_STORAGE_KEY, JSON.stringify(bachPageNotesByKey)); } catch (_) {}
+      }
       try {
         localStorage.setItem(
           BACH_PREFS_STORAGE_KEY,
@@ -8280,6 +8632,8 @@ function loadBachPrefs() {
   loadBachThreadsFromStorage();
   loadBachArchiveFromStorage();
   loadBachCoachTracker();
+  loadBachPageNotes();
+  startSebastianWellnessMonitorOnce();
 }
 
 function saveBachPrefs() {
@@ -9030,6 +9384,7 @@ async function buildBachContextPayload(userQuestion) {
       const bookmarks = getWorkBookmarkList(work.id, coverOffset);
       const passages = (typeof rehearsalPassagesByScore === "object" && rehearsalPassagesByScore[String(work.id)]) || [];
       const pageTextExcerpt = isCurrentActive ? await extractCurrentViewerPageTextExcerpt() : "";
+      const pageNotes = getNotesForWorkPage(work.id, displayPage).map((n) => n.text);
 
       payload.scoreContext = {
         title: work.clean || work.title || "",
@@ -9043,6 +9398,7 @@ async function buildBachContextPayload(userQuestion) {
         bpm: typeof metroBpm === "number" ? metroBpm : 76,
         studyStatus: work.studyStatus || "En estudio",
         passages,
+        pageNotes,
         pageTextExcerpt
       };
     }
@@ -9222,6 +9578,7 @@ function toggleBachToolsMenu(e) {
       { label: "Plan de Ensayo", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('studyplan');" },
       { label: "Técnica y Digitación", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('fingering');" },
       { label: "Audios de referencia y Estilo", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('references');" },
+      { label: "Pausa activa y ergonomía (2 min)", action: "closeBachToolsMenu(); openSebastianWellnessStretch();" },
       { label: `Estilo: ${styleLabel} (cambiar)`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
     ];
   } else if (bachContextMode === "coach") {
@@ -9231,6 +9588,7 @@ function toggleBachToolsMenu(e) {
       { label: "Evaluar sesión", action: "closeBachToolsMenu(); runBachCoachAction('evaluate');" },
       { label: "Abrir / ocultar Tablero", action: "closeBachToolsMenu(); toggleBachCoachTrackerPanel();" },
       { label: "Ajustar metas diarias", action: "closeBachToolsMenu(); toggleBachCoachParamsForm();" },
+      { label: "Pausa activa y ergonomía (2 min)", action: "closeBachToolsMenu(); openSebastianWellnessStretch();" },
       { label: `Estilo: ${styleLabel} (cambiar)`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
     ];
   } else if (bachContextMode === "notebook") {
@@ -9243,11 +9601,12 @@ function toggleBachToolsMenu(e) {
     ];
   } else {
     items = [
+      { label: "Buscar en mi biblioteca", action: "closeBachToolsMenu(); promptSebastianLibrarySearch();" },
       { label: "Diccionario estilístico de atril", action: "closeBachToolsMenu(); promptSebastianGlossaryLookup();" },
       { label: "Comandos de voz de Cadenza", action: "closeBachToolsMenu(); sendPromptToBach('Comandos de voz');" },
+      { label: "Pausa activa y ergonomía (2 min)", action: "closeBachToolsMenu(); openSebastianWellnessStretch();" },
       { label: `Estilo: ${styleLabel} (cambiar)`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" },
-      { label: "Guía visual de Cadenza", action: "closeBachToolsMenu(); startCadenzaOnboardingTour(true);" },
-      { label: "Cómo usar Cadenza y atajos", action: "closeBachToolsMenu(); sendPromptToBach('Explícame brevemente cómo sacar el máximo provecho a Cadenza (Biblioteca, Estudio, Concierto y atajos).');" }
+      { label: "Guía visual de Cadenza", action: "closeBachToolsMenu(); startCadenzaOnboardingTour(true);" }
     ];
   }
 
@@ -9435,6 +9794,7 @@ function syncCadenzaAiLiveBanner(scoreId) {
   const passages = (typeof rehearsalPassagesByScore === "object" && rehearsalPassagesByScore[String(work.id)]) || [];
   const passageStr = passages.length > 0 ? ` · ${passages.length} pas.` : "";
   summaryEl.textContent = `Pág. ${p}/${totalP}${starStr} · ♩=${bpmVal}${passageStr}`;
+  renderSebastianWorkPageNotesUi(work.id, p);
 }
 
 function runCadenzaAiQuickAction(actionKey) {
@@ -9888,6 +10248,9 @@ function buildSebastianCommandsHelpHtml() {
       <li><strong>Obras y páginas:</strong> "Abre [nombre de tu obra]", "Ve a la página 4", "Página siguiente", "Página anterior", "Marca esta página", "Vuelve a la biblioteca".</li>
       <li><strong>Creación y PDF:</strong> "Abre una hoja en blanco", "Abre el editor de PDF [con obra]", "Abre el escáner", "Importar PDF".</li>
       <li><strong>Vista, apariencia y estilo:</strong> "Modo concierto", "Modo estudio", "Vista de 1/2 páginas", "Modo oscuro/claro", "Papel ocre/textura/mate/blanco/oscuro", "Paleta Atelier/Terracota/Nocturno/Salvia", "Estilo conservatorio/conciso/pedagógico", "Abre configuración".</li>
+      <li><strong>Notas dictadas por voz:</strong> "Guarda nota: no acelerar en compás 12", "Ver notas de esta página", "Borra las notas de esta página".</li>
+      <li><strong>Bibliotecario inteligente:</strong> "¿Qué obras barrocas tengo?", "Mis obras de Bach", "Ármame un programa con mis obras de Chopin".</li>
+      <li><strong>Bienestar:</strong> "Pausa activa" / "Estiramientos".</li>
       <li><strong>Coach:</strong> "Inicia bloque de estudio".</li>
     </ul>
   `;
@@ -9907,6 +10270,77 @@ async function tryHandleSingleSebastianCommand(norm, rawText, opts = {}) {
     return {
       html: buildSebastianCommandsHelpHtml(),
       spoken: "Aquí tienes la lista de comandos físicos que puedo operar al instante en Cadenza sin consumir tu cuota."
+    };
+  }
+
+  // 0.1) BIBLIOTECARIO INTELIGENTE (permite preguntas naturales sobre la biblioteca real del usuario)
+  const libRes = tryHandleSebastianLibrarianQuery(norm, rawText);
+  if (libRes) return libRes;
+
+  // 0.2) NOTAS DICTADAS POR VOZ EN LA PÁGINA ACTUAL
+  const saveNoteMatch = String(rawText || "").trim().match(
+    /^(?:guarda(?:r)?\s+(?:una\s+)?nota|anota(?:r)?|nota|recu[eé]rdame)(?:\s+en\s+esta\s+p[aá]gina)?(?:\s*[:,-]\s*|\s+)(.+)$/i
+  );
+  if (saveNoteMatch && saveNoteMatch[1].trim().length >= 3) {
+    const work = activeScore || scores.find((s) => s.id === Number(bachSelectedWorkId)) || scores[0];
+    if (!work) {
+      return { html: `<p class="bach-md-p">Abre o selecciona primero una obra para guardar notas de página.</p>`, spoken: "Abre primero una obra." };
+    }
+    const coverOffset = typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(work.id) : 0;
+    const p = activeScore && activeScore.id === work.id ? Math.max(1, (pageNum || 1) - coverOffset) : 1;
+    const noteText = saveNoteMatch[1].trim();
+    addSebastianPageNote(work.id, p, noteText);
+    bachWorkPageNotesExpanded = true;
+    renderSebastianWorkPageNotesUi(work.id, p);
+    return {
+      html: `<p class="bach-md-p">✓ Nota guardada en <strong>${escapeBachHtml(work.title)}</strong> (Pág. ${p}): <em>“${escapeBachHtml(noteText)}”</em>.</p>`,
+      spoken: `Nota guardada en la página ${p}.`
+    };
+  }
+
+  if (/^(ver|lee|leer|muestra|cuales son|que)\s+(las\s+|mis\s+)?notas(\s+de\s+esta\s+pagina|\s+aqui|\s+tengo)?$/.test(norm)) {
+    const work = activeScore || scores.find((s) => s.id === Number(bachSelectedWorkId)) || scores[0];
+    if (!work) {
+      return { html: `<p class="bach-md-p">No hay ninguna obra seleccionada todavía.</p>`, spoken: "No hay obra seleccionada." };
+    }
+    const coverOffset = typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(work.id) : 0;
+    const p = activeScore && activeScore.id === work.id ? Math.max(1, (pageNum || 1) - coverOffset) : 1;
+    const notes = getNotesForWorkPage(work.id, p);
+    if (notes.length === 0) {
+      return {
+        html: `<p class="bach-md-p">Aún no tienes notas dictadas en <strong>${escapeBachHtml(work.title)}</strong> (Pág. ${p}). Puedes decir: <em>"Guarda nota: cuidar articulación en el compás 8"</em>.</p>`,
+        spoken: `No tienes notas en la página ${p}.`
+      };
+    }
+    return {
+      html: `<p class="bach-md-p"><strong>Notas en ${escapeBachHtml(work.title)} (Pág. ${p}):</strong></p><ul class="bach-md-list">${notes.map((n) => `<li>${escapeBachHtml(n.text)}</li>`).join("")}</ul>`,
+      spoken: notes.map((n) => n.text).join(". ")
+    };
+  }
+
+  if (/^(borra|elimina|limpia)\s+(las\s+|mis\s+)?notas(\s+de\s+esta\s+pagina)?$/.test(norm)) {
+    const work = activeScore || scores.find((s) => s.id === Number(bachSelectedWorkId)) || scores[0];
+    if (work) {
+      const coverOffset = typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(work.id) : 0;
+      const p = activeScore && activeScore.id === work.id ? Math.max(1, (pageNum || 1) - coverOffset) : 1;
+      delete bachPageNotesByKey[getBachPageNoteKey(work.id, p)];
+      saveBachPageNotes();
+      renderSebastianWorkPageNotesUi(work.id, p);
+      return {
+        html: `<p class="bach-md-p">✓ Notas de la <strong>página ${p}</strong> eliminadas.</p>`,
+        spoken: `Notas de la página ${p} eliminadas.`
+      };
+    }
+  }
+
+  // 0.3) BIENESTAR Y ERGONOMÍA DEL MÚSICO
+  if (/^(pausa activa|estiramientos|bienestar|ergonomia|descanso activo|hacer pausa|pausa de estudio)$/.test(norm)) {
+    dismissSebastianWellnessBanner();
+    sebastianContinuousStudyMin = 0;
+    sebastianWellnessDismissedAtMin = -1;
+    return {
+      html: buildSebastianWellnessStretchHtml(),
+      spoken: "Aquí tienes una pausa activa de dos minutos adaptada a tu instrumento."
     };
   }
 
@@ -22217,7 +22651,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=233", { updateViaCache: "none" })
+      .register("./sw.js?v=234", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
