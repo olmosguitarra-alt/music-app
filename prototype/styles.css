@@ -25253,21 +25253,68 @@ body.theme-dark .bachgpt-chat-window {
 }
 
 /* ==========================================================================
-   GUÍA VISUAL INTERACTIVA (TOUR DE CADENZA · V223)
-   Spotlight real con recorte nítido + Tarjeta anclada con flecha / Lámina móvil
+   GUÍA VISUAL INTERACTIVA (TOUR DE CADENZA · V228)
+   Spotlight real nítido + Micro-animaciones suaves tipo app nativa
    ========================================================================== */
 body.cadenza-tour-open .cadenza-pwa-banner {
   display: none !important;
 }
 
+@keyframes cadenzaTourHaloBreath {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px var(--accent),
+      0 0 0 5px color-mix(in srgb, var(--accent) 20%, transparent),
+      0 0 22px color-mix(in srgb, var(--accent) 28%, transparent),
+      0 0 0 9999px var(--tour-scrim);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--accent),
+      0 0 0 7px color-mix(in srgb, var(--accent) 28%, transparent),
+      0 0 30px color-mix(in srgb, var(--accent) 38%, transparent),
+      0 0 0 9999px var(--tour-scrim);
+  }
+}
+
+@keyframes cadenzaTourStepIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cadenzaTourIconSettle {
+  from {
+    opacity: 0.5;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .cadenza-tour-backdrop {
-  --tour-scrim: rgba(12, 11, 14, 0.58);
+  --tour-scrim: rgba(12, 11, 14, 0.56);
+  --tour-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tour-glide: cubic-bezier(0.25, 1, 0.5, 1);
   position: fixed;
   inset: 0;
   z-index: 280;
   pointer-events: auto;
   overflow: hidden;
   touch-action: pan-y;
+  opacity: 0;
+  transition: opacity 0.24s var(--tour-ease);
+}
+
+.cadenza-tour-backdrop.is-visible {
+  opacity: 1;
 }
 
 body.theme-dark .cadenza-tour-backdrop {
@@ -25279,11 +25326,11 @@ body.theme-dark .cadenza-tour-backdrop {
   position: fixed;
   inset: 0;
   background: var(--tour-scrim);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.28s ease;
+  transition: opacity 0.32s var(--tour-ease);
 }
 
 .cadenza-tour-backdrop[data-mode="welcome"] .cadenza-tour-welcome-scrim {
@@ -25303,22 +25350,27 @@ body.theme-dark .cadenza-tour-backdrop {
   background: transparent;
   box-shadow:
     0 0 0 2px var(--accent),
-    0 0 0 6px color-mix(in srgb, var(--accent) 24%, transparent),
-    0 0 26px color-mix(in srgb, var(--accent) 36%, transparent),
+    0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 0 24px color-mix(in srgb, var(--accent) 32%, transparent),
     0 0 0 9999px var(--tour-scrim);
   transition:
-    top 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    left 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.22s ease;
-  will-change: top, left, width, height;
+    top 0.42s var(--tour-glide),
+    left 0.42s var(--tour-glide),
+    width 0.42s var(--tour-glide),
+    height 0.42s var(--tour-glide),
+    border-radius 0.38s var(--tour-glide),
+    opacity 0.28s var(--tour-ease);
+  will-change: top, left, width, height, opacity;
+}
+
+.cadenza-tour-hole.no-move-transition {
+  transition: opacity 0.28s var(--tour-ease) !important;
 }
 
 .cadenza-tour-backdrop[data-mode="anchored"] .cadenza-tour-hole,
 .cadenza-tour-backdrop[data-mode="sheet"] .cadenza-tour-hole {
   opacity: 1;
+  animation: cadenzaTourHaloBreath 3.4s ease-in-out infinite;
 }
 
 .cadenza-tour-card {
@@ -25331,17 +25383,42 @@ body.theme-dark .cadenza-tour-backdrop {
   border-radius: 20px;
   padding: 18px 18px 16px;
   box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.28),
+    0 24px 60px rgba(0, 0, 0, 0.26),
     0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
   display: flex;
   flex-direction: column;
   gap: 11px;
   z-index: 2;
+  opacity: 0;
   transition:
-    top 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-    left 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.2s ease;
+    top 0.38s var(--tour-glide),
+    left 0.38s var(--tour-glide),
+    bottom 0.38s var(--tour-glide),
+    transform 0.34s var(--tour-ease),
+    opacity 0.24s var(--tour-ease);
+  will-change: top, left, transform, opacity;
+}
+
+.cadenza-tour-backdrop.is-visible .cadenza-tour-card {
+  opacity: 1;
+}
+
+.cadenza-tour-card.no-move-transition {
+  transition: opacity 0.24s var(--tour-ease), transform 0.28s var(--tour-ease) !important;
+}
+
+.cadenza-tour-content {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cadenza-tour-content.is-stepping {
+  animation: cadenzaTourStepIn 0.24s var(--tour-ease) both;
+}
+
+.cadenza-tour-content.is-stepping .cadenza-tour-icon {
+  animation: cadenzaTourIconSettle 0.26s var(--tour-ease) both;
 }
 
 body.theme-dark .cadenza-tour-card {
@@ -25354,9 +25431,13 @@ body.theme-dark .cadenza-tour-card {
 .cadenza-tour-backdrop[data-mode="welcome"] .cadenza-tour-card {
   top: 50%;
   left: 50%;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, calc(-50% + 8px)) scale(0.97);
   width: min(410px, calc(100vw - 32px));
   padding: 22px 22px 18px;
+}
+
+.cadenza-tour-backdrop.is-visible[data-mode="welcome"] .cadenza-tour-card {
+  transform: translate(-50%, -50%) scale(1);
 }
 
 /* Flecha indicadora (solo en PC / tablet anclado) */
@@ -25370,6 +25451,7 @@ body.theme-dark .cadenza-tour-card {
   transform: rotate(45deg);
   pointer-events: none;
   z-index: -1;
+  transition: left 0.32s var(--tour-glide), top 0.32s var(--tour-glide), opacity 0.2s ease;
 }
 
 .cadenza-tour-backdrop[data-mode="anchored"] .cadenza-tour-arrow {
@@ -25443,12 +25525,16 @@ body.theme-dark .cadenza-tour-card {
   padding: 4px 8px;
   border-radius: 999px;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .cadenza-tour-skip:hover {
   background: var(--control-surface, rgba(128, 128, 128, 0.12));
   color: var(--text-primary);
+}
+
+.cadenza-tour-skip:active {
+  transform: scale(0.96);
 }
 
 .cadenza-tour-head {
@@ -25512,18 +25598,19 @@ body.theme-dark .cadenza-tour-card {
 }
 
 .cadenza-tour-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   padding: 0;
   border: none;
   border-radius: 999px;
   background: var(--control-border, var(--glass-border));
   cursor: pointer;
-  transition: width 0.22s ease, background 0.22s ease, transform 0.15s ease;
+  transition: width 0.3s cubic-bezier(0.34, 1.35, 0.64, 1), background 0.22s ease, transform 0.14s ease;
 }
 
 .cadenza-tour-dot:hover {
   background: color-mix(in srgb, var(--accent) 55%, var(--control-border, var(--glass-border)));
+  transform: scale(1.15);
 }
 
 .cadenza-tour-dot.active {
@@ -25541,6 +25628,11 @@ body.theme-dark .cadenza-tour-card {
 .cadenza-tour-footer .pdf-submodal-btn {
   flex: 1;
   min-height: 38px;
+  transition: transform 0.14s ease, opacity 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.cadenza-tour-footer .pdf-submodal-btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .cadenza-tour-footer .pdf-submodal-btn:disabled {
@@ -25559,10 +25651,15 @@ body.theme-dark .cadenza-tour-card {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .cadenza-tour-backdrop,
   .cadenza-tour-hole,
   .cadenza-tour-card,
-  .cadenza-tour-welcome-scrim {
+  .cadenza-tour-arrow,
+  .cadenza-tour-welcome-scrim,
+  .cadenza-tour-dot,
+  .cadenza-tour-content {
     transition: none !important;
+    animation: none !important;
   }
 }
 

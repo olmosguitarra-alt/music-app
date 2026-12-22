@@ -9962,8 +9962,8 @@ const CADENZA_ONBOARDING_STEPS = [
     title: "Importa tus partituras",
     desc: () =>
       Array.isArray(scores) && scores.length === 0
-        ? "Tu biblioteca está lista para estrenarse: toca (+) para importar tus primeros PDFs, carpetas completas o crear hojas pautadas."
-        : "Toca (+) para sumar nuevos PDFs, importar carpetas completas o crear hojas pautadas en segundos.",
+        ? "Tu biblioteca está lista para estrenarse: toca (+) para importar tus primeros PDFs, carpetas completas o crear hojas pautadas. Desde el menú de cada obra podrás editar páginas o compartirla."
+        : "Toca (+) para sumar nuevos PDFs, importar carpetas completas o crear hojas pautadas. Desde el menú de cada obra también puedes editar el PDF o compartirla.",
     selector: "#floatingImportFab",
     preferSide: "top",
     pad: 8
@@ -10014,6 +10014,26 @@ const CADENZA_STUDY_TOUR_STEPS = [
     pad: 8
   },
   {
+    id: "pdf-workshop",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>`,
+    title: "Editor de páginas PDF (✂)",
+    desc: () =>
+      "Reordena, rota, elimina, inserta hojas pautadas o extrae piezas sueltas de un libro PDF sin salir de tu atril.",
+    selector: "#btnStudyQuickPdfEdit",
+    preferSide: "bottom",
+    pad: 8
+  },
+  {
+    id: "share-pdf",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>`,
+    title: "Compartir y exportar PDF",
+    desc: () =>
+      "Exporta o comparte tu partitura limpia o con tus anotaciones estampadas, o envíala directamente a otro @usuario de Cadenza.",
+    selector: "#btnStudySharePdf",
+    preferSide: "bottom",
+    pad: 8
+  },
+  {
     id: "bookmarks",
     iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
     title: "Marcadores estrella ★",
@@ -10049,6 +10069,8 @@ let cadenzaTourIndex = 0;
 let cadenzaActiveTourKey = "main"; // 'main' | 'study'
 let cadenzaResolvedTourSteps = [];
 let cadenzaTourRafId = 0;
+let cadenzaTourCloseTimer = 0;
+let cadenzaTourLastMode = "welcome";
 let cadenzaTourTouchStartX = 0;
 let cadenzaTourTouchStartY = 0;
 let cadenzaTourListenersBound = false;
@@ -10114,9 +10136,15 @@ function positionCadenzaTourElements() {
   const arrow = document.getElementById("cadenzaTourArrow");
   if (!overlay || !hole || !card) return;
 
+  const prevMode = overlay.dataset.mode || "welcome";
   const target = step.selector ? document.querySelector(step.selector) : null;
   if (!target || !isTourTargetVisible(target)) {
+    if (prevMode !== "welcome") {
+      card.classList.add("no-move-transition");
+      requestAnimationFrame(() => card.classList.remove("no-move-transition"));
+    }
     overlay.dataset.mode = "welcome";
+    cadenzaTourLastMode = "welcome";
     card.removeAttribute("data-side");
     card.removeAttribute("data-sheet");
     card.style.top = "";
@@ -10145,6 +10173,13 @@ function positionCadenzaTourElements() {
       ? 999
       : Math.min(26, Math.max(12, Math.round(compRadius + pad * 0.6)));
 
+  const comingFromWelcome = cadenzaTourLastMode === "welcome";
+  if (comingFromWelcome) {
+    // Posicionar el spotlight directamente sobre el primer botón sin volar desde el centro
+    hole.classList.add("no-move-transition");
+    card.classList.add("no-move-transition");
+  }
+
   hole.style.left = `${Math.round(holeLeft)}px`;
   hole.style.top = `${Math.round(holeTop)}px`;
   hole.style.width = `${Math.round(holeW)}px`;
@@ -10154,6 +10189,7 @@ function positionCadenzaTourElements() {
   const isMobile = vw <= 680;
   if (isMobile) {
     overlay.dataset.mode = "sheet";
+    cadenzaTourLastMode = "sheet";
     card.removeAttribute("data-side");
     card.style.left = "";
     card.style.top = "";
@@ -10161,11 +10197,19 @@ function positionCadenzaTourElements() {
     card.style.transform = "";
     const targetCenterY = holeTop + holeH / 2;
     card.dataset.sheet = targetCenterY > vh * 0.48 ? "top" : "bottom";
+    if (comingFromWelcome) {
+      void hole.offsetWidth;
+      requestAnimationFrame(() => {
+        hole.classList.remove("no-move-transition");
+        card.classList.remove("no-move-transition");
+      });
+    }
     return;
   }
 
   // PC / Tablet: tarjeta anclada cerca del botón con flecha indicadora
   overlay.dataset.mode = "anchored";
+  cadenzaTourLastMode = "anchored";
   card.removeAttribute("data-sheet");
   card.style.bottom = "";
   card.style.transform = "none";
@@ -10228,6 +10272,14 @@ function positionCadenzaTourElements() {
       const arrowY = Math.max(22, Math.min(cardH - 34, targetCy - cardTop - 6));
       arrow.style.top = `${Math.round(arrowY)}px`;
     }
+  }
+
+  if (comingFromWelcome) {
+    void hole.offsetWidth;
+    requestAnimationFrame(() => {
+      hole.classList.remove("no-move-transition");
+      card.classList.remove("no-move-transition");
+    });
   }
 }
 
@@ -10319,6 +10371,13 @@ function renderCadenzaTourStep() {
   const prevBtn = document.getElementById("cadenzaTourPrevBtn");
   const nextBtn = document.getElementById("cadenzaTourNextBtn");
 
+  const contentEl = document.getElementById("cadenzaTourContent");
+  if (contentEl) {
+    contentEl.classList.remove("is-stepping");
+    void contentEl.offsetWidth;
+    contentEl.classList.add("is-stepping");
+  }
+
   const prefix = cadenzaActiveTourKey === "study" ? "Modo Estudio · " : "";
   if (stepLbl) stepLbl.textContent = `${prefix}Paso ${cadenzaTourIndex + 1} de ${steps.length}`;
   if (iconEl) iconEl.innerHTML = step.iconSvg || "✦";
@@ -10386,12 +10445,23 @@ function startCadenzaOnboardingTour(manualTrigger = false, tourKey = "auto") {
 
   const overlay = document.getElementById("cadenzaOnboardingOverlay");
   if (!overlay) return;
+  if (cadenzaTourCloseTimer) {
+    clearTimeout(cadenzaTourCloseTimer);
+    cadenzaTourCloseTimer = 0;
+  }
+  cadenzaTourLastMode = "welcome";
+  overlay.dataset.mode = "welcome";
   document.body.classList.add("cadenza-tour-open");
-  overlay.classList.remove("hidden");
+  overlay.classList.remove("hidden", "is-visible");
   renderCadenzaTourStep();
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      overlay.classList.add("is-visible");
+    });
+  });
 
   const nextBtn = document.getElementById("cadenzaTourNextBtn");
-  if (nextBtn) setTimeout(() => nextBtn.focus({ preventScroll: true }), 40);
+  if (nextBtn) setTimeout(() => nextBtn.focus({ preventScroll: true }), 80);
 }
 
 function stepCadenzaOnboardingTour(delta) {
@@ -10409,7 +10479,17 @@ function stepCadenzaOnboardingTour(delta) {
 function closeCadenzaOnboardingTour(markDone = true) {
   clearCadenzaTourHighlight();
   document.body.classList.remove("cadenza-tour-open");
-  document.getElementById("cadenzaOnboardingOverlay")?.classList.add("hidden");
+  const overlay = document.getElementById("cadenzaOnboardingOverlay");
+  if (overlay) {
+    overlay.classList.remove("is-visible");
+    if (cadenzaTourCloseTimer) clearTimeout(cadenzaTourCloseTimer);
+    cadenzaTourCloseTimer = setTimeout(() => {
+      cadenzaTourCloseTimer = 0;
+      if (!overlay.classList.contains("is-visible")) {
+        overlay.classList.add("hidden");
+      }
+    }, 220);
+  }
   if (markDone) {
     const storageKey = cadenzaActiveTourKey === "study" ? CADENZA_STUDY_TOUR_DONE_KEY : CADENZA_TOUR_DONE_KEY;
     try {
@@ -21389,7 +21469,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=223", { updateViaCache: "none" })
+      .register("./sw.js?v=228", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
