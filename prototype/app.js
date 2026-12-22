@@ -9944,74 +9944,155 @@ async function sendCroppedPassageToBachVision(imageDataUrl) {
 }
 
 // ==========================================================================
-// GUÍA VISUAL v2 (ICONOS EDITORIALES + POSICIONAMIENTO INTELIGENTE + MINI-TOUR ESTUDIO)
+// GUÍA VISUAL v3 (V223 — SPOTLIGHT REAL NÍTIDO + TARJETA ANCLADA + 2 RECORRIDOS INTELIGENTES)
 // ==========================================================================
 const CADENZA_ONBOARDING_STEPS = [
   {
+    id: "welcome",
     iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
     title: "Bienvenido a Cadenza",
-    desc: "Tu atril digital editorial diseñado para estudiar, anotar y tocar en concierto desde computadora, tablet o teléfono.",
-    selector: ".app-brand",
-    cardPos: "bottom"
+    desc: () =>
+      "Tu atril digital editorial para estudiar, anotar y tocar en concierto desde computadora, tablet o celular.",
+    selector: null,
+    preferSide: "center"
   },
   {
-    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
-    title: "Importa tus partituras PDF",
-    desc: "Toca el botón (+) abajo a la izquierda para importar PDFs individuales, carpetas completas o crear hojas pautadas. También puedes editar páginas en el Taller PDF (✂).",
+    id: "import",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+    title: "Importa tus partituras",
+    desc: () =>
+      Array.isArray(scores) && scores.length === 0
+        ? "Tu biblioteca está lista para estrenarse: toca (+) para importar tus primeros PDFs, carpetas completas o crear hojas pautadas."
+        : "Toca (+) para sumar nuevos PDFs, importar carpetas completas o crear hojas pautadas en segundos.",
     selector: "#floatingImportFab",
-    cardPos: "top"
+    preferSide: "top",
+    pad: 8
   },
   {
+    id: "modes",
     iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="14" height="4" rx="1"/><rect x="6" y="10" width="14" height="4" rx="1"/><rect x="4" y="16" width="14" height="4" rx="1"/></svg>`,
     title: "Alterna entre Biblioteca y Atril",
-    desc: "Usa la cápsula inferior para pasar de tu Biblioteca a tu partitura abierta en Modo Estudio o Modo Concierto.",
+    desc: () =>
+      activeScore
+        ? "Usa esta barra para pasar al instante entre tu Biblioteca y tu partitura abierta en el Atril."
+        : "Cuando abras tu primera partitura, usa esta barra para alternar al instante entre la Biblioteca y el Atril.",
     selector: ".bottom-mode-capsule",
-    cardPos: "top"
+    preferSide: "top",
+    pad: 8
   },
   {
-    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
-    title: "Tu perfil musical y 4 paletas",
-    desc: "En Configuración elige tu paleta editorial (claro u oscuro), tu tono de papel PDF y tu instrumento principal para que BachGPT se adapte a ti.",
-    selector: "#btnSettingsDrawer",
-    cardPos: "bottom"
+    id: "appearance",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`,
+    title: "Apariencia, papel PDF y perfil",
+    desc: () =>
+      "Cambia al instante entre modo claro y oscuro, o abre Configuración para elegir entre 4 paletas, tono de papel PDF y tu perfil musical.",
+    selector: ".hud-right-cluster",
+    preferSide: "bottom",
+    pad: 8
   },
   {
+    id: "bachgpt",
     iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
-    title: "BachGPT: tu asistente de conservatorio",
-    desc: "Consulta armonía y forma sobre tu obra abierta, diseña rutinas diarias con el Coach de Estudio, estudia libros PDF y activa la voz neuronal cuando quieras.",
+    title: "BachGPT, tu asistente musical",
+    desc: () =>
+      "Consulta armonía, digitación y forma, arma rutinas de práctica y activa la lectura con voz neuronal cuando lo necesites.",
     selector: "#bachGptFab",
-    cardPos: "top"
+    preferSide: "top",
+    pad: 8
   }
 ];
 
 const CADENZA_STUDY_TOUR_STEPS = [
   {
+    id: "pen",
     iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
-    title: "Anotaciones con lápiz óptico y sellos",
-    desc: "Toca el ícono de pluma para escribir sobre tu partitura con rechazo automático de palma, usar sellos de digitación o limpiar trazos.",
-    selector: "#fountainPenAnchor",
-    cardPos: "center"
+    title: "Pluma óptica, palma y sellos",
+    desc: () =>
+      "Toca la pluma para escribir sobre tu partitura con rechazo automático de palma, colocar sellos de digitación o borrar trazos.",
+    selector: "#btnToggleToolRail",
+    preferSide: "right",
+    pad: 8
   },
   {
+    id: "bookmarks",
     iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
-    title: "Marcadores ★, Metrónomo y Pasajes",
-    desc: "Marca páginas clave con estrella (★), practica con la escalera de BPM y guarda pasajes difíciles: BachGPT leerá todo esto automáticamente.",
+    title: "Marcadores estrella ★",
+    desc: () =>
+      "Marca páginas clave con una estrella para volver rápido a los pasajes que más estás trabajando.",
     selector: "#bookmarkStarChip",
-    cardPos: "bottom"
+    preferSide: "bottom",
+    pad: 8
   },
   {
+    id: "utils",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+    title: "Audio, metrónomo y afinador",
+    desc: () =>
+      "Escucha audio de referencia o YouTube, practica con el metrónomo y afina tu instrumento sin salir de la partitura.",
+    selector: ".perf-quick-utils",
+    preferSide: "bottom",
+    pad: 8
+  },
+  {
+    id: "concert",
     iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
-    title: "Papel PDF y Modo Concierto",
-    desc: "Cambia el tono del papel en Configuración para descansar la vista, y pasa a Modo Concierto cuando quieras lectura 100% limpia con pedal Bluetooth.",
-    selector: "#perfModeToggle",
-    cardPos: "top"
+    title: "Modo Estudio y Modo Concierto",
+    desc: () =>
+      "Cambia a Modo Concierto cuando quieras lectura 100% limpia y sin distracciones, lista para usar con pedal.",
+    selector: ".perf-mode-switch",
+    preferSide: "bottom",
+    pad: 8
   }
 ];
 
 let cadenzaTourIndex = 0;
 let cadenzaActiveTourKey = "main"; // 'main' | 'study'
+let cadenzaResolvedTourSteps = [];
+let cadenzaTourRafId = 0;
+let cadenzaTourTouchStartX = 0;
+let cadenzaTourTouchStartY = 0;
+let cadenzaTourListenersBound = false;
+let cadenzaTourPrevFocus = null;
+
+function isCadenzaTourOpen() {
+  const overlay = document.getElementById("cadenzaOnboardingOverlay");
+  return !!(overlay && !overlay.classList.contains("hidden"));
+}
+
+function isCadenzaInStudyContext() {
+  return (
+    document.body.classList.contains("mode-performer-active") &&
+    !document.body.classList.contains("mode-concert-active")
+  );
+}
+
+function isTourTargetVisible(el) {
+  if (!el || !el.isConnected) return false;
+  const style = window.getComputedStyle(el);
+  if (style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity || "1") < 0.08) {
+    return false;
+  }
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 6 || rect.height < 6) return false;
+  if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= window.innerWidth || rect.top >= window.innerHeight) {
+    return false;
+  }
+  return true;
+}
+
+function resolveCadenzaTourSteps(tourKey) {
+  const raw = tourKey === "study" ? CADENZA_STUDY_TOUR_STEPS : CADENZA_ONBOARDING_STEPS;
+  return raw.filter((step) => {
+    if (!step.selector) return true;
+    const el = document.querySelector(step.selector);
+    return isTourTargetVisible(el);
+  });
+}
 
 function getActiveCadenzaTourSteps() {
+  if (Array.isArray(cadenzaResolvedTourSteps) && cadenzaResolvedTourSteps.length > 0) {
+    return cadenzaResolvedTourSteps;
+  }
   return cadenzaActiveTourKey === "study" ? CADENZA_STUDY_TOUR_STEPS : CADENZA_ONBOARDING_STEPS;
 }
 
@@ -10021,13 +10102,215 @@ function clearCadenzaTourHighlight() {
   });
 }
 
+function positionCadenzaTourElements() {
+  if (!isCadenzaTourOpen()) return;
+  const steps = getActiveCadenzaTourSteps();
+  const step = steps[cadenzaTourIndex];
+  if (!step) return;
+
+  const overlay = document.getElementById("cadenzaOnboardingOverlay");
+  const hole = document.getElementById("cadenzaTourHole");
+  const card = document.getElementById("cadenzaTourCard");
+  const arrow = document.getElementById("cadenzaTourArrow");
+  if (!overlay || !hole || !card) return;
+
+  const target = step.selector ? document.querySelector(step.selector) : null;
+  if (!target || !isTourTargetVisible(target)) {
+    overlay.dataset.mode = "welcome";
+    card.removeAttribute("data-side");
+    card.removeAttribute("data-sheet");
+    card.style.top = "";
+    card.style.left = "";
+    card.style.bottom = "";
+    card.style.transform = "";
+    return;
+  }
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const pad = typeof step.pad === "number" ? step.pad : 8;
+  const rawRect = target.getBoundingClientRect();
+
+  // Recorte nítido alrededor del control real
+  const holeLeft = Math.max(4, rawRect.left - pad);
+  const holeTop = Math.max(4, rawRect.top - pad);
+  const holeRight = Math.min(vw - 4, rawRect.right + pad);
+  const holeBottom = Math.min(vh - 4, rawRect.bottom + pad);
+  const holeW = Math.max(24, holeRight - holeLeft);
+  const holeH = Math.max(24, holeBottom - holeTop);
+
+  const compRadius = parseFloat(window.getComputedStyle(target).borderRadius || "14") || 14;
+  const holeRadius =
+    compRadius >= Math.min(rawRect.width, rawRect.height) * 0.45
+      ? 999
+      : Math.min(26, Math.max(12, Math.round(compRadius + pad * 0.6)));
+
+  hole.style.left = `${Math.round(holeLeft)}px`;
+  hole.style.top = `${Math.round(holeTop)}px`;
+  hole.style.width = `${Math.round(holeW)}px`;
+  hole.style.height = `${Math.round(holeH)}px`;
+  hole.style.borderRadius = `${holeRadius}px`;
+
+  const isMobile = vw <= 680;
+  if (isMobile) {
+    overlay.dataset.mode = "sheet";
+    card.removeAttribute("data-side");
+    card.style.left = "";
+    card.style.top = "";
+    card.style.bottom = "";
+    card.style.transform = "";
+    const targetCenterY = holeTop + holeH / 2;
+    card.dataset.sheet = targetCenterY > vh * 0.48 ? "top" : "bottom";
+    return;
+  }
+
+  // PC / Tablet: tarjeta anclada cerca del botón con flecha indicadora
+  overlay.dataset.mode = "anchored";
+  card.removeAttribute("data-sheet");
+  card.style.bottom = "";
+  card.style.transform = "none";
+
+  const margin = 16;
+  const gap = 16;
+  const cardW = card.offsetWidth || Math.min(376, vw - 28);
+  const cardH = card.offsetHeight || 220;
+
+  const spaces = {
+    bottom: vh - holeBottom - margin,
+    top: holeTop - margin,
+    right: vw - holeRight - margin,
+    left: holeLeft - margin
+  };
+
+  const fits = {
+    bottom: spaces.bottom >= cardH + gap,
+    top: spaces.top >= cardH + gap,
+    right: spaces.right >= cardW + gap,
+    left: spaces.left >= cardW + gap
+  };
+
+  const order = [step.preferSide || "bottom", "bottom", "top", "left", "right"];
+  let chosen = order.find((s) => fits[s]);
+  if (!chosen) {
+    chosen = Object.entries(spaces).sort((a, b) => b[1] - a[1])[0][0];
+  }
+
+  const targetCx = holeLeft + holeW / 2;
+  const targetCy = holeTop + holeH / 2;
+  let cardLeft = margin;
+  let cardTop = margin;
+
+  if (chosen === "bottom") {
+    cardTop = Math.min(vh - cardH - margin, holeBottom + gap);
+    cardLeft = Math.max(margin, Math.min(vw - cardW - margin, targetCx - cardW / 2));
+  } else if (chosen === "top") {
+    cardTop = Math.max(margin, holeTop - gap - cardH);
+    cardLeft = Math.max(margin, Math.min(vw - cardW - margin, targetCx - cardW / 2));
+  } else if (chosen === "right") {
+    cardLeft = Math.min(vw - cardW - margin, holeRight + gap);
+    cardTop = Math.max(margin, Math.min(vh - cardH - margin, targetCy - cardH / 2));
+  } else {
+    cardLeft = Math.max(margin, holeLeft - gap - cardW);
+    cardTop = Math.max(margin, Math.min(vh - cardH - margin, targetCy - cardH / 2));
+  }
+
+  card.dataset.side = chosen;
+  card.style.left = `${Math.round(cardLeft)}px`;
+  card.style.top = `${Math.round(cardTop)}px`;
+
+  if (arrow) {
+    arrow.style.left = "";
+    arrow.style.top = "";
+    if (chosen === "bottom" || chosen === "top") {
+      const arrowX = Math.max(22, Math.min(cardW - 34, targetCx - cardLeft - 6));
+      arrow.style.left = `${Math.round(arrowX)}px`;
+    } else {
+      const arrowY = Math.max(22, Math.min(cardH - 34, targetCy - cardTop - 6));
+      arrow.style.top = `${Math.round(arrowY)}px`;
+    }
+  }
+}
+
+function scheduleCadenzaTourReposition() {
+  if (!isCadenzaTourOpen()) return;
+  if (cadenzaTourRafId) cancelAnimationFrame(cadenzaTourRafId);
+  cadenzaTourRafId = requestAnimationFrame(() => {
+    cadenzaTourRafId = 0;
+    positionCadenzaTourElements();
+  });
+}
+
+function bindCadenzaTourInteractionsOnce() {
+  if (cadenzaTourListenersBound) return;
+  cadenzaTourListenersBound = true;
+
+  window.addEventListener("resize", scheduleCadenzaTourReposition, { passive: true });
+  window.addEventListener("orientationchange", () => {
+    setTimeout(scheduleCadenzaTourReposition, 180);
+  });
+
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (!isCadenzaTourOpen()) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeCadenzaOnboardingTour(true);
+      } else if (e.key === "ArrowRight" || e.key === "Enter") {
+        const activeId = document.activeElement?.id || "";
+        if (e.key === "Enter" && (activeId === "cadenzaTourSkipBtn" || activeId === "cadenzaTourPrevBtn")) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        stepCadenzaOnboardingTour(1);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        stepCadenzaOnboardingTour(-1);
+      }
+    },
+    true
+  );
+
+  const overlay = document.getElementById("cadenzaOnboardingOverlay");
+  if (overlay) {
+    overlay.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        cadenzaTourTouchStartX = e.touches[0].clientX;
+        cadenzaTourTouchStartY = e.touches[0].clientY;
+      },
+      { passive: true }
+    );
+    overlay.addEventListener(
+      "touchend",
+      (e) => {
+        if (!isCadenzaTourOpen() || !e.changedTouches || e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - cadenzaTourTouchStartX;
+        const dy = e.changedTouches[0].clientY - cadenzaTourTouchStartY;
+        if (Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+          stepCadenzaOnboardingTour(dx < 0 ? 1 : -1);
+        }
+      },
+      { passive: true }
+    );
+  }
+}
+
+function goToCadenzaTourStep(index) {
+  const steps = getActiveCadenzaTourSteps();
+  if (index < 0 || index >= steps.length) return;
+  cadenzaTourIndex = index;
+  renderCadenzaTourStep();
+}
+
 function renderCadenzaTourStep() {
   const steps = getActiveCadenzaTourSteps();
   const step = steps[cadenzaTourIndex];
   if (!step) return;
   clearCadenzaTourHighlight();
 
-  const overlay = document.getElementById("cadenzaOnboardingOverlay");
   const stepLbl = document.getElementById("cadenzaTourStepLbl");
   const iconEl = document.getElementById("cadenzaTourIcon");
   const titleEl = document.getElementById("cadenzaTourTitle");
@@ -10036,49 +10319,79 @@ function renderCadenzaTourStep() {
   const prevBtn = document.getElementById("cadenzaTourPrevBtn");
   const nextBtn = document.getElementById("cadenzaTourNextBtn");
 
-  if (overlay) {
-    overlay.dataset.pos = step.cardPos || "center";
-  }
   const prefix = cadenzaActiveTourKey === "study" ? "Modo Estudio · " : "";
   if (stepLbl) stepLbl.textContent = `${prefix}Paso ${cadenzaTourIndex + 1} de ${steps.length}`;
   if (iconEl) iconEl.innerHTML = step.iconSvg || "✦";
   if (titleEl) titleEl.textContent = step.title;
-  if (descEl) descEl.textContent = step.desc;
+  if (descEl) {
+    descEl.textContent = typeof step.desc === "function" ? step.desc() : step.desc || "";
+  }
   if (dotsEl) {
     dotsEl.innerHTML = steps
-      .map((_, i) => `<span class="cadenza-tour-dot ${i === cadenzaTourIndex ? "active" : ""}"></span>`)
+      .map(
+        (s, i) =>
+          `<button type="button" class="cadenza-tour-dot ${i === cadenzaTourIndex ? "active" : ""}" role="tab" aria-selected="${i === cadenzaTourIndex ? "true" : "false"}" aria-label="Ir al paso ${i + 1}: ${s.title}" onclick="goToCadenzaTourStep(${i})"></button>`
+      )
       .join("");
   }
-  if (prevBtn) prevBtn.disabled = cadenzaTourIndex === 0;
+  if (prevBtn) {
+    prevBtn.disabled = cadenzaTourIndex === 0;
+    prevBtn.style.visibility = cadenzaTourIndex === 0 ? "hidden" : "visible";
+  }
   if (nextBtn) {
     nextBtn.textContent =
       cadenzaTourIndex === steps.length - 1
         ? cadenzaActiveTourKey === "study"
           ? "Entendido ✓"
-          : "Empezar a estudiar ✓"
-        : "Siguiente →";
+          : "Empezar ✓"
+        : cadenzaTourIndex === 0 && !step.selector
+          ? "Comenzar →"
+          : "Siguiente →";
   }
 
-  if (step.selector) {
-    const target = document.querySelector(step.selector);
-    if (target) target.classList.add("cadenza-tour-spotlight");
-  }
+  // Posicionar en el siguiente frame y reajustar tras transiciones CSS (resize/drawer)
+  requestAnimationFrame(() => {
+    positionCadenzaTourElements();
+  });
+  setTimeout(scheduleCadenzaTourReposition, 260);
 }
 
-function startCadenzaOnboardingTour(manualTrigger = false, tourKey = "main") {
-  const storageKey = tourKey === "study" ? CADENZA_STUDY_TOUR_DONE_KEY : CADENZA_TOUR_DONE_KEY;
+function startCadenzaOnboardingTour(manualTrigger = false, tourKey = "auto") {
+  const effectiveKey =
+    tourKey === "study"
+      ? "study"
+      : tourKey === "main"
+        ? "main"
+        : isCadenzaInStudyContext()
+          ? "study"
+          : "main";
+
+  const storageKey = effectiveKey === "study" ? CADENZA_STUDY_TOUR_DONE_KEY : CADENZA_TOUR_DONE_KEY;
   if (!manualTrigger) {
     try {
       if (localStorage.getItem(storageKey) === "1") return;
     } catch (_) {}
   }
-  toggleBachGptChat(false);
-  cadenzaActiveTourKey = tourKey === "study" ? "study" : "main";
+
+  const resolved = resolveCadenzaTourSteps(effectiveKey);
+  if (!resolved.length) return;
+
+  if (typeof toggleBachGptChat === "function") toggleBachGptChat(false);
+  bindCadenzaTourInteractionsOnce();
+
+  cadenzaTourPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  cadenzaActiveTourKey = effectiveKey;
+  cadenzaResolvedTourSteps = resolved;
   cadenzaTourIndex = 0;
+
   const overlay = document.getElementById("cadenzaOnboardingOverlay");
   if (!overlay) return;
+  document.body.classList.add("cadenza-tour-open");
   overlay.classList.remove("hidden");
   renderCadenzaTourStep();
+
+  const nextBtn = document.getElementById("cadenzaTourNextBtn");
+  if (nextBtn) setTimeout(() => nextBtn.focus({ preventScroll: true }), 40);
 }
 
 function stepCadenzaOnboardingTour(delta) {
@@ -10095,11 +10408,20 @@ function stepCadenzaOnboardingTour(delta) {
 
 function closeCadenzaOnboardingTour(markDone = true) {
   clearCadenzaTourHighlight();
+  document.body.classList.remove("cadenza-tour-open");
   document.getElementById("cadenzaOnboardingOverlay")?.classList.add("hidden");
   if (markDone) {
     const storageKey = cadenzaActiveTourKey === "study" ? CADENZA_STUDY_TOUR_DONE_KEY : CADENZA_TOUR_DONE_KEY;
-    try { localStorage.setItem(storageKey, "1"); } catch (_) {}
+    try {
+      localStorage.setItem(storageKey, "1");
+    } catch (_) {}
   }
+  if (cadenzaTourPrevFocus && cadenzaTourPrevFocus.isConnected) {
+    try {
+      cadenzaTourPrevFocus.focus({ preventScroll: true });
+    } catch (_) {}
+  }
+  cadenzaTourPrevFocus = null;
 }
 
 function scheduleFirstTimeOnboardingIfNeeded() {
@@ -10112,7 +10434,8 @@ function scheduleFirstTimeOnboardingIfNeeded() {
     const anyModalOpen =
       !document.getElementById("settingsDrawer")?.classList.contains("hidden") ||
       !document.getElementById("cadenzaAuthBackdrop")?.classList.contains("hidden");
-    if (!anyModalOpen) startCadenzaOnboardingTour(false, "main");
+    const inLibrary = !document.body.classList.contains("mode-performer-active");
+    if (!anyModalOpen && inLibrary) startCadenzaOnboardingTour(false, "main");
   }, 1400);
 }
 
@@ -10123,10 +10446,8 @@ function scheduleStudyFirstTimeTourIfNeeded() {
     return;
   }
   setTimeout(() => {
-    const stillStudy =
-      document.body.classList.contains("mode-performer-active") &&
-      !document.body.classList.contains("mode-concert-active");
-    const overlayOpen = !document.getElementById("cadenzaOnboardingOverlay")?.classList.contains("hidden");
+    const stillStudy = isCadenzaInStudyContext();
+    const overlayOpen = isCadenzaTourOpen();
     if (stillStudy && !overlayOpen) {
       startCadenzaOnboardingTour(false, "study");
     }
@@ -21190,7 +21511,7 @@ function wasPwaBannerRecentlyDismissed() {
 }
 
 function showCadenzaPwaInstallBanner(mode = "native") {
-  if (isCadenzaRunningStandalone() || wasPwaBannerRecentlyDismissed()) return;
+  if (isCadenzaRunningStandalone() || wasPwaBannerRecentlyDismissed() || isCadenzaTourOpen()) return;
   const banner = document.getElementById("cadenzaPwaInstallBanner");
   const sub = document.getElementById("cadenzaPwaBannerSub");
   const installBtn = document.getElementById("btnBannerInstallCadenza");
@@ -21249,7 +21570,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=219", { updateViaCache: "none" })
+      .register("./sw.js?v=223", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
