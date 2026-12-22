@@ -19664,6 +19664,7 @@ function triggerSinglePdfImport() {
 // BLOQUE 3: EXPLORADOR PROPIO DE CARPETA + COMPARTIR/ABRIR CON CADENZA (V222)
 // ==========================================================================
 let pendingFolderImportState = null;
+let cachedLinkedFolderHandle = null;
 const FOLDER_SCAN_MAX_DEPTH = 8;
 const FOLDER_SCAN_MAX_FILES = 500;
 const FOLDER_HANDLE_DB_NAME = "CadenzaFolderHandlesDB";
@@ -19691,6 +19692,8 @@ function openFolderHandlesDb() {
 
 async function saveLinkedFolderHandle(dirHandle) {
   if (!dirHandle) return;
+  cachedLinkedFolderHandle = dirHandle;
+  updateLinkedFolderMenuLabel();
   try {
     const db = await openFolderHandlesDb();
     await new Promise((resolve, reject) => {
@@ -19701,6 +19704,22 @@ async function saveLinkedFolderHandle(dirHandle) {
     });
     db.close();
   } catch (_) {}
+}
+
+function updateLinkedFolderMenuLabel() {
+  const lbl = document.getElementById("importFolderMenuLabel");
+  const sub = document.getElementById("importFolderMenuSub");
+  const name = cachedLinkedFolderHandle?.name ? String(cachedLinkedFolderHandle.name).trim() : "";
+  if (lbl) lbl.textContent = name ? `Explorar: ${name}` : "Explorar carpeta";
+  if (sub) sub.textContent = name ? "Abrir tu carpeta vinculada" : "Buscar o importar carpeta";
+}
+
+async function preloadLinkedFolderHandle() {
+  const handle = await loadLinkedFolderHandle();
+  if (handle) {
+    cachedLinkedFolderHandle = handle;
+    updateLinkedFolderMenuLabel();
+  }
 }
 
 async function loadLinkedFolderHandle() {
@@ -20128,24 +20147,22 @@ async function triggerFolderPdfImport({ forcePicker = false } = {}) {
   if (caps.hasDirectoryPicker) {
     try {
       let dirHandle = null;
-      if (!forcePicker) {
-        const savedHandle = await loadLinkedFolderHandle();
-        if (savedHandle) {
-          let perm = "prompt";
-          if (typeof savedHandle.queryPermission === "function") {
-            perm = await savedHandle.queryPermission({ mode: "read" });
-          }
-          if (perm !== "granted" && typeof savedHandle.requestPermission === "function") {
-            perm = await savedHandle.requestPermission({ mode: "read" });
-          }
-          if (perm === "granted") {
-            dirHandle = savedHandle;
-          }
+      if (!forcePicker && cachedLinkedFolderHandle) {
+        const savedHandle = cachedLinkedFolderHandle;
+        let perm = "prompt";
+        if (typeof savedHandle.queryPermission === "function") {
+          perm = await savedHandle.queryPermission({ mode: "read" });
+        }
+        if (perm !== "granted" && typeof savedHandle.requestPermission === "function") {
+          perm = await savedHandle.requestPermission({ mode: "read" });
+        }
+        if (perm === "granted") {
+          dirHandle = savedHandle;
         }
       }
       if (!dirHandle) {
         dirHandle = await window.showDirectoryPicker({ mode: "read" });
-        await saveLinkedFolderHandle(dirHandle);
+        saveLinkedFolderHandle(dirHandle);
       }
       showPilotBanner(`Explorando carpeta "${dirHandle.name}"...`, { duration: 3200 });
       const scan = await scanDirectoryHandleForPdfs(dirHandle);
@@ -20269,6 +20286,9 @@ async function consumePwaSharedPdfInbox() {
 }
 
 function initPwaIncomingFileHandlers() {
+  // 0. Precargar carpeta vinculada en memoria para no perder activación del usuario al hacer clic
+  preloadLinkedFolderHandle();
+
   // 1. Archivos recibidos por "Compartir → Cadenza" (Web Share Target)
   consumePwaSharedPdfInbox();
 

@@ -18871,6 +18871,68 @@ body.theme-dark .pdf-folder-sort-select option {
   color: var(--text-primary);
 }
 
+#importPdfMenu.import-labeled-menu {
+  position: absolute;
+  bottom: 58px;
+  top: auto;
+  left: 0;
+  width: min(244px, calc(100vw - 28px));
+  padding: 6px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: color-mix(in srgb, var(--card-bg) 100%, var(--bg-canvas));
+  border: 0.5px solid var(--glass-border);
+  box-shadow: var(--specular-top-light), var(--shadow-ambient-menu);
+  z-index: 60;
+}
+
+#importPdfMenu.import-labeled-menu.hidden {
+  display: none;
+}
+
+#importPdfMenu.import-labeled-menu .import-opt-btn {
+  width: 100%;
+  padding: 9px 11px;
+  gap: 11px;
+  border-radius: 11px;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+#importPdfMenu.import-labeled-menu .import-opt-btn .v-ico {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+#importPdfMenu.import-labeled-menu .import-opt-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+#importPdfMenu.import-labeled-menu .import-opt-copy strong {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#importPdfMenu.import-labeled-menu .import-opt-copy small {
+  font-size: 0.72rem;
+  font-weight: 450;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (max-width: 640px) {
   .pdf-folder-modal {
     max-height: 90dvh;
