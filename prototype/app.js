@@ -996,15 +996,58 @@ function ensureAndAttachScoresToProgram(programName, scoreIds) {
   return { prog, added };
 }
 
+function isSupportedImageFile(file) {
+  if (!file) return false;
+  const type = String(file.type || "").toLowerCase();
+  if (type === "image/jpeg" || type === "image/jpg" || type === "image/png" || type === "image/webp") {
+    return true;
+  }
+  const name = String(file.name || "").toLowerCase();
+  return /\.(jpe?g|png|webp)$/i.test(name);
+}
+
+async function openImagesToPdfStudio(imageFiles) {
+  const validImages = Array.from(imageFiles || []).filter(isSupportedImageFile);
+  if (validImages.length === 0) return;
+
+  // Orden natural por nombre para respetar numeración de páginas (pag1.jpg, pag2.jpg, pag10.jpg)
+  validImages.sort((a, b) =>
+    String(a.name || "").localeCompare(String(b.name || ""), undefined, { numeric: true, sensitivity: "base" })
+  );
+
+  // Sugerir título limpio si el archivo no es un nombre genérico de cámara o WhatsApp
+  let suggestedTitle = "";
+  const firstName = String(validImages[0]?.name || "").replace(/\.(jpe?g|png|webp)$/i, "").trim();
+  const isGenericPhotoName = /^(img|pxl|dsc|photo|foto|screenshot|captura|whatsapp[\s_-]*image|signal|image|\d{6,})/i.test(firstName);
+  if (firstName.length > 2 && !isGenericPhotoName) {
+    suggestedTitle = firstName.replace(/[_-]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  }
+
+  openPdfScanModal("newdoc", suggestedTitle);
+  await handlePdfScanCameraFiles(validImages);
+}
+
 async function handleRealPdfUpload(fileList, opts = {}) {
   if (!fileList || fileList.length === 0) return;
+
+  const allSelected = Array.from(fileList);
+  const imageFiles = allSelected.filter(isSupportedImageFile);
+  const nonImageFiles = allSelected.filter((f) => !isSupportedImageFile(f));
+
+  // Si el usuario eligió solo fotos (JPG/PNG/WEBP), abrir directo el estudio de conversión a PDF
+  if (imageFiles.length > 0 && nonImageFiles.length === 0) {
+    const fileInp = document.getElementById("realPdfFileInput");
+    if (fileInp) fileInp.value = "";
+    await openImagesToPdfStudio(imageFiles);
+    return;
+  }
 
   if (pdfImportInProgress) {
     showPilotBanner("Ya hay una importación en curso. Espera a que termine o cancélala primero.");
     return;
   }
 
-  const files = Array.from(fileList);
+  const files = nonImageFiles;
   const total = files.length;
   const targetProgramName = opts && opts.targetProgramName ? String(opts.targetProgramName).trim() : "";
   pdfImportInProgress = true;
@@ -1215,6 +1258,11 @@ async function handleRealPdfUpload(fileList, opts = {}) {
       errors,
       cancelled: pdfImportCancelRequested
     });
+
+    // Si en la misma selección venían también fotos JPG/PNG, abrir el estudio de conversión al terminar los PDFs
+    if (!pdfImportCancelRequested && imageFiles.length > 0) {
+      await openImagesToPdfStudio(imageFiles);
+    }
   } finally {
     pdfImportInProgress = false;
     pdfImportCancelRequested = false;
@@ -1345,15 +1393,22 @@ function initLibraryPdfDragAndDrop() {
     const pdfFiles = allFiles.filter(
       (f) => f && (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"))
     );
-    if (pdfFiles.length === 0) {
-      showPilotBanner("No se detectaron archivos PDF en los elementos soltados.");
+    const imageFiles = allFiles.filter(isSupportedImageFile);
+
+    if (pdfFiles.length === 0 && imageFiles.length === 0) {
+      showPilotBanner("No se detectaron archivos PDF ni imágenes JPG/PNG en los elementos soltados.");
+      return;
+    }
+
+    if (pdfFiles.length === 0 && imageFiles.length > 0) {
+      await openImagesToPdfStudio(imageFiles);
       return;
     }
 
     if (folderName) {
       await openPdfFolderPreviewModal({ folderName, files: pdfFiles, subfolderCount });
     } else {
-      await handleRealPdfUpload(pdfFiles);
+      await handleRealPdfUpload(imageFiles.length > 0 ? [...pdfFiles, ...imageFiles] : pdfFiles);
     }
   });
 }
@@ -3824,6 +3879,13 @@ function triggerPdfScanCamera() {
   inp.click();
 }
 
+function triggerPdfScanGallery() {
+  const inp = document.getElementById("pdfScanGalleryInput");
+  if (!inp) return;
+  inp.value = "";
+  inp.click();
+}
+
 function loadImageFileToElement(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -3843,7 +3905,8 @@ function loadImageFileToElement(file) {
 async function handlePdfScanCameraFiles(fileList) {
   if (!fileList || fileList.length === 0) return;
   for (const file of Array.from(fileList)) {
-    if (!file.type || !file.type.startsWith("image/")) continue;
+    const looksLikeImg = (file.type && file.type.startsWith("image/")) || isSupportedImageFile(file);
+    if (!looksLikeImg) continue;
     try {
       const img = await loadImageFileToElement(file);
       pdfScanPages.push({

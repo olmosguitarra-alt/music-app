@@ -27796,3 +27796,21 @@ body.pdf-paper-dark #mode-performer .pdf-paper-surface {
 @keyframes czScoreSpin {
   to { transform: rotate(360deg); }
 }
+
+
+/* ==========================================================================
+   V229: CONVERSOR NATURAL DE FOTOS (JPG/PNG) A PDF EN ESCÁNER EDITORIAL
+   ========================================================================== */
+.pdf-scan-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pdf-scan-foot-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
