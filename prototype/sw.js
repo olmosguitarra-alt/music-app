@@ -1,6 +1,6 @@
-// Cadenza Service Worker V218 — Rediseño minimalista de BachGPT estilo Gemini / ChatGPT
-const CACHE_NAME = "cadenza-runtime-v218";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=218"];
+// Cadenza Service Worker V219 — Historial de conversaciones de BachGPT + botón (+) nueva charla
+const CACHE_NAME = "cadenza-runtime-v219";
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=219"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

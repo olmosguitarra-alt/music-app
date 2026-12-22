@@ -7526,6 +7526,139 @@ const BACH_PREFS_STORAGE_KEY = "cadenza_bach_prefs_v1";
 const BACH_COACH_STORAGE_KEY = "cadenza_bach_coach_v1";
 const BACH_COACH_TRACKER_KEY = "cadenza_bach_coach_tracker_v1";
 const BACH_THREADS_STORAGE_KEY = "cadenza_bach_threads_v1";
+const BACH_ARCHIVE_STORAGE_KEY = "cadenza_bach_archive_v1";
+let bachArchivedConversations = [];
+
+function loadBachArchiveFromStorage() {
+  try {
+    const raw = localStorage.getItem(BACH_ARCHIVE_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) bachArchivedConversations = parsed.slice(0, 30);
+  } catch (_) {}
+}
+
+function saveBachArchiveToStorage() {
+  try {
+    const trimmed = (bachArchivedConversations || []).slice(0, 25).map((item) => ({
+      id: item.id,
+      title: String(item.title || "Conversación").slice(0, 72),
+      mode: item.mode || "general",
+      workId: item.workId || null,
+      updatedAt: item.updatedAt || new Date().toISOString(),
+      messages: Array.isArray(item.messages) ? item.messages.slice(-16) : []
+    }));
+    bachArchivedConversations = trimmed;
+    localStorage.setItem(BACH_ARCHIVE_STORAGE_KEY, JSON.stringify(trimmed));
+  } catch (_) {}
+  scheduleBachCloudSync();
+}
+
+function archiveThreadIfNonEmpty(threadKey, mode, workId = null) {
+  const arr = bachThreadMessages[threadKey];
+  if (!Array.isArray(arr) || arr.length === 0) return;
+  const firstUser = arr.find((m) => m.role === "user")?.content || "";
+  let title = firstUser.replace(/\s+/g, " ").trim().slice(0, 56);
+  if (!title) {
+    if (mode === "work") {
+      const w = scores.find((s) => s.id === Number(workId));
+      title = w ? `Obra: ${w.clean || w.title}` : "Consulta de obra";
+    } else if (mode === "coach") title = "Sesión de Coach";
+    else if (mode === "notebook") title = "Estudio de Fuentes PDF";
+    else title = "Conversación general";
+  }
+  const entry = {
+    id: `arch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    title,
+    mode,
+    workId: mode === "work" ? Number(workId) || null : null,
+    updatedAt: new Date().toISOString(),
+    messages: arr.slice(-16).map((m) => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: String(m.content || "").slice(0, 2600),
+      html: m.html ? String(m.html).slice(0, 4400) : undefined
+    }))
+  };
+  bachArchivedConversations.unshift(entry);
+  saveBachArchiveToStorage();
+}
+
+function closeBachHistoryPopover() {
+  document.getElementById("bachHistoryPopover")?.classList.add("hidden");
+  document.getElementById("btnBachHistory")?.classList.remove("active");
+}
+
+function toggleBachHistoryPopover(e) {
+  if (e) e.stopPropagation();
+  closeBachToolsMenu();
+  const pop = document.getElementById("bachHistoryPopover");
+  const btn = document.getElementById("btnBachHistory");
+  if (!pop) return;
+  if (!pop.classList.contains("hidden")) {
+    closeBachHistoryPopover();
+    return;
+  }
+
+  const modeLabels = { general: "General", work: "Obra", coach: "Coach", notebook: "Fuentes" };
+  if (!bachArchivedConversations.length) {
+    pop.innerHTML = `<div class="bach-history-head"><span>Historial</span></div><div class="bach-history-empty">Aún no hay conversaciones archivadas. Al tocar <strong>＋</strong> para iniciar una nueva, la actual se guarda aquí automáticamente.</div>`;
+  } else {
+    const rows = bachArchivedConversations
+      .map((item) => {
+        const dt = item.updatedAt
+          ? new Date(item.updatedAt).toLocaleDateString("es-MX", { day: "numeric", month: "short" })
+          : "";
+        const mLbl = modeLabels[item.mode] || "General";
+        return `
+          <div class="bach-history-row">
+            <button type="button" class="bach-history-open" onclick="restoreArchivedBachConversation('${item.id}')">
+              <span class="bach-history-title">${escapeBachHtml(item.title)}</span>
+              <span class="bach-history-meta">${mLbl}${dt ? ` · ${dt}` : ""}</span>
+            </button>
+            <button type="button" class="bach-history-del" onclick="deleteArchivedBachConversation('${item.id}', event)" title="Eliminar" aria-label="Eliminar conversación">✕</button>
+          </div>
+        `;
+      })
+      .join("");
+    pop.innerHTML = `<div class="bach-history-head"><span>Historial (${bachArchivedConversations.length})</span></div><div class="bach-history-list">${rows}</div>`;
+  }
+
+  pop.classList.remove("hidden");
+  if (btn) btn.classList.add("active");
+}
+
+function restoreArchivedBachConversation(archiveId) {
+  const idx = bachArchivedConversations.findIndex((c) => c.id === archiveId);
+  if (idx < 0) return;
+  const chosen = bachArchivedConversations[idx];
+
+  // Archivar la conversación actual si tenía mensajes para no perderla
+  const curKey = getCurrentBachThreadKey();
+  archiveThreadIfNonEmpty(curKey, bachContextMode, bachSelectedWorkId);
+
+  // Quitar la restaurada del archivo (ahora vuelve a ser la activa)
+  bachArchivedConversations = bachArchivedConversations.filter((c) => c.id !== archiveId);
+  saveBachArchiveToStorage();
+
+  const targetKey = chosen.mode === "work" && chosen.workId ? `work:${chosen.workId}` : chosen.mode || "general";
+  bachThreadMessages[targetKey] = Array.isArray(chosen.messages) ? [...chosen.messages] : [];
+  bachRenderedKey = "";
+  saveBachThreadsToStorage();
+  closeBachHistoryPopover();
+
+  if (chosen.mode === "work" && chosen.workId) openBachGptSpecificWorkMode(chosen.workId);
+  else if (chosen.mode === "coach") openBachGptCoachMode();
+  else if (chosen.mode === "notebook") openBachGptNotebookMode();
+  else openBachGptGeneralMode(false);
+}
+
+function deleteArchivedBachConversation(archiveId, e) {
+  if (e) e.stopPropagation();
+  bachArchivedConversations = bachArchivedConversations.filter((c) => c.id !== archiveId);
+  saveBachArchiveToStorage();
+  toggleBachHistoryPopover();
+  toggleBachHistoryPopover();
+}
 let bachCoachTracker = { byDate: {} };
 let coachTimerInterval = null;
 let coachTimerBlockIdx = null;
@@ -7786,6 +7919,9 @@ function getBachLocalSyncSnapshot() {
       }));
     }
   });
+  if (bachArchivedConversations.length > 0) {
+    prunedThreads.__archive = bachArchivedConversations.slice(0, 20);
+  }
   return {
     threads: prunedThreads,
     coach_config: { ...bachCoachConfig },
@@ -7866,6 +8002,19 @@ function applyBachCloudStateFromSupabase(remote) {
     // 4. Fusionar conversaciones (si la nube tiene más mensajes en un hilo, adoptarlo sin perder hilos locales)
     if (remote.threads && typeof remote.threads === "object") {
       Object.entries(remote.threads).forEach(([k, rArr]) => {
+        if (k === "__archive" && Array.isArray(rArr)) {
+          const seen = new Set(bachArchivedConversations.map((c) => c.id));
+          rArr.forEach((item) => {
+            if (item && item.id && !seen.has(item.id)) {
+              bachArchivedConversations.push(item);
+              seen.add(item.id);
+            }
+          });
+          bachArchivedConversations.sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+          bachArchivedConversations = bachArchivedConversations.slice(0, 25);
+          try { localStorage.setItem(BACH_ARCHIVE_STORAGE_KEY, JSON.stringify(bachArchivedConversations)); } catch (_) {}
+          return;
+        }
         if (!Array.isArray(rArr) || rArr.length === 0) return;
         const lArr = Array.isArray(bachThreadMessages[k]) ? bachThreadMessages[k] : [];
         if (rArr.length >= lArr.length) {
@@ -7936,6 +8085,7 @@ function loadBachPrefs() {
     }
   } catch (_) {}
   loadBachThreadsFromStorage();
+  loadBachArchiveFromStorage();
   loadBachCoachTracker();
 }
 
@@ -8904,9 +9054,11 @@ function renderBachThreadOrWelcome(key, welcomeHtml) {
 
 function clearCurrentBachConversation() {
   const key = getCurrentBachThreadKey();
+  archiveThreadIfNonEmpty(key, bachContextMode, bachSelectedWorkId);
   bachThreadMessages[key] = [];
   bachRenderedKey = "";
   saveBachThreadsToStorage();
+  closeBachHistoryPopover();
   if (bachContextMode === "work") openBachGptSpecificWorkMode(bachSelectedWorkId);
   else if (bachContextMode === "coach") openBachGptCoachMode();
   else if (bachContextMode === "notebook") openBachGptNotebookMode();
@@ -8915,9 +9067,14 @@ function clearCurrentBachConversation() {
 
 function clearAllBachConversations() {
   bachThreadMessages = { general: [], coach: [], notebook: [] };
+  bachArchivedConversations = [];
   bachRenderedKey = "";
-  try { localStorage.removeItem(BACH_THREADS_STORAGE_KEY); } catch (_) {}
+  try {
+    localStorage.removeItem(BACH_THREADS_STORAGE_KEY);
+    localStorage.removeItem(BACH_ARCHIVE_STORAGE_KEY);
+  } catch (_) {}
   scheduleBachCloudSync();
+  closeBachHistoryPopover();
   const box = document.getElementById("bachChatMessages");
   if (box) box.innerHTML = "";
   if (typeof showPilotBanner === "function") {
@@ -20624,7 +20781,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=218", { updateViaCache: "none" })
+      .register("./sw.js?v=219", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
