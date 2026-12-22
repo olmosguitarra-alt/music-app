@@ -1804,9 +1804,12 @@ async function renderActiveScorePage() {
   }
 
   if (isRealPdf) {
+    const paperSurf = document.getElementById("performerPdfPaperSurface");
+    const paperSurfRight = document.getElementById("performerPdfPaperSurfaceRight");
     if (svgEl) svgEl.classList.add("hidden");
     if (svgRightEl) svgRightEl.classList.add("hidden");
     if (pdfCanvas) pdfCanvas.classList.remove("hidden");
+    if (paperSurf) paperSurf.classList.remove("hidden");
     if (headEl) headEl.classList.add("compact-pdf-head");
 
     const page = await currentPdfDocInstance.getPage(pageNum);
@@ -1814,10 +1817,12 @@ async function renderActiveScorePage() {
 
     if (hasSecondPage && pdfCanvasRight) {
       pdfCanvasRight.classList.remove("hidden");
+      if (paperSurfRight) paperSurfRight.classList.remove("hidden");
       const page2 = await currentPdfDocInstance.getPage(pageNum + 1);
       await renderPdfPageToCanvas(page2, pdfCanvasRight, document.getElementById("performerWrapRight"));
     } else if (pdfCanvasRight) {
       pdfCanvasRight.classList.add("hidden");
+      if (paperSurfRight) paperSurfRight.classList.add("hidden");
     }
 
     // Fase C (N1): Pre-renderizado en memoria de la página adyacente (currentPage + 1 / + 2) para cambio instantáneo (< 16ms)
@@ -1825,6 +1830,8 @@ async function renderActiveScorePage() {
   } else {
     if (pdfCanvas) pdfCanvas.classList.add("hidden");
     if (pdfCanvasRight) pdfCanvasRight.classList.add("hidden");
+    document.getElementById("performerPdfPaperSurface")?.classList.add("hidden");
+    document.getElementById("performerPdfPaperSurfaceRight")?.classList.add("hidden");
     if (svgEl) {
       svgEl.classList.remove("hidden");
       svgEl.innerHTML = buildPortraitScoreSvg(-1);
@@ -1855,6 +1862,18 @@ function getPdfRenderCacheKey(scoreId, pNum, cw, ch, boost) {
   return `${scoreId}:${pNum}:${Math.round(cw / 16)}x${Math.round(ch / 16)}:${boost.toFixed(1)}`;
 }
 
+function syncPdfPaperSurfaceSize(canvas, contentW, contentH, cw, ch) {
+  const surf = canvas && canvas.parentElement && canvas.parentElement.classList.contains("pdf-paper-surface")
+    ? canvas.parentElement
+    : null;
+  if (!surf || !contentW || !contentH || !cw || !ch) return;
+  const scale = Math.min(cw / contentW, ch / contentH);
+  const cssW = Math.max(1, Math.round(contentW * scale));
+  const cssH = Math.max(1, Math.round(contentH * scale));
+  surf.style.width = cssW + "px";
+  surf.style.height = cssH + "px";
+}
+
 async function renderPdfPageToCanvas(pdfPage, canvas, containerEl, zoomBoost = 1) {
   if (!pdfPage || !canvas || !containerEl) return;
 
@@ -1878,6 +1897,7 @@ async function renderPdfPageToCanvas(pdfPage, canvas, containerEl, zoomBoost = 1
   if (cachedBitmap && cachedBitmap.width > 0 && cachedBitmap.height > 0) {
     if (canvas.width !== cachedBitmap.width) canvas.width = cachedBitmap.width;
     if (canvas.height !== cachedBitmap.height) canvas.height = cachedBitmap.height;
+    syncPdfPaperSurfaceSize(canvas, cachedBitmap.width, cachedBitmap.height, cw, ch);
     const ctx = canvas.getContext("2d");
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#ffffff";
@@ -1888,6 +1908,7 @@ async function renderPdfPageToCanvas(pdfPage, canvas, containerEl, zoomBoost = 1
 
   const baseRotation = typeof pdfPage.rotate === "number" ? pdfPage.rotate : 0;
   const unscaled = pdfPage.getViewport({ scale: 1, rotation: baseRotation });
+  syncPdfPaperSurfaceSize(canvas, unscaled.width, unscaled.height, cw, ch);
   const fitCssScale = Math.min(cw / Math.max(1, unscaled.width), ch / Math.max(1, unscaled.height));
   const renderScale = fitCssScale * dpr * boost;
   const viewport = pdfPage.getViewport({ scale: renderScale, rotation: baseRotation });

@@ -27188,3 +27188,131 @@ body.theme-dark .stamp-add-custom-btn {
     height: 32px !important;
   }
 }
+
+/* ==========================================================================
+   V220 — PARTITURA A PANTALLA COMPLETA REAL (EDGE-TO-EDGE) EN ESTUDIO Y CONCIERTO
+   - Cero márgenes ni rellenos externos (100vw × 100dvh) en PC, Tablet y Móvil.
+   - Fondo sobrante (cuando la relación de aspecto del PDF no llena toda la pantalla):
+       * Blanco puro (#ffffff) en Modo Claro
+       * Negro puro (#000000) en Modo Oscuro
+   - El color o textura de papel elegido se aplica exclusivamente a .pdf-paper-surface
+     (la hoja exacta del PDF), sin teñir las franjas sobrantes.
+   ========================================================================== */
+
+/* 1. Cero márgenes/rellenos en Estudio, Concierto, Inmersión y Móvil */
+#mode-performer,
+#mode-performer.is-study-mode,
+#mode-performer.is-concert-mode,
+#mode-performer .performer-stage,
+#mode-performer.is-study-mode .performer-stage,
+#mode-performer.is-concert-mode .performer-stage,
+body.study-immersion #mode-performer.is-study-mode .performer-stage {
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-width: 100vw !important;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+
+#mode-performer .performer-spread-wrap,
+#mode-performer.is-study-mode .performer-spread-wrap,
+#mode-performer.is-concert-mode .performer-spread-wrap {
+  width: 100% !important;
+  height: 100% !important;
+  gap: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* 2. Fondo sobrante adaptable: Blanco en Modo Claro, Negro en Modo Oscuro */
+body.theme-light #mode-performer,
+body.theme-light #mode-performer .performer-stage,
+body.theme-light #mode-performer .performer-spread-wrap,
+body.theme-light #mode-performer .score-folio.folio-real-pdf-clean,
+body.theme-light #mode-performer .score-folio.folio-real-pdf-clean .folio-staff-area,
+body.theme-light #mode-performer .score-folio.folio-real-pdf-clean .folio-transform-layer {
+  background: #ffffff !important;
+  background-image: none !important;
+}
+
+body.theme-dark #mode-performer,
+body.theme-dark #mode-performer .performer-stage,
+body.theme-dark #mode-performer .performer-spread-wrap,
+body.theme-dark #mode-performer .score-folio.folio-real-pdf-clean,
+body.theme-dark #mode-performer .score-folio.folio-real-pdf-clean .folio-staff-area,
+body.theme-dark #mode-performer .score-folio.folio-real-pdf-clean .folio-transform-layer {
+  background: #000000 !important;
+  background-image: none !important;
+}
+
+/* 3. Centrar exactamente la hoja PDF dentro de .folio-transform-layer sin alterar .draw-layer/.mold-layer */
+#mode-performer .score-folio.folio-real-pdf-clean .folio-transform-layer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+#mode-performer .pdf-paper-surface {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #ffffff;
+}
+
+#mode-performer .pdf-paper-surface.hidden {
+  display: none !important;
+}
+
+#mode-performer .pdf-paper-surface .pdf-page-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+  display: block !important;
+}
+
+/* División central ultra discreta en vista de 2 páginas */
+#mode-performer .performer-spread-wrap.two-pages > .score-folio:first-child {
+  border-right: 1px solid rgba(128, 128, 128, 0.16) !important;
+}
+
+/* 4. Aplicar los 5 modos de color/textura de papel ÚNICAMENTE a la superficie exacta del PDF */
+body.pdf-paper-white #mode-performer .pdf-paper-surface {
+  background: #ffffff !important;
+  background-image: none !important;
+}
+
+body.pdf-paper-texture #mode-performer .pdf-paper-surface {
+  background-color: #f4efe3 !important;
+  background-image:
+    radial-gradient(ellipse at 50% 45%, rgba(255, 253, 247, 0.45) 0%, rgba(215, 200, 172, 0.28) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting in='noise' lighting-color='%23fffdf7' surfaceScale='1.15'%3E%3CfeDistantLight azimuth='45' elevation='62'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23n)' opacity='0.52'/%3E%3C/svg%3E") !important;
+  background-size: 100% 100%, 260px 260px !important;
+  background-position: 0 0, 0 0 !important;
+}
+
+body.pdf-paper-ochre #mode-performer .pdf-paper-surface {
+  background: #efe0c2 !important;
+  background-image: none !important;
+}
+
+body.pdf-paper-matte #mode-performer .pdf-paper-surface {
+  background: #e5e3de !important;
+  background-image: none !important;
+}
+
+body.pdf-paper-dark #mode-performer .pdf-paper-surface {
+  background: #161618 !important;
+  background-image: none !important;
+}
