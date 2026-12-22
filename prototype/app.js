@@ -8262,7 +8262,7 @@ function buildSebastianWellnessStretchHtml() {
 
 function dismissSebastianWellnessBanner() {
   document.getElementById("bachWellnessBanner")?.classList.add("hidden");
-  document.getElementById("bachFabBtn")?.classList.remove("has-wellness-dot");
+  document.getElementById("bachGptFab")?.classList.remove("has-wellness-dot");
   sebastianWellnessDismissedAtMin = sebastianContinuousStudyMin;
 }
 
@@ -8303,7 +8303,7 @@ function startSebastianWellnessMonitorOnce() {
       const txt = document.getElementById("bachWellnessBannerText");
       if (txt) txt.textContent = `Llevas ${sebastianContinuousStudyMin} min de estudio · ¿Pausa activa de 2 min?`;
       if (banner) banner.classList.remove("hidden");
-      document.getElementById("bachFabBtn")?.classList.add("has-wellness-dot");
+      document.getElementById("bachGptFab")?.classList.add("has-wellness-dot");
     }
   }, 60000);
 }
@@ -9259,6 +9259,330 @@ function toggleBachSpeechRecognition() {
 }
 
 // ==========================================================================
+// VOZ DIRECTA DESDE CÁPSULA UNIFICADA + PASTILLA HUD + 4 BLINDAJES (V235)
+// ==========================================================================
+let sebastianQuickRecognition = null;
+let isSebastianQuickListening = false;
+let sebastianQuickVoiceDraft = "";
+let sebastianQuickVoiceCancelled = false;
+let sebastianQuickVoiceSilenceTimer = null;
+let sebastianVoiceHudTimer = null;
+let sebastianVoiceHudUndoFn = null;
+
+function playSebastianVoiceChime(kind = "start") {
+  if (document.body.classList.contains("mode-concert-active")) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!window._sebastianChimeCtx) window._sebastianChimeCtx = new AudioCtx();
+    const ctx = window._sebastianChimeCtx;
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    if (kind === "start") {
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.exponentialRampToValueAtTime(659.25, now + 0.085);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.032, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } else if (kind === "ok") {
+      osc.frequency.setValueAtTime(659.25, now);
+      osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.09);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.03, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    } else {
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.exponentialRampToValueAtTime(349.23, now + 0.08);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.022, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.13);
+    }
+  } catch (_) {}
+}
+
+function dismissSebastianVoiceHud() {
+  clearTimeout(sebastianVoiceHudTimer);
+  sebastianVoiceHudTimer = null;
+  sebastianVoiceHudUndoFn = null;
+  const hud = document.getElementById("sebastianVoiceHud");
+  if (hud) {
+    hud.classList.add("hidden");
+    hud.classList.remove("is-listening", "is-success", "is-muted");
+  }
+  if (isSebastianQuickListening) {
+    cancelSebastianQuickVoice();
+  }
+}
+
+function showSebastianVoiceHud(text, opts = {}) {
+  if (document.body.classList.contains("mode-concert-active")) return;
+  const hud = document.getElementById("sebastianVoiceHud");
+  const txtEl = document.getElementById("sebastianVoiceHudText");
+  const actionsEl = document.getElementById("sebastianVoiceHudActions");
+  if (!hud || !txtEl || !actionsEl) return;
+
+  clearTimeout(sebastianVoiceHudTimer);
+  sebastianVoiceHudTimer = null;
+  sebastianVoiceHudUndoFn = typeof opts.undoFn === "function" ? opts.undoFn : null;
+
+  hud.classList.remove("hidden", "is-listening", "is-success", "is-muted");
+  if (opts.state) hud.classList.add(opts.state);
+  txtEl.textContent = String(text || "");
+
+  let buttonsHtml = "";
+  if (sebastianVoiceHudUndoFn) {
+    buttonsHtml += `<button type="button" class="svh-action-btn" onclick="runSebastianVoiceHudUndo()">Deshacer</button>`;
+  }
+  if (opts.showOpenChat) {
+    buttonsHtml += `<button type="button" class="svh-action-btn" onclick="openSebastianChatFromHud()">Abrir chat</button>`;
+  }
+  actionsEl.innerHTML = buttonsHtml;
+
+  if (opts.autoHideMs && opts.autoHideMs > 0) {
+    sebastianVoiceHudTimer = setTimeout(() => {
+      hud.classList.add("hidden");
+      hud.classList.remove("is-listening", "is-success", "is-muted");
+      sebastianVoiceHudUndoFn = null;
+    }, opts.autoHideMs);
+  }
+}
+
+function runSebastianVoiceHudUndo() {
+  const fn = sebastianVoiceHudUndoFn;
+  sebastianVoiceHudUndoFn = null;
+  if (typeof fn === "function") {
+    try { fn(); } catch (_) {}
+  }
+  playSebastianVoiceChime("cancel");
+  showSebastianVoiceHud("Cambio deshecho", { state: "is-muted", autoHideMs: 2000 });
+}
+
+function openSebastianChatFromHud() {
+  dismissSebastianVoiceHud();
+  const performerActive = isPerformerViewActive();
+  if (performerActive && activeScore) {
+    openBachGptSpecificWorkMode(activeScore.id);
+  } else {
+    openBachGptGeneralMode(false);
+  }
+  refreshBachSettingsStatus();
+}
+
+function cancelSebastianQuickVoice() {
+  sebastianQuickVoiceCancelled = true;
+  clearTimeout(sebastianQuickVoiceSilenceTimer);
+  sebastianQuickVoiceSilenceTimer = null;
+  isSebastianQuickListening = false;
+  document.getElementById("bachGptFab")?.classList.remove("is-quick-listening");
+  if (sebastianQuickRecognition) {
+    try { sebastianQuickRecognition.abort(); } catch (_) {
+      try { sebastianQuickRecognition.stop(); } catch (__) {}
+    }
+    sebastianQuickRecognition = null;
+  }
+}
+
+function extractPlainHudSummaryFromHtml(html, fallback = "Listo") {
+  const clean = String(html || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return fallback;
+  return clean.length > 54 ? clean.slice(0, 52) + "…" : clean;
+}
+
+function openSebastianForContextIfNeeded() {
+  const win = document.getElementById("bachGptWindow");
+  if (win && !win.classList.contains("hidden")) return;
+  if (isPerformerViewActive() && activeScore) {
+    openBachGptSpecificWorkMode(activeScore.id);
+  } else {
+    openBachGptGeneralMode(false);
+  }
+  refreshBachSettingsStatus();
+}
+
+function toggleSebastianQuickVoice(e) {
+  if (e) e.stopPropagation();
+
+  // Blindaje 1: cancelar en 1 toque si ya está escuchando
+  if (isSebastianQuickListening) {
+    cancelSebastianQuickVoice();
+    playSebastianVoiceChime("cancel");
+    showSebastianVoiceHud("Escucha cancelada", { state: "is-muted", autoHideMs: 1600 });
+    return;
+  }
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    showSebastianVoiceHud("Dictado no disponible en este navegador", {
+      state: "is-muted",
+      showOpenChat: true,
+      autoHideMs: 3600
+    });
+    return;
+  }
+
+  // Detener audio del asistente o dictado del chat si estaban activos
+  stopActiveBachAudio();
+  if (isBachListeningMic && bachSpeechRecognition) {
+    try { bachSpeechRecognition.stop(); } catch (_) {}
+  }
+
+  // Blindaje 3: pausar el afinador si está usando el micrófono para evitar conflictos en iOS/Android
+  if (typeof tunerListening !== "undefined" && tunerListening && typeof stopClipTunerListening === "function") {
+    try { stopClipTunerListening(); } catch (_) {}
+  }
+
+  sebastianQuickVoiceDraft = "";
+  sebastianQuickVoiceCancelled = false;
+
+  const rec = new SpeechRec();
+  sebastianQuickRecognition = rec;
+  rec.lang = "es-MX";
+  rec.interimResults = true;
+  rec.continuous = false;
+
+  const armSilenceTimeout = () => {
+    clearTimeout(sebastianQuickVoiceSilenceTimer);
+    sebastianQuickVoiceSilenceTimer = setTimeout(() => {
+      if (!isSebastianQuickListening) return;
+      if (!sebastianQuickVoiceDraft.trim()) {
+        cancelSebastianQuickVoice();
+        playSebastianVoiceChime("cancel");
+        showSebastianVoiceHud("No te escuché · Toca el micrófono", {
+          state: "is-muted",
+          autoHideMs: 2600
+        });
+      } else {
+        try { rec.stop(); } catch (_) {}
+      }
+    }, 5800);
+  };
+
+  rec.onstart = () => {
+    isSebastianQuickListening = true;
+    sebastianQuickVoiceDraft = "";
+    document.getElementById("bachGptFab")?.classList.add("is-quick-listening");
+    playSebastianVoiceChime("start");
+    showSebastianVoiceHud("Escuchando...", { state: "is-listening" });
+    armSilenceTimeout();
+  };
+
+  rec.onresult = (event) => {
+    let transcript = "";
+    for (let i = 0; i < event.results.length; i++) {
+      transcript += event.results[i][0].transcript;
+    }
+    sebastianQuickVoiceDraft = transcript.trim();
+    armSilenceTimeout();
+  };
+
+  rec.onerror = (ev) => {
+    clearTimeout(sebastianQuickVoiceSilenceTimer);
+    sebastianQuickVoiceSilenceTimer = null;
+    isSebastianQuickListening = false;
+    sebastianQuickRecognition = null;
+    document.getElementById("bachGptFab")?.classList.remove("is-quick-listening");
+    if (sebastianQuickVoiceCancelled) return;
+    const msg = ev?.error === "not-allowed"
+      ? "Permite el micrófono en tu navegador"
+      : "No te escuché bien · Intenta de nuevo";
+    showSebastianVoiceHud(msg, { state: "is-muted", autoHideMs: 2800 });
+  };
+
+  rec.onend = async () => {
+    clearTimeout(sebastianQuickVoiceSilenceTimer);
+    sebastianQuickVoiceSilenceTimer = null;
+    isSebastianQuickListening = false;
+    sebastianQuickRecognition = null;
+    document.getElementById("bachGptFab")?.classList.remove("is-quick-listening");
+
+    if (sebastianQuickVoiceCancelled) {
+      sebastianQuickVoiceCancelled = false;
+      return;
+    }
+
+    const spoken = sebastianQuickVoiceDraft.trim();
+    sebastianQuickVoiceDraft = "";
+
+    // Blindaje 4: filtro anti-ruido / anti-gasto ($0 OpenAI si fue ruido o sílaba suelta)
+    const alnumCount = spoken.replace(/[^a-zA-Z0-9áéíóúüñÁÉÍÓÚÜÑ]/g, "").length;
+    if (alnumCount < 2) {
+      playSebastianVoiceChime("cancel");
+      showSebastianVoiceHud("No te escuché bien · Intenta de nuevo", {
+        state: "is-muted",
+        autoHideMs: 2400
+      });
+      return;
+    }
+
+    // Intentar orden local instantánea SIN abrir la ventana de chat
+    try {
+      const localCmd = await tryHandleSebastianLocalCommand(spoken, { fromQuickVoice: true });
+      if (localCmd && localCmd.html) {
+        if (localCmd.needsChatOpen) {
+          dismissSebastianVoiceHud();
+          openSebastianForContextIfNeeded();
+          appendUserMessage(spoken, true);
+          appendBachMessage(localCmd.html, true, localCmd.spoken || "");
+          return;
+        }
+        // Registrar silenciosamente en el hilo activo por si luego toca "Abrir chat"
+        try {
+          if (isPerformerViewActive() && activeScore) {
+            bachContextMode = "work";
+            bachSelectedWorkId = activeScore.id;
+          }
+          appendUserMessage(spoken, true);
+          appendBachMessage(localCmd.html, true, "");
+        } catch (_) {}
+
+        playSebastianVoiceChime("ok");
+        const summary = localCmd.hudText || extractPlainHudSummaryFromHtml(localCmd.html, "Acción ejecutada");
+        showSebastianVoiceHud(summary, {
+          state: "is-success",
+          undoFn: localCmd.undoFn || null,
+          showOpenChat: true,
+          autoHideMs: 3200
+        });
+        return;
+      }
+    } catch (_) {}
+
+    // No fue orden física: es una pregunta musical o de diccionario -> abrir chat y enviar a SebastIAn
+    dismissSebastianVoiceHud();
+    openSebastianForContextIfNeeded();
+    sendPromptToBach(spoken, { skipLocalCommand: true });
+  };
+
+  try {
+    rec.start();
+  } catch (_) {
+    isSebastianQuickListening = false;
+    sebastianQuickRecognition = null;
+    document.getElementById("bachGptFab")?.classList.remove("is-quick-listening");
+    showSebastianVoiceHud("No se pudo activar el micrófono", { state: "is-muted", autoHideMs: 2600 });
+  }
+}
+
+// ==========================================================================
 // CONTEXTO VIVO DEL ATRIL, PERFIL MUSICAL Y ENLACES EXTERNOS
 // ==========================================================================
 function getCurrentBachThreadKey() {
@@ -10187,12 +10511,22 @@ function findScoreByVoiceQuery(rawQuery) {
   return bestScore >= 22 ? best : null;
 }
 
-function closeSebastianFloatingIfNotDocked() {
-  const win = document.getElementById("bachChatWindow");
+function closeSebastianFloatingIfNotDocked(hudSummary = "", undoFn = null) {
+  const win = document.getElementById("bachGptWindow");
   if (!win || win.classList.contains("hidden")) return;
-  const isDocked = document.body.classList.contains("bach-docked-active") && window.innerWidth >= 900;
+  const isDocked = document.body.classList.contains("bach-side-docked") && window.innerWidth >= 900;
   if (!isDocked && typeof toggleBachGptChat === "function") {
-    setTimeout(() => toggleBachGptChat(false), 380);
+    setTimeout(() => {
+      toggleBachGptChat(false);
+      if (hudSummary) {
+        showSebastianVoiceHud(hudSummary, {
+          state: "is-success",
+          undoFn: typeof undoFn === "function" ? undoFn : null,
+          showOpenChat: true,
+          autoHideMs: 3000
+        });
+      }
+    }, 300);
   }
 }
 
@@ -10278,13 +10612,17 @@ async function tryHandleSingleSebastianCommand(norm, rawText, opts = {}) {
   ) {
     return {
       html: buildSebastianCommandsHelpHtml(),
-      spoken: "Aquí tienes la lista de comandos físicos que puedo operar al instante en Cadenza sin consumir tu cuota."
+      spoken: "Aquí tienes la lista de comandos físicos que puedo operar al instante en Cadenza sin consumir tu cuota.",
+      needsChatOpen: true
     };
   }
 
   // 0.1) BIBLIOTECARIO INTELIGENTE (permite preguntas naturales sobre la biblioteca real del usuario)
   const libRes = tryHandleSebastianLibrarianQuery(norm, rawText);
-  if (libRes) return libRes;
+  if (libRes) {
+    libRes.needsChatOpen = true;
+    return libRes;
+  }
 
   // 0.2) NOTAS DICTADAS POR VOZ EN LA PÁGINA ACTUAL
   const saveNoteMatch = String(rawText || "").trim().match(
@@ -10323,7 +10661,8 @@ async function tryHandleSingleSebastianCommand(norm, rawText, opts = {}) {
     }
     return {
       html: `<p class="bach-md-p"><strong>Notas en ${escapeBachHtml(work.title)} (Pág. ${p}):</strong></p><ul class="bach-md-list">${notes.map((n) => `<li>${escapeBachHtml(n.text)}</li>`).join("")}</ul>`,
-      spoken: notes.map((n) => n.text).join(". ")
+      spoken: notes.map((n) => n.text).join(". "),
+      needsChatOpen: true
     };
   }
 
@@ -10349,7 +10688,8 @@ async function tryHandleSingleSebastianCommand(norm, rawText, opts = {}) {
     sebastianWellnessDismissedAtMin = -1;
     return {
       html: buildSebastianWellnessStretchHtml(),
-      spoken: "Aquí tienes una pausa activa de dos minutos adaptada a tu instrumento."
+      spoken: "Aquí tienes una pausa activa de dos minutos adaptada a tu instrumento.",
+      needsChatOpen: true
     };
   }
 
@@ -10378,6 +10718,8 @@ async function tryHandleSingleSebastianCommand(norm, rawText, opts = {}) {
     /(?:pon|pone|ponme|ajusta|fija|cambia|coloca|inicia|enciende|prende|activa|arranca|toca)?\s*(?:el\s+)?(?:metronomo|tempo|pulso|bpm)\s*(?:a|en)?\s*(\d{2,3})\b/
   ) || norm.match(/^(\d{2,3})\s*bpm$/);
   if (metroSetMatch) {
+    const prevBpm = typeof metroBpm === "number" ? metroBpm : 76;
+    const wasPlaying = Boolean(metroIsPlaying);
     const bpm = Math.max(20, Math.min(260, parseInt(metroSetMatch[1], 10)));
     if (typeof setMetronomeBpm === "function") setMetronomeBpm(bpm);
     const wantsStart = /\b(pon|pone|ponme|inicia|enciende|prende|activa|arranca|toca|empieza)\b/.test(norm);
@@ -10387,7 +10729,13 @@ async function tryHandleSingleSebastianCommand(norm, rawText, opts = {}) {
     const playingTxt = metroIsPlaying ? " y en marcha" : "";
     return {
       html: `<p class="bach-md-p">✓ Metrónomo ajustado a <strong>${bpm} BPM</strong>${playingTxt}.</p>`,
-      spoken: `Metrónomo en ${bpm} pulsos por minuto.`
+      spoken: `Metrónomo en ${bpm} pulsos por minuto.`,
+      hudText: `✓ Metrónomo en ${bpm} BPM${playingTxt}`,
+      wantsClose: true,
+      undoFn: () => {
+        if (typeof setMetronomeBpm === "function") setMetronomeBpm(prevBpm);
+        if (metroIsPlaying !== wasPlaying && typeof toggleMetronomePlay === "function") toggleMetronomePlay();
+      }
     };
   }
 
@@ -10563,11 +10911,15 @@ async function tryHandleSingleSebastianCommand(norm, rawText, opts = {}) {
     if (!isPerformerViewActive() || !activeScore) {
       return { html: `<p class="bach-md-p">Abre primero una partitura para pasar de página.</p>`, spoken: "Abre primero una partitura." };
     }
+    const prevPage = pageNum || 1;
     const step = layoutIdx === 1 ? 2 : 1;
-    if (typeof jumpToPage === "function") await jumpToPage((pageNum || 1) + step);
+    if (typeof jumpToPage === "function") await jumpToPage(prevPage + step);
     return {
       html: `<p class="bach-md-p">✓ Página <strong>${pageNum}</strong>.</p>`,
-      spoken: `Página ${pageNum}.`
+      spoken: `Página ${pageNum}.`,
+      hudText: `✓ Página ${pageNum}`,
+      wantsClose: true,
+      undoFn: () => { if (typeof jumpToPage === "function") jumpToPage(prevPage); }
     };
   }
 
@@ -10575,11 +10927,15 @@ async function tryHandleSingleSebastianCommand(norm, rawText, opts = {}) {
     if (!isPerformerViewActive() || !activeScore) {
       return { html: `<p class="bach-md-p">Abre primero una partitura para cambiar de página.</p>`, spoken: "Abre primero una partitura." };
     }
+    const prevPage = pageNum || 1;
     const step = layoutIdx === 1 ? 2 : 1;
-    if (typeof jumpToPage === "function") await jumpToPage(Math.max(1, (pageNum || 1) - step));
+    if (typeof jumpToPage === "function") await jumpToPage(Math.max(1, prevPage - step));
     return {
       html: `<p class="bach-md-p">✓ Página <strong>${pageNum}</strong>.</p>`,
-      spoken: `Página ${pageNum}.`
+      spoken: `Página ${pageNum}.`,
+      hudText: `✓ Página ${pageNum}`,
+      wantsClose: true,
+      undoFn: () => { if (typeof jumpToPage === "function") jumpToPage(prevPage); }
     };
   }
 
@@ -10588,11 +10944,15 @@ async function tryHandleSingleSebastianCommand(norm, rawText, opts = {}) {
     if (!isPerformerViewActive() || !activeScore) {
       return { html: `<p class="bach-md-p">Abre primero una partitura para ir a una página específica.</p>`, spoken: "Abre primero una partitura." };
     }
+    const prevPage = pageNum || 1;
     const targetPage = Math.max(1, parseInt(pageJumpMatch[1], 10));
     if (typeof jumpToPage === "function") await jumpToPage(targetPage);
     return {
       html: `<p class="bach-md-p">✓ Saltando a la <strong>página ${pageNum}</strong>.</p>`,
-      spoken: `Página ${pageNum}.`
+      spoken: `Página ${pageNum}.`,
+      hudText: `✓ Página ${pageNum}`,
+      wantsClose: true,
+      undoFn: () => { if (typeof jumpToPage === "function") jumpToPage(prevPage); }
     };
   }
 
@@ -10651,18 +11011,26 @@ async function tryHandleSingleSebastianCommand(norm, rawText, opts = {}) {
   }
 
   if (/^(pon|activa|cambia a)?\s*(modo|tema) oscuro$/.test(norm)) {
+    const wasDark = document.body.classList.contains("theme-dark");
     if (typeof setThemeMode === "function") setThemeMode("dark");
     return {
       html: `<p class="bach-md-p">✓ <strong>Modo oscuro</strong> activado.</p>`,
-      spoken: "Modo oscuro activado."
+      spoken: "Modo oscuro activado.",
+      hudText: "✓ Modo oscuro activado",
+      wantsClose: true,
+      undoFn: wasDark ? null : () => { if (typeof setThemeMode === "function") setThemeMode("light"); }
     };
   }
 
   if (/^(pon|activa|cambia a)?\s*(modo|tema) claro$/.test(norm)) {
+    const wasDark = document.body.classList.contains("theme-dark");
     if (typeof setThemeMode === "function") setThemeMode("light");
     return {
       html: `<p class="bach-md-p">✓ <strong>Modo claro</strong> activado.</p>`,
-      spoken: "Modo claro activado."
+      spoken: "Modo claro activado.",
+      hudText: "✓ Modo claro activado",
+      wantsClose: true,
+      undoFn: wasDark ? () => { if (typeof setThemeMode === "function") setThemeMode("dark"); } : null
     };
   }
 
@@ -10747,14 +11115,25 @@ async function tryHandleSingleSebastianCommand(norm, rawText, opts = {}) {
   return null;
 }
 
-async function tryHandleSebastianLocalCommand(rawText) {
+async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
   const raw = String(rawText || "").trim();
   const norm = normalizeSebastianCmdText(raw);
   if (!norm) return null;
+  const fromQuickVoice = Boolean(opts.fromQuickVoice);
 
   // Primero intentar como orden simple completa (evita partir títulos como "Preludio y Fuga")
-  const single = await tryHandleSingleSebastianCommand(norm, raw, { deferClose: false });
-  if (single) return single;
+  const single = await tryHandleSingleSebastianCommand(norm, raw, { deferClose: fromQuickVoice });
+  if (single) {
+    if (!fromQuickVoice && !single.needsChatOpen) {
+      const summary = single.hudText || extractPlainHudSummaryFromHtml(single.html, "Acción ejecutada");
+      if (single.wantsForceClose && typeof toggleBachGptChat === "function") {
+        setTimeout(() => toggleBachGptChat(false), 300);
+      } else {
+        closeSebastianFloatingIfNotDocked(summary, single.undoFn || null);
+      }
+    }
+    return single;
+  }
 
   // Guardia: si es una pregunta musical o de diccionario, no intentar partir en comandos compuestos
   if (raw.includes("?") || isSebastianGlossaryQuery(raw)) return null;
@@ -10768,33 +11147,39 @@ async function tryHandleSebastianLocalCommand(rawText) {
   if (rawClauses.length < 2 || rawClauses.length > 5) return null;
 
   const executed = [];
-  let wantsClose = false;
   let wantsForceClose = false;
+  let needsChatOpen = false;
 
   for (const clause of rawClauses) {
     const cNorm = normalizeSebastianCmdText(clause);
     const res = await tryHandleSingleSebastianCommand(cNorm, clause, { deferClose: true });
     if (res) {
       executed.push(res);
-      if (res.wantsClose) wantsClose = true;
       if (res.wantsForceClose) wantsForceClose = true;
+      if (res.needsChatOpen) needsChatOpen = true;
     }
   }
 
   // Solo aceptar como orden compuesta si se ejecutaron al menos 2 acciones válidas
   if (executed.length < 2) return null;
 
-  if (wantsForceClose && typeof toggleBachGptChat === "function") {
-    setTimeout(() => toggleBachGptChat(false), 380);
-  } else if (wantsClose) {
-    closeSebastianFloatingIfNotDocked();
-  }
-
   const combinedHtml = executed.map((r) => r.html).join("");
   const combinedSpoken = executed.map((r) => r.spoken).filter(Boolean).join(" ");
+  const combinedHud = `✓ ${executed.length} acciones ejecutadas`;
+
+  if (!fromQuickVoice && !needsChatOpen) {
+    if (wantsForceClose && typeof toggleBachGptChat === "function") {
+      setTimeout(() => toggleBachGptChat(false), 320);
+    } else {
+      closeSebastianFloatingIfNotDocked(combinedHud, null);
+    }
+  }
+
   return {
     html: combinedHtml,
-    spoken: combinedSpoken
+    spoken: combinedSpoken,
+    hudText: combinedHud,
+    needsChatOpen
   };
 }
 
@@ -22859,7 +23244,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=235", { updateViaCache: "none" })
+      .register("./sw.js?v=236", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })

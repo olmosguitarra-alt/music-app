@@ -28128,3 +28128,286 @@ body.pdf-paper-dark #mode-performer .pdf-paper-surface {
   align-items: center;
   gap: 6px;
 }
+
+/* ==========================================================================
+   V235: CÁPSULA UNIFICADA SEBASTIAN (CHAT + VOZ DIRECTA) Y PASTILLA HUD
+   ========================================================================== */
+#bachGptFab.bachgpt-fab.bach-split-fab {
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: visible;
+}
+
+#bachGptFab.bach-split-fab .bach-fab-main-btn {
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px 0 8px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 999px 0 0 999px;
+  transition: background-color 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#bachGptFab.bach-split-fab .bach-fab-main-btn:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+#bachGptFab.bach-split-fab .bach-fab-main-btn:active {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+#bachGptFab.bach-split-fab .bach-fab-split-sep {
+  width: 1px;
+  height: 18px;
+  background: color-mix(in srgb, var(--glass-border) 72%, var(--text-secondary) 28%);
+  opacity: 0.65;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+#bachGptFab.bach-split-fab .bach-fab-mic-btn {
+  height: 100%;
+  min-width: 38px;
+  padding: 0 12px 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  border-radius: 0 999px 999px 0;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#bachGptFab.bach-split-fab .bach-fab-mic-btn:hover {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+}
+
+#bachGptFab.bach-split-fab .bach-fab-mic-btn:active {
+  transform: scale(0.94);
+}
+
+#bachGptFab.bach-split-fab .bach-fab-mic-ico {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* Estado activo escuchando (legible a distancia de atril) */
+#bachGptFab.bach-split-fab.is-quick-listening {
+  border-color: color-mix(in srgb, var(--accent) 78%, transparent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent), 0 8px 24px rgba(0, 0, 0, 0.22) !important;
+}
+
+#bachGptFab.bach-split-fab.is-quick-listening .bach-fab-mic-btn {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--accent);
+  animation: svhMicBreathe 1.35s ease-in-out infinite;
+}
+
+@keyframes svhMicBreathe {
+  0%, 100% { box-shadow: inset 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+  50% { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
+}
+
+/* Punto sutil de bienestar en el contenedor real #bachGptFab */
+#bachGptFab.has-wellness-dot::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-primary);
+  pointer-events: none;
+}
+
+/* Ajustes precisos en Modo Estudio (Desktop, Tablet y Móvil) para que nada se apriete */
+body.mode-performer-active:not(.mode-concert-active) #bachGptFab.bach-split-fab .bach-fab-main-btn {
+  padding: 0 9px 0 6px;
+  gap: 6px;
+}
+
+body.mode-performer-active:not(.mode-concert-active) #bachGptFab.bach-split-fab .bach-fab-split-sep {
+  height: 15px;
+}
+
+body.mode-performer-active:not(.mode-concert-active) #bachGptFab.bach-split-fab .bach-fab-mic-btn {
+  min-width: 34px;
+  padding: 0 10px 0 8px;
+}
+
+body.mode-performer-active:not(.mode-concert-active) #bachGptFab.bach-split-fab .bach-fab-mic-ico {
+  width: 14px;
+  height: 14px;
+}
+
+body.mode-performer-active:not(.mode-concert-active) #mode-performer.is-study-mode .perf-bottom-right-switch {
+  right: 162px !important;
+}
+
+body.mode-performer-active:not(.mode-concert-active) #mode-performer.is-study-mode .performer-scrubber-bar {
+  right: 332px !important;
+}
+
+@media (min-width: 601px) and (max-width: 1024px) {
+  body.mode-performer-active:not(.mode-concert-active) #mode-performer.is-study-mode .performer-scrubber-bar {
+    right: 324px !important;
+  }
+}
+
+@media (max-width: 600px) {
+  body.mode-performer-active:not(.mode-concert-active) #bachGptFab.bach-split-fab .bach-fab-main-btn {
+    padding: 0 8px 0 7px;
+    min-width: 36px;
+    justify-content: center;
+  }
+  body.mode-performer-active:not(.mode-concert-active) #bachGptFab.bach-split-fab .bach-fab-mic-btn {
+    min-width: 36px;
+    padding: 0 9px 0 8px;
+  }
+  body.mode-performer-active:not(.mode-concert-active) #mode-performer.is-study-mode .perf-bottom-right-switch {
+    right: 92px !important;
+  }
+  body.mode-performer-active:not(.mode-concert-active) #mode-performer.is-study-mode .performer-scrubber-bar {
+    right: 10px !important;
+  }
+}
+
+/* Pastilla flotante minimalista de Voz Directa (#sebastianVoiceHud) */
+.sebastian-voice-hud {
+  position: fixed;
+  right: 14px;
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px);
+  z-index: 96;
+  max-width: min(360px, calc(100vw - 24px));
+  min-height: 36px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--glass-bg) 92%, var(--card-bg) 8%);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 0.5px solid color-mix(in srgb, var(--accent) 34%, var(--glass-border));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  animation: svhSlideIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.mode-performer-active:not(.mode-concert-active) .sebastian-voice-hud {
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 46px);
+}
+
+body.mode-concert-active .sebastian-voice-hud {
+  display: none !important;
+}
+
+@media (max-width: 600px) {
+  .sebastian-voice-hud {
+    right: 10px;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 54px);
+    font-size: 12px;
+  }
+  body.mode-performer-active:not(.mode-concert-active) .sebastian-voice-hud {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 72px);
+  }
+}
+
+@keyframes svhSlideIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.sebastian-voice-hud .svh-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.sebastian-voice-hud.is-listening .svh-dot {
+  animation: svhDotPulse 1s ease-in-out infinite;
+}
+
+.sebastian-voice-hud.is-muted .svh-dot {
+  background: var(--text-secondary);
+  opacity: 0.65;
+}
+
+@keyframes svhDotPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.45); opacity: 0.45; }
+}
+
+.sebastian-voice-hud .svh-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+.sebastian-voice-hud .svh-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.sebastian-voice-hud .svh-actions:empty {
+  display: none;
+}
+
+.sebastian-voice-hud .svh-action-btn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 0.5px solid color-mix(in srgb, var(--accent) 45%, var(--glass-border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease;
+}
+
+.sebastian-voice-hud .svh-action-btn:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.sebastian-voice-hud .svh-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.sebastian-voice-hud .svh-close:hover {
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--text-primary);
+}
