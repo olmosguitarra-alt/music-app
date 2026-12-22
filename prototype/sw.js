@@ -1,7 +1,7 @@
-// Cadenza Service Worker V234 — SebastIAn Fase 1B (notas por voz, bibliotecario inteligente, bienestar ergonómico)
-const CACHE_NAME = "cadenza-runtime-v234";
+// Cadenza Service Worker V235 — Centro de Guías en Configuración + Tours de Editor PDF y Compartir
+const CACHE_NAME = "cadenza-runtime-v235";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=234"];
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=235"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

@@ -2500,6 +2500,9 @@ async function openPdfModalById(scoreId) {
 
   // Abrimos el modal al instante (sin bloquear la respuesta táctil en celular)
   document.getElementById("pdfModal").classList.remove("hidden");
+  if (typeof schedulePdfWorkshopFirstTimeTourIfNeeded === "function") {
+    schedulePdfWorkshopFirstTimeTourIfNeeded();
+  }
 
   // Cargamos la instancia PDFLib.PDFDocument en segundo plano
   if (pdfWorkshopDraft.isRealPdf && pdfWorkshopDraft.pdfBytes && window.PDFLib) {
@@ -5910,6 +5913,7 @@ const SETTINGS_CATEGORY_TITLES = {
   account: "Cuenta",
   data: "Biblioteca y Respaldos",
   app: "Aplicación y SebastIAn",
+  tour: "Guía visual",
 };
 const CADENZA_THEME_META_COLORS = {
   "palette-atelier":    { light: "#f5f2ec", dark: "#131210" },
@@ -7375,6 +7379,9 @@ function openSharePdfPopover(e, scoreIdOverride = null, anchorRect = null, ancho
     pop.style.left = `${Math.max(12, Math.round((window.innerWidth - popW) / 2))}px`;
     pop.style.top = `${Math.max(64, Math.round((window.innerHeight - popH) / 2))}px`;
   }
+  if (typeof scheduleShareFirstTimeTourIfNeeded === "function") {
+    scheduleShareFirstTimeTourIfNeeded();
+  }
 }
 
 function dataUrlToUint8Array(dataUrl) {
@@ -8021,6 +8028,8 @@ function toggleCoachBlockTimer(blockIdx, minutes, blockId) {
 }
 const CADENZA_TOUR_DONE_KEY = "cadenza_onboarding_tour_done_v1";
 const CADENZA_STUDY_TOUR_DONE_KEY = "cadenza_study_tour_done_v1";
+const CADENZA_PDF_TOUR_DONE_KEY = "cadenza_pdf_workshop_tour_done_v1";
+const CADENZA_SHARE_TOUR_DONE_KEY = "cadenza_share_tour_done_v1";
 let activeBachSpeakingMsgIdx = null;
 let activeBachVoiceState = "idle"; // 'idle' | 'loading' | 'playing'
 
@@ -11247,8 +11256,94 @@ const CADENZA_STUDY_TOUR_STEPS = [
   }
 ];
 
+const CADENZA_PDF_WORKSHOP_TOUR_STEPS = [
+  {
+    id: "pdf-select",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
+    title: "Seleccionar y editar en lote",
+    desc: () =>
+      "Activa Seleccionar para rotar, duplicar o borrar varias páginas a la vez, o extraer una pieza aparte en un nuevo PDF. También puedes arrastrar páginas para reordenarlas.",
+    selector: "#btnEnterExtractMode",
+    preferSide: "top",
+    pad: 8
+  },
+  {
+    id: "pdf-add",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>`,
+    title: "Insertar hojas o sumar otro PDF",
+    desc: () =>
+      "Agrega hojas en blanco, pautadas o escaneadas desde (+ Hoja), o une otro archivo completo con (+ PDF).",
+    selector: "#pdfAddSheetWrap",
+    preferSide: "top",
+    pad: 8
+  },
+  {
+    id: "pdf-more",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/><circle cx="5" cy="12" r="1.2"/></svg>`,
+    title: "Recortar, dividir y revertir",
+    desc: () =>
+      "En Más (⋯) puedes recortar márgenes, dividir páginas dobles (2-up), invertir el orden o revertir los cambios al estado original.",
+    selector: "#pdfMoreToolsWrap",
+    preferSide: "top",
+    pad: 8
+  },
+  {
+    id: "pdf-save",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>`,
+    title: "Guardar cambios o copia",
+    desc: () =>
+      "Guarda sobre tu partitura actual, crea una copia aparte o exporta el PDF final desde este botón.",
+    selector: "#pdfSaveSplitWrap",
+    preferSide: "bottom",
+    pad: 8
+  }
+];
+
+const CADENZA_SHARE_TOUR_STEPS = [
+  {
+    id: "share-ann",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
+    title: "Incluir tus anotaciones",
+    desc: () =>
+      "Elige si quieres enviar la partitura limpia o con tus trazos y digitaciones estampados directamente en el PDF.",
+    selector: "#pdfShareAnnToggleWrap",
+    preferSide: "right",
+    pad: 6
+  },
+  {
+    id: "share-native",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>`,
+    title: "Compartir o guardar PDF",
+    desc: () =>
+      "Usa Compartir para enviarla por WhatsApp, correo o AirDrop, o Guardar PDF para descargar una copia a tu dispositivo.",
+    selector: "#btnPdfShareNative",
+    preferSide: "right",
+    pad: 6
+  },
+  {
+    id: "share-user",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 21 15 17 19"/><line x1="21" y1="15" x2="14" y2="15"/></svg>`,
+    title: "Enviar a otro @usuario",
+    desc: () =>
+      "Manda la partitura directamente a la biblioteca de otro músico en Cadenza usando su @usuario.",
+    selector: "#btnPdfShareToUser",
+    preferSide: "right",
+    pad: 6
+  },
+  {
+    id: "share-live",
+    iconSvg: `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/><circle cx="19" cy="19" r="2.2" fill="currentColor" stroke="none"/></svg>`,
+    title: "Anotaciones en vivo",
+    desc: () =>
+      "Invita a tu maestro, alumno o ensamble a ver o escribir anotaciones sincronizadas en tiempo real sobre la misma partitura.",
+    selector: "#btnPdfShareLive",
+    preferSide: "right",
+    pad: 6
+  }
+];
+
 let cadenzaTourIndex = 0;
-let cadenzaActiveTourKey = "main"; // 'main' | 'study'
+let cadenzaActiveTourKey = "main"; // 'main' | 'study' | 'pdf' | 'share'
 let cadenzaResolvedTourSteps = [];
 let cadenzaTourRafId = 0;
 let cadenzaTourCloseTimer = 0;
@@ -11257,6 +11352,43 @@ let cadenzaTourTouchStartX = 0;
 let cadenzaTourTouchStartY = 0;
 let cadenzaTourListenersBound = false;
 let cadenzaTourPrevFocus = null;
+
+function getCadenzaTourConfig(tourKey) {
+  if (tourKey === "study") {
+    return {
+      key: "study",
+      steps: CADENZA_STUDY_TOUR_STEPS,
+      storageKey: CADENZA_STUDY_TOUR_DONE_KEY,
+      prefix: "Modo Estudio · ",
+      doneLabel: "Entendido ✓"
+    };
+  }
+  if (tourKey === "pdf") {
+    return {
+      key: "pdf",
+      steps: CADENZA_PDF_WORKSHOP_TOUR_STEPS,
+      storageKey: CADENZA_PDF_TOUR_DONE_KEY,
+      prefix: "Editor PDF · ",
+      doneLabel: "Entendido ✓"
+    };
+  }
+  if (tourKey === "share") {
+    return {
+      key: "share",
+      steps: CADENZA_SHARE_TOUR_STEPS,
+      storageKey: CADENZA_SHARE_TOUR_DONE_KEY,
+      prefix: "Compartir · ",
+      doneLabel: "Entendido ✓"
+    };
+  }
+  return {
+    key: "main",
+    steps: CADENZA_ONBOARDING_STEPS,
+    storageKey: CADENZA_TOUR_DONE_KEY,
+    prefix: "",
+    doneLabel: "Empezar ✓"
+  };
+}
 
 function isCadenzaTourOpen() {
   const overlay = document.getElementById("cadenzaOnboardingOverlay");
@@ -11285,7 +11417,7 @@ function isTourTargetVisible(el) {
 }
 
 function resolveCadenzaTourSteps(tourKey) {
-  const raw = tourKey === "study" ? CADENZA_STUDY_TOUR_STEPS : CADENZA_ONBOARDING_STEPS;
+  const raw = getCadenzaTourConfig(tourKey).steps;
   return raw.filter((step) => {
     if (!step.selector) return true;
     const el = document.querySelector(step.selector);
@@ -11297,7 +11429,7 @@ function getActiveCadenzaTourSteps() {
   if (Array.isArray(cadenzaResolvedTourSteps) && cadenzaResolvedTourSteps.length > 0) {
     return cadenzaResolvedTourSteps;
   }
-  return cadenzaActiveTourKey === "study" ? CADENZA_STUDY_TOUR_STEPS : CADENZA_ONBOARDING_STEPS;
+  return getCadenzaTourConfig(cadenzaActiveTourKey).steps;
 }
 
 function clearCadenzaTourHighlight() {
@@ -11560,8 +11692,8 @@ function renderCadenzaTourStep() {
     contentEl.classList.add("is-stepping");
   }
 
-  const prefix = cadenzaActiveTourKey === "study" ? "Modo Estudio · " : "";
-  if (stepLbl) stepLbl.textContent = `${prefix}Paso ${cadenzaTourIndex + 1} de ${steps.length}`;
+  const tourCfg = getCadenzaTourConfig(cadenzaActiveTourKey);
+  if (stepLbl) stepLbl.textContent = `${tourCfg.prefix}Paso ${cadenzaTourIndex + 1} de ${steps.length}`;
   if (iconEl) iconEl.innerHTML = step.iconSvg || "✦";
   if (titleEl) titleEl.textContent = step.title;
   if (descEl) {
@@ -11582,9 +11714,7 @@ function renderCadenzaTourStep() {
   if (nextBtn) {
     nextBtn.textContent =
       cadenzaTourIndex === steps.length - 1
-        ? cadenzaActiveTourKey === "study"
-          ? "Entendido ✓"
-          : "Empezar ✓"
+        ? tourCfg.doneLabel
         : cadenzaTourIndex === 0 && !step.selector
           ? "Comenzar →"
           : "Siguiente →";
@@ -11599,15 +11729,13 @@ function renderCadenzaTourStep() {
 
 function startCadenzaOnboardingTour(manualTrigger = false, tourKey = "auto") {
   const effectiveKey =
-    tourKey === "study"
-      ? "study"
-      : tourKey === "main"
-        ? "main"
-        : isCadenzaInStudyContext()
-          ? "study"
-          : "main";
+    tourKey === "study" || tourKey === "main" || tourKey === "pdf" || tourKey === "share"
+      ? tourKey
+      : isCadenzaInStudyContext()
+        ? "study"
+        : "main";
 
-  const storageKey = effectiveKey === "study" ? CADENZA_STUDY_TOUR_DONE_KEY : CADENZA_TOUR_DONE_KEY;
+  const storageKey = getCadenzaTourConfig(effectiveKey).storageKey;
   if (!manualTrigger) {
     try {
       if (localStorage.getItem(storageKey) === "1") return;
@@ -11673,7 +11801,7 @@ function closeCadenzaOnboardingTour(markDone = true) {
     }, 220);
   }
   if (markDone) {
-    const storageKey = cadenzaActiveTourKey === "study" ? CADENZA_STUDY_TOUR_DONE_KEY : CADENZA_TOUR_DONE_KEY;
+    const storageKey = getCadenzaTourConfig(cadenzaActiveTourKey).storageKey;
     try {
       localStorage.setItem(storageKey, "1");
     } catch (_) {}
@@ -11714,6 +11842,86 @@ function scheduleStudyFirstTimeTourIfNeeded() {
       startCadenzaOnboardingTour(false, "study");
     }
   }, 950);
+}
+
+function schedulePdfWorkshopFirstTimeTourIfNeeded() {
+  try {
+    if (localStorage.getItem(CADENZA_PDF_TOUR_DONE_KEY) === "1") return;
+  } catch (_) {
+    return;
+  }
+  setTimeout(() => {
+    const modalOpen = !document.getElementById("pdfModal")?.classList.contains("hidden");
+    if (modalOpen && !isCadenzaTourOpen()) {
+      startCadenzaOnboardingTour(false, "pdf");
+    }
+  }, 520);
+}
+
+function scheduleShareFirstTimeTourIfNeeded() {
+  try {
+    if (localStorage.getItem(CADENZA_SHARE_TOUR_DONE_KEY) === "1") return;
+  } catch (_) {
+    return;
+  }
+  setTimeout(() => {
+    const popOpen = !document.getElementById("pdfSharePopover")?.classList.contains("hidden");
+    const mainViewOpen = !document.getElementById("pdfShareMainView")?.classList.contains("hidden");
+    if (popOpen && mainViewOpen && !isCadenzaTourOpen()) {
+      startCadenzaOnboardingTour(false, "share");
+    }
+  }, 260);
+}
+
+function launchCadenzaTourFromSettings(tourKey = "main") {
+  if (typeof toggleSettingsDrawer === "function") toggleSettingsDrawer(false);
+
+  if (tourKey === "main") {
+    if (document.body.classList.contains("mode-performer-active") && typeof switchMode === "function") {
+      switchMode("library");
+      setTimeout(() => startCadenzaOnboardingTour(true, "main"), 240);
+    } else {
+      setTimeout(() => startCadenzaOnboardingTour(true, "main"), 100);
+    }
+    return;
+  }
+
+  if (tourKey === "study") {
+    if (isCadenzaInStudyContext()) {
+      setTimeout(() => startCadenzaOnboardingTour(true, "study"), 100);
+      return;
+    }
+    // Si estamos en Concierto, pasar a Modo Estudio
+    if (document.body.classList.contains("mode-performer-active") && typeof setPerformanceMode === "function") {
+      setPerformanceMode("study");
+      setTimeout(() => startCadenzaOnboardingTour(true, "study"), 260);
+      return;
+    }
+    // Si hay obra activa o alguna obra en la biblioteca, abrirla en Estudio y lanzar la guía
+    if (activeScore && typeof switchMode === "function") {
+      switchMode("performer", { performanceMode: "study" });
+      setTimeout(() => startCadenzaOnboardingTour(true, "study"), 340);
+      return;
+    }
+    if (Array.isArray(scores) && scores.length > 0 && typeof openScoreById === "function") {
+      openScoreById(scores[0].id, "study");
+      setTimeout(() => startCadenzaOnboardingTour(true, "study"), 580);
+      return;
+    }
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner("Importa o crea primero una partitura para recorrer el Modo Estudio y Concierto.");
+    }
+  }
+}
+
+function resetCadenzaContextualTours() {
+  try {
+    localStorage.removeItem(CADENZA_PDF_TOUR_DONE_KEY);
+    localStorage.removeItem(CADENZA_SHARE_TOUR_DONE_KEY);
+  } catch (_) {}
+  if (typeof showPilotBanner === "function") {
+    showPilotBanner("✓ Las guías del Editor PDF y Compartir se mostrarán al abrirlos.");
+  }
 }
 
 async function extractRealPdfTextAndMeta(pdfBytes) {
@@ -22651,7 +22859,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=234", { updateViaCache: "none" })
+      .register("./sw.js?v=235", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })

@@ -25442,7 +25442,7 @@ body.theme-dark .bachgpt-chat-window {
 }
 
 /* ==========================================================================
-   GUÍA VISUAL INTERACTIVA (TOUR DE CADENZA · V228)
+   GUÍA VISUAL INTERACTIVA (TOUR DE CADENZA · V235)
    Spotlight real nítido + Micro-animaciones suaves tipo app nativa
    ========================================================================== */
 body.cadenza-tour-open .cadenza-pwa-banner {
@@ -25494,7 +25494,7 @@ body.cadenza-tour-open .cadenza-pwa-banner {
   --tour-glide: cubic-bezier(0.25, 1, 0.5, 1);
   position: fixed;
   inset: 0;
-  z-index: 280;
+  z-index: 6000;
   pointer-events: auto;
   overflow: hidden;
   touch-action: pan-y;
@@ -25837,6 +25837,114 @@ body.theme-dark .cadenza-tour-card {
 
 .settings-tour-shortcut .settings-cat-ico {
   color: var(--accent);
+}
+
+/* Panel nativo "Guía visual" dentro de Configuración */
+.settings-tour-intro {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.settings-tour-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-tour-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 15px;
+  background: var(--control-surface, var(--card-bg));
+  border: 1px solid var(--control-border, var(--glass-border));
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.settings-tour-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--control-border, var(--glass-border)));
+}
+
+.settings-tour-card-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.settings-tour-card-ico .v-ico {
+  width: 18px;
+  height: 18px;
+}
+
+.settings-tour-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.settings-tour-card-body strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.settings-tour-card-body span {
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+
+.settings-tour-card-btn {
+  flex-shrink: 0;
+  min-width: 78px;
+  height: 34px;
+  padding: 0 14px;
+  font-size: 12.5px;
+}
+
+.settings-tour-context-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 15px;
+  background: var(--control-surface, var(--card-bg));
+  border: 1px solid var(--control-border, var(--glass-border));
+}
+
+.settings-tour-context-copy {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+
+.settings-tour-context-copy strong {
+  color: var(--text-primary);
+}
+
+@media (max-width: 520px) {
+  .settings-tour-card {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .settings-tour-card-btn {
+    width: 100%;
+    margin-top: 2px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
