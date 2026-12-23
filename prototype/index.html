@@ -1920,6 +1920,19 @@
         <!-- PANEL 1: APARIENCIA Y PAPEL PDF -->
         <div class="settings-panel active" data-panel="appearance">
           <div class="settings-section">
+            <span class="settings-label" data-i18n="settings.languageSection">Idioma de la interfaz</span>
+            <div class="theme-mode-switch" id="langModeSwitch" data-active-mode="light" role="radiogroup" data-i18n-aria-label="settings.languageAria" aria-label="Idioma de la interfaz">
+              <span class="theme-mode-thumb" aria-hidden="true"></span>
+              <button type="button" class="theme-mode-btn active" id="btnLangEs" data-lang-mode="es" role="radio" aria-checked="true" onclick="setCadenzaLang('es')">
+                <span data-i18n="settings.langEs">Español</span>
+              </button>
+              <button type="button" class="theme-mode-btn" id="btnLangEn" data-lang-mode="en" role="radio" aria-checked="false" onclick="setCadenzaLang('en')">
+                <span data-i18n="settings.langEn">English</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-section">
             <span class="settings-label">Modo y paleta de interfaz</span>
             <div class="theme-mode-switch" id="themeModeSwitch" data-active-mode="light" role="radiogroup" aria-label="Modo de visualización">
               <span class="theme-mode-thumb" aria-hidden="true"></span>
@@ -3002,7 +3015,8 @@
     <div class="bach-vision-crop-box hidden" id="bachVisionCropBox"></div>
   </div>
 
-  <script src="app.js?v=242"></script>
-  <script src="cadenza-cloud.js?v=242"></script>
+  <script src="i18n.js?v=243"></script>
+  <script src="app.js?v=243"></script>
+  <script src="cadenza-cloud.js?v=243"></script>
 </body>
 </html>

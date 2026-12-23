@@ -216,6 +216,7 @@
     if (prefs.palette && typeof setPalette === "function") setPalette(prefs.palette, null, null, false);
     if (prefs.themeMode && typeof setThemeMode === "function") setThemeMode(prefs.themeMode, null, false);
     if (prefs.pdfPaper && typeof setPdfPaperMode === "function") setPdfPaperMode(prefs.pdfPaper, false);
+    if (prefs.lang && typeof window.setCadenzaLang === "function") window.setCadenzaLang(prefs.lang, { fromCloud: true });
   }
 
   async function loadCurrentUserProfile() {
@@ -249,8 +250,17 @@
       .find((p) => document.body.classList.contains(p)) || "palette-atelier";
     const themeMode = document.body.classList.contains("theme-dark") ? "dark" : "light";
     const pdfPaper = document.body.dataset.pdfPaper || "white";
-    return { palette: activePal, themeMode, pdfPaper };
+    const lang = typeof window.getCadenzaLang === "function" ? window.getCadenzaLang() : "es";
+    return { palette: activePal, themeMode, pdfPaper, lang };
   }
+
+  window.syncCadenzaLangToCloud = function () {
+    if (!currentUser || (currentProfile && currentProfile.sync_appearance_prefs === false)) return;
+    clearTimeout(appearanceSyncDebounceTimer);
+    appearanceSyncDebounceTimer = setTimeout(() => {
+      saveCadenzaMusicalProfile(true);
+    }, 450);
+  };
 
   async function saveCadenzaMusicalProfile(includeAppearanceSnapshot = false) {
     const payload = {
