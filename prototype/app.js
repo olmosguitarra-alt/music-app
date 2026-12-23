@@ -24605,7 +24605,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=242", { updateViaCache: "none" })
+      .register("./sw.js?v=245", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
