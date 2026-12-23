@@ -766,7 +766,12 @@
         hostLabel: "Anfitrión",
         guestLabel: "Invitado",
         spectatorLabel: "Espectador",
-        editorLabel: "Editor"
+        editorLabel: "Editor",
+        allZero: "Todo (0)",
+        handleAt: "@usuario",
+        conducting: "Dirección",
+        conservatory: "Conservatorio",
+        filePdf: "archivo.pdf"
       }
     },
 
@@ -1526,7 +1531,12 @@
         hostLabel: "Host",
         guestLabel: "Guest",
         spectatorLabel: "Spectator",
-        editorLabel: "Editor"
+        editorLabel: "Editor",
+        allZero: "All (0)",
+        handleAt: "@handle",
+        conducting: "Conducting",
+        conservatory: "Conservatory",
+        filePdf: "file.pdf"
       }
     }
   };
