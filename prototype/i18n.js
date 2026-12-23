@@ -771,7 +771,67 @@
         handleAt: "@usuario",
         conducting: "Dirección",
         conservatory: "Conservatorio",
-        filePdf: "archivo.pdf"
+        filePdf: "archivo.pdf",
+        toggleBoard: "Abrir / ocultar Tablero",
+        openNow: "Abrir ahora",
+        openScore: "Abrir partitura",
+        harmonyAndForm: "Armonía y Forma",
+        howOthersFindYou: "Así podrán encontrarte otros músicos en Cadenza.",
+        audioMetroTuner: "Audio, metrónomo y afinador",
+        keyConcepts: "Conceptos teóricos clave",
+        generalConversation: "Conversación general",
+        copyReply: "Copiar respuesta",
+        createCadenzaAccount: "Crear cuenta Cadenza",
+        coachInputPlaceholder: "Cuéntame cómo fue tu sesión o qué meta buscas...",
+        undoSmartInk: "Deshacer conversión y mantener tinta original",
+        undoLastAction: "Deshacer última acción (Ctrl+Z)",
+        stop: "Detener",
+        stopReply: "Detener respuesta",
+        stopFollowing: "Detener Seguimiento",
+        standStyleDict: "Diccionario estilístico de atril",
+        duplicatePage: "Duplicar página",
+        editTextManually: "Editar texto manualmente",
+        pdfPageEditorTitle: "Editor de páginas PDF (✂)",
+        invalidBackupFile: "El archivo no es un respaldo válido de Cadenza.",
+        deleteConversation: "Eliminar conversación",
+        removeFromProgram: "Eliminar del programa",
+        deleteSource: "Eliminar fuente",
+        deleteNote: "Eliminar nota",
+        deleteWork: "Eliminar obra",
+        deleteSelectedWorks: "Eliminar obras seleccionadas",
+        deletePage: "Eliminar página",
+        deletePassage: "Eliminar pasaje",
+        deleteText: "Eliminar texto",
+        sendToAnotherUser: "Enviar a otro @usuario",
+        pdfSourcesStudy: "Estudio de Fuentes PDF",
+        evaluateSession: "Evaluar sesión",
+        saveHandle: "Guardar @usuario",
+        saveChangesOrCopy: "Guardar cambios o copia",
+        saveStudyPassage: "Guardar pasaje de estudio",
+        cadenzaVisualGuide: "Guía visual de Cadenza",
+        importCancelled: "Importación cancelada",
+        importCompleted: "Importación completada",
+        importFoldersIos: "Importar desde carpetas en iPad / iPhone",
+        enterValidLink: "Ingresa un enlace válido de YouTube o Spotify",
+        moreOptions: "Más opciones",
+        studyAndConcertMode: "Modo Estudio y Modo Concierto",
+        darkModeCap: "Modo Oscuro",
+        couldNotImport: "No se pudo importar",
+        activeBreakErgonomics: "Pausa activa y ergonomía (2 min)",
+        pauseVoice: "Pausar voz",
+        opticalPenPalmStamps: "Pluma óptica, palma y sellos",
+        cropSplitRevert: "Recortar, dividir y revertir",
+        sebastianYourAssistant: "SebastIAn, tu asistente musical",
+        multiSelectFilesApp: "Selección múltiple directa desde la app Archivos.",
+        coachSession: "Sesión de Coach",
+        noImportedWorks: "Sin obras importadas",
+        noImportedWorksYet: "Aún no tienes obras importadas.",
+        refSynthesis: "Síntesis de referencia",
+        techniqueAndFingering: "Técnica y Digitación",
+        sebastianInputPlaceholder: "Teoría, historia, técnica o cómo usar Cadenza...",
+        viewMeasureBeta: "Ver compás · Beta (3/día)",
+        quickPreview: "Vista previa rápida",
+        backToPrograms: "Volver a programas"
       }
     },
 
@@ -1536,7 +1596,67 @@
         handleAt: "@handle",
         conducting: "Conducting",
         conservatory: "Conservatory",
-        filePdf: "file.pdf"
+        filePdf: "file.pdf",
+        toggleBoard: "Show / hide Board",
+        openNow: "Open now",
+        openScore: "Open score",
+        harmonyAndForm: "Harmony & Form",
+        howOthersFindYou: "This is how other musicians can find you on Cadenza.",
+        audioMetroTuner: "Audio, metronome & tuner",
+        keyConcepts: "Key theoretical concepts",
+        generalConversation: "General conversation",
+        copyReply: "Copy response",
+        createCadenzaAccount: "Create Cadenza account",
+        coachInputPlaceholder: "Tell me how your practice went or what goal you're working toward...",
+        undoSmartInk: "Undo conversion and keep original ink",
+        undoLastAction: "Undo last action (Ctrl+Z)",
+        stop: "Stop",
+        stopReply: "Stop response",
+        stopFollowing: "Stop Following",
+        standStyleDict: "Music-stand style dictionary",
+        duplicatePage: "Duplicate page",
+        editTextManually: "Edit text manually",
+        pdfPageEditorTitle: "PDF Page Editor (✂)",
+        invalidBackupFile: "This file is not a valid Cadenza backup.",
+        deleteConversation: "Delete conversation",
+        removeFromProgram: "Remove from program",
+        deleteSource: "Delete source",
+        deleteNote: "Delete note",
+        deleteWork: "Delete piece",
+        deleteSelectedWorks: "Delete selected pieces",
+        deletePage: "Delete page",
+        deletePassage: "Delete passage",
+        deleteText: "Delete text",
+        sendToAnotherUser: "Send to another @handle",
+        pdfSourcesStudy: "PDF Sources Study",
+        evaluateSession: "Review session",
+        saveHandle: "Save @handle",
+        saveChangesOrCopy: "Save changes or copy",
+        saveStudyPassage: "Save study passage",
+        cadenzaVisualGuide: "Cadenza Visual Guide",
+        importCancelled: "Import cancelled",
+        importCompleted: "Import completed",
+        importFoldersIos: "Import from folders on iPad / iPhone",
+        enterValidLink: "Enter a valid YouTube or Spotify link",
+        moreOptions: "More options",
+        studyAndConcertMode: "Study Mode & Concert Mode",
+        darkModeCap: "Dark Mode",
+        couldNotImport: "Could not import",
+        activeBreakErgonomics: "Active break & ergonomics (2 min)",
+        pauseVoice: "Pause voice",
+        opticalPenPalmStamps: "Optical pen, palm rejection & stamps",
+        cropSplitRevert: "Crop, split & revert",
+        sebastianYourAssistant: "SebastIAn, your musical assistant",
+        multiSelectFilesApp: "Direct multi-select from the Files app.",
+        coachSession: "Coach Session",
+        noImportedWorks: "No imported pieces",
+        noImportedWorksYet: "You don't have any imported pieces yet.",
+        refSynthesis: "Reference synthesis",
+        techniqueAndFingering: "Technique & Fingering",
+        sebastianInputPlaceholder: "Theory, history, technique, or how to use Cadenza...",
+        viewMeasureBeta: "View measure · Beta (3/day)",
+        quickPreview: "Quick preview",
+        backToPrograms: "Back to programs"
       }
     }
   };
@@ -1621,7 +1741,14 @@
     [/^Todo\s*\((\d+)\)$/, "All ($1)"],
     [/^(\d+)\s+comp\.$/, function (_, n) { return n + (n === "1" ? " bar" : " bars"); }],
     [/^Progresivo\s*·\s*(\d+)\s*→\s*(\d+)\s*BPM$/, "Progressive · $1 → $2 BPM"],
-    [/^Llevas\s+(\d+)\s+min de estudio\s*·\s*¿Pausa activa de\s+(\d+)\s+min\?$/, "You've practiced $1 min · Take a $2-min active break?"]
+    [/^Llevas\s+(\d+)\s+min de estudio\s*·\s*¿Pausa activa de\s+(\d+)\s+min\?$/, "You've practiced $1 min · Take a $2-min active break?"],
+    [/^Duplicar página\s+(\d+)$/, "Duplicate page $1"],
+    [/^Eliminar página\s+(\d+)$/, "Delete page $1"],
+    [/^Rotar página\s+(\d+)$/, "Rotate page $1"],
+    [/^Ver página\s+(\d+)\s+en grande$/, "View page $1 full-size"],
+    [/^Ir a página\s+(\d+)$/, "Go to page $1"],
+    [/^Compás\s+(\d+)$/, "Measure $1"],
+    [/^Pág\.\s*(\d+)\s*·\s*♩=(\d+)$/, "Page $1 · ♩=$2"]
   ];
 
   function translateDynamicText(raw) {
@@ -1645,6 +1772,7 @@
   let domObserver = null;
   let pendingRoots = new Set();
   let observerRaf = 0;
+  let isApplyingI18n = false;
 
   function flushObservedRoots() {
     observerRaf = 0;
@@ -1671,7 +1799,7 @@
     }
     if (domObserver || typeof MutationObserver !== "function" || !document.body) return;
     domObserver = new MutationObserver(function (mutations) {
-      if (currentLang === DEFAULT_LANG) return;
+      if (currentLang === DEFAULT_LANG || isApplyingI18n) return;
       for (let i = 0; i < mutations.length; i++) {
         const m = mutations[i];
         if (m.type === "childList" && m.addedNodes && m.addedNodes.length) {
@@ -1681,15 +1809,19 @@
               const tag = n.tagName;
               if (tag === "CANVAS" || tag === "SVG" || tag === "PATH" || tag === "SCRIPT" || tag === "STYLE") continue;
               pendingRoots.add(n);
+            } else if (n.nodeType === 3 && n.parentElement) {
+              pendingRoots.add(n.parentElement);
             }
           }
+        } else if (m.type === "characterData" && m.target && m.target.parentElement) {
+          pendingRoots.add(m.target.parentElement);
         }
       }
       if (pendingRoots.size && !observerRaf && typeof requestAnimationFrame === "function") {
         observerRaf = requestAnimationFrame(flushObservedRoots);
       }
     });
-    domObserver.observe(document.body, { childList: true, subtree: true });
+    domObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
   }
 
   function t(key, vars) {
@@ -1739,6 +1871,8 @@
   function applyI18n(root) {
     const scope = root || document;
     if (!scope || !scope.querySelectorAll) return;
+    isApplyingI18n = true;
+    try {
 
     // 1. Explicit data-i18n attributes
     const explicitText = scope.querySelectorAll("[data-i18n]");
@@ -1791,15 +1925,23 @@
         if (parent.hasAttribute("data-i18n") || parent.hasAttribute("data-i18n-html")) continue;
 
         let key = textNodeKeyMap.get(node);
-        if (!key) {
+        let translated = null;
+        if (key) {
+          translated = t(key);
+        } else {
           const norm = node.nodeValue.replace(/\s+/g, " ").trim();
           if (norm.length < 2) continue;
           key = ES_TEXT_TO_KEY[norm];
-          if (!key) continue;
-          textNodeKeyMap.set(node, key);
+          if (key) {
+            textNodeKeyMap.set(node, key);
+            translated = t(key);
+          } else if (currentLang !== DEFAULT_LANG) {
+            const dyn = translateDynamicText(norm);
+            if (dyn !== norm) translated = dyn;
+          }
         }
+        if (translated === null) continue;
 
-        const translated = key ? t(key) : translateDynamicText(node.nodeValue);
         const leadingSpace = /^\s/.test(node.nodeValue) ? " " : "";
         const trailingSpace = /\s$/.test(node.nodeValue) ? " " : "";
         const nextVal = leadingSpace + translated + trailingSpace;
@@ -1814,6 +1956,9 @@
       document.title = t("common.appTitle");
       syncLanguageSwitchUI();
       ensureDomObserver();
+    }
+    } finally {
+      isApplyingI18n = false;
     }
   }
 
