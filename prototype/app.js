@@ -2115,25 +2115,30 @@ async function renderActiveScorePage(opts = {}) {
     if (paperSurf) paperSurf.classList.remove("hidden");
     if (headEl) headEl.classList.add("compact-pdf-head");
 
-    const page = await currentPdfDocInstance.getPage(pageNum);
-    if (renderSeq !== activePageRenderSeq) return;
-    await renderPdfPageToCanvas(page, pdfCanvas, document.getElementById("performerWrap"));
-    if (renderSeq !== activePageRenderSeq) return;
+    try {
+      const page = await currentPdfDocInstance.getPage(pageNum);
+      if (renderSeq !== activePageRenderSeq) return;
+      await renderPdfPageToCanvas(page, pdfCanvas, document.getElementById("performerWrap"));
+      if (renderSeq !== activePageRenderSeq) return;
 
-    if (hasSecondPage && pdfCanvasRight) {
-      pdfCanvasRight.classList.remove("hidden");
-      if (paperSurfRight) paperSurfRight.classList.remove("hidden");
-      const page2 = await currentPdfDocInstance.getPage(pageNum + 1);
+      if (hasSecondPage && pdfCanvasRight) {
+        pdfCanvasRight.classList.remove("hidden");
+        if (paperSurfRight) paperSurfRight.classList.remove("hidden");
+        const page2 = await currentPdfDocInstance.getPage(pageNum + 1);
+        if (renderSeq !== activePageRenderSeq) return;
+        await renderPdfPageToCanvas(page2, pdfCanvasRight, document.getElementById("performerWrapRight"));
+        if (renderSeq !== activePageRenderSeq) return;
+      } else if (pdfCanvasRight) {
+        pdfCanvasRight.classList.add("hidden");
+        if (paperSurfRight) paperSurfRight.classList.add("hidden");
+      }
+
+      // Fase C (N1): Pre-renderizado en memoria de la página adyacente (currentPage + 1 / + 2) para cambio instantáneo (< 16ms)
+      preRenderAdjacentPdfPages(pageNum, hasSecondPage ? 2 : 1);
+    } catch (err) {
       if (renderSeq !== activePageRenderSeq) return;
-      await renderPdfPageToCanvas(page2, pdfCanvasRight, document.getElementById("performerWrapRight"));
-      if (renderSeq !== activePageRenderSeq) return;
-    } else if (pdfCanvasRight) {
-      pdfCanvasRight.classList.add("hidden");
-      if (paperSurfRight) paperSurfRight.classList.add("hidden");
+      console.warn("Error renderizando página PDF:", err);
     }
-
-    // Fase C (N1): Pre-renderizado en memoria de la página adyacente (currentPage + 1 / + 2) para cambio instantáneo (< 16ms)
-    preRenderAdjacentPdfPages(pageNum, hasSecondPage ? 2 : 1);
   } else {
     if (pdfCanvas) pdfCanvas.classList.add("hidden");
     if (pdfCanvasRight) pdfCanvasRight.classList.add("hidden");
@@ -6383,6 +6388,9 @@ function setPdfPaperMode(mode, persist = true) {
     if (typeof window.syncAppearancePrefsToCloud === "function") window.syncAppearancePrefsToCloud();
   }
   syncSettingsCategorySummaries();
+  if (typeof activeScore !== "undefined" && activeScore && typeof redrawStudyCanvas === "function") {
+    redrawStudyCanvas();
+  }
 }
 
 function syncSettingsCategorySummaries() {
@@ -6527,9 +6535,11 @@ function buildFilterMenuOptionsHtml(kind) {
   }
   return [
     `<button class="filter-dd-opt ${current === "all" ? "active" : ""}" onclick="${fn}('all')">Todos</button>`,
-    ...vals.map(
-      (v) => `<button class="filter-dd-opt ${current === v ? "active" : ""}" onclick="${fn}('${v.replace(/'/g, "\\'")}')">${v}</button>`
-    )
+    ...vals.map((v) => {
+      const safeJsArg = escapeHtmlSafe(String(v).replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
+      const safeLabel = escapeHtmlSafe(v);
+      return `<button class="filter-dd-opt ${current === v ? "active" : ""}" onclick="${fn}('${safeJsArg}')">${safeLabel}</button>`;
+    })
   ].join("");
 }
 
@@ -7270,7 +7280,7 @@ function renderLibrary() {
     if (showGroupHeaders) {
       html += `
         <div class="lib-group-header">
-          <h4>${gName}</h4>
+          <h4>${escapeHtmlSafe(gName)}</h4>
           <span class="lib-group-count">${groupItems.length} ${groupItems.length === 1 ? "obra" : "obras"}</span>
         </div>
       `;
@@ -7302,13 +7312,17 @@ function formatCleanScoreTitle(rawTitle) {
 }
 
 function buildFolioCardHtml(s) {
-  const cleanTitle = formatCleanScoreTitle(s.clean || s.title);
+  const cleanTitle = escapeHtmlSafe(formatCleanScoreTitle(s.clean || s.title));
+  const safeComposer = escapeHtmlSafe(s.composer || "");
+  const safeTuning = escapeHtmlSafe(s.tuning || "");
+  const safeSubtitle = escapeHtmlSafe(s.subtitle || "");
+  const safeStatus = escapeHtmlSafe(s.studyStatus || "");
   const previewInner = s.thumbDataUrl
     ? `<img src="${s.thumbDataUrl}" alt="Portada PDF" class="real-pdf-thumb-img" />`
     : `
         <div class="folio-preview-head">
           <strong>${cleanTitle}</strong>
-          <small>${s.composer}</small>
+          <small>${safeComposer}</small>
         </div>
         <div class="mini-staves">
           <div class="mini-staff-bar"></div>
@@ -7316,7 +7330,7 @@ function buildFolioCardHtml(s) {
           <div class="mini-staff-bar"></div>
         </div>
         <div class="folio-preview-foot">
-          <span>${s.tuning}</span>
+          <span>${safeTuning}</span>
         </div>
       `;
 
@@ -7331,7 +7345,7 @@ function buildFolioCardHtml(s) {
     s.raw && !s.isRealPdf
       ? `<span class="folio-corner-badge raw-badge">PDF</span>`
       : s.studyStatus
-        ? `<span class="folio-corner-badge study-status-badge" data-status="${s.studyStatus}">${s.studyStatus}</span>`
+        ? `<span class="folio-corner-badge study-status-badge" data-status="${safeStatus}">${safeStatus}</span>`
         : "";
 
   return `
@@ -7351,8 +7365,8 @@ function buildFolioCardHtml(s) {
         <div class="folio-card-title">
           <span>${cleanTitle}</span>
         </div>
-        <span class="folio-card-sub">${s.composer}</span>
-        ${showSub ? `<span class="folio-card-detail">${s.subtitle}</span>` : ""}
+        <span class="folio-card-sub">${safeComposer}</span>
+        ${showSub ? `<span class="folio-card-detail">${safeSubtitle}</span>` : ""}
       </div>
 
       <div class="folio-card-foot" onclick="event.stopPropagation()">
@@ -7366,7 +7380,13 @@ function buildFolioCardHtml(s) {
 }
 
 function buildListRowHtml(s) {
-  const cleanTitle = formatCleanScoreTitle(s.clean || s.title);
+  const cleanTitle = escapeHtmlSafe(formatCleanScoreTitle(s.clean || s.title));
+  const safeComposer = escapeHtmlSafe(s.composer || "");
+  const safeSubtitle = escapeHtmlSafe(s.subtitle || "");
+  const safeStatus = escapeHtmlSafe(s.studyStatus || "");
+  const safePeriod = escapeHtmlSafe(s.period || "");
+  const safeGroup = escapeHtmlSafe(s.group || "");
+  const safePages = escapeHtmlSafe(s.pages || "");
   const showSub = s.subtitle && !s.isRealPdf && !s.subtitle.startsWith("Archivo PDF de tu Tablet");
   const dotsSvg = `<svg viewBox="0 0 24 24" class="v-ico"><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>`;
 
@@ -7375,7 +7395,7 @@ function buildListRowHtml(s) {
     ? `<span class="multi-select-chk ${isSelected ? "checked" : ""}">${isSelected ? '<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>' : ""}</span>`
     : "";
   const statusBadge = s.studyStatus
-    ? `<span class="study-status-badge" data-status="${s.studyStatus}">${s.studyStatus}</span>`
+    ? `<span class="study-status-badge" data-status="${safeStatus}">${safeStatus}</span>`
     : "";
 
   return `
@@ -7392,13 +7412,13 @@ function buildListRowHtml(s) {
           ${statusBadge}
           ${s.raw && !s.isRealPdf ? `<span class="raw-badge">PDF</span>` : ""}
         </div>
-        <span class="list-work-subtitle">${s.composer}${showSub ? ` — <em>${s.subtitle}</em>` : ""}</span>
+        <span class="list-work-subtitle">${safeComposer}${showSub ? ` — <em>${safeSubtitle}</em>` : ""}</span>
       </div>
 
       <div class="list-col-meta">
-        <span class="list-meta-pill">${s.period}</span>
-        <span class="list-meta-pill">${s.group}</span>
-        <span class="list-meta-pages">${s.pages}</span>
+        <span class="list-meta-pill">${safePeriod}</span>
+        <span class="list-meta-pill">${safeGroup}</span>
+        <span class="list-meta-pages">${safePages}</span>
       </div>
 
       <div class="list-col-actions" onclick="event.stopPropagation()">
@@ -8483,6 +8503,7 @@ function startSebastianWellnessMonitorOnce() {
   window.addEventListener("keydown", markActive, { passive: true });
 
   sebastianWellnessIntervalId = setInterval(() => {
+    if (document.body.classList.contains("mode-concert-active")) return;
     const isStudying =
       Boolean(typeof metroIsPlaying !== "undefined" && metroIsPlaying) ||
       Boolean(typeof coachTimerInterval !== "undefined" && coachTimerInterval !== null) ||
@@ -15675,7 +15696,8 @@ function applyStrokeContextStyle(ctx, stroke) {
   ctx.lineJoin = "round";
   ctx.imageSmoothingEnabled = true;
   if (stroke.tool === "marker") {
-    ctx.globalCompositeOperation = "multiply";
+    const isDarkPaper = document.body && document.body.classList.contains("pdf-paper-dark");
+    ctx.globalCompositeOperation = isDarkPaper ? "source-over" : "multiply";
     ctx.globalAlpha = Math.min(0.85, Math.max(0.12, stroke.opacity ?? 0.35));
     ctx.fillStyle = stroke.color || "#d4af37";
     ctx.strokeStyle = stroke.color || "#d4af37";
@@ -20605,10 +20627,12 @@ function renderSetlistDrawer() {
   if (detailTitleEl) {
     detailTitleEl.textContent = prog ? prog.name : "Sin programas";
   }
-  const addSearchRow = document.getElementById("progSearchAddInput")?.closest(".prog-add-row, .prog-search-wrap, .setlist-add-bar");
+  const addSearchRow = document.getElementById("progScoreSearchWrap");
   if (addSearchRow) addSearchRow.classList.toggle("hidden", !hasProg);
-  const mobileAddBtn = document.getElementById("btnMobileAddToProg");
+  const mobileAddBtn = document.getElementById("btnMobileOpenAddScoreSheet");
   if (mobileAddBtn) mobileAddBtn.classList.toggle("hidden", !hasProg);
+  const detailActions = document.querySelector(".prog-detail-actions");
+  if (detailActions) detailActions.classList.toggle("hidden", !hasProg);
 
   const validScores = (prog ? prog.scoreIds : [])
     .map((id) => scores.find((s) => s.id === id))
@@ -25087,7 +25111,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=249", { updateViaCache: "none" })
+      .register("./sw.js?v=250", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
@@ -25154,6 +25178,7 @@ function dismissCadenzaToast() {
 }
 
 function showCadenzaToast(message, opts = {}) {
+  if (document.body && document.body.classList.contains("mode-concert-active") && !opts.allowInConcert) return;
   const el = document.getElementById("cadenzaToast");
   const msgEl = document.getElementById("cadenzaToastMsg");
   const icoEl = document.getElementById("cadenzaToastIco");

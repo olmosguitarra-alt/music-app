@@ -2054,13 +2054,11 @@
     ch.on("broadcast", { event: "sync_request" }, ({ payload }) => {
       if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
       const snap = collectLiveSessionLocalSnapshot(activeLiveSession);
-      if (snap.strokes.length > 0 || snap.molds.length > 0) {
-        ch.send({
-          type: "broadcast",
-          event: "sync_snapshot",
-          payload: { senderId: currentUser.id, strokes: snap.strokes, molds: snap.molds }
-        });
-      }
+      ch.send({
+        type: "broadcast",
+        event: "sync_snapshot",
+        payload: { senderId: currentUser.id, strokes: snap.strokes, molds: snap.molds }
+      });
     });
 
     ch.on("broadcast", { event: "sync_snapshot" }, ({ payload }) => {
@@ -2068,15 +2066,15 @@
       // Reconciliar trazos/sellos borrados por el compañero mientras estuvimos desconectados
       const incomingStrokeIds = new Set((payload.strokes || []).map((e) => e?.stroke?.id).filter(Boolean));
       const incomingMoldIds = new Set((payload.molds || []).map((e) => e?.item?.id).filter(Boolean));
-      const scorePrefix = `${activeLiveSession.localScoreId}:`;
+      const scorePrefix = `${activeLiveSession.scoreId}:`;
       let removedAny = false;
       if (typeof studyPageStrokes === "object" && studyPageStrokes) {
         Object.keys(studyPageStrokes).forEach((k) => {
           if (!k.startsWith(scorePrefix) || !Array.isArray(studyPageStrokes[k])) return;
           const before = studyPageStrokes[k].length;
           studyPageStrokes[k] = studyPageStrokes[k].filter((st) => {
-            if (!st || st.liveSessionId !== activeLiveSession.sessionId || st.liveAuthor !== "partner") return true;
-            if (payload.senderId && st.liveAuthorUid && st.liveAuthorUid !== payload.senderId) return true;
+            if (!st || st.liveSessionId !== activeLiveSession.id || st.liveAuthor !== "partner") return true;
+            if (payload.senderId && st.originalAuthorUid && st.originalAuthorUid !== payload.senderId) return true;
             return incomingStrokeIds.has(st.id);
           });
           if (studyPageStrokes[k].length !== before) removedAny = true;
@@ -2087,8 +2085,8 @@
           if (!k.startsWith(scorePrefix) || !Array.isArray(studyPageMoldItems[k])) return;
           const before = studyPageMoldItems[k].length;
           studyPageMoldItems[k] = studyPageMoldItems[k].filter((m) => {
-            if (!m || m.liveSessionId !== activeLiveSession.sessionId || m.liveAuthor !== "partner") return true;
-            if (payload.senderId && m.liveAuthorUid && m.liveAuthorUid !== payload.senderId) return true;
+            if (!m || m.liveSessionId !== activeLiveSession.id || m.liveAuthor !== "partner") return true;
+            if (payload.senderId && m.originalAuthorUid && m.originalAuthorUid !== payload.senderId) return true;
             return incomingMoldIds.has(m.id);
           });
           if (studyPageMoldItems[k].length !== before) removedAny = true;

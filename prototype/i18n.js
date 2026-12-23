@@ -191,9 +191,9 @@
         receiveScoresDesc: "Permite que otros músicos te envíen PDFs usando tu @usuario.",
         autoSaved: "Guardado automáticamente",
         appAndSebastian: "Aplicación y SebastIAn",
-        appAndSebastianSub: "PWA V249 · Asistente",
+        appAndSebastianSub: "PWA V250 · Asistente",
         pwaInstallable: "Aplicación Instalable (PWA Auto-Actualizable)",
-        pwaActiveVersion: "Versión activa: V249 (Auditoría final completa — ES/EN, estudio, SebastIAn y nube)",
+        pwaActiveVersion: "Versión activa: V250 (Pre-beta lista — ES/EN, estudio, SebastIAn y nube)",
         pwaInstallDevice: "Instalar Cadenza en este dispositivo",
         pwaReloadNow: "↻ Recargar última versión ahora",
         interactiveTours: "Recorridos interactivos",
@@ -1078,10 +1078,10 @@
         openScannerBtn: "Abrir escáner",
         switchToLightTip: "Cambiar a modo claro",
         switchToDarkTip: "Cambiar a modo oscuro",
-        // Version label V249
-        v246Summary: "PWA V249 · Asistente",
-        v246Tag: "Versión activa: V249 (Auditoría final completa — ES/EN, estudio, SebastIAn y nube)",
-        v246Banner: "Versión activa: V249 (Auditoría final completa — ES/EN, estudio, SebastIAn y nube)"
+        // Version label V250
+        v246Summary: "PWA V250 · Asistente",
+        v246Tag: "Versión activa: V250 (Pre-beta lista — ES/EN, estudio, SebastIAn y nube)",
+        v246Banner: "Versión activa: V250 (Pre-beta lista — ES/EN, estudio, SebastIAn y nube)"
       }
     },
 
@@ -1266,9 +1266,9 @@
         receiveScoresDesc: "Allow other musicians to send you PDFs using your @handle.",
         autoSaved: "Saved automatically",
         appAndSebastian: "App & SebastIAn",
-        appAndSebastianSub: "PWA V249 · Assistant",
+        appAndSebastianSub: "PWA V250 · Assistant",
         pwaInstallable: "Installable App (Auto-Updating PWA)",
-        pwaActiveVersion: "Active version: V249 (Complete final audit — ES/EN, study, SebastIAn & cloud)",
+        pwaActiveVersion: "Active version: V250 (Pre-beta ready — ES/EN, study, SebastIAn & cloud)",
         pwaInstallDevice: "Install Cadenza on this device",
         pwaReloadNow: "↻ Reload latest version now",
         interactiveTours: "Interactive walkthroughs",
@@ -2153,10 +2153,10 @@
         openScannerBtn: "Open scanner",
         switchToLightTip: "Switch to light mode",
         switchToDarkTip: "Switch to dark mode",
-        // Version label V249
-        v246Summary: "PWA V249 · Assistant",
-        v246Tag: "Active version: V249 (Complete final audit — ES/EN, study, SebastIAn & cloud)",
-        v246Banner: "Active version: V249 (Complete final audit — ES/EN, study, SebastIAn & cloud)"
+        // Version label V250
+        v246Summary: "PWA V250 · Assistant",
+        v246Tag: "Active version: V250 (Pre-beta ready — ES/EN, study, SebastIAn & cloud)",
+        v246Banner: "Active version: V250 (Pre-beta ready — ES/EN, study, SebastIAn & cloud)"
       }
     }
   };
@@ -2320,6 +2320,16 @@
       return pal + " · " + (pMap[pap] || pap);
     }],
     [/^Conectado\s*·\s*Nube$/, "Connected · Cloud"],
+    [/^Guardando\.\.\.$/, "Saving..."],
+    [/^Guardado local ✓$/, "Saved locally ✓"],
+    [/^Guardado en tu cuenta ✓$/, "Saved to your account ✓"],
+    [/^El compañero finalizó la sesión\.$/, "Your partner ended the session."],
+    [/^✎ Con anotaciones$/, "✎ With annotations"],
+    [/^(\d+)\s+de\s+(\d+)$/, "$1 of $2"],
+    [/^(.+)\s+tiene desactivada la recepción de envíos de partituras\.$/, "$1 currently has incoming score transfers turned off."],
+    [/^Tu sesión en la nube expiró y la sala en vivo se cerró\.$/, "Your cloud session expired and the live room closed."],
+    [/^(.+)\s+no puede unirse a la sala en este momento\.$/, "$1 cannot join the room right now."],
+    [/^(.+)\s+no puede unirse a Anotaciones en vivo en este momento\.$/, "$1 cannot join Live Annotations right now."],
     [/^Dar edición$/, "Grant edit"],
     [/^Solo ver$/, "View only"],
     [/^Invitar a la sala en vivo$/, "Invite to live room"],
@@ -2612,7 +2622,7 @@
           const expEs = FLAT.es[key];
           const expEn = FLAT.en && FLAT.en[key];
           if (norm && norm !== expEs && norm !== expEn) {
-            const newKey = ES_TEXT_TO_KEY[norm];
+            const newKey = (norm === "La" && !parent.closest("#tunerPopover, #tunerLiveChip")) ? null : ES_TEXT_TO_KEY[norm];
             if (newKey) {
               key = newKey;
               textNodeKeyMap.set(node, key);
@@ -2637,7 +2647,7 @@
           if (currentLang === DEFAULT_LANG && dynamicOriginalEsMap.has(node)) {
             translated = dynamicOriginalEsMap.get(node);
           } else {
-            key = ES_TEXT_TO_KEY[norm];
+            key = (norm === "La" && !parent.closest("#tunerPopover, #tunerLiveChip")) ? null : ES_TEXT_TO_KEY[norm];
             if (key) {
               textNodeKeyMap.set(node, key);
               translated = t(key);
