@@ -152,7 +152,7 @@
     loggedInEl.classList.toggle("hidden", !isSignedIn);
 
     if (syncPill) {
-      syncPill.textContent = isSignedIn ? "Conectado · Supabase" : "Solo local";
+      syncPill.textContent = isSignedIn ? "Conectado · Nube" : "Solo local";
       syncPill.classList.toggle("is-connected", isSignedIn);
     }
 
@@ -207,8 +207,14 @@
     if (instSel) instSel.value = src.primary_instrument || "";
     if (roleSel) roleSel.value = src.musician_role || "concertista";
     if (orgInp && document.activeElement !== orgInp) orgInp.value = src.institution || "";
-    if (syncChk) syncChk.checked = src.sync_appearance_prefs !== false;
-    if (xferChk) xferChk.checked = src.allow_incoming_transfers !== false;
+    if (syncChk) {
+      syncChk.checked = isSignedIn && src.sync_appearance_prefs !== false;
+      syncChk.disabled = !isSignedIn;
+    }
+    if (xferChk) {
+      xferChk.checked = isSignedIn && src.allow_incoming_transfers !== false;
+      xferChk.disabled = !isSignedIn;
+    }
 
     if (typeof syncSettingsCategorySummaries === "function") syncSettingsCategorySummaries();
   }
@@ -516,6 +522,14 @@
         } else {
           stopIncomingTransfersSubscription();
           stopLiveInvitesSubscription();
+          if (activeLiveSession) {
+            teardownActiveLiveChannel();
+            activeLiveSession = null;
+            renderLiveSessionPill();
+            if (typeof showPilotBanner === "function") {
+              showPilotBanner("Tu sesión en la nube expiró y la sala en vivo se cerró.", { duration: 4800 });
+            }
+          }
           incomingTransferQueue = [];
           liveInviteQueue = [];
           renderIncomingTransferToast();
@@ -624,7 +638,7 @@
         },
         { onConflict: "id" }
       )
-      .select("id, username, display_name, created_at")
+      .select("id, username, display_name, primary_instrument, musician_role, institution, allow_incoming_transfers, sync_appearance_prefs, appearance_prefs, avatar_url, created_at")
       .single();
 
     if (error) {
@@ -634,9 +648,9 @@
       throw new Error(error.message || "No se pudo guardar tu @usuario.");
     }
 
-    currentProfile = data;
+    currentProfile = { ...(currentProfile || {}), ...(data || {}) };
     renderSettingsAccountWidget();
-    return data;
+    return currentProfile;
   }
 
   async function submitCadenzaAuthForm(e) {
@@ -825,7 +839,7 @@
     const queryOnce = () =>
       sb
         .from("profiles")
-        .select("id, username, display_name")
+        .select("id, username, display_name, allow_incoming_transfers")
         .eq("username", clean)
         .maybeSingle();
 
@@ -846,6 +860,13 @@
         };
       }
       if (!data) return { status: "not_found", profile: null };
+      if (activeShareCloudAction === "send" && data.allow_incoming_transfers === false) {
+        return {
+          status: "error",
+          profile: null,
+          message: `@${data.username} tiene desactivada la recepción de envíos de partituras.`
+        };
+      }
       return { status: "found", profile: data };
     } catch (_) {
       return {
@@ -1271,6 +1292,7 @@
   async function fetchPendingIncomingTransfers() {
     const sb = getSupabaseClient();
     if (!sb || !currentUser) return;
+    if (currentProfile && currentProfile.allow_incoming_transfers === false) return;
     try {
       const { data, error } = await sb
         .from("pdf_transfers")
@@ -1303,6 +1325,7 @@
           filter: `recipient_id=eq.${currentUser.id}`
         },
         (payload) => {
+          if (currentProfile && currentProfile.allow_incoming_transfers === false) return;
           if (payload?.new) {
             enqueueIncomingTransfer(payload.new);
           }
@@ -2042,18 +2065,63 @@
 
     ch.on("broadcast", { event: "sync_snapshot" }, ({ payload }) => {
       if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
+      // Reconciliar trazos/sellos borrados por el compañero mientras estuvimos desconectados
+      const incomingStrokeIds = new Set((payload.strokes || []).map((e) => e?.stroke?.id).filter(Boolean));
+      const incomingMoldIds = new Set((payload.molds || []).map((e) => e?.item?.id).filter(Boolean));
+      const scorePrefix = `${activeLiveSession.localScoreId}:`;
+      let removedAny = false;
+      if (typeof studyPageStrokes === "object" && studyPageStrokes) {
+        Object.keys(studyPageStrokes).forEach((k) => {
+          if (!k.startsWith(scorePrefix) || !Array.isArray(studyPageStrokes[k])) return;
+          const before = studyPageStrokes[k].length;
+          studyPageStrokes[k] = studyPageStrokes[k].filter((st) => {
+            if (!st || st.liveSessionId !== activeLiveSession.sessionId || st.liveAuthor !== "partner") return true;
+            if (payload.senderId && st.liveAuthorUid && st.liveAuthorUid !== payload.senderId) return true;
+            return incomingStrokeIds.has(st.id);
+          });
+          if (studyPageStrokes[k].length !== before) removedAny = true;
+        });
+      }
+      if (typeof studyPageMoldItems === "object" && studyPageMoldItems) {
+        Object.keys(studyPageMoldItems).forEach((k) => {
+          if (!k.startsWith(scorePrefix) || !Array.isArray(studyPageMoldItems[k])) return;
+          const before = studyPageMoldItems[k].length;
+          studyPageMoldItems[k] = studyPageMoldItems[k].filter((m) => {
+            if (!m || m.liveSessionId !== activeLiveSession.sessionId || m.liveAuthor !== "partner") return true;
+            if (payload.senderId && m.liveAuthorUid && m.liveAuthorUid !== payload.senderId) return true;
+            return incomingMoldIds.has(m.id);
+          });
+          if (studyPageMoldItems[k].length !== before) removedAny = true;
+        });
+      }
       (payload.strokes || []).forEach((entry) => applyRemoteLiveStrokeAdd(entry.page, entry.stroke));
       (payload.molds || []).forEach((entry) => applyRemoteLiveMoldAdd(entry.page, entry.item));
+      if (removedAny) {
+        if (typeof redrawStudyCanvas === "function") redrawStudyCanvas();
+        if (typeof renderMoldLayer === "function") renderMoldLayer();
+        if (typeof persistStudyAnnotationsToStorage === "function") persistStudyAnnotationsToStorage();
+      }
     });
 
     ch.on("broadcast", { event: "session_declined" }, ({ payload }) => {
       if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
-      const partnerName = activeLiveSession.partnerProfile?.username
+      const declinerName = payload?.username
+        ? `@${payload.username}`
+        : activeLiveSession.partnerProfile?.username
         ? `@${activeLiveSession.partnerProfile.username}`
         : "El invitado";
+      const otherConnected = (activeLiveSession.participants || []).filter(
+        (p) => p.uid !== currentUser?.id && p.uid !== payload?.senderId
+      ).length;
+      if (payload?.isMultiUser || otherConnected > 0) {
+        if (typeof showPilotBanner === "function") {
+          showPilotBanner(`${declinerName} no puede unirse a la sala en este momento.`, { duration: 3800 });
+        }
+        return;
+      }
       finalizeLiveSessionLocally(false);
       if (typeof showPilotBanner === "function") {
-        showPilotBanner(`${partnerName} no puede unirse a Anotaciones en vivo en este momento.`);
+        showPilotBanner(`${declinerName} no puede unirse a Anotaciones en vivo en este momento.`);
       }
     });
 
@@ -2417,7 +2485,7 @@
   function renderLiveInviteToast() {
     const toast = document.getElementById("cadenzaLiveInviteToast");
     if (!toast) return;
-    if (liveInviteQueue.length === 0) {
+    if (liveInviteQueue.length === 0 || document.body.classList.contains("mode-concert-active")) {
       toast.classList.add("hidden");
       return;
     }
@@ -2581,15 +2649,29 @@
     if (!sb || !item) return;
 
     try {
-      await sb.from("live_sessions").update({ status: "declined" }).eq("id", item.id);
-      sb.storage.from(STORAGE_BUCKET).remove([item.file_path]).catch(() => {});
+      const isAlreadyActiveOrMulti = item.status === "active" || Boolean(item._participantRowId || item.guest_id !== currentUser?.id);
+      if (currentUser?.id) {
+        await sb
+          .from("live_session_participants")
+          .update({ status: "declined" })
+          .eq("session_id", item.id)
+          .eq("user_id", currentUser.id);
+      }
+      if (!isAlreadyActiveOrMulti) {
+        await sb.from("live_sessions").update({ status: "declined" }).eq("id", item.id).eq("status", "pending");
+        sb.storage.from(STORAGE_BUCKET).remove([item.file_path]).catch(() => {});
+      }
       const tempCh = sb.channel(`cadenza-live-${item.id}`);
       tempCh.subscribe((status) => {
         if (status === "SUBSCRIBED") {
           tempCh.send({
             type: "broadcast",
             event: "session_declined",
-            payload: { senderId: currentUser?.id }
+            payload: {
+              senderId: currentUser?.id,
+              username: currentProfile?.username || "",
+              isMultiUser: isAlreadyActiveOrMulti
+            }
           });
           setTimeout(() => sb.removeChannel(tempCh), 400);
         }
@@ -2886,7 +2968,10 @@
   window.jumpToLivePartnerPage = jumpToLivePartnerPage;
   window.requestEndLiveSession = requestEndLiveSession;
   window.resolveLiveSessionRetention = resolveLiveSessionRetention;
-  window.refreshIncomingTransferToast = renderIncomingTransferToast;
+  window.refreshIncomingTransferToast = function () {
+    renderIncomingTransferToast();
+    renderLiveInviteToast();
+  };
   window.setLiveInviteRole = setLiveInviteRole;
   window.toggleLiveParticipantsPopover = toggleLiveParticipantsPopover;
   window.toggleLiveFollowHost = toggleLiveFollowHost;
@@ -2915,7 +3000,7 @@
       return {
         ok: false,
         code: "AUTH_REQUIRED",
-        message: "Inicia sesión en Cadenza para usar BachGPT en la nube."
+        message: "Inicia sesión en Cadenza para usar SebastIAn en la nube."
       };
     }
 
@@ -3000,7 +3085,7 @@
             ok: false,
             code: timedOut ? "TIMEOUT" : "ABORTED",
             message: timedOut
-              ? "BachGPT tardó demasiado en responder. Se usará el modo local."
+              ? "SebastIAn tardó demasiado en responder. Se usará el modo local."
               : "Consulta cancelada."
           };
         }

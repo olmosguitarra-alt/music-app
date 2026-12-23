@@ -191,9 +191,9 @@
         receiveScoresDesc: "Permite que otros músicos te envíen PDFs usando tu @usuario.",
         autoSaved: "Guardado automáticamente",
         appAndSebastian: "Aplicación y SebastIAn",
-        appAndSebastianSub: "PWA V247 · Asistente",
+        appAndSebastianSub: "PWA V248 · Asistente",
         pwaInstallable: "Aplicación Instalable (PWA Auto-Actualizable)",
-        pwaActiveVersion: "Versión activa: V247 (Auditoría de estabilidad, modo sin conexión, estudio y audio)",
+        pwaActiveVersion: "Versión activa: V248 (Auditoría SebastIAn, nube y salas en vivo)",
         pwaInstallDevice: "Instalar Cadenza en este dispositivo",
         pwaReloadNow: "↻ Recargar última versión ahora",
         interactiveTours: "Recorridos interactivos",
@@ -850,8 +850,8 @@
         accountRequiredAi: "Cuenta requerida para IA",
         signInForCloudAi: "Inicia sesión para activar IA en la nube y voz neuronal",
         cloudActive: "Cadenza Cloud activo",
-        pendingSupabaseKey: "Pendiente de llave en Supabase",
-        addOpenaiSecret: "Agrega OPENAI_API_KEY en Supabase Secrets",
+        pendingSupabaseKey: "Servicio en preparación",
+        addOpenaiSecret: "Modo local disponible mientras tanto",
         readyToAsk: "Listo para consultar",
         pedalActivePageTurn: "Activo · Cambio de página",
         disabled: "Desactivado",
@@ -1078,10 +1078,10 @@
         openScannerBtn: "Abrir escáner",
         switchToLightTip: "Cambiar a modo claro",
         switchToDarkTip: "Cambiar a modo oscuro",
-        // Version label V247
-        v246Summary: "PWA V247 · Asistente",
-        v246Tag: "Versión activa: V247 (Auditoría de estabilidad, modo sin conexión, estudio y audio)",
-        v246Banner: "Versión activa: V247 (Auditoría de estabilidad, modo sin conexión, estudio y audio)"
+        // Version label V248
+        v246Summary: "PWA V248 · Asistente",
+        v246Tag: "Versión activa: V248 (Auditoría SebastIAn, nube y salas en vivo)",
+        v246Banner: "Versión activa: V248 (Auditoría SebastIAn, nube y salas en vivo)"
       }
     },
 
@@ -1266,9 +1266,9 @@
         receiveScoresDesc: "Allow other musicians to send you PDFs using your @handle.",
         autoSaved: "Saved automatically",
         appAndSebastian: "App & SebastIAn",
-        appAndSebastianSub: "PWA V247 · Assistant",
+        appAndSebastianSub: "PWA V248 · Assistant",
         pwaInstallable: "Installable App (Auto-Updating PWA)",
-        pwaActiveVersion: "Active version: V247 (Stability, offline mode, study & audio audit)",
+        pwaActiveVersion: "Active version: V248 (SebastIAn, cloud & live rooms audit)",
         pwaInstallDevice: "Install Cadenza on this device",
         pwaReloadNow: "↻ Reload latest version now",
         interactiveTours: "Interactive walkthroughs",
@@ -1721,12 +1721,12 @@
         subtitle: "Musical assistant",
         modesAria: "SebastIAn modes",
         aiStatusTitle: "AI engine status",
-        cloudDesc: "Connected via Cadenza Cloud (no exposed keys on your device). Automatically adapts to your instrument and open score.",
+        cloudDesc: "Automatically adapts to your instrument and open score. Works locally offline and with cloud AI when signed in.",
         signInForCloud: "Sign in to enable Cloud AI",
         localOffline: "Local mode available offline",
         modeGeneral: "General",
         modeCoach: "Coach",
-        modeNotebook: "Notes & sketches",
+        modeNotebook: "Sources",
         selectWorkPlaceholder: "Select piece...",
         pageNotesCount: "Notes on this page (0)",
         quickNote: "Quick note",
@@ -1925,8 +1925,8 @@
         accountRequiredAi: "Account required for AI",
         signInForCloudAi: "Sign in to enable cloud AI and neural voice",
         cloudActive: "Cadenza Cloud active",
-        pendingSupabaseKey: "Pending API key in Supabase",
-        addOpenaiSecret: "Add OPENAI_API_KEY in Supabase Secrets",
+        pendingSupabaseKey: "Service preparing",
+        addOpenaiSecret: "Local mode available in the meantime",
         readyToAsk: "Ready to assist",
         pedalActivePageTurn: "Active · Page turning",
         disabled: "Disabled",
@@ -2153,10 +2153,10 @@
         openScannerBtn: "Open scanner",
         switchToLightTip: "Switch to light mode",
         switchToDarkTip: "Switch to dark mode",
-        // Version label V247
-        v246Summary: "PWA V247 · Assistant",
-        v246Tag: "Active version: V247 (Stability, offline mode, study & audio audit)",
-        v246Banner: "Active version: V247 (Stability, offline mode, study & audio audit)"
+        // Version label V248
+        v246Summary: "PWA V248 · Assistant",
+        v246Tag: "Active version: V248 (SebastIAn, cloud & live rooms audit)",
+        v246Banner: "Active version: V248 (SebastIAn, cloud & live rooms audit)"
       }
     }
   };

@@ -8686,12 +8686,17 @@ function applyBachCloudStateFromSupabase(remote) {
       }
       if (typeof remote.prefs.sideDocked === "boolean") bachSideDocked = remote.prefs.sideDocked;
       if (remote.prefs.pageNotes && typeof remote.prefs.pageNotes === "object") {
+        let deletedNoteIds = new Set();
+        try {
+          const rawDel = JSON.parse(localStorage.getItem("cadenza_deleted_page_note_ids_v1") || "[]");
+          if (Array.isArray(rawDel)) deletedNoteIds = new Set(rawDel.map(String));
+        } catch (_) {}
         Object.entries(remote.prefs.pageNotes).forEach(([k, arr]) => {
           if (!Array.isArray(arr)) return;
           const localArr = Array.isArray(bachPageNotesByKey[k]) ? bachPageNotesByKey[k] : [];
           const seen = new Set(localArr.map((n) => n && n.id));
           arr.forEach((item) => {
-            if (item && item.id && !seen.has(item.id)) {
+            if (item && item.id && !seen.has(item.id) && !deletedNoteIds.has(String(item.id))) {
               localArr.push(item);
               seen.add(item.id);
             }
@@ -9060,9 +9065,29 @@ function updateBachCloudStatusIndicators(statusObj) {
       quotaText = "Cadenza Cloud activo";
     }
   } else if (statusObj && statusObj.ok && !statusObj.configured) {
-    pillText = "Pendiente";
-    badgeText = "Pendiente de llave en Supabase";
-    quotaText = "Agrega OPENAI_API_KEY en Supabase Secrets";
+    pillText = "Local";
+    badgeText = "Servicio en preparación";
+    quotaText = "Modo local disponible mientras tanto";
+  } else if (statusObj && statusObj.ok === false) {
+    pillConnected = false;
+    if (statusObj.code === "DAILY_QUOTA_EXCEEDED") {
+      pillText = "Límite";
+      badgeText = "Límite diario alcanzado";
+      quotaText = "Modo local disponible · Se renueva mañana";
+    } else if (statusObj.code === "RATE_LIMITED") {
+      pillText = "Espera";
+      badgeText = "Demasiadas consultas seguidas";
+      quotaText = "Intenta de nuevo en unos segundos";
+    } else if (statusObj.code === "INVALID_SESSION" || statusObj.status === 401) {
+      pillText = "Sesión";
+      badgeText = "Sesión expirada";
+      quotaText = "Vuelve a iniciar sesión para usar la nube";
+      showLogin = true;
+    } else {
+      pillText = "Local";
+      badgeText = "Modo local temporal";
+      quotaText = "Sin respuesta de la nube · Modo local activo";
+    }
   } else {
     pillText = "IA · Nube";
     pillConnected = true;
@@ -9290,7 +9315,7 @@ function unlockSebastianAudioPlayer() {
   primeSebastianAudioForSafari();
   try {
     const a = getSebastianPersistentAudio();
-    if (activeBachVoiceState === "playing") return;
+    if (activeBachVoiceState === "playing" || activeBachVoiceState === "paused") return;
     // Reproducir 1 muestra de silencio dentro del gesto real del usuario desbloquea autoplay futuro en Chrome/Edge/Safari
     a.muted = true;
     a.src = SEBASTIAN_SILENT_WAV_URI;
@@ -9379,6 +9404,7 @@ function stopActiveBachAudio() {
 }
 
 function cleanHtmlForTtsReading(htmlMessage) {
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
   let clean = decodeBachHtmlEntities(
     String(htmlMessage || "")
       .replace(/<button[\s\S]*?<\/button>/gi, "")
@@ -9388,14 +9414,14 @@ function cleanHtmlForTtsReading(htmlMessage) {
   )
     .replace(/\[[^\]]{3,85}\]/g, " ")
     .replace(/\bOp\.\s*/gi, "Opus ")
-    .replace(/\bNo\.\s*/gi, "número ")
-    .replace(/\bNúm\.\s*/gi, "número ")
-    .replace(/\bpágs?\.\s*/gi, "página ")
-    .replace(/\bpág\.\s*/gi, "página ")
-    .replace(/\bcc\.\s*/gi, "compases ")
-    .replace(/\bc\.\s*(\d+)/gi, "compás $1")
-    .replace(/\bmov\.\s*/gi, "movimiento ")
-    .replace(/\bp\.\s*ej\./gi, "por ejemplo")
+    .replace(/\bNo\.\s*/gi, isEn ? "number " : "número ")
+    .replace(/\bNúm\.\s*/gi, isEn ? "number " : "número ")
+    .replace(/\bpágs?\.\s*/gi, isEn ? "page " : "página ")
+    .replace(/\bpág\.\s*/gi, isEn ? "page " : "página ")
+    .replace(/\bcc\.\s*/gi, isEn ? "measures " : "compases ")
+    .replace(/\bc\.\s*(\d+)/gi, isEn ? "measure $1" : "compás $1")
+    .replace(/\bmov\.\s*/gi, isEn ? "movement " : "movimiento ")
+    .replace(/\bp\.\s*ej\./gi, isEn ? "for example" : "por ejemplo")
     .replace(/[📜🎼🎸▶🏛️✦💬🔊🎙️↗🌐📖🧭📑🔑❓•★♩♪✓☁]/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -9621,7 +9647,6 @@ async function speakAsBachGpt(htmlMessage, forceReplay = false, msgIndex = null)
 }
 
 function replaySpecificBachMessage(msgIndex) {
-  unlockSebastianAudioPlayer();
   if (activeBachSpeakingMsgIdx === msgIndex) {
     if (activeBachVoiceState === "loading") {
       stopActiveBachAudio();
@@ -9643,6 +9668,7 @@ function replaySpecificBachMessage(msgIndex) {
       return;
     }
   }
+  unlockSebastianAudioPlayer();
   const htmlToReplay = bachSpokenMessagesHistory[msgIndex];
   if (htmlToReplay) {
     speakAsBachGpt(htmlToReplay, true, msgIndex);
@@ -9712,6 +9738,12 @@ function toggleBachSpeechRecognition() {
   }
 
   stopActiveBachAudio();
+  if (typeof closeTunerPopoverAndStop === "function") closeTunerPopoverAndStop();
+  if (typeof stopActiveListeningIfRunning === "function") stopActiveListeningIfRunning();
+  if (isSebastianQuickListening && sebastianQuickRecognition) {
+    try { sebastianQuickRecognition.abort(); } catch (_) {}
+  }
+  unlockSebastianAudioPlayer();
   bachVoiceDraftTranscript = "";
 
   bachSpeechRecognition = new SpeechRec();
@@ -9754,7 +9786,7 @@ function toggleBachSpeechRecognition() {
     }
   };
 
-  bachSpeechRecognition.onerror = () => {
+  bachSpeechRecognition.onerror = (ev) => {
     isBachListeningMic = false;
     bachVoiceDraftTranscript = "";
     if (micBtn) micBtn.classList.remove("listening");
@@ -9763,9 +9795,34 @@ function toggleBachSpeechRecognition() {
       input.readOnly = false;
       updateBachInputPlaceholder();
     }
+    const errCode = ev && ev.error ? String(ev.error) : "";
+    if (errCode && errCode !== "aborted" && typeof showPilotBanner === "function") {
+      const msg =
+        errCode === "not-allowed" || errCode === "service-not-allowed"
+          ? "Permite el acceso al micrófono para dictar a SebastIAn."
+          : errCode === "network"
+          ? "El dictado por voz necesita conexión a internet en este navegador."
+          : errCode === "no-speech"
+          ? "No se detectó voz. Intenta hablar de nuevo."
+          : "No se pudo iniciar el dictado por voz.";
+      showPilotBanner(msg, { duration: 3600 });
+    }
   };
 
-  bachSpeechRecognition.start();
+  try {
+    bachSpeechRecognition.start();
+  } catch (err) {
+    isBachListeningMic = false;
+    if (micBtn) micBtn.classList.remove("listening");
+    if (composerBar) composerBar.classList.remove("is-voice-listening");
+    if (input) {
+      input.readOnly = false;
+      updateBachInputPlaceholder();
+    }
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner("No se pudo activar el micrófono. Intenta de nuevo.", { duration: 3200 });
+    }
+  }
 }
 
 // ==========================================================================
@@ -10473,10 +10530,21 @@ function handleMainBachFabClick() {
     openSebastianUnreadReply();
     return;
   }
+  // Si hay una consulta en curso en segundo plano, reabrir sin destruir la burbuja de carga ni cambiar de pestaña
+  if (bachChatAbortController) {
+    toggleBachGptChat(true);
+    return;
+  }
   const performerActive =
     document.getElementById("mode-performer")?.classList.contains("active") ||
     document.body.classList.contains("mode-performer-active");
-  if (performerActive && activeScore) {
+  if (bachContextMode === "coach") {
+    openBachGptCoachMode();
+  } else if (bachContextMode === "notebook") {
+    openBachGptNotebookMode();
+  } else if (bachContextMode === "general" && bachRenderedKey) {
+    openBachGptGeneralMode(false);
+  } else if (performerActive && activeScore) {
     openBachGptSpecificWorkMode(activeScore.id);
   } else {
     openBachGptGeneralMode(false);
@@ -10524,7 +10592,7 @@ function openSebastianUnreadReply() {
   } else if (pending && pending.mode === "notebook") {
     openBachGptNotebookMode();
   } else {
-    toggleBachGptChat(true);
+    openBachGptGeneralMode(false);
   }
 }
 
@@ -10547,6 +10615,10 @@ function toggleBachGptChat(forceState) {
     closeBachToolsMenu();
     closeBachHistoryPopover();
     stopActiveBachAudio();
+    if (isBachListeningMic && bachSpeechRecognition) {
+      try { bachSpeechRecognition.abort(); } catch (_) {}
+      isBachListeningMic = false;
+    }
     // NO abortamos bachChatAbortController al cerrar: SebastIAn termina en segundo plano y avisa discretamente
     if (bachChatAbortController) {
       document.getElementById("bachGptFab")?.classList.add("is-bg-thinking");
@@ -11055,11 +11127,39 @@ function selectNotebookSourceFromPicker(id) {
   selectNotebookBookById(id);
 }
 
+const NB_PENDING_DELETES_KEY = "cadenza_nb_pending_deletes_v1";
+
+function loadPendingNotebookDeletes() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(NB_PENDING_DELETES_KEY) || "[]");
+    return Array.isArray(arr) ? arr.map(String) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function savePendingNotebookDeletes(ids) {
+  try {
+    localStorage.setItem(NB_PENDING_DELETES_KEY, JSON.stringify(Array.from(new Set(ids.map(String))).slice(-40)));
+  } catch (_) {}
+}
+
 async function deleteNotebookSourceById(sourceId, e) {
   if (e) e.stopPropagation();
   const target = notebookSourcesLibrary.find((s) => s.id === String(sourceId));
   if (!target) return;
   closeSebastianNativePickers();
+
+  if (typeof openCadenzaConfirm === "function") {
+    const ok = await openCadenzaConfirm({
+      title: "Eliminar fuente",
+      message: `¿Deseas eliminar "${target.title}" de tus fuentes de SebastIAn?`,
+      confirmLabel: "Eliminar",
+      cancelLabel: "Cancelar",
+      danger: true
+    });
+    if (!ok) return;
+  }
 
   notebookSourcesLibrary = notebookSourcesLibrary.filter((s) => s.id !== target.id);
   saveLocalNotebookSources();
@@ -11071,8 +11171,19 @@ async function deleteNotebookSourceById(sourceId, e) {
   syncActiveTheoryBookFromSelection();
   updateBachInputPlaceholder();
 
-  if (target.cloudId && typeof window.deleteCadenzaNotebookSourceCloud === "function") {
-    await window.deleteCadenzaNotebookSourceCloud(target.cloudId);
+  if (target.cloudId) {
+    let deletedCloud = false;
+    if (typeof window.deleteCadenzaNotebookSourceCloud === "function" && navigator.onLine !== false) {
+      try {
+        const res = await window.deleteCadenzaNotebookSourceCloud(target.cloudId);
+        deletedCloud = res !== false;
+      } catch (_) {}
+    }
+    if (!deletedCloud) {
+      const pending = loadPendingNotebookDeletes();
+      pending.push(String(target.cloudId));
+      savePendingNotebookDeletes(pending);
+    }
   }
   appendBachMessage(
     `<p class="bach-md-p">✓ Fuente <strong>"${escapeBachHtml(target.title)}"</strong> eliminada de tu biblioteca personal.</p>`,
@@ -11135,11 +11246,45 @@ function selectNotebookBookById(id) {
 
 async function syncNotebookSourcesFromCloud() {
   if (typeof window.listCadenzaNotebookSourcesCloud !== "function") return;
+  if (navigator.onLine === false) return;
+
+  // 1. Vaciar eliminaciones pendientes hechas sin conexión antes de leer la nube
+  const pendingDeletes = loadPendingNotebookDeletes();
+  if (pendingDeletes.length > 0 && typeof window.deleteCadenzaNotebookSourceCloud === "function") {
+    const remaining = [];
+    for (const cid of pendingDeletes) {
+      try {
+        const res = await window.deleteCadenzaNotebookSourceCloud(cid);
+        if (res === false) remaining.push(cid);
+      } catch (_) {
+        remaining.push(cid);
+      }
+    }
+    savePendingNotebookDeletes(remaining);
+  }
+  const blockedIds = new Set(loadPendingNotebookDeletes());
+
+  // 2. Subir a la nube fuentes locales aún no sincronizadas
+  if (typeof window.saveCadenzaNotebookSourceCloud === "function") {
+    for (const local of notebookSourcesLibrary) {
+      if (!local.cloudId) {
+        try {
+          const saved = await window.saveCadenzaNotebookSourceCloud(local);
+          if (saved && saved.id) {
+            local.id = String(saved.id);
+            local.cloudId = String(saved.id);
+          }
+        } catch (_) {}
+      }
+    }
+  }
+
   const rows = await window.listCadenzaNotebookSourcesCloud();
-  if (!Array.isArray(rows) || rows.length === 0) return;
+  if (!Array.isArray(rows)) return;
 
   const mergedByKey = new Map();
   for (const r of rows) {
+    if (blockedIds.has(String(r.id))) continue;
     const entry = {
       id: String(r.id),
       cloudId: String(r.id),
@@ -11151,9 +11296,12 @@ async function syncNotebookSourcesFromCloud() {
     mergedByKey.set(entry.title.toLowerCase(), entry);
   }
   for (const local of notebookSourcesLibrary) {
-    const k = String(local.title || "").toLowerCase();
-    if (!mergedByKey.has(k)) {
-      mergedByKey.set(k, local);
+    // Conservar fuentes puramente locales (aún sin cloudId); si tenía cloudId y ya no viene de la nube, fue borrada en otro dispositivo
+    if (!local.cloudId) {
+      const k = String(local.title || "").toLowerCase();
+      if (!mergedByKey.has(k)) {
+        mergedByKey.set(k, local);
+      }
     }
   }
 
@@ -11216,10 +11364,14 @@ async function handleTheoryBookUpload(files) {
   const file = files[0];
   const inp = document.getElementById("theoryBookPdfInput");
 
-  if (notebookSourcesLibrary.length >= NOTEBOOK_MAX_SOURCES) {
+  const previewTitle = file.name.replace(/\.pdf$/i, "").trim() || "Documento PDF";
+  const willReplaceExisting = notebookSourcesLibrary.some(
+    (s) => s.title.toLowerCase() === previewTitle.toLowerCase()
+  );
+  if (!willReplaceExisting && notebookSourcesLibrary.length >= NOTEBOOK_MAX_SOURCES) {
     if (inp) inp.value = "";
     appendBachMessage(
-      `<p class="bach-md-p">Has alcanzado el límite de <strong>${NOTEBOOK_MAX_SOURCES} fuentes guardadas</strong>. Elimina una fuente antigua con el icono de papelera arriba antes de subir otra.</p>`,
+      `<p class="bach-md-p">Has alcanzado el límite de <strong>${NOTEBOOK_MAX_SOURCES} fuentes guardadas</strong>. Abre el selector de fuentes arriba y elimina una antes de subir otra.</p>`,
       false
     );
     return;
@@ -11290,8 +11442,11 @@ async function handleTheoryBookUpload(files) {
     }
   }
 
+  const isSignedInNow = typeof window.isCadenzaCloudSignedIn === "function" && window.isCadenzaCloudSignedIn();
   const syncNote = cloudSynced
     ? " y <strong>sincronizado en tu nube</strong> para todos tus dispositivos"
+    : isSignedInNow
+    ? " localmente (se sincronizará en tu nube al volver a conectarte)"
     : " localmente (inicia sesión en <strong>Cuenta</strong> para sincronizarlo entre dispositivos)";
 
   const note =
@@ -11845,10 +12000,16 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
     return libRes;
   }
 
-  // 0.2) NOTAS DICTADAS POR VOZ EN LA PÁGINA ACTUAL
-  const saveNoteMatch = String(rawText || "").trim().match(
-    /^(?:guarda(?:r)?\s+(?:una\s+)?nota|anota(?:r)?|nota|recu[eé]rdame)(?:\s+en\s+esta\s+p[aá]gina)?(?:\s*[:,-]\s*|\s+)(.+)$/i
-  );
+  // Guardia temprana: si es una pregunta musical o académica (ES o EN), dejar que responda SebastIAn IA
+  const isQuestionText = String(rawText || "").includes("?");
+  const startsInterrogative = /^(por que|porque|como|cual|cuales|que es|que son|que significa|que quiere decir|explicame|explica|analiza|dime sobre|cuentame|quien|cuando|donde|cual es|sugiere|dame una guia|recomiendame|what|why|how|should|could|would|is it|are there|do i|does|did|explain|tell me|suggest|recommend|compare|difference)\b/i.test(norm);
+
+  // 0.2) NOTAS DICTADAS POR VOZ EN LA PÁGINA ACTUAL (solo órdenes explícitas, nunca preguntas musicales)
+  const saveNoteMatch = !isQuestionText && !startsInterrogative
+    ? String(rawText || "").trim().match(
+        /^(?:(?:guarda(?:r)?\s+(?:una\s+)?nota|anota(?:r)?)(?:\s+en\s+esta\s+p[aá]gina)?(?:\s*[:,-]\s*|\s+)|(?:nota|recu[eé]rdame)\s*[:,-]\s*)(.+)$/i
+      )
+    : null;
   if (saveNoteMatch && saveNoteMatch[1].trim().length >= 3) {
     const work = activeScore || scores.find((s) => s.id === Number(bachSelectedWorkId)) || scores[0];
     if (!work) {
@@ -11892,6 +12053,14 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
     if (work) {
       const coverOffset = typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(work.id) : 0;
       const p = activeScore && activeScore.id === work.id ? Math.max(1, (pageNum || 1) - coverOffset) : 1;
+      const deletedList = bachPageNotesByKey[getBachPageNoteKey(work.id, p)] || [];
+      if (Array.isArray(deletedList) && deletedList.length > 0) {
+        try {
+          const prevDel = JSON.parse(localStorage.getItem("cadenza_deleted_page_note_ids_v1") || "[]");
+          const merged = Array.from(new Set([...(Array.isArray(prevDel) ? prevDel : []), ...deletedList.map((n) => String(n.id))])).slice(-80);
+          localStorage.setItem("cadenza_deleted_page_note_ids_v1", JSON.stringify(merged));
+        } catch (_) {}
+      }
       delete bachPageNotesByKey[getBachPageNoteKey(work.id, p)];
       saveBachPageNotes();
       renderSebastianWorkPageNotesUi(work.id, p);
@@ -11914,10 +12083,8 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
     };
   }
 
-  // Guardia: si es una pregunta musical o académica, dejar que responda OpenAI
-  // (pero permitir peticiones corteses de control como "¿Puedes poner modo oscuro?")
-  const startsInterrogative = /^(por que|porque|como|cual|cuales|que es|que son|que significa|que quiere decir|explicame|explica|analiza|dime sobre|cuentame|quien|cuando|donde|cual es|sugiere|dame una guia|recomiendame)\b/.test(norm);
-  if (startsInterrogative) {
+  // Guardia: si es una pregunta musical o académica, dejar que responda la IA
+  if (startsInterrogative || isQuestionText) {
     return null;
   }
 
@@ -11934,9 +12101,9 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
     };
   }
 
-  // 1) METRÓNOMO — BPM específico (ej. "pon el metrónomo a 40", "metrónomo 72", "tempo a 96")
+  // 1) METRÓNOMO — BPM específico (anclado para no interceptar preguntas o frases sobre tempo)
   const metroSetMatch = norm.match(
-    /(?:pon|pone|ponme|ajusta|fija|cambia|coloca|inicia|enciende|prende|activa|arranca|toca)?\s*(?:el\s+)?(?:metronomo|tempo|pulso|bpm)\s*(?:a|en)?\s*(\d{2,3})\b/
+    /^(?:pon|pone|ponme|ajusta|fija|cambia|coloca|inicia|enciende|prende|activa|arranca|toca)?\s*(?:el\s+)?(?:metronomo|tempo|pulso|bpm)\s*(?:a|en)?\s*(\d{2,3})\s*(?:bpm)?$/
   ) || norm.match(/^(\d{2,3})\s*bpm$/);
   if (metroSetMatch) {
     const prevBpm = typeof metroBpm === "number" ? metroBpm : 76;
@@ -12020,8 +12187,8 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
     };
   }
 
-  // Metrónomo — halo visual
-  if (/\bhalo( visual)?\b/.test(norm)) {
+  // Metrónomo — halo visual (anclado para no interceptar preguntas sobre "halo sonoro")
+  if (/^(?:enciende|prende|activa|pon|apaga|quita|desactiva|oculta|alterna)?\s*(?:el\s+)?halo(?:\s+visual)?(?:\s+del\s+metronomo)?$/.test(norm)) {
     const turnOff = /\b(apaga|quita|desactiva|oculta)\b/.test(norm);
     if (typeof toggleMetronomeVisualHalo === "function") {
       toggleMetronomeVisualHalo(!turnOff);
@@ -12079,10 +12246,11 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
   }
   if (/^(toca|suena|pon|ponme|dame|activa|enciende|abre)?\s*(el\s+|un\s+)?(diapason|la 440|la|tono la 440|tono de referencia)$/.test(norm)) {
     if (typeof toggleTunerForkTone === "function") toggleTunerForkTone();
+    const curHz = typeof tunerHz === "number" ? tunerHz : 440;
     return {
-      html: `<p class="bach-md-p">✓ Diapasón <strong>La 440 Hz</strong> alternado.</p>`,
+      html: `<p class="bach-md-p">✓ Diapasón <strong>La ${curHz} Hz</strong> alternado.</p>`,
       spoken: "",
-      hudText: "✓ Diapasón La 440 Hz",
+      hudText: `✓ Diapasón La ${curHz} Hz`,
       wantsClose: true
     };
   }
@@ -12120,8 +12288,8 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
     };
   }
 
-  // 3) CREACIÓN Y TALLER PDF
-  if (/\b(hoja en blanco|documento nuevo|nueva hoja|nueva partitura|partitura en blanco|papel pautado|hoja pautada|crear documento)\b/.test(norm)) {
+  // 3) CREACIÓN Y TALLER PDF (anclado para no interceptar preguntas sobre papel pautado)
+  if (/^(?:abre|crea|crear|pon|quiero)?\s*(?:una?\s+)?(?:hoja en blanco|documento nuevo|nueva hoja|nueva partitura|partitura en blanco|papel pautado|hoja pautada|crear documento)$/.test(norm)) {
     if (typeof openNewDocumentModal === "function") openNewDocumentModal();
     maybeClose();
     return {
@@ -12385,7 +12553,7 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
     const nextIdx = blocks.findIndex((b) => !doneSet.has(b.id));
     if (nextIdx >= 0 && typeof toggleCoachBlockTimer === "function") {
       const blk = blocks[nextIdx];
-      if (typeof switchBachContextMode === "function") switchBachContextMode("coach");
+      if (typeof openBachGptCoachMode === "function") openBachGptCoachMode();
       toggleCoachBlockTimer(nextIdx, blk.minutes || 15, blk.id);
       return {
         html: `<p class="bach-md-p">✓ Temporizador iniciado para <strong>${escapeBachHtml(blk.label || "Bloque de estudio")}</strong> (${blk.minutes || 15} min).</p>`,
@@ -12421,15 +12589,29 @@ function translateEnglishSebastianCmd(norm) {
   let s = String(norm || "");
   if (!s) return s;
   const rules = [
+    [/^(?:save|add)\s+(?:a\s+)?note(?:\s+on\s+this\s+page)?\s*[:,-]?\s*(.+)$/i, "guardar nota: $1"],
+    [/^(?:show|read|view|list)\s+(?:my\s+)?notes(?:\s+on\s+this\s+page)?$/i, "ver mis notas"],
+    [/^(?:clear|delete|remove)\s+(?:my\s+)?notes(?:\s+on\s+this\s+page)?$/i, "borrar mis notas"],
+    [/^(?:active\s+break|stretches|stretch|wellness|take\s+a\s+break)$/i, "pausa activa"],
+    [/^(?:voice\s+commands|commands|help\s+commands)$/i, "comandos de voz"],
     [/\b(?:go to|jump to|open)\s+page\s+(\d+)\b/gi, "ir a pagina $1"],
     [/\bpage\s+(\d+)\b/gi, "pagina $1"],
     [/\b(?:next page|turn page)\b/gi, "pagina siguiente"],
     [/\b(?:previous page|prev page|last page|back page)\b/gi, "pagina anterior"],
+    [/\b(?:two|2)\s+pages?\b/gi, "2 paginas"],
+    [/\b(?:one|1|single)\s+page\b/gi, "1 pagina"],
+    [/\b(?:increase|raise|speed up)\s+(?:the\s+)?(?:metronome|tempo|bpm)(?:\s+by)?\s*(\d{1,2})?\b/gi, "sube el metronomo $1"],
+    [/\b(?:decrease|lower|slow down)\s+(?:the\s+)?(?:metronome|tempo|bpm)(?:\s+by)?\s*(\d{1,2})?\b/gi, "baja el metronomo $1"],
     [/\b(?:start|play|turn on)\s+(?:the\s+)?metronome\b/gi, "iniciar metronomo"],
     [/\b(?:stop|pause|turn off)\s+(?:the\s+)?metronome\b/gi, "detener metronomo"],
     [/\bmetronome\s+(?:at\s+|to\s+)?(\d{2,3})\b/gi, "metronomo a $1"],
     [/\b(?:set\s+)?tempo\s+(?:at\s+|to\s+)?(\d{2,3})\b/gi, "metronomo a $1"],
     [/\bmetronome\b/gi, "metronomo"],
+    [/\b(?:baroque|historical)\s+tuning\b/gi, "afinacion barroca"],
+    [/\b(?:orchestral|orchestra)\s+tuning\b/gi, "afinacion orquestal"],
+    [/\b(?:standard|modern)\s+tuning\b/gi, "afinacion estandar"],
+    [/\b(?:stop|mute|turn off)\s+(?:the\s+)?tuning\s+fork\b/gi, "apaga el diapason"],
+    [/\b(?:play|start|turn on)?\s*(?:the\s+)?tuning\s+fork\b/gi, "toca el diapason"],
     [/\b(?:open|start|turn on)\s+(?:the\s+)?tuner\b/gi, "abrir afinador"],
     [/\b(?:close|stop|turn off)\s+(?:the\s+)?tuner\b/gi, "cerrar afinador"],
     [/\btuner\s+(?:at\s+|to\s+)?(\d{3})\b/gi, "afinador a $1"],
@@ -12439,32 +12621,51 @@ function translateEnglishSebastianCmd(norm) {
     [/\bconcert\s+mode\b/gi, "modo concierto"],
     [/\bstudy\s+mode\b/gi, "modo estudio"],
     [/\b(?:go to|open)\s+library\b/gi, "abrir biblioteca"],
-    [/\bbookmark\s+(?:this\s+)?page\b/gi, "marcar pagina favorita"]
+    [/\bopen\s+settings\b/gi, "abrir configuracion"],
+    [/\bclose\s+settings\b/gi, "cerrar configuracion"],
+    [/\bclose\s+sebastian\b/gi, "cerrar sebastian"],
+    [/\bbookmark\s+(?:this\s+)?page\b/gi, "marcar pagina"],
+    [/^open\s+(.+)$/i, "abrir $1"]
   ];
   for (let i = 0; i < rules.length; i++) {
     s = s.replace(rules[i][0], rules[i][1]);
   }
-  return s;
+  return s.replace(/\s+/g, " ").trim();
 }
 
 function localizeSebastianLocalTextEn(str) {
   if (!str || typeof str !== "string") return str;
   return str
+    .replace(/Metrónomo ajustado a <strong>(\d+) BPM<\/strong> y en marcha/g, "Metronome set to <strong>$1 BPM</strong> and running")
+    .replace(/Metrónomo ajustado a <strong>(\d+) BPM<\/strong>/g, "Metronome set to <strong>$1 BPM</strong>")
+    .replace(/Metrónomo en (\d+) BPM y en marcha/g, "Metronome at $1 BPM and running")
     .replace(/Metrónomo en (\d+) BPM/g, "Metronome set to $1 BPM")
+    .replace(/Metrónomo en (\d+) pulsos por minuto/g, "Metronome set to $1 BPM")
+    .replace(/Metrónomo subido a <strong>(\d+) BPM<\/strong>/g, "Metronome increased to <strong>$1 BPM</strong>")
+    .replace(/Metrónomo bajado a <strong>(\d+) BPM<\/strong>/g, "Metronome decreased to <strong>$1 BPM</strong>")
     .replace(/Metrónomo detenido/g, "Metronome stopped")
+    .replace(/Metrónomo iniciado a <strong>(\d+) BPM<\/strong>/g, "Metronome started at <strong>$1 BPM</strong>")
     .replace(/Metrónomo iniciado/g, "Metronome started")
     .replace(/Metrónomo abierto/g, "Metronome opened")
     .replace(/Metrónomo cerrado/g, "Metronome closed")
-    .replace(/Afinador:\s*La\s*(\d+\s*Hz)/g, "Tuner: A $1")
+    .replace(/Referencia del afinador ajustada a <strong>La ([^<]+)<\/strong>/g, "Tuner reference set to <strong>A $1</strong>")
+    .replace(/Afinador:\s*La\s*(\d+\s*Hz[^<"]*)/g, "Tuner: A $1")
     .replace(/Diapasón silenciado/g, "Tuning fork muted")
-    .replace(/Diapasón La 440 Hz/g, "Tuning fork A 440 Hz")
+    .replace(/Diapasón <strong>La (\d+) Hz<\/strong> alternado/g, "Tuning fork <strong>A $1 Hz</strong> toggled")
+    .replace(/Diapasón La (\d+) Hz/g, "Tuning fork A $1 Hz")
     .replace(/Afinador cerrado/g, "Tuner closed")
     .replace(/Afinador abierto/g, "Tuner opened")
+    .replace(/Saltando a la página (\d+)/g, "Jumping to page $1")
+    .replace(/De vuelta en tu Biblioteca/g, "Back in your Library")
+    .replace(/Marcador ★ actualizado en la página (\d+)/g, "Bookmark ★ updated on page $1")
+    .replace(/Nota guardada en la página (\d+)/g, "Note saved on page $1")
+    .replace(/Nota guardada en/g, "Note saved on")
     .replace(/Abriendo Hoja en blanco/g, "Opening Blank sheet")
     .replace(/Hoja en blanco \/ Nuevo documento/g, "Blank sheet / New document")
     .replace(/Escáner abierto/g, "Scanner opened")
     .replace(/Listo para importar PDF/g, "Ready to import PDF")
     .replace(/Página (\d+)/g, "Page $1")
+    .replace(/Pág\.\s*(\d+)/g, "Page $1")
     .replace(/Modo oscuro activado/g, "Dark mode enabled")
     .replace(/Modo claro activado/g, "Light mode enabled")
     .replace(/Modo Concierto activado/g, "Concert Mode enabled")
@@ -12472,6 +12673,8 @@ function localizeSebastianLocalTextEn(str) {
     .replace(/Papel PDF:/g, "PDF Paper:")
     .replace(/Configuración cerrada/g, "Settings closed")
     .replace(/Configuración abierta/g, "Settings opened")
+    .replace(/Abriendo <strong>/g, "Opening <strong>")
+    .replace(/en Modo Estudio/g, "in Study Mode")
     .replace(/Acción ejecutada/g, "Action executed")
     .replace(/(\d+) acciones ejecutadas/g, "$1 actions executed");
 }
@@ -12534,8 +12737,16 @@ async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
     }
   }
 
-  // Solo aceptar como orden compuesta si se ejecutaron al menos 2 acciones válidas
-  if (executed.length < 2) return null;
+  // Solo aceptar como orden compuesta si se ejecutaron al menos 2 acciones válidas;
+  // si solo 1 se ejecutó (ej. "pon metrónomo a 80 y dime cómo estudiar"), deshacer el efecto secundario parcial
+  if (executed.length < 2) {
+    executed.forEach((r) => {
+      if (r && typeof r.undoFn === "function") {
+        try { r.undoFn(); } catch (_) {}
+      }
+    });
+    return null;
+  }
 
   const combinedHtml = executed.map((r) => r.html).join("");
   const combinedSpoken = executed.map((r) => r.spoken).filter(Boolean).join(" ");
@@ -23889,6 +24100,7 @@ document.addEventListener("pointerdown", (e) => {
   if (
     bachWin &&
     !bachWin.classList.contains("hidden") &&
+    !document.body.classList.contains("bach-side-docked") &&
     !e.target.closest("#bachWidgetRoot") &&
     !e.target.closest("#bachGptFab") &&
     !e.target.closest(".bach-card-btn") &&
@@ -24830,7 +25042,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=247", { updateViaCache: "none" })
+      .register("./sw.js?v=248", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
@@ -25116,7 +25328,7 @@ window.addEventListener("cadenza:langchange", () => {
     const thread = key && typeof getBachThreadArray === "function" ? getBachThreadArray(key) : null;
     if (Array.isArray(thread) && thread.length === 0) {
       bachRenderedKey = "";
-      const panel = document.getElementById("bachGptPanel");
+      const panel = document.getElementById("bachGptWindow");
       const isOpen = panel && !panel.classList.contains("hidden");
       if (isOpen) {
         if (bachContextMode === "work" && typeof openBachGptSpecificWorkMode === "function") openBachGptSpecificWorkMode(bachSelectedWorkId);
