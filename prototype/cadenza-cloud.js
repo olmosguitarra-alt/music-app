@@ -3038,8 +3038,11 @@
         .maybeSingle();
       if (!error && data && typeof window.applyBachCloudStateFromSupabase === "function") {
         window.applyBachCloudStateFromSupabase(data);
-        return data;
       }
+      if (typeof window.syncNotebookSourcesFromCloud === "function") {
+        window.syncNotebookSourcesFromCloud().catch(() => {});
+      }
+      if (!error && data) return data;
       // Si el usuario aún no tiene fila en la nube pero sí tiene datos locales, subirlos por primera vez
       if (!error && !data && typeof window.getBachLocalSyncSnapshot === "function") {
         const snap = window.getBachLocalSyncSnapshot();
@@ -3079,6 +3082,70 @@
     }
   }
 
+  async function listCadenzaNotebookSourcesCloud() {
+    const sb = getSupabaseClient();
+    if (!sb || !currentUser) return [];
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return [];
+    try {
+      const { data, error } = await sb
+        .from("user_notebook_sources")
+        .select("id, title, total_pages, page_chunks, updated_at")
+        .eq("user_id", currentUser.id)
+        .order("updated_at", { ascending: false })
+        .limit(10);
+      if (error || !Array.isArray(data)) return [];
+      return data;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function saveCadenzaNotebookSourceCloud(source) {
+    const sb = getSupabaseClient();
+    if (!sb || !currentUser || !source) return null;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
+    try {
+      const cleanChunks = Array.isArray(source.pageChunks)
+        ? source.pageChunks.slice(0, 40).map((c) => ({
+            page: Number(c.page) || 1,
+            text: String(c.text || "").slice(0, 1400)
+          }))
+        : [];
+      const payload = {
+        user_id: currentUser.id,
+        title: String(source.title || "Documento PDF").slice(0, 160),
+        total_pages: Math.max(1, Number(source.pages) || 1),
+        page_chunks: cleanChunks,
+        updated_at: new Date().toISOString()
+      };
+      if (source.cloudId) payload.id = source.cloudId;
+      const { data, error } = await sb
+        .from("user_notebook_sources")
+        .upsert(payload, { onConflict: "id" })
+        .select("id, title, total_pages, page_chunks, updated_at")
+        .single();
+      return !error && data ? data : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function deleteCadenzaNotebookSourceCloud(sourceId) {
+    const sb = getSupabaseClient();
+    if (!sb || !currentUser || !sourceId) return false;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+    try {
+      const { error } = await sb
+        .from("user_notebook_sources")
+        .delete()
+        .eq("id", sourceId)
+        .eq("user_id", currentUser.id);
+      return !error;
+    } catch (_) {
+      return false;
+    }
+  }
+
   window.getCadenzaMusicalProfile = getCadenzaMusicalProfile;
   window.isCadenzaCloudSignedIn = isCadenzaCloudSignedIn;
   window.invokeBachGptCloud = invokeBachGptCloud;
@@ -3088,6 +3155,9 @@
   window.normalizePdfMetadataCloud = normalizePdfMetadataCloud;
   window.pullBachCloudState = pullBachCloudState;
   window.pushBachCloudState = pushBachCloudState;
+  window.listCadenzaNotebookSourcesCloud = listCadenzaNotebookSourcesCloud;
+  window.saveCadenzaNotebookSourceCloud = saveCadenzaNotebookSourceCloud;
+  window.deleteCadenzaNotebookSourceCloud = deleteCadenzaNotebookSourceCloud;
   window.triggerCadenzaAvatarPicker = triggerCadenzaAvatarPicker;
   window.handleCadenzaAvatarSelected = handleCadenzaAvatarSelected;
   window.removeCadenzaAvatar = removeCadenzaAvatar;

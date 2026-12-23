@@ -9696,13 +9696,17 @@ function selectRelevantBookExcerpts(query, maxChars = 6200) {
   const picked = [];
   let total = 0;
   for (const item of scored) {
-    const entry = `[Pág. ${item.page}]: ${item.text}`;
+    const prefix = item.bookTitle ? `[${item.bookTitle} · Pág. ${item.page}]` : `[Pág. ${item.page}]`;
+    const entry = `${prefix}: ${item.text}`;
     if (total + entry.length > maxChars && picked.length > 0) break;
     picked.push(item);
     total += entry.length;
   }
-  picked.sort((a, b) => a.page - b.page);
-  return picked.map((c) => `[Pág. ${c.page}]: ${c.text}`).join("\n\n").slice(0, maxChars);
+  picked.sort((a, b) => (a.bookTitle || "").localeCompare(b.bookTitle || "") || a.page - b.page);
+  return picked
+    .map((c) => `${c.bookTitle ? `[${c.bookTitle} · Pág. ${c.page}]` : `[Pág. ${c.page}]`}: ${c.text}`)
+    .join("\n\n")
+    .slice(0, maxChars);
 }
 
 async function extractCurrentViewerPageTextExcerpt() {
@@ -9794,6 +9798,7 @@ async function buildBachContextPayload(userQuestion) {
 function initBachGptWidget() {
   clearLegacyClientAiKeys();
   loadBachPrefs();
+  loadLocalNotebookSources();
   const fabIcon = document.getElementById("bachFabIcon");
   const headerAvatar = document.getElementById("bachHeaderAvatar");
   const svg8Bit = build8BitBachSvg(false);
@@ -10212,22 +10217,189 @@ function runBachCoachAction(actionKey) {
   }
 }
 
-// MODO 4: FUENTES PDF (NOTEBOOK DE TEORÍA)
+// MODO 4: FUENTES PDF — NOTEBOOK PRO EN LA NUBE (MULTI-FUENTE SINCRONIZADA · V238)
+const NOTEBOOK_SOURCES_STORAGE_KEY = "cadenza_notebook_sources_v1";
+const NOTEBOOK_MAX_SOURCES = 10;
+let notebookSourcesLibrary = [];
+let selectedNotebookSourceId = "";
+
+function saveLocalNotebookSources() {
+  try {
+    localStorage.setItem(NOTEBOOK_SOURCES_STORAGE_KEY, JSON.stringify(notebookSourcesLibrary.slice(0, NOTEBOOK_MAX_SOURCES)));
+  } catch (_) {}
+}
+
+function loadLocalNotebookSources() {
+  try {
+    const raw = localStorage.getItem(NOTEBOOK_SOURCES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) {
+      notebookSourcesLibrary = parsed.slice(0, NOTEBOOK_MAX_SOURCES);
+    }
+  } catch (_) {
+    notebookSourcesLibrary = [];
+  }
+  if (!selectedNotebookSourceId && notebookSourcesLibrary.length > 0) {
+    selectedNotebookSourceId = notebookSourcesLibrary.length > 1 ? "all" : notebookSourcesLibrary[0].id;
+  }
+  syncActiveTheoryBookFromSelection();
+}
+
+function syncActiveTheoryBookFromSelection() {
+  if (!Array.isArray(notebookSourcesLibrary) || notebookSourcesLibrary.length === 0) {
+    activeTheoryBook = { loaded: false, title: "", pages: 0, pageChunks: [], extractedText: "" };
+    selectedNotebookSourceId = "";
+    renderNotebookSourceSelectorUi();
+    return;
+  }
+
+  if (selectedNotebookSourceId === "all" && notebookSourcesLibrary.length > 1) {
+    const mergedChunks = [];
+    let totalPages = 0;
+    for (const src of notebookSourcesLibrary) {
+      totalPages += Number(src.pages) || 0;
+      const chunks = Array.isArray(src.pageChunks) ? src.pageChunks : [];
+      for (const ch of chunks) {
+        mergedChunks.push({
+          page: Number(ch.page) || 1,
+          text: String(ch.text || ""),
+          bookTitle: src.title
+        });
+      }
+    }
+    activeTheoryBook = {
+      loaded: true,
+      title: `Todas mis fuentes (${notebookSourcesLibrary.length} PDFs)`,
+      pages: totalPages,
+      pageChunks: mergedChunks,
+      extractedText: mergedChunks.map((c) => `[${c.bookTitle} · Pág. ${c.page}]: ${c.text}`).join("\n\n")
+    };
+  } else {
+    let found = notebookSourcesLibrary.find((s) => s.id === selectedNotebookSourceId);
+    if (!found) {
+      found = notebookSourcesLibrary[0];
+      selectedNotebookSourceId = found.id;
+    }
+    const chunks = Array.isArray(found.pageChunks) ? found.pageChunks : [];
+    activeTheoryBook = {
+      loaded: true,
+      title: found.title,
+      pages: Number(found.pages) || 1,
+      pageChunks: chunks,
+      extractedText: chunks.map((c) => `[Pág. ${c.page}]: ${c.text}`).join("\n\n")
+    };
+  }
+  renderNotebookSourceSelectorUi();
+}
+
+function renderNotebookSourceSelectorUi() {
+  const sel = document.getElementById("nbSourceSelect");
+  const delBtn = document.getElementById("btnDeleteNotebookSource");
+  const headerLbl = document.getElementById("bachCurrentWorkLabel");
+  if (sel) {
+    if (notebookSourcesLibrary.length === 0) {
+      sel.innerHTML = `<option value="">Sin fuentes PDF guardadas</option>`;
+      sel.disabled = true;
+    } else {
+      sel.disabled = false;
+      let opts = "";
+      if (notebookSourcesLibrary.length > 1) {
+        opts += `<option value="all"${selectedNotebookSourceId === "all" ? " selected" : ""}>Todas mis fuentes (${notebookSourcesLibrary.length})</option>`;
+      }
+      for (const s of notebookSourcesLibrary) {
+        const cloudMark = s.cloudId ? "☁ " : "";
+        opts += `<option value="${escapeBachHtml(s.id)}"${selectedNotebookSourceId === s.id ? " selected" : ""}>${cloudMark}${escapeBachHtml(s.title)} (${Number(s.pages) || 1} págs.)</option>`;
+      }
+      sel.innerHTML = opts;
+    }
+  }
+  if (delBtn) {
+    const canDelete = notebookSourcesLibrary.length > 0 && selectedNotebookSourceId && selectedNotebookSourceId !== "all";
+    delBtn.classList.toggle("hidden", !canDelete);
+  }
+  if (bachContextMode === "notebook" && headerLbl) {
+    headerLbl.textContent = activeTheoryBook.loaded
+      ? `${activeTheoryBook.title}`
+      : "Notebook Pro · Tus libros y apuntes PDF";
+  }
+}
+
+function selectNotebookBookById(id) {
+  selectedNotebookSourceId = String(id || "");
+  syncActiveTheoryBookFromSelection();
+  updateBachInputPlaceholder();
+}
+
+async function syncNotebookSourcesFromCloud() {
+  if (typeof window.listCadenzaNotebookSourcesCloud !== "function") return;
+  const rows = await window.listCadenzaNotebookSourcesCloud();
+  if (!Array.isArray(rows) || rows.length === 0) return;
+
+  const mergedByKey = new Map();
+  for (const r of rows) {
+    const entry = {
+      id: String(r.id),
+      cloudId: String(r.id),
+      title: String(r.title || "Documento PDF"),
+      pages: Number(r.total_pages) || 1,
+      pageChunks: Array.isArray(r.page_chunks) ? r.page_chunks : [],
+      updatedAt: r.updated_at || new Date().toISOString()
+    };
+    mergedByKey.set(entry.title.toLowerCase(), entry);
+  }
+  for (const local of notebookSourcesLibrary) {
+    const k = String(local.title || "").toLowerCase();
+    if (!mergedByKey.has(k)) {
+      mergedByKey.set(k, local);
+    }
+  }
+
+  notebookSourcesLibrary = Array.from(mergedByKey.values()).slice(0, NOTEBOOK_MAX_SOURCES);
+  saveLocalNotebookSources();
+  if (!selectedNotebookSourceId || (selectedNotebookSourceId !== "all" && !notebookSourcesLibrary.some((s) => s.id === selectedNotebookSourceId))) {
+    selectedNotebookSourceId = notebookSourcesLibrary.length > 1 ? "all" : (notebookSourcesLibrary[0]?.id || "");
+  }
+  syncActiveTheoryBookFromSelection();
+}
+window.syncNotebookSourcesFromCloud = syncNotebookSourcesFromCloud;
+
+async function deleteSelectedNotebookSource() {
+  if (!selectedNotebookSourceId || selectedNotebookSourceId === "all") return;
+  const target = notebookSourcesLibrary.find((s) => s.id === selectedNotebookSourceId);
+  if (!target) return;
+
+  notebookSourcesLibrary = notebookSourcesLibrary.filter((s) => s.id !== target.id);
+  saveLocalNotebookSources();
+  selectedNotebookSourceId = notebookSourcesLibrary.length > 1 ? "all" : (notebookSourcesLibrary[0]?.id || "");
+  syncActiveTheoryBookFromSelection();
+  updateBachInputPlaceholder();
+
+  if (target.cloudId && typeof window.deleteCadenzaNotebookSourceCloud === "function") {
+    await window.deleteCadenzaNotebookSourceCloud(target.cloudId);
+  }
+  appendBachMessage(
+    `<p class="bach-md-p">✓ Fuente <strong>"${escapeBachHtml(target.title)}"</strong> eliminada de tu biblioteca personal.</p>`,
+    false
+  );
+}
+
 function openBachGptNotebookMode() {
   bachContextMode = "notebook";
   toggleBachGptChat(true);
   setActiveBachTabUi("notebook");
 
   document.getElementById("bachModeTag").textContent = "Fuentes";
-  document.getElementById("bachCurrentWorkLabel").textContent = activeTheoryBook.loaded
-    ? `${activeTheoryBook.title} (${activeTheoryBook.pages} págs.)`
-    : "Estudio de libros y tratados en PDF";
+  renderNotebookSourceSelectorUi();
   updateBachInputPlaceholder();
+
+  if (typeof window.isCadenzaCloudSignedIn === "function" && window.isCadenzaCloudSignedIn()) {
+    syncNotebookSourcesFromCloud().catch(() => {});
+  }
 
   renderBachThreadOrWelcome(
     "notebook",
-    `<div class="bach-empty-title">Estudio con Fuentes PDF</div>
-     <div class="bach-empty-sub">Sube un tratado o libro de teoría en PDF para analizarlo juntos.</div>
+    `<div class="bach-empty-title">Notebook Pro · Fuentes PDF</div>
+     <div class="bach-empty-sub">Guarda hasta ${NOTEBOOK_MAX_SOURCES} tratados o apuntes PDF en tu cuenta y consúltalos sincronizados en todos tus dispositivos.</div>
      <div class="bach-empty-chips">
        <button type="button" class="bach-suggest-chip" onclick="document.getElementById('theoryBookPdfInput').click()">＋ Subir libro PDF</button>
        <button type="button" class="bach-suggest-chip" onclick="askBachNotebook('summary')">Resumen</button>
@@ -10239,8 +10411,19 @@ function openBachGptNotebookMode() {
 async function handleTheoryBookUpload(files) {
   if (!files || files.length === 0) return;
   const file = files[0];
-  const lbl = document.getElementById("nbLoadedBookName");
-  if (lbl) lbl.textContent = `Analizando "${file.name}"...`;
+  const inp = document.getElementById("theoryBookPdfInput");
+
+  if (notebookSourcesLibrary.length >= NOTEBOOK_MAX_SOURCES) {
+    if (inp) inp.value = "";
+    appendBachMessage(
+      `<p class="bach-md-p">Has alcanzado el límite de <strong>${NOTEBOOK_MAX_SOURCES} fuentes guardadas</strong>. Elimina una fuente antigua con el icono de papelera arriba antes de subir otra.</p>`,
+      false
+    );
+    return;
+  }
+
+  const headerLbl = document.getElementById("bachCurrentWorkLabel");
+  if (headerLbl) headerLbl.textContent = `Analizando "${file.name}"...`;
 
   const pageChunks = [];
   let totalPages = 1;
@@ -10265,25 +10448,53 @@ async function handleTheoryBookUpload(files) {
     }
   }
 
-  const cleanTitle = file.name.replace(/\.pdf$/i, "");
-  activeTheoryBook = {
-    loaded: true,
+  const cleanTitle = file.name.replace(/\.pdf$/i, "").trim() || "Documento PDF";
+  const localId = `nb_${Date.now()}`;
+  const newEntry = {
+    id: localId,
+    cloudId: null,
     title: cleanTitle,
     pages: totalPages,
     pageChunks,
-    extractedText: pageChunks.map((c) => `[Pág. ${c.page}]: ${c.text}`).join("\n\n")
+    updatedAt: new Date().toISOString()
   };
 
-  if (lbl) lbl.textContent = `${cleanTitle} (${totalPages} págs. · ${pageChunks.length} con texto)`;
-  document.getElementById("bachCurrentWorkLabel").textContent = `${cleanTitle} (${totalPages} págs.)`;
-  const inp = document.getElementById("theoryBookPdfInput");
+  // Reemplazar si ya existe uno con el mismo título o agregar al inicio
+  const existingIdx = notebookSourcesLibrary.findIndex((s) => s.title.toLowerCase() === cleanTitle.toLowerCase());
+  if (existingIdx >= 0) {
+    newEntry.cloudId = notebookSourcesLibrary[existingIdx].cloudId || null;
+    notebookSourcesLibrary[existingIdx] = newEntry;
+  } else {
+    notebookSourcesLibrary.unshift(newEntry);
+  }
+
+  selectedNotebookSourceId = newEntry.id;
+  saveLocalNotebookSources();
+  syncActiveTheoryBookFromSelection();
   if (inp) inp.value = "";
   updateBachInputPlaceholder();
 
+  let cloudSynced = false;
+  if (typeof window.saveCadenzaNotebookSourceCloud === "function" && typeof window.isCadenzaCloudSignedIn === "function" && window.isCadenzaCloudSignedIn()) {
+    const saved = await window.saveCadenzaNotebookSourceCloud(newEntry);
+    if (saved && saved.id) {
+      newEntry.id = String(saved.id);
+      newEntry.cloudId = String(saved.id);
+      selectedNotebookSourceId = newEntry.id;
+      saveLocalNotebookSources();
+      syncActiveTheoryBookFromSelection();
+      cloudSynced = true;
+    }
+  }
+
+  const syncNote = cloudSynced
+    ? " y <strong>sincronizado en tu nube</strong> para todos tus dispositivos"
+    : " localmente (inicia sesión en <strong>Cuenta</strong> para sincronizarlo entre dispositivos)";
+
   const note =
     pageChunks.length > 0
-      ? `He indexado <strong>${pageChunks.length} páginas con texto</strong> de <strong>"${escapeBachHtml(cleanTitle)}"</strong> (${totalPages} págs. en total). Ya puedes pedirme un resumen, conceptos clave o preguntar por cualquier tema del libro.`
-      : `Cargué <strong>"${escapeBachHtml(cleanTitle)}"</strong> (${totalPages} págs.), pero parece ser un PDF escaneado sin capa de texto seleccionable. Aún puedo ayudarte con el tema general del libro si me indicas el capítulo o concepto.`;
+      ? `He indexado <strong>${pageChunks.length} páginas con texto</strong> de <strong>"${escapeBachHtml(cleanTitle)}"</strong> (${totalPages} págs.)${syncNote}. Puedes consultar solo este libro o elegir <em>Todas mis fuentes</em> arriba.`
+      : `Guardé <strong>"${escapeBachHtml(cleanTitle)}"</strong> (${totalPages} págs.)${syncNote}, pero parece un PDF escaneado sin capa de texto seleccionable. Aún puedo ayudarte si me indicas el capítulo o concepto.`;
 
   appendBachMessage(`<p class="bach-md-p">${note}</p>`, false);
 }
@@ -23434,7 +23645,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=237", { updateViaCache: "none" })
+      .register("./sw.js?v=238", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })

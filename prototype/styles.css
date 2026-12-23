@@ -28411,3 +28411,28 @@ body.mode-concert-active .sebastian-voice-hud {
   background: color-mix(in srgb, var(--text-primary) 10%, transparent);
   color: var(--text-primary);
 }
+
+/* ==========================================================================
+   V238: NOTEBOOK PRO EN LA NUBE (SELECTOR MULTI-FUENTE EN PESTAÑA FUENTES)
+   ========================================================================== */
+#bachNotebookBar .nb-top-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#bachNotebookBar .nb-source-select {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+}
+
+#bachNotebookBar .nb-delete-btn {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+#bachNotebookBar .nb-delete-btn:hover {
+  color: #b44338;
+  border-color: color-mix(in srgb, #b44338 45%, var(--glass-border));
+}
