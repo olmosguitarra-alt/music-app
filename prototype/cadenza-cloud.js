@@ -2940,6 +2940,17 @@
           signal: controller ? controller.signal : undefined
         });
 
+        const ct = String(resp.headers.get("content-type") || "").toLowerCase();
+        if (resp.ok && ct.includes("audio/")) {
+          const audioBlob = await resp.blob();
+          return {
+            ok: true,
+            status: resp.status,
+            audioBlob,
+            mimeType: ct.split(";")[0] || "audio/mpeg"
+          };
+        }
+
         let data = null;
         try {
           data = await resp.json();
@@ -3004,7 +3015,11 @@
   }
 
   async function requestBachGptTtsCloud(text, opts = {}) {
-    const payload = { action: "tts", text: String(text || "").slice(0, 1500) };
+    const payload = {
+      action: "tts",
+      text: String(text || "").slice(0, 1500),
+      binary: true
+    };
     if (opts.voice) payload.voice = String(opts.voice);
     if (opts.isContinuation) payload.isContinuation = true;
     return invokeBachGptCloud(

@@ -8114,6 +8114,8 @@ function getBachLocalSyncSnapshot() {
     prefs: {
       responseStyle: bachResponseStyle,
       voiceAuto: bachVoiceEnabled,
+      ttsVoice: bachTtsVoice,
+      ttsRate: bachTtsRate,
       sideDocked: bachSideDocked,
       pageNotes: bachPageNotesByKey
     }
@@ -8512,6 +8514,12 @@ function applyBachCloudStateFromSupabase(remote) {
         bachResponseStyle = normalizeBachResponseStyle(remote.prefs.responseStyle);
       }
       if (typeof remote.prefs.voiceAuto === "boolean") bachVoiceEnabled = remote.prefs.voiceAuto;
+      if (remote.prefs.ttsVoice && BACH_TTS_VOICE_META[remote.prefs.ttsVoice]) {
+        bachTtsVoice = remote.prefs.ttsVoice;
+      }
+      if (BACH_ALLOWED_TTS_RATES.includes(Number(remote.prefs.ttsRate))) {
+        bachTtsRate = Number(remote.prefs.ttsRate);
+      }
       if (typeof remote.prefs.sideDocked === "boolean") bachSideDocked = remote.prefs.sideDocked;
       if (remote.prefs.pageNotes && typeof remote.prefs.pageNotes === "object") {
         Object.entries(remote.prefs.pageNotes).forEach(([k, arr]) => {
@@ -8531,9 +8539,16 @@ function applyBachCloudStateFromSupabase(remote) {
       try {
         localStorage.setItem(
           BACH_PREFS_STORAGE_KEY,
-          JSON.stringify({ responseStyle: bachResponseStyle, voiceAuto: bachVoiceEnabled, sideDocked: bachSideDocked })
+          JSON.stringify({
+            responseStyle: bachResponseStyle,
+            voiceAuto: bachVoiceEnabled,
+            ttsVoice: bachTtsVoice,
+            ttsRate: bachTtsRate,
+            sideDocked: bachSideDocked
+          })
         );
       } catch (_) {}
+      syncBachSettingsUi();
     }
 
     // 4. Fusionar conversaciones (si la nube tiene más mensajes en un hilo, adoptarlo sin perder hilos locales)
@@ -8757,9 +8772,13 @@ function promptSebastianGlossaryLookup() {
 
 function setBachVoiceEnabledFromSettings(enabled) {
   bachVoiceEnabled = Boolean(enabled);
+  if (bachVoiceEnabled) {
+    unlockSebastianAudioPlayer();
+  } else {
+    stopActiveBachAudio();
+  }
   saveBachPrefs();
   syncBachVoiceToggleUi();
-  if (!bachVoiceEnabled) stopActiveBachAudio();
 }
 
 function syncBachVoiceToggleUi() {
@@ -9074,6 +9093,45 @@ function decodeBachHtmlEntities(str) {
     .replace(/&amp;/g, "&");
 }
 
+const SEBASTIAN_SILENT_WAV_URI = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+let sebastianPersistentAudio = null;
+let sebastianAudioUnlocked = false;
+
+function getSebastianPersistentAudio() {
+  if (!sebastianPersistentAudio) {
+    sebastianPersistentAudio = new Audio();
+    sebastianPersistentAudio.preload = "auto";
+    sebastianPersistentAudio.setAttribute("playsinline", "");
+  }
+  return sebastianPersistentAudio;
+}
+
+function unlockSebastianAudioPlayer() {
+  primeSebastianAudioForSafari();
+  try {
+    const a = getSebastianPersistentAudio();
+    if (activeBachVoiceState === "playing") return;
+    // Reproducir 1 muestra de silencio dentro del gesto real del usuario desbloquea autoplay futuro en Chrome/Edge/Safari
+    a.muted = true;
+    a.src = SEBASTIAN_SILENT_WAV_URI;
+    const p = a.play();
+    if (p && typeof p.then === "function") {
+      p.then(() => {
+        try {
+          a.pause();
+          a.muted = false;
+          sebastianAudioUnlocked = true;
+        } catch (_) {}
+      }).catch(() => {
+        try { a.muted = false; } catch (_) {}
+      });
+    } else {
+      a.muted = false;
+      sebastianAudioUnlocked = true;
+    }
+  } catch (_) {}
+}
+
 function primeSebastianAudioForSafari() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -9120,8 +9178,10 @@ function stopActiveBachAudio() {
     try {
       currentBachHtmlAudio.onended = null;
       currentBachHtmlAudio.onerror = null;
+      currentBachHtmlAudio.onplay = null;
+      currentBachHtmlAudio.onpause = null;
+      currentBachHtmlAudio.onloadedmetadata = null;
       currentBachHtmlAudio.pause();
-      currentBachHtmlAudio.src = "";
     } catch (_) {}
     currentBachHtmlAudio = null;
   }
@@ -9170,22 +9230,22 @@ function cleanHtmlForTtsReading(htmlMessage) {
 
 function splitTextForProgressiveTts(cleanText) {
   const txt = String(cleanText || "").trim();
-  if (txt.length <= 240) return [txt];
-  const windowStr = txt.slice(0, 240);
+  if (txt.length <= 130) return [txt];
+  const windowStr = txt.slice(0, 130);
   let cut = -1;
   for (const sep of [". ", "! ", "? ", "; ", ": "]) {
     const idx = windowStr.lastIndexOf(sep);
-    if (idx >= 75) {
+    if (idx >= 45) {
       cut = Math.max(cut, idx + sep.length);
     }
   }
-  if (cut < 75) {
+  if (cut < 45) {
     const commaIdx = windowStr.lastIndexOf(", ");
-    if (commaIdx >= 95) cut = commaIdx + 2;
+    if (commaIdx >= 55) cut = commaIdx + 2;
   }
-  if (cut < 75) {
+  if (cut < 45) {
     const spaceIdx = windowStr.lastIndexOf(" ");
-    cut = spaceIdx > 80 ? spaceIdx + 1 : 200;
+    cut = spaceIdx > 55 ? spaceIdx + 1 : 105;
   }
   const part1 = txt.slice(0, cut).trim();
   const part2 = txt.slice(cut).trim();
@@ -9203,29 +9263,39 @@ function applyBachPlaybackRateToAudio(audio) {
   } catch (_) {}
 }
 
-function playCachedOrFetchedBachMp3(audioBase64, mimeType, win, onDoneCallback = null) {
-  if (currentBachHtmlAudio) {
-    try {
-      currentBachHtmlAudio.onended = null;
-      currentBachHtmlAudio.onerror = null;
-      currentBachHtmlAudio.pause();
-      currentBachHtmlAudio.src = "";
-    } catch (_) {}
-    currentBachHtmlAudio = null;
-  }
+function playCachedOrFetchedBachMp3(audioPayload, mimeType, win, onDoneCallback = null) {
+  const audio = getSebastianPersistentAudio();
+  try {
+    audio.onended = null;
+    audio.onerror = null;
+    audio.onplay = null;
+    audio.onpause = null;
+    audio.onloadedmetadata = null;
+    audio.pause();
+  } catch (_) {}
   if (currentBachAudioUrl) {
     try { URL.revokeObjectURL(currentBachAudioUrl); } catch (_) {}
     currentBachAudioUrl = null;
   }
 
-  const binStr = atob(audioBase64);
-  const bytes = new Uint8Array(binStr.length);
-  for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-  const blob = new Blob([bytes], { type: mimeType || "audio/mpeg" });
+  let blob = null;
+  if (audioPayload instanceof Blob) {
+    blob = audioPayload;
+  } else if (typeof audioPayload === "string" && audioPayload.length > 0) {
+    const binStr = atob(audioPayload);
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+    blob = new Blob([bytes], { type: mimeType || "audio/mpeg" });
+  }
+  if (!blob) {
+    stopActiveBachAudio();
+    return Promise.resolve();
+  }
+
   const url = URL.createObjectURL(blob);
   currentBachAudioUrl = url;
-
-  const audio = new Audio(url);
+  audio.muted = false;
+  audio.src = url;
   applyBachPlaybackRateToAudio(audio);
   currentBachHtmlAudio = audio;
   audio.onloadedmetadata = () => applyBachPlaybackRateToAudio(audio);
@@ -9236,7 +9306,7 @@ function playCachedOrFetchedBachMp3(audioBase64, mimeType, win, onDoneCallback =
     setBach8BitTalkingAnimation(true);
   };
   audio.onpause = () => {
-    if (!audio.ended && currentBachHtmlAudio === audio) {
+    if (!audio.ended && currentBachHtmlAudio === audio && activeBachVoiceState === "playing") {
       activeBachVoiceState = "paused";
       syncBachBubbleVoiceButtons();
       setBach8BitTalkingAnimation(false);
@@ -9260,7 +9330,7 @@ function playCachedOrFetchedBachMp3(audioBase64, mimeType, win, onDoneCallback =
 async function fetchOrCacheBachTtsChunk(chunkText, voiceId, controller, isContinuation = false) {
   const cacheKey = `${voiceId}::${chunkText}`;
   const cached = bachTtsAudioCache.get(cacheKey);
-  if (cached && cached.audioBase64) return cached;
+  if (cached && (cached.audioBlob || cached.audioBase64)) return cached;
 
   const res = await window.requestBachGptTtsCloud(chunkText, {
     signal: controller.signal,
@@ -9268,12 +9338,16 @@ async function fetchOrCacheBachTtsChunk(chunkText, voiceId, controller, isContin
     isContinuation
   });
   if (controller.signal.aborted) return null;
-  if (res && res.ok && res.audioBase64) {
+  if (res && res.ok && (res.audioBlob || res.audioBase64)) {
     if (bachTtsAudioCache.size >= 24) {
       const oldestKey = bachTtsAudioCache.keys().next().value;
       if (oldestKey) bachTtsAudioCache.delete(oldestKey);
     }
-    const entry = { audioBase64: res.audioBase64, mimeType: res.mimeType || "audio/mpeg" };
+    const entry = {
+      audioBlob: res.audioBlob || null,
+      audioBase64: res.audioBase64 || null,
+      mimeType: res.mimeType || "audio/mpeg"
+    };
     bachTtsAudioCache.set(cacheKey, entry);
     return entry;
   }
@@ -9293,7 +9367,7 @@ async function speakAsBachGpt(htmlMessage, forceReplay = false, msgIndex = null)
   activeBachVoiceState = "loading";
   syncBachBubbleVoiceButtons();
 
-  // 1. Voz neuronal progresiva de OpenAI vía Supabase (primer bloque rápido ~1s + resto precargado en paralelo)
+  // 1. Voz neuronal progresiva de OpenAI vía Supabase (bloque 1 ultracorto ~95 chars en binario directo + bloque 2 en paralelo)
   if (
     typeof window.requestBachGptTtsCloud === "function" &&
     typeof window.isCadenzaCloudSignedIn === "function" &&
@@ -9306,7 +9380,6 @@ async function speakAsBachGpt(htmlMessage, forceReplay = false, msgIndex = null)
       const chunks = splitTextForProgressiveTts(cleanText);
       const voiceId = bachTtsVoice || "ash";
 
-      // Disparamos bloque 1 (corto, ~1s) y precarga del bloque 2 en paralelo (isContinuation: true -> no cobra cuota doble)
       const p1 = fetchOrCacheBachTtsChunk(chunks[0], voiceId, controller, false);
       const p2 = chunks.length > 1
         ? fetchOrCacheBachTtsChunk(chunks[1], voiceId, controller, true).catch(() => null)
@@ -9314,22 +9387,24 @@ async function speakAsBachGpt(htmlMessage, forceReplay = false, msgIndex = null)
 
       const firstEntry = await p1;
       if (controller.signal.aborted) return;
-      if (firstEntry && firstEntry.audioBase64 && !win.classList.contains("hidden")) {
+      const firstPayload = firstEntry?.audioBlob || firstEntry?.audioBase64;
+      if (firstPayload && !win.classList.contains("hidden")) {
         if (p2) {
-          await playCachedOrFetchedBachMp3(firstEntry.audioBase64, firstEntry.mimeType, win, async () => {
+          await playCachedOrFetchedBachMp3(firstPayload, firstEntry.mimeType, win, async () => {
             if (controller.signal.aborted || win.classList.contains("hidden")) {
               stopActiveBachAudio();
               return;
             }
             const secondEntry = await p2;
-            if (controller.signal.aborted || win.classList.contains("hidden") || !secondEntry?.audioBase64) {
+            const secondPayload = secondEntry?.audioBlob || secondEntry?.audioBase64;
+            if (controller.signal.aborted || win.classList.contains("hidden") || !secondPayload) {
               stopActiveBachAudio();
               return;
             }
-            playCachedOrFetchedBachMp3(secondEntry.audioBase64, secondEntry.mimeType, win).catch(() => stopActiveBachAudio());
+            playCachedOrFetchedBachMp3(secondPayload, secondEntry.mimeType, win).catch(() => stopActiveBachAudio());
           });
         } else {
-          await playCachedOrFetchedBachMp3(firstEntry.audioBase64, firstEntry.mimeType, win);
+          await playCachedOrFetchedBachMp3(firstPayload, firstEntry.mimeType, win);
         }
         return;
       }
@@ -9359,6 +9434,7 @@ async function speakAsBachGpt(htmlMessage, forceReplay = false, msgIndex = null)
 }
 
 function replaySpecificBachMessage(msgIndex) {
+  unlockSebastianAudioPlayer();
   if (activeBachSpeakingMsgIdx === msgIndex) {
     if (activeBachVoiceState === "loading") {
       stopActiveBachAudio();
@@ -9417,6 +9493,7 @@ function toggleBachVoiceOutput() {
       showPilotBanner("Voz neuronal silenciada");
     }
   } else {
+    unlockSebastianAudioPlayer();
     playSebastianVoiceChime("ok");
     const vLabel = BACH_TTS_VOICE_META[bachTtsVoice]?.label || "Ash · Maestro";
     if (typeof showPilotBanner === "function") {
@@ -12105,7 +12182,7 @@ function notifySebastianBgReplyReady(originMode, originWorkId) {
 async function sendPromptToBach(text, opts = {}) {
   const clean = String(text || "").trim();
   if (!clean) return;
-  if (bachVoiceEnabled) primeSebastianAudioForSafari();
+  if (bachVoiceEnabled) unlockSebastianAudioPlayer();
   appendUserMessage(clean, true);
 
   // Router local instantáneo: opera funciones físicas de Cadenza a $0 consumo OpenAI
@@ -24203,7 +24280,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=240", { updateViaCache: "none" })
+      .register("./sw.js?v=241", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })

@@ -1,7 +1,7 @@
-// Cadenza Service Worker V240 — Voz neuronal rápida por bloques y velocidad real
-const CACHE_NAME = "cadenza-runtime-v240";
+// Cadenza Service Worker V241 — Autoplay desbloqueado + streaming binario de voz
+const CACHE_NAME = "cadenza-runtime-v241";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
-const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=240"];
+const CORE_SHELL = ["./index.html", "./manifest.json", "./icons/icon-192.png?v=241"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",
