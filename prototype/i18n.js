@@ -832,6 +832,256 @@
         viewMeasureBeta: "Ver compás · Beta (3/día)",
         quickPreview: "Vista previa rápida",
         backToPrograms: "Volver a programas"
+      },
+      auditV246: {
+        // Cloud / Settings status badges & hints
+        connectedSupabase: "Conectado · Supabase",
+        localOnly: "Solo local",
+        connectedOpenai: "Conectado · OpenAI",
+        connectedGemini: "Conectado · Gemini",
+        connectedCloud: "Conectado · Cadenza Cloud",
+        offlineLocal: "Sin conexión · Local",
+        noNetwork: "Sin red",
+        aiCloud: "IA · Nube",
+        pending: "Pendiente",
+        localMode: "Modo local",
+        availableOffline: "Disponible sin conexión",
+        smartLocalActive: "Modo local inteligente activo en tu atril",
+        accountRequiredAi: "Cuenta requerida para IA",
+        signInForCloudAi: "Inicia sesión para activar IA en la nube y voz neuronal",
+        cloudActive: "Cadenza Cloud activo",
+        pendingSupabaseKey: "Pendiente de llave en Supabase",
+        addOpenaiSecret: "Agrega OPENAI_API_KEY en Supabase Secrets",
+        readyToAsk: "Listo para consultar",
+        pedalActivePageTurn: "Activo · Cambio de página",
+        disabled: "Desactivado",
+        active: "Activo",
+        paused: "Pausado",
+        automatic: "Automático",
+        signInOrCreateAccount: "Iniciar sesión / Crear cuenta",
+        // SebastIAn teacher style hints
+        styleHintConservatory: "Rigor académico completo, cifrado armónico, técnica detallada y referencias históricas.",
+        styleHintPedagogical: "Tono cercano y motivador, explicaciones paso a paso ideales para estudio guiado.",
+        styleHintConcise: "Respuestas ultracortas de 2–3 líneas pensadas para leer en el atril sin perder tiempo.",
+        // Library & Score cards / Submenus
+        composerUnclassified: "Compositor por clasificar",
+        composerUndefined: "Compositor por definir",
+        staffTemplate: "Plantilla pautada",
+        blankSheet: "Hoja en blanco",
+        noAnnotationsInPiece: "Sin anotaciones en esta obra",
+        includeAnnotations: "Incluir anotaciones",
+        programShort: "Programa",
+        editPdfShort: "Editar PDF",
+        shareShort: "Compartir",
+        preparingPdfAnn: "Preparando PDF con anotaciones...",
+        preparingPdf: "Preparando PDF...",
+        couldNotGeneratePdf: "No se pudo generar el PDF.",
+        noImportedPdfsManage: "No hay PDFs importados para gestionar.",
+        yourStandReady: "Tu atril está listo",
+        noFavoritesYet: "Aún no tienes favoritos",
+        noRecentPieces: "Sin obras recientes",
+        emptySearchHint: "Prueba con otro título, compositor o limpia la búsqueda para ver todo tu repertorio.",
+        emptyFavHint: "Toca el corazón en cualquier partitura para tenerla siempre a mano aquí.",
+        emptyRecentHint: "Las partituras que abras para estudiar aparecerán aquí automáticamente.",
+        // Folder import modal
+        reviewFolderSummary: "Revisa el resumen antes de importar a tu biblioteca.",
+        readingFolderPdfs: "Leyendo archivos PDF de esta carpeta...",
+        scanningDots: "Escaneando...",
+        preparingScoresList: "Preparando lista de partituras...",
+        readingDots: "Leyendo...",
+        validatingFile: "Validando archivo...",
+        noChangesLibrary: "Sin cambios en la biblioteca.",
+        emptyFileZero: "Archivo vacío (0 bytes)",
+        notValidPdf: "No es un archivo PDF válido",
+        passwordProtected: "Protegido con contraseña",
+        corruptPdf: "PDF dañado o ilegible",
+        // Tuner & Instruments
+        chromatic: "Cromático",
+        guitar: "Guitarra",
+        violin: "Violín",
+        viola: "Viola",
+        cello: "Chelo",
+        bass: "Bajo",
+        activatingMic: "Activando micrófono…",
+        noMicUseFork: "Sin micrófono · Usa el diapasón",
+        allowMicOrFork: "Permite el micrófono o usa el diapasón",
+        micUnavailableFork: "Micrófono no disponible · Usa el diapasón",
+        notationLatinTip: "Notación latina (Do Re Mi) — toca para cambiar a C D E",
+        notationAngloTip: "Notación inglesa (C D E) — toca para cambiar a Do Re Mi",
+        // Stamps & Study modes
+        stampRecent: "Recientes",
+        stampAccidentals: "Alteraciones y Octavas",
+        stampDynamics: "Dinámicas",
+        stampAgogic: "Agógica y Tempo",
+        stampNavigation: "Navegación y Ensayo",
+        stampArticulation: "Articulación",
+        stampExpression: "Expresión",
+        stampStrings: "Cuerdas",
+        stampPiano: "Piano",
+        stampWinds: "Vientos y Voz",
+        newCustomStamp: "Nuevo sello personalizado",
+        newCustomStampMsg: "Escribe un símbolo o indicación breve (ej. V.S., respirar, sul tasto):",
+        addStamp: "Agregar sello",
+        dragToReorder: "Arrastra para reordenar",
+        removeCustomStamp: "Quitar sello personalizado",
+        concertTapCenter: "Modo Concierto • Toca el centro para ocultar controles",
+        stylusAndFingerActive: "Stylus y dedo activos para escritura",
+        editTextManually: "Editar texto manualmente",
+        undoConvertKeepInk: "Deshacer conversión y mantener tinta original",
+        deleteText: "Eliminar texto",
+        changePageView: "Cambiar vista de página",
+        // Audio / Metronome / Follow / Programs
+        stopActiveListen: "Detener Escucha Activa",
+        startActiveListen: "Activar Escucha Activa",
+        followingScore: "En seguimiento",
+        waitingFirstNote: "Esperando 1ª nota...",
+        listeningEntry: "Escuchando entrada...",
+        stopFollowing: "Detener Seguimiento",
+        openFullView: "Abrir Vista Completa",
+        switchSimpleView: "Cambiar a Vista Simple",
+        playBtn: "▶ Reproducir",
+        stopBtn: "Detener",
+        noMatchesLibrary: "Sin coincidencias en tu biblioteca",
+        noPrograms: "Sin programas",
+        openScore: "Abrir partitura",
+        pieceOptions: "Opciones de pieza",
+        pinProgram: "Fijar programa",
+        unpinProgram: "Desfijar programa",
+        quickNote: "Nota rápida",
+        renderingFirstPage: "Renderizando primera página...",
+        savePassageHint: "Guarda un pasaje difícil para practicar su progresión de BPM.",
+        deletePassage: "Eliminar pasaje",
+        removeFromProgram: "Eliminar del programa",
+        renameProgram: "Renombrar programa",
+        renameProgramMsg: "Escribe el nuevo nombre para este programa:",
+        programNamePh: "Nombre del programa",
+        // Pedal & Backups & PWA
+        stepPedalHint: "Pisa tu pedal aquí para verificar que Cadenza recibe la señal.",
+        backupExportedOk: "✓ Respaldo exportado correctamente.",
+        backupExportErr: "Error al generar el archivo de respaldo.",
+        backupInvalidFile: "El archivo no es un respaldo válido de Cadenza.",
+        backupReadErr: "Error al leer el archivo de respaldo.",
+        pwaInstallSub: "Ábrela en pantalla completa como app, incluso sin internet.",
+        // Auth & Live rooms
+        createCadenzaAccount: "Crear cuenta Cadenza",
+        yourHandle: "Tu @usuario",
+        signInTitle: "Iniciar sesión",
+        signupSub: "Elige tu @usuario para compartir partituras y anotar en vivo.",
+        usernameSub: "Así podrán encontrarte otros músicos en Cadenza.",
+        signinSub: "Accede para enviar partituras y usar Anotaciones en vivo.",
+        createAccountBtn: "Crear cuenta",
+        saveHandleBtn: "Guardar @usuario",
+        sendingDots: "Enviando...",
+        emailSentCheck: "Correo enviado ✓",
+        sendError: "Error al enviar",
+        changePassword: "Cambiar contraseña",
+        yourColor: "Tu color",
+        followingCheck: "✓ Siguiendo",
+        followPage: "Seguir pág.",
+        openNow: "Abrir ahora",
+        aMusician: "Un músico",
+        // SebastIAn Chat UI (Welcome, Tabs, Popovers, Tools)
+        whatStudyToday: "¿Qué estudiamos hoy?",
+        conservatoryAssistant: "Tu asistente musical de conservatorio.",
+        harmonyVoiceLeading: "Armonía y conducción de voces",
+        studyPrinciples: "Principios de estudio",
+        howToUseApp: "Cómo usar la App",
+        harmonyAndTheory: "Armonía y Teoría",
+        techniqueAndStudy: "Técnica y Estudio",
+        pieceTag: "Obra",
+        sourcesTag: "Fuentes",
+        viewMeasureShort: "Ver compás · Beta",
+        studyCoachTitle: "Coach de Estudio",
+        studyCoachSub: "Rutinas, metas y seguimiento con tu repertorio de Cadenza.",
+        studyCoachLabel: "Rutinas, metas y seguimiento de estudio",
+        weeklyPlan: "Plan semanal",
+        todayRoutine: "Rutina de hoy",
+        evaluateSession: "Evaluar sesión",
+        toggleTracker: "Abrir / ocultar Tablero",
+        notebookProTitle: "Notebook Pro · Fuentes PDF",
+        notebookProLabel: "Notebook Pro · Tus libros y apuntes PDF",
+        uploadPdfBook: "＋ Subir libro PDF",
+        uploadTreatisePdf: "Subir libro o tratado PDF",
+        summaryShort: "Resumen",
+        keyConcepts: "Conceptos clave",
+        keyTheoryConcepts: "Conceptos teóricos clave",
+        reviewQuestions: "Preguntas de repaso",
+        searchMyLibrary: "Buscar en mi biblioteca",
+        voiceCommandsCadenza: "Comandos de voz de Cadenza",
+        noSavedSources: "Sin fuentes PDF guardadas",
+        selectSourcePh: "Seleccionar fuente...",
+        deleteSource: "Eliminar fuente",
+        preparingVoice: "Preparando voz…",
+        preparingVoiceTip: "Preparando voz neuronal… (toca para cancelar)",
+        cancelVoiceLoad: "Cancelar carga de voz",
+        resumeVoice: "Reanudar voz",
+        listeningDots: "Escuchando...",
+        stopResponse: "Detener respuesta",
+        copyResponse: "Copiar respuesta",
+        historyLabel: "Historial",
+        deleteConversation: "Eliminar conversación",
+        deleteNote: "Eliminar nota",
+        generalConversation: "Conversación general",
+        pieceQuery: "Consulta de obra",
+        pdfSourcesStudy: "Estudio de Fuentes PDF",
+        tellSessionPlaceholder: "Cuéntame cómo fue tu sesión o qué meta buscas...",
+        muteNeuralVoice: "Silenciar voz neuronal de SebastIAn",
+        enableNeuralVoice: "Activar voz neuronal de SebastIAn",
+        analyzeMeasureVision: "Analiza este pasaje (Vista visual · Beta)",
+        // Visual Tours (ALL 4 tours: Main, Study, PDF Workshop, Share)
+        tourGotIt: "Entendido ✓",
+        tourWelcomeTitle: "Bienvenido a Cadenza",
+        tourWelcomeDesc: "Tu atril digital editorial para estudiar, anotar y tocar en concierto desde computadora, tablet o celular.",
+        tourImportTitle: "Importa tus partituras",
+        tourImportDescEmpty: "Tu biblioteca está lista para estrenarse: toca (+) para importar tus primeros PDFs, carpetas completas o crear hojas pautadas. Desde el menú de cada obra podrás editar páginas o compartirla.",
+        tourImportDescFull: "Toca (+) para sumar nuevos PDFs, importar carpetas completas o crear hojas pautadas. Desde el menú de cada obra también puedes editar el PDF o compartirla.",
+        tourModesTitle: "Alterna entre Biblioteca y Atril",
+        tourModesDescActive: "Usa esta barra para pasar al instante entre tu Biblioteca y tu partitura abierta en el Atril.",
+        tourModesDescEmpty: "Cuando abras tu primera partitura, usa esta barra para alternar al instante entre la Biblioteca y el Atril.",
+        tourAppearanceTitle: "Apariencia, papel PDF y perfil",
+        tourAppearanceDesc: "Cambia al instante entre modo claro y oscuro, o abre Configuración para elegir entre 4 paletas, tono de papel PDF y tu perfil musical.",
+        tourSebDesc: "Consulta armonía, digitación y forma, arma rutinas de práctica y activa la lectura con voz neuronal cuando lo necesites.",
+        tourPenDesc: "Toca la pluma para escribir sobre tu partitura con rechazo automático de palma, colocar sellos de digitación o borrar trazos.",
+        tourPdfEditTitle: "Editor de páginas PDF (✂)",
+        tourPdfEditDesc: "Reordena, rota, elimina, inserta hojas pautadas o extrae piezas sueltas de un libro PDF sin salir de tu atril.",
+        tourSharePdfTitle: "Compartir y exportar PDF",
+        tourSharePdfDesc: "Exporta o comparte tu partitura limpia o con tus anotaciones estampadas, o envíala directamente a otro @usuario de Cadenza.",
+        tourBookmarksTitle: "Marcadores estrella ★",
+        tourBookmarksDesc: "Marca páginas clave con una estrella para volver rápido a los pasajes que más estás trabajando.",
+        tourUtilsTitle: "Audio, metrónomo y afinador",
+        tourUtilsDesc: "Escucha audio de referencia o YouTube, practica con el metrónomo y afina tu instrumento sin salir de la partitura.",
+        tourConcertDesc: "Cambia a Modo Concierto cuando quieras lectura 100% limpia y sin distracciones, lista para usar con pedal.",
+        tourBatchTitle: "Seleccionar y editar en lote",
+        tourBatchDesc: "Activa Seleccionar para rotar, duplicar o borrar varias páginas a la vez, o extraer una pieza aparte en un nuevo PDF. También puedes arrastrar páginas para reordenarlas.",
+        tourAddSheetTitle: "Insertar hojas o sumar otro PDF",
+        tourAddSheetDesc: "Agrega hojas en blanco, pautadas o escaneadas desde (+ Hoja), o une otro archivo completo con (+ PDF).",
+        tourMorePdfDesc: "En Más (⋯) puedes recortar márgenes, dividir páginas dobles (2-up), invertir el orden o revertir los cambios al estado original.",
+        tourSaveCopyTitle: "Guardar cambios o copia",
+        tourSaveCopyDesc: "Guarda sobre tu partitura actual, crea una copia aparte o exporta el PDF final desde este botón.",
+        tourShareAnnTitle: "Incluir tus anotaciones",
+        tourShareAnnDesc: "Elige si quieres enviar la partitura limpia o con tus trazos y digitaciones estampados directamente en el PDF.",
+        tourShareNativeTitle: "Compartir o guardar PDF",
+        tourShareNativeDesc: "Usa Compartir para enviarla por WhatsApp, correo o AirDrop, o Guardar PDF para descargar una copia a tu dispositivo.",
+        tourShareUserTitle: "Enviar a otro @usuario",
+        tourShareUserDesc: "Manda la partitura directamente a la biblioteca de otro músico en Cadenza usando su @usuario.",
+        tourShareLiveTitle: "Anotaciones en vivo",
+        tourShareLiveDesc: "Invita a tu maestro, alumno o ensamble a ver o escribir anotaciones sincronizadas en tiempo real sobre la misma partitura.",
+        // Workshop & misc tooltips
+        undoLastAction: "Deshacer última acción (Ctrl+Z)",
+        zoomPreviewTip: "Vista previa ampliada",
+        rotate90Tip: "Rotar 90°",
+        duplicatePageTip: "Duplicar página",
+        deletePageTip: "Eliminar página",
+        processingDots: "Procesando…",
+        savingDots: "Guardando…",
+        createDocumentBtn: "Crear documento",
+        openScannerBtn: "Abrir escáner",
+        switchToLightTip: "Cambiar a modo claro",
+        switchToDarkTip: "Cambiar a modo oscuro",
+        // Version label V246
+        v246Summary: "PWA V246 · Asistente",
+        v246Tag: "Versión activa: V246 (Bilingüe ES/EN completo, SebastIAn y afinación histórica)",
+        v246Banner: "Versión activa: V246 (Bilingüe ES/EN, SebastIAn bilingüe y afinación histórica)"
       }
     },
 
@@ -1657,6 +1907,256 @@
         viewMeasureBeta: "View measure · Beta (3/day)",
         quickPreview: "Quick preview",
         backToPrograms: "Back to programs"
+      },
+      auditV246: {
+        // Cloud / Settings status badges & hints
+        connectedSupabase: "Connected · Supabase",
+        localOnly: "Local only",
+        connectedOpenai: "Connected · OpenAI",
+        connectedGemini: "Connected · Gemini",
+        connectedCloud: "Connected · Cadenza Cloud",
+        offlineLocal: "Offline · Local",
+        noNetwork: "Offline",
+        aiCloud: "AI · Cloud",
+        pending: "Pending",
+        localMode: "Local mode",
+        availableOffline: "Available offline",
+        smartLocalActive: "Smart local mode active on your stand",
+        accountRequiredAi: "Account required for AI",
+        signInForCloudAi: "Sign in to enable cloud AI and neural voice",
+        cloudActive: "Cadenza Cloud active",
+        pendingSupabaseKey: "Pending API key in Supabase",
+        addOpenaiSecret: "Add OPENAI_API_KEY in Supabase Secrets",
+        readyToAsk: "Ready to assist",
+        pedalActivePageTurn: "Active · Page turning",
+        disabled: "Disabled",
+        active: "Active",
+        paused: "Paused",
+        automatic: "Automatic",
+        signInOrCreateAccount: "Sign in / Create account",
+        // SebastIAn teacher style hints
+        styleHintConservatory: "Full conservatory rigor, harmonic analysis, detailed technique, and historical references.",
+        styleHintPedagogical: "Warm and encouraging tone, step-by-step explanations ideal for guided practice.",
+        styleHintConcise: "Ultra-short 2–3 line answers designed to read quickly at the music stand.",
+        // Library & Score cards / Submenus
+        composerUnclassified: "Composer to be set",
+        composerUndefined: "Composer to be set",
+        staffTemplate: "Staff template",
+        blankSheet: "Blank sheet",
+        noAnnotationsInPiece: "No annotations on this piece",
+        includeAnnotations: "Include annotations",
+        programShort: "Program",
+        editPdfShort: "Edit PDF",
+        shareShort: "Share",
+        preparingPdfAnn: "Preparing PDF with annotations...",
+        preparingPdf: "Preparing PDF...",
+        couldNotGeneratePdf: "Could not generate the PDF.",
+        noImportedPdfsManage: "No imported PDFs to manage.",
+        yourStandReady: "Your music stand is ready",
+        noFavoritesYet: "No favorites yet",
+        noRecentPieces: "No recent pieces",
+        emptySearchHint: "Try another title, composer, or clear the search to see your full repertoire.",
+        emptyFavHint: "Tap the heart on any score to keep it right at hand here.",
+        emptyRecentHint: "Scores you open for practice will automatically appear here.",
+        // Folder import modal
+        reviewFolderSummary: "Review the summary before importing into your library.",
+        readingFolderPdfs: "Reading PDF files in this folder...",
+        scanningDots: "Scanning...",
+        preparingScoresList: "Preparing score list...",
+        readingDots: "Reading...",
+        validatingFile: "Validating file...",
+        noChangesLibrary: "No changes to your library.",
+        emptyFileZero: "Empty file (0 bytes)",
+        notValidPdf: "Not a valid PDF file",
+        passwordProtected: "Password-protected",
+        corruptPdf: "Corrupted or unreadable PDF",
+        // Tuner & Instruments
+        chromatic: "Chromatic",
+        guitar: "Guitar",
+        violin: "Violin",
+        viola: "Viola",
+        cello: "Cello",
+        bass: "Bass",
+        activatingMic: "Activating microphone…",
+        noMicUseFork: "No microphone · Use tuning fork",
+        allowMicOrFork: "Allow microphone or use tuning fork",
+        micUnavailableFork: "Microphone unavailable · Use tuning fork",
+        notationLatinTip: "Latin notation (Do Re Mi) — tap to switch to C D E",
+        notationAngloTip: "English notation (C D E) — tap to switch to Do Re Mi",
+        // Stamps & Study modes
+        stampRecent: "Recent",
+        stampAccidentals: "Accidentals & Octaves",
+        stampDynamics: "Dynamics",
+        stampAgogic: "Agogics & Tempo",
+        stampNavigation: "Navigation & Rehearsal",
+        stampArticulation: "Articulation",
+        stampExpression: "Expression",
+        stampStrings: "Strings",
+        stampPiano: "Piano",
+        stampWinds: "Winds & Voice",
+        newCustomStamp: "New custom stamp",
+        newCustomStampMsg: "Enter a brief symbol or marking (e.g., V.S., breathe, sul tasto):",
+        addStamp: "Add stamp",
+        dragToReorder: "Drag to reorder",
+        removeCustomStamp: "Remove custom stamp",
+        concertTapCenter: "Concert Mode • Tap center to hide controls",
+        stylusAndFingerActive: "Stylus and finger active for writing",
+        editTextManually: "Edit text manually",
+        undoConvertKeepInk: "Undo conversion and keep original ink",
+        deleteText: "Delete text",
+        changePageView: "Change page view",
+        // Audio / Metronome / Follow / Programs
+        stopActiveListen: "Stop Active Listening",
+        startActiveListen: "Enable Active Listening",
+        followingScore: "Following",
+        waitingFirstNote: "Waiting for 1st note...",
+        listeningEntry: "Listening for entry...",
+        stopFollowing: "Stop Following",
+        openFullView: "Open Full View",
+        switchSimpleView: "Switch to Simple View",
+        playBtn: "▶ Play",
+        stopBtn: "Stop",
+        noMatchesLibrary: "No matches in your library",
+        noPrograms: "No programs",
+        openScore: "Open score",
+        pieceOptions: "Piece options",
+        pinProgram: "Pin program",
+        unpinProgram: "Unpin program",
+        quickNote: "Quick note",
+        renderingFirstPage: "Rendering first page...",
+        savePassageHint: "Save a difficult passage to practice its BPM progression.",
+        deletePassage: "Delete passage",
+        removeFromProgram: "Remove from program",
+        renameProgram: "Rename program",
+        renameProgramMsg: "Enter the new name for this program:",
+        programNamePh: "Program name",
+        // Pedal & Backups & PWA
+        stepPedalHint: "Press your pedal here to verify that Cadenza receives the signal.",
+        backupExportedOk: "✓ Backup exported successfully.",
+        backupExportErr: "Error generating the backup file.",
+        backupInvalidFile: "This file is not a valid Cadenza backup.",
+        backupReadErr: "Error reading the backup file.",
+        pwaInstallSub: "Open it full-screen like a native app, even offline.",
+        // Auth & Live rooms
+        createCadenzaAccount: "Create Cadenza account",
+        yourHandle: "Your @handle",
+        signInTitle: "Sign in",
+        signupSub: "Choose your @handle to share scores and annotate live.",
+        usernameSub: "This is how other musicians can find you on Cadenza.",
+        signinSub: "Sign in to send scores and use Live Annotations.",
+        createAccountBtn: "Create account",
+        saveHandleBtn: "Save @handle",
+        sendingDots: "Sending...",
+        emailSentCheck: "Email sent ✓",
+        sendError: "Error sending",
+        changePassword: "Change password",
+        yourColor: "Your color",
+        followingCheck: "✓ Following",
+        followPage: "Follow page",
+        openNow: "Open now",
+        aMusician: "A musician",
+        // SebastIAn Chat UI (Welcome, Tabs, Popovers, Tools)
+        whatStudyToday: "What shall we practice today?",
+        conservatoryAssistant: "Your conservatory musical assistant.",
+        harmonyVoiceLeading: "Harmony & voice leading",
+        studyPrinciples: "Practice principles",
+        howToUseApp: "How to use the App",
+        harmonyAndTheory: "Harmony & Theory",
+        techniqueAndStudy: "Technique & Practice",
+        pieceTag: "Piece",
+        sourcesTag: "Sources",
+        viewMeasureShort: "View measure · Beta",
+        studyCoachTitle: "Practice Coach",
+        studyCoachSub: "Routines, goals, and tracking with your Cadenza repertoire.",
+        studyCoachLabel: "Routines, goals, and practice tracking",
+        weeklyPlan: "Weekly plan",
+        todayRoutine: "Today's routine",
+        evaluateSession: "Evaluate session",
+        toggleTracker: "Show / hide Tracker",
+        notebookProTitle: "Notebook Pro · PDF Sources",
+        notebookProLabel: "Notebook Pro · Your PDF books & notes",
+        uploadPdfBook: "＋ Upload PDF book",
+        uploadTreatisePdf: "Upload PDF book or treatise",
+        summaryShort: "Summary",
+        keyConcepts: "Key concepts",
+        keyTheoryConcepts: "Key theoretical concepts",
+        reviewQuestions: "Review questions",
+        searchMyLibrary: "Search my library",
+        voiceCommandsCadenza: "Cadenza voice commands",
+        noSavedSources: "No saved PDF sources",
+        selectSourcePh: "Select source...",
+        deleteSource: "Delete source",
+        preparingVoice: "Preparing voice…",
+        preparingVoiceTip: "Preparing neural voice… (tap to cancel)",
+        cancelVoiceLoad: "Cancel voice loading",
+        resumeVoice: "Resume voice",
+        listeningDots: "Listening...",
+        stopResponse: "Stop response",
+        copyResponse: "Copy response",
+        historyLabel: "History",
+        deleteConversation: "Delete conversation",
+        deleteNote: "Delete note",
+        generalConversation: "General conversation",
+        pieceQuery: "Piece inquiry",
+        pdfSourcesStudy: "PDF Sources Study",
+        tellSessionPlaceholder: "Tell me how your session went or what goal you're working toward...",
+        muteNeuralVoice: "Mute SebastIAn's neural voice",
+        enableNeuralVoice: "Enable SebastIAn's neural voice",
+        analyzeMeasureVision: "Analyze this passage (Visual View · Beta)",
+        // Visual Tours (ALL 4 tours: Main, Study, PDF Workshop, Share)
+        tourGotIt: "Got it ✓",
+        tourWelcomeTitle: "Welcome to Cadenza",
+        tourWelcomeDesc: "Your editorial digital music stand to practice, annotate, and perform in concert from desktop, tablet, or phone.",
+        tourImportTitle: "Import your scores",
+        tourImportDescEmpty: "Your library is ready to debut: tap (+) to import your first PDFs, entire folders, or create staff paper. From each piece's menu you can edit pages or share it.",
+        tourImportDescFull: "Tap (+) to add new PDFs, import entire folders, or create staff paper. From each piece's menu you can also edit the PDF or share it.",
+        tourModesTitle: "Switch between Library & Stand",
+        tourModesDescActive: "Use this bar to jump instantly between your Library and your open score on the Music Stand.",
+        tourModesDescEmpty: "Once you open your first score, use this bar to jump instantly between your Library and the Music Stand.",
+        tourAppearanceTitle: "Appearance, PDF paper & profile",
+        tourAppearanceDesc: "Switch instantly between light and dark mode, or open Settings to choose from 4 palettes, PDF paper tone, and your musical profile.",
+        tourSebDesc: "Ask about harmony, fingering, and form, build practice routines, and enable neural voice readout whenever you need.",
+        tourPenDesc: "Tap the pen to write directly on your score with automatic palm rejection, place fingering stamps, or erase strokes.",
+        tourPdfEditTitle: "PDF Page Editor (✂)",
+        tourPdfEditDesc: "Reorder, rotate, delete, insert staff pages, or extract individual pieces from a PDF book without leaving your stand.",
+        tourSharePdfTitle: "Share & export PDF",
+        tourSharePdfDesc: "Export or share your clean score or with your annotations stamped in, or send it directly to another Cadenza @user.",
+        tourBookmarksTitle: "Star bookmarks ★",
+        tourBookmarksDesc: "Star key pages to jump right back to the passages you're working on most.",
+        tourUtilsTitle: "Audio, metronome & tuner",
+        tourUtilsDesc: "Listen to reference audio or YouTube, practice with the metronome, and tune your instrument without leaving the score.",
+        tourConcertDesc: "Switch to Concert Mode whenever you want 100% clean, distraction-free reading, ready for page-turn pedals.",
+        tourBatchTitle: "Batch select & edit",
+        tourBatchDesc: "Enable Select to rotate, duplicate, or delete multiple pages at once, or extract a piece into a new PDF. You can also drag pages to reorder them.",
+        tourAddSheetTitle: "Insert pages or merge another PDF",
+        tourAddSheetDesc: "Add blank, staff, or scanned pages from (+ Page), or merge another full file with (+ PDF).",
+        tourMorePdfDesc: "Under More (⋯) you can crop margins, split double pages (2-up), reverse page order, or revert changes to the original.",
+        tourSaveCopyTitle: "Save changes or a copy",
+        tourSaveCopyDesc: "Save over your current score, create a separate copy, or export the final PDF from this button.",
+        tourShareAnnTitle: "Include your annotations",
+        tourShareAnnDesc: "Choose whether to send a clean score or include your markings and fingerings stamped directly into the PDF.",
+        tourShareNativeTitle: "Share or save PDF",
+        tourShareNativeDesc: "Use Share to send via WhatsApp, email, or AirDrop, or Save PDF to download a copy to your device.",
+        tourShareUserTitle: "Send to another @user",
+        tourShareUserDesc: "Send the score directly to another musician's Cadenza library using their @handle.",
+        tourShareLiveTitle: "Live Annotations",
+        tourShareLiveDesc: "Invite your teacher, student, or ensemble to view or write real-time synced annotations on the same score.",
+        // Workshop & misc tooltips
+        undoLastAction: "Undo last action (Ctrl+Z)",
+        zoomPreviewTip: "Enlarged preview",
+        rotate90Tip: "Rotate 90°",
+        duplicatePageTip: "Duplicate page",
+        deletePageTip: "Delete page",
+        processingDots: "Processing…",
+        savingDots: "Saving…",
+        createDocumentBtn: "Create document",
+        openScannerBtn: "Open scanner",
+        switchToLightTip: "Switch to light mode",
+        switchToDarkTip: "Switch to dark mode",
+        // Version label V246
+        v246Summary: "PWA V246 · Assistant",
+        v246Tag: "Active version: V246 (Full ES/EN bilingual, SebastIAn & historical pitch)",
+        v246Banner: "Active version: V246 (Bilingual ES/EN, bilingual SebastIAn & historical pitch)"
       }
     }
   };
@@ -1716,6 +2216,35 @@
 
   let currentLang = detectInitialLang();
   const textNodeKeyMap = new WeakMap();
+  const dynamicOriginalEsMap = new WeakMap();
+  const EN_INSTRUMENT_MAP = {
+    "Cromático": "Chromatic",
+    "Guitarra": "Guitar",
+    "Guitarra clásica": "Classical guitar",
+    "Violín": "Violin",
+    "Viola": "Viola",
+    "Chelo": "Cello",
+    "Violonchelo": "Cello",
+    "Bajo": "Bass",
+    "Contrabajo": "Double bass",
+    "Piano": "Piano",
+    "Flauta": "Flute",
+    "Clarinete": "Clarinet",
+    "Oboe": "Oboe",
+    "Fagot": "Bassoon",
+    "Trompeta": "Trumpet",
+    "Trompa / Corno": "French horn",
+    "Trombón": "Trombone",
+    "Arpa": "Harp",
+    "Canto / Voz": "Voice / Singing",
+    "Dirección": "Conducting"
+  };
+  const EN_STYLE_MAP = {
+    "Conservatorio": "Conservatory",
+    "Pedagógico": "Pedagogical",
+    "Conciso": "Concise"
+  };
+  const EN_ORDINAL_MAP = { "1": "1st", "2": "2nd", "3": "3rd", "4": "4th", "5": "5th", "6": "6th" };
 
   function interpolate(str, vars) {
     if (!vars || typeof vars !== "object") return str;
@@ -1727,20 +2256,80 @@
   const EN_DYNAMIC_PATTERNS = [
     [/^Pág\.\s*(\d+)\s*\/\s*(\d+)$/, "Page $1 / $2"],
     [/^Página\s+(\d+)\s*\/\s*(\d+)$/, "Page $1 / $2"],
-    [/^Pág\.\s*(\d+)$/, "Page $1"],
-    [/^Paso\s+(\d+)\s+de\s+(\d+)$/, "Step $1 of $2"],
+    [/^Pág\.?\s*(\d+)$/, "Page $1"],
+    [/^Pág\.\s*(\d+)\/(\d+)(.*)$/, function (_, p, tot, rest) { return "Page " + p + "/" + tot + rest.replace(/\bpas\./g, "pass."); }],
+    [/^(Modo Estudio|Editor PDF|Compartir)\s*·\s*Paso\s+(\d+)\s+de\s+(\d+)$/i, function (_, prefix, cur, tot) {
+      const pLow = prefix.toLowerCase();
+      const enPrefix = pLow === "modo estudio" ? "Study Mode" : (pLow === "editor pdf" ? "PDF Editor" : "Share");
+      return enPrefix + " · Step " + cur + " of " + tot;
+    }],
+    [/^Paso\s+(\d+)\s+de\s+(\d+)$/i, "Step $1 of $2"],
+    [/^Ir al paso\s+(\d+):\s*(.+)$/, function (_, n, title) { return "Go to step " + n + ": " + translateDynamicText(title); }],
+    // Storage & Quota summaries
+    [/^(.+?)\s+en\s+(\d+)\s+PDFs?\s*·\s*(.+?)\s+libres\s*\((\d+)%\s*usado\)$/, function (_, used, cnt, free, pct) {
+      return used + " in " + cnt + (cnt === "1" ? " PDF" : " PDFs") + " · " + free + " free (" + pct + "% used)";
+    }],
+    [/^(.+?)\s+en\s+(\d+)\s+PDFs?$/, function (_, used, cnt) {
+      return used + " in " + cnt + (cnt === "1" ? " PDF" : " PDFs");
+    }],
+    [/^(\d+)\/(\d+)\s+consultas\s*·\s*(\d+)\/(\d+)\s+compases\s+hoy$/, "$1/$2 queries · $3/$4 measures today"],
+    [/^(\d+)\/(\d+)\s+consultas\s+hoy$/, "$1/$2 queries today"],
+    // Tuner dynamic status & strings
+    [/^Escuchando\s*·\s*La\s+(\d+)\s*Hz$/, "Listening · A $1 Hz"],
+    [/^La\s*=\s*(\d+(?:\.\d+)?)\s*Hz$/, "A = $1 Hz"],
+    [/^([1-6])ª$/, function (_, n) { return EN_ORDINAL_MAP[n] || (n + "th"); }],
+    [/^Modo:\s*(.+?)\s*\(toca para cambiar\)$/, function (_, inst) { return "Mode: " + (EN_INSTRUMENT_MAP[inst] || inst) + " (tap to switch)"; }],
+    [/^Escuchar cuerda\s+([1-6])ª\s*\(([^)]+)\)$/, function (_, n, note) { return "Play " + (EN_ORDINAL_MAP[n] || n) + " string (" + note + ")"; }],
+    [/^Transposición:\s*(.+?)\s*\(toca para cambiar\s+(.+)\)$/, "Transposition: $1 (tap to switch $2)"],
+    // Folder import modal
+    [/^(\d+)\s+partituras?$/, function (_, n) { return n + (n === "1" ? " score" : " scores"); }],
+    [/^(\d+)\s+subcarpetas?$/, function (_, n) { return n + (n === "1" ? " subfolder" : " subfolders"); }],
+    [/^(\d+)\s+ya en biblioteca$/, "$1 already in library"],
+    [/^Agrupar en el Programa "(.+)"$/, 'Group into Program "$1"'],
+    [/^Importar\s+(\d+)\s+PDFs?$/, function (_, n) { return "Import " + n + (n === "1" ? " PDF" : " PDFs"); }],
+    [/^Mostrando los primeros\s+(\d+)\s+PDFs encontrados en esta carpeta\.$/, "Showing the first $1 PDFs found in this folder."],
+    // SebastIAn chat headers, banners & tools
+    [/^Teoría, historia, técnica y guía de Cadenza(?:\s*·\s*(.+))?$/, function (_, inst) {
+      if (!inst) return "Theory, history, technique & Cadenza guide";
+      return "Theory, history, technique & Cadenza guide · " + (EN_INSTRUMENT_MAP[inst] || inst);
+    }],
+    [/^Adaptado a\s*$/, "Tailored to "],
+    [/^Estilo:\s*(.+?)\s*\(cambiar\)$/, function (_, st) { return "Style: " + (EN_STYLE_MAP[st] || st) + " (switch)"; }],
+    [/^Todas mis fuentes\s*\((\d+)(?:\s*PDFs)?\)$/, function (_, n) { return "All my sources (" + n + ")"; }],
+    [/^Analizando "(.+)"\.\.\.$/, 'Analyzing "$1"...'],
+    [/^Guarda hasta\s+(\d+)\s+tratados o apuntes PDF en tu cuenta y consúltalos sincronizados en todos tus dispositivos\.$/, "Save up to $1 PDF treatises or notes to your account and consult them synced across all your devices."],
+    [/^Obra:\s*(.+)$/, "Piece: $1"],
+    [/^(.+?)\s+—\s+(.+?)\s*·\s*Pág\.\s*(\d+)$/, "$1 — $2 · Page $3"],
+    [/^(.+?)\s*·\s*Pág\.\s*(\d+)$/, "$1 · Page $2"],
+    // Counts, dates, programs, study footer
     [/^(\d+)\s+obras?$/, function (_, n) { return n + (n === "1" ? " piece" : " pieces"); }],
     [/^(\d+)\s+págs?\.?$/, function (_, n) { return n + (n === "1" ? " p." : " pp."); }],
     [/^(\d+)\s+seleccionadas?$/, "$1 selected"],
+    [/^Obras\s*\((\d+)\)\s*·\s*(\d+)\s*págs\.\s*en total$/, "Pieces ($1) · $2 pp. total"],
+    [/^Programa:\s*(.+)$/, "Program: $1"],
+    [/^Nota:\s*(.+)$/, "Note: $1"],
+    [/^Compositor:\s*(.+)$/, "Composer: $1"],
+    [/^Dotación:\s*(.+)$/, "Instrumentation: $1"],
+    [/^Modo Estudio\s*•\s*Pluma Activa$/, "Study Mode • Pen Active"],
+    [/^Modo Estudio\s*•\s*Lápiz Activo$/, "Study Mode • Pencil Active"],
+    [/^Modo Estudio\s*•\s*Marcador Activo$/, "Study Mode • Highlighter Active"],
+    [/^Modo Estudio\s*•\s*Borrador Activo$/, "Study Mode • Eraser Active"],
+    [/^Modo Estudio\s*•\s*Texto(?: \/ Tinta)? Activo$/, "Study Mode • Text Active"],
+    [/^Modo Estudio\s*•\s*Sello activo:\s*(.+)$/, "Study Mode • Active stamp: $1"],
+    [/^Modo Estudio\s*•\s*Texto convertido:\s*"(.+)"$/, 'Study Mode • Converted text: "$1"'],
+    [/^Última vez:\s*(.+)$/, "Last opened: $1"],
     [/^Hoy:\s*(\d+)\s*\/\s*(\d+)\s*min$/, "Today: $1 / $2 min"],
     [/^Racha:\s*(\d+)\s*días?$/, function (_, n) { return "Streak: " + n + (n === "1" ? " day" : " days"); }],
     [/^Semana:\s*(\d+)\s*min$/, "Week: $1 min"],
-    [/^(\d+)\s*min\/día$/, "$1 min/day"],
+    [/^(\d+)\s*min\/día(.*)$/, "$1 min/day$2"],
     [/^Notas de esta página\s*\((\d+)\)$/, "Notes on this page ($1)"],
     [/^Insertar\s*\((\d+)\)$/, "Insert ($1)"],
     [/^Todo\s*\((\d+)\)$/, "All ($1)"],
+    [/^Ninguno\s*\((\d+)\)$/, "None ($1)"],
     [/^(\d+)\s+comp\.$/, function (_, n) { return n + (n === "1" ? " bar" : " bars"); }],
     [/^Progresivo\s*·\s*(\d+)\s*→\s*(\d+)\s*BPM$/, "Progressive · $1 → $2 BPM"],
+    [/^Pre-cuenta\s*·\s*Compás\s+(\d+)$/, "Count-in · Measure $1"],
+    [/^Compás Mudo\s*·\s*(\d+)\s*suena\s*\/\s*(\d+)\s*calla$/, "Silent Bar · $1 play / $2 mute"],
     [/^Llevas\s+(\d+)\s+min de estudio\s*·\s*¿Pausa activa de\s+(\d+)\s+min\?$/, "You've practiced $1 min · Take a $2-min active break?"],
     [/^Duplicar página\s+(\d+)$/, "Duplicate page $1"],
     [/^Eliminar página\s+(\d+)$/, "Delete page $1"],
@@ -1748,7 +2337,26 @@
     [/^Ver página\s+(\d+)\s+en grande$/, "View page $1 full-size"],
     [/^Ir a página\s+(\d+)$/, "Go to page $1"],
     [/^Compás\s+(\d+)$/, "Measure $1"],
-    [/^Pág\.\s*(\d+)\s*·\s*♩=(\d+)$/, "Page $1 · ♩=$2"]
+    [/^Pág\.\s*(\d+)\s*·\s*♩=(\d+)$/, "Page $1 · ♩=$2"],
+    [/^Hoja en blanco — Pág\.\s*(\d+)$/, "Blank sheet — Page $1"],
+    [/^Extracto\s*\((\d+)\s+págs?\.?\)$/, function (_, n) { return "Excerpt (" + n + (n === "1" ? " p.)" : " pp.)"); }],
+    [/^Archivo PDF de tu dispositivo\s*\((.+)\)$/, "PDF file from your device ($1)"],
+    [/^Sin resultados para "(.+)"$/, 'No results for "$1"'],
+    [/^¿Eliminar "(.+)" de tu biblioteca\?$/, 'Remove "$1" from your library?'],
+    [/^"(.+)" eliminada de tu biblioteca$/, '"$1" removed from your library'],
+    [/^Esperando a\s+(.+)…$/, "Waiting for $1…"],
+    [/^En vivo\s*·\s*(\d+)\s*músicos?$/, function (_, n) { return "Live · " + n + (n === "1" ? " musician" : " musicians"); }],
+    [/^Solo las de\s+(.+)$/, "Only $1's"],
+    [/^(.+)\s+te envió «(.+)»$/, '$1 sent you "$2"'],
+    [/^(.+)\s+te invita a Anotaciones en vivo$/, "$1 invites you to Live Annotations"],
+    [/^Recibido de\s+(.+)$/, "Received from $1"],
+    [/^Sesión en vivo con\s+(.+)$/, "Live session with $1"],
+    [/^✓\s+(.+)\s+→\s+Avanzar página$/, "✓ $1 → Next page"],
+    [/^✓\s+(.+)\s+→\s+Retroceder página$/, "✓ $1 → Previous page"],
+    [/^Señal detectada:\s*(.+)\s+\(sin asignar — usa los botones de abajo\)$/, "Signal detected: $1 (unassigned — use the buttons below)"],
+    [/^✓ Respaldo "(.+)" restaurado con éxito\.$/, '✓ Backup "$1" restored successfully.'],
+    [/^Inicio A:\s*(.+?)\s*\(marca B para repetir\)$/, "Start A: $1 (set B to loop)"],
+    [/^y\s+(\d+)\s+avisos más\.\.\.$/, "and $1 more warnings..."]
   ];
 
   function translateDynamicText(raw) {
@@ -1853,18 +2461,40 @@
   }
 
   function applyAttr(el, attrName, dataAttr) {
+    const raw = el.getAttribute(attrName);
+    const origAttr = dataAttr + "-orig";
     let key = el.getAttribute(dataAttr);
-    if (!key) {
-      const raw = el.getAttribute(attrName);
-      if (!raw) return;
-      const norm = raw.replace(/\s+/g, " ").trim();
-      key = ES_TEXT_TO_KEY[norm];
-      if (!key) return;
-      el.setAttribute(dataAttr, key);
+    if (key) {
+      // If JS overwrote the attribute with a brand-new Spanish string, re-bind
+      const currentExpectedEs = FLAT.es[key];
+      const currentExpectedEn = FLAT.en && FLAT.en[key];
+      const normRaw = raw ? raw.replace(/\s+/g, " ").trim() : "";
+      if (normRaw && normRaw !== currentExpectedEs && normRaw !== currentExpectedEn && ES_TEXT_TO_KEY[normRaw]) {
+        key = ES_TEXT_TO_KEY[normRaw];
+        el.setAttribute(dataAttr, key);
+      }
+      const translated = t(key);
+      if (raw !== translated) el.setAttribute(attrName, translated);
+      return;
     }
-    const translated = t(key);
-    if (el.getAttribute(attrName) !== translated) {
-      el.setAttribute(attrName, translated);
+    if (!raw) return;
+    const norm = raw.replace(/\s+/g, " ").trim();
+    key = ES_TEXT_TO_KEY[norm];
+    if (key) {
+      el.setAttribute(dataAttr, key);
+      const translated = t(key);
+      if (raw !== translated) el.setAttribute(attrName, translated);
+      return;
+    }
+    if (currentLang === DEFAULT_LANG) {
+      const orig = el.getAttribute(origAttr);
+      if (orig && raw !== orig) el.setAttribute(attrName, orig);
+    } else {
+      const dyn = translateDynamicText(norm);
+      if (dyn !== norm) {
+        if (!el.hasAttribute(origAttr)) el.setAttribute(origAttr, norm);
+        if (raw !== dyn) el.setAttribute(attrName, dyn);
+      }
     }
   }
 
@@ -1926,18 +2556,48 @@
 
         let key = textNodeKeyMap.get(node);
         let translated = null;
+        const norm = node.nodeValue.replace(/\s+/g, " ").trim();
         if (key) {
-          translated = t(key);
-        } else {
-          const norm = node.nodeValue.replace(/\s+/g, " ").trim();
-          if (norm.length < 2) continue;
-          key = ES_TEXT_TO_KEY[norm];
-          if (key) {
-            textNodeKeyMap.set(node, key);
+          // If app JS overwrote this text node with a different Spanish string, re-resolve it
+          const expEs = FLAT.es[key];
+          const expEn = FLAT.en && FLAT.en[key];
+          if (norm && norm !== expEs && norm !== expEn) {
+            const newKey = ES_TEXT_TO_KEY[norm];
+            if (newKey) {
+              key = newKey;
+              textNodeKeyMap.set(node, key);
+              translated = t(key);
+            } else if (currentLang !== DEFAULT_LANG) {
+              const dyn = translateDynamicText(norm);
+              if (dyn !== norm) {
+                textNodeKeyMap.delete(node);
+                dynamicOriginalEsMap.set(node, norm);
+                translated = dyn;
+              } else {
+                textNodeKeyMap.delete(node);
+              }
+            } else {
+              textNodeKeyMap.delete(node);
+            }
+          } else {
             translated = t(key);
-          } else if (currentLang !== DEFAULT_LANG) {
-            const dyn = translateDynamicText(norm);
-            if (dyn !== norm) translated = dyn;
+          }
+        } else {
+          if (norm.length < 2) continue;
+          if (currentLang === DEFAULT_LANG && dynamicOriginalEsMap.has(node)) {
+            translated = dynamicOriginalEsMap.get(node);
+          } else {
+            key = ES_TEXT_TO_KEY[norm];
+            if (key) {
+              textNodeKeyMap.set(node, key);
+              translated = t(key);
+            } else if (currentLang !== DEFAULT_LANG) {
+              const dyn = translateDynamicText(norm);
+              if (dyn !== norm) {
+                if (!dynamicOriginalEsMap.has(node)) dynamicOriginalEsMap.set(node, norm);
+                translated = dyn;
+              }
+            }
           }
         }
         if (translated === null) continue;

@@ -1,7 +1,7 @@
-// Cadenza Service Worker V245 — Auditoría profunda i18n ES/EN + observador reactivo characterData
-const CACHE_NAME = "cadenza-runtime-v245";
+// Cadenza Service Worker V246 — Cobertura total i18n ES/EN (tours, submenús, afinador, SebastIAn bilingüe)
+const CACHE_NAME = "cadenza-runtime-v246";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
-const CORE_SHELL = ["./index.html", "./i18n.js?v=245", "./styles.css?v=245", "./manifest.json?v=245", "./icons/icon-192.png?v=245"];
+const CORE_SHELL = ["./index.html", "./i18n.js?v=246", "./styles.css?v=246", "./manifest.json?v=246", "./icons/icon-192.png?v=246"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

@@ -10647,6 +10647,9 @@ function renderBachThreadOrWelcome(key, welcomeHtml) {
     emptyWrap.className = "bach-empty-state";
     emptyWrap.innerHTML = welcomeHtml;
     box.appendChild(emptyWrap);
+    if (typeof window.applyCadenzaI18n === "function") {
+      try { window.applyCadenzaI18n(emptyWrap); } catch (_) {}
+    }
     return;
   }
   for (const item of thread) {
@@ -10701,13 +10704,23 @@ function openBachGptGeneralMode(forceReset = false) {
   document.getElementById("bachCurrentWorkLabel").textContent = `Teoría, historia, técnica y guía de Cadenza${instNote}`;
   updateBachInputPlaceholder();
 
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
   const quick = document.getElementById("bachQuickPrompts");
   if (quick) {
+    const pHow = isEn
+      ? "Briefly explain how to get the most out of Cadenza (Library, Study Mode, Concert Mode, and shortcuts)."
+      : "Explícame brevemente cómo sacar el máximo provecho a Cadenza (Biblioteca, Estudio, Concierto y atajos).";
+    const pHarm = isEn
+      ? "Give me a practical guide to harmonic analysis and voice leading that I can apply to my repertoire."
+      : "Dame una guía práctica de análisis armónico y conducción de voces aplicable a mi repertorio.";
+    const pTech = isEn
+      ? "Suggest 3 core principles of mindful practice to improve technique and musicality."
+      : "Sugiere 3 principios fundamentales de estudio consciente para mejorar técnica y musicalidad.";
     quick.innerHTML = `
-      <button type="button" class="bach-chip" onclick="startCadenzaOnboardingTour(true)">✦ Guía visual de Cadenza</button>
-      <button type="button" class="bach-chip" onclick="sendPromptToBach('Explícame brevemente cómo sacar el máximo provecho a Cadenza (Biblioteca, Estudio, Concierto y atajos).')">Cómo usar la App</button>
-      <button type="button" class="bach-chip" onclick="sendPromptToBach('Dame una guía práctica de análisis armónico y conducción de voces aplicable a mi repertorio.')">Armonía y Teoría</button>
-      <button type="button" class="bach-chip" onclick="sendPromptToBach('Sugiere 3 principios fundamentales de estudio consciente para mejorar técnica y musicalidad.')">Técnica y Estudio</button>
+      <button type="button" class="bach-chip" onclick="startCadenzaOnboardingTour(true)">${isEn ? "✦ Cadenza visual guide" : "✦ Guía visual de Cadenza"}</button>
+      <button type="button" class="bach-chip" onclick="sendPromptToBach('${pHow.replace(/'/g, "\\'")}')">${isEn ? "How to use the App" : "Cómo usar la App"}</button>
+      <button type="button" class="bach-chip" onclick="sendPromptToBach('${pHarm.replace(/'/g, "\\'")}')">${isEn ? "Harmony & Theory" : "Armonía y Teoría"}</button>
+      <button type="button" class="bach-chip" onclick="sendPromptToBach('${pTech.replace(/'/g, "\\'")}')">${isEn ? "Technique & Practice" : "Técnica y Estudio"}</button>
     `;
   }
 
@@ -10716,18 +10729,28 @@ function openBachGptGeneralMode(forceReset = false) {
     bachRenderedKey = "";
   }
 
-  const instGreeting = profile?.instrument
-    ? `Adaptado a <strong>${escapeBachHtml(profile.instrument)}</strong>.`
-    : "Tu asistente musical de conservatorio.";
+  const instDisplay = profile?.instrument
+    ? (isEn && typeof window.trCadenza === "function" ? window.trCadenza(profile.instrument) : profile.instrument)
+    : "";
+  const instGreeting = instDisplay
+    ? (isEn ? `Tailored to <strong>${escapeBachHtml(instDisplay)}</strong>.` : `Adaptado a <strong>${escapeBachHtml(instDisplay)}</strong>.`)
+    : (isEn ? "Your conservatory musical assistant." : "Tu asistente musical de conservatorio.");
+
+  const pHarmChip = isEn
+    ? "Give me a practical guide to harmonic analysis and voice leading that I can apply to my repertoire."
+    : "Dame una guía práctica de análisis armónico y conducción de voces aplicable a mi repertorio.";
+  const pStudyChip = isEn
+    ? "Suggest 3 concrete principles of mindful practice to improve technique and musicality."
+    : "Sugiere 3 principios concretos de estudio consciente para mejorar técnica y musicalidad.";
 
   renderBachThreadOrWelcome(
     "general",
-    `<div class="bach-empty-title">¿Qué estudiamos hoy?</div>
+    `<div class="bach-empty-title">${isEn ? "What shall we practice today?" : "¿Qué estudiamos hoy?"}</div>
      <div class="bach-empty-sub">${instGreeting}</div>
      <div class="bach-empty-chips">
-       <button type="button" class="bach-suggest-chip" onclick="startCadenzaOnboardingTour(true)">Guía visual de Cadenza</button>
-       <button type="button" class="bach-suggest-chip" onclick="sendPromptToBach('Dame una guía práctica de análisis armónico y conducción de voces aplicable a mi repertorio.')">Armonía y conducción de voces</button>
-       <button type="button" class="bach-suggest-chip" onclick="sendPromptToBach('Sugiere 3 principios concretos de estudio consciente para mejorar técnica y musicalidad.')">Principios de estudio</button>
+       <button type="button" class="bach-suggest-chip" onclick="startCadenzaOnboardingTour(true)">${isEn ? "Cadenza visual guide" : "Guía visual de Cadenza"}</button>
+       <button type="button" class="bach-suggest-chip" onclick="sendPromptToBach('${pHarmChip.replace(/'/g, "\\'")}')">${isEn ? "Harmony & voice leading" : "Armonía y conducción de voces"}</button>
+       <button type="button" class="bach-suggest-chip" onclick="sendPromptToBach('${pStudyChip.replace(/'/g, "\\'")}')">${isEn ? "Practice principles" : "Principios de estudio"}</button>
      </div>`
   );
 }
@@ -10807,16 +10830,32 @@ function runCadenzaAiQuickAction(actionKey) {
   const p = activeScore && activeScore.id === work.id ? Math.max(1, (pageNum || 1) - coverOffset) : 1;
   const bpmVal = typeof metroBpm === "number" ? metroBpm : 76;
 
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
   if (actionKey === "harmony") {
-    sendPromptToBach(`Analiza la armonía, estructura formal y dirección del fraseo de "${title}" (enfocándote en lo relevante para la página ${p}).`);
+    sendPromptToBach(
+      isEn
+        ? `Analyze the harmony, formal structure, and phrasing direction of "${title}" (focusing on what's most relevant to page ${p}).`
+        : `Analiza la armonía, estructura formal y dirección del fraseo de "${title}" (enfocándote en lo relevante para la página ${p}).`
+    );
   } else if (actionKey === "studyplan") {
-    sendPromptToBach(`Diseña un plan de ensayo práctico para hoy en "${title}" (Pág. ${p}), partiendo de mi tempo actual de ${bpmVal} BPM y mis pasajes guardados.`);
+    sendPromptToBach(
+      isEn
+        ? `Design a practical practice plan for today on "${title}" (Page ${p}), starting from my current tempo of ${bpmVal} BPM and my saved passages.`
+        : `Diseña un plan de ensayo práctico para hoy en "${title}" (Pág. ${p}), partiendo de mi tempo actual de ${bpmVal} BPM y mis pasajes guardados.`
+    );
   } else if (actionKey === "fingering") {
-    sendPromptToBach(`Dame recomendaciones de técnica, digitación y articulación adaptadas a mi instrumento para estudiar "${title}" (Pág. ${p}).`);
+    sendPromptToBach(
+      isEn
+        ? `Give me technique, fingering, and articulation recommendations tailored to my instrument for practicing "${title}" (Page ${p}).`
+        : `Dame recomendaciones de técnica, digitación y articulación adaptadas a mi instrumento para estudiar "${title}" (Pág. ${p}).`
+    );
   } else if (actionKey === "references") {
-    sendPromptToBach(`Explica el contexto histórico, criterios de interpretación estilística (HIP) y qué detalles escuchar en grabaciones de referencia de "${title}".`, {
-      includeRefLinks: true
-    });
+    sendPromptToBach(
+      isEn
+        ? `Explain the historical context, historically informed performance (HIP) criteria, and what details to listen for in reference recordings of "${title}".`
+        : `Explica el contexto histórico, criterios de interpretación estilística (HIP) y qué detalles escuchar en grabaciones de referencia de "${title}".`,
+      { includeRefLinks: true }
+    );
   }
 }
 
@@ -10844,14 +10883,27 @@ function openBachGptCoachMode() {
 }
 
 function runBachCoachAction(actionKey) {
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
   const mins = bachCoachConfig.dailyMinutes || 45;
-  const goal = bachCoachConfig.goalTitle || "mejorar mi repertorio actual";
+  const goal = bachCoachConfig.goalTitle || (isEn ? "improve my current repertoire" : "mejorar mi repertorio actual");
   if (actionKey === "today") {
-    sendPromptToBach(`Diseña mi rutina de estudio exacta para hoy (${mins} minutos), repartida por bloques claros para avanzar hacia "${goal}".`);
+    sendPromptToBach(
+      isEn
+        ? `Design my exact practice routine for today (${mins} minutes), broken into clear blocks to progress toward "${goal}".`
+        : `Diseña mi rutina de estudio exacta para hoy (${mins} minutos), repartida por bloques claros para avanzar hacia "${goal}".`
+    );
   } else if (actionKey === "weekly") {
-    sendPromptToBach(`Organiza un plan semanal de objetivos a corto y mediano plazo (${mins} min/día) integrando mi repertorio activo y pasajes difíciles.`);
+    sendPromptToBach(
+      isEn
+        ? `Organize a weekly plan of short- and medium-term goals (${mins} min/day) integrating my active repertoire and difficult passages.`
+        : `Organiza un plan semanal de objetivos a corto y mediano plazo (${mins} min/día) integrando mi repertorio activo y pasajes difíciles.`
+    );
   } else if (actionKey === "evaluate") {
-    sendPromptToBach(`Hazme una breve evaluación guiada de 3 preguntas concretas sobre mi estudio reciente (tempo, limpieza técnica y memoria) para recalibrar mi siguiente rutina.`);
+    sendPromptToBach(
+      isEn
+        ? `Give me a brief guided evaluation with 3 concrete questions about my recent practice (tempo, technical cleanliness, and memory) to recalibrate my next routine.`
+        : `Hazme una breve evaluación guiada de 3 preguntas concretas sobre mi estudio reciente (tempo, limpieza técnica y memoria) para recalibrar mi siguiente rutina.`
+    );
   }
 }
 
@@ -11244,20 +11296,35 @@ async function handleTheoryBookUpload(files) {
 }
 
 function askBachNotebook(action) {
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
   if (!activeTheoryBook.loaded) {
     appendBachMessage(
-      `<p class="bach-md-p">Primero carga un libro o tratado en PDF con el botón <strong>＋ Subir PDF</strong> de arriba.</p>`,
+      isEn
+        ? `<p class="bach-md-p">First upload a PDF book or treatise using the <strong>＋ Upload PDF</strong> button above.</p>`
+        : `<p class="bach-md-p">Primero carga un libro o tratado en PDF con el botón <strong>＋ Subir PDF</strong> de arriba.</p>`,
       false
     );
     return;
   }
   const title = activeTheoryBook.title;
   if (action === "summary") {
-    sendPromptToBach(`Haz un resumen estructurado y claro de las ideas principales del libro "${title}", citando las páginas disponibles.`);
+    sendPromptToBach(
+      isEn
+        ? `Write a clear, structured summary of the main ideas in "${title}", citing the available pages.`
+        : `Haz un resumen estructurado y claro de las ideas principales del libro "${title}", citando las páginas disponibles.`
+    );
   } else if (action === "concepts") {
-    sendPromptToBach(`Extrae y explica los conceptos teóricos y musicales más importantes presentes en "${title}".`);
+    sendPromptToBach(
+      isEn
+        ? `Extract and explain the most important theoretical and musical concepts in "${title}".`
+        : `Extrae y explica los conceptos teóricos y musicales más importantes presentes en "${title}".`
+    );
   } else if (action === "quiz") {
-    sendPromptToBach(`Crea 4 preguntas de estudio de nivel conservatorio basadas en "${title}" para autoevaluar mi comprensión.`);
+    sendPromptToBach(
+      isEn
+        ? `Create 4 conservatory-level study questions based on "${title}" so I can test my understanding.`
+        : `Crea 4 preguntas de estudio de nivel conservatorio basadas en "${title}" para autoevaluar mi comprensión.`
+    );
   }
 }
 
@@ -12373,6 +12440,47 @@ function translateEnglishSebastianCmd(norm) {
   return s;
 }
 
+function localizeSebastianLocalTextEn(str) {
+  if (!str || typeof str !== "string") return str;
+  return str
+    .replace(/Metrónomo en (\d+) BPM/g, "Metronome set to $1 BPM")
+    .replace(/Metrónomo detenido/g, "Metronome stopped")
+    .replace(/Metrónomo iniciado/g, "Metronome started")
+    .replace(/Metrónomo abierto/g, "Metronome opened")
+    .replace(/Metrónomo cerrado/g, "Metronome closed")
+    .replace(/Afinador:\s*La\s*(\d+\s*Hz)/g, "Tuner: A $1")
+    .replace(/Diapasón silenciado/g, "Tuning fork muted")
+    .replace(/Diapasón La 440 Hz/g, "Tuning fork A 440 Hz")
+    .replace(/Afinador cerrado/g, "Tuner closed")
+    .replace(/Afinador abierto/g, "Tuner opened")
+    .replace(/Abriendo Hoja en blanco/g, "Opening Blank sheet")
+    .replace(/Hoja en blanco \/ Nuevo documento/g, "Blank sheet / New document")
+    .replace(/Escáner abierto/g, "Scanner opened")
+    .replace(/Listo para importar PDF/g, "Ready to import PDF")
+    .replace(/Página (\d+)/g, "Page $1")
+    .replace(/Modo oscuro activado/g, "Dark mode enabled")
+    .replace(/Modo claro activado/g, "Light mode enabled")
+    .replace(/Modo Concierto activado/g, "Concert Mode enabled")
+    .replace(/Modo Estudio activado/g, "Study Mode enabled")
+    .replace(/Papel PDF:/g, "PDF Paper:")
+    .replace(/Configuración cerrada/g, "Settings closed")
+    .replace(/Configuración abierta/g, "Settings opened")
+    .replace(/Acción ejecutada/g, "Action executed")
+    .replace(/(\d+) acciones ejecutadas/g, "$1 actions executed");
+}
+
+function localizeSebastianLocalResult(res) {
+  if (!res) return res;
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  if (!isEn) return res;
+  return {
+    ...res,
+    html: typeof res.html === "string" ? localizeSebastianLocalTextEn(res.html) : res.html,
+    spoken: typeof res.spoken === "string" ? localizeSebastianLocalTextEn(res.spoken) : res.spoken,
+    hudText: typeof res.hudText === "string" ? localizeSebastianLocalTextEn(res.hudText) : res.hudText
+  };
+}
+
 async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
   const raw = String(rawText || "").trim();
   const norm = translateEnglishSebastianCmd(normalizeSebastianCmdText(raw));
@@ -12380,7 +12488,8 @@ async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
   const fromQuickVoice = Boolean(opts.fromQuickVoice);
 
   // Primero intentar como orden simple completa (evita partir títulos como "Preludio y Fuga")
-  const single = await tryHandleSingleSebastianCommand(norm, raw, { deferClose: fromQuickVoice, fromQuickVoice });
+  const singleRaw = await tryHandleSingleSebastianCommand(norm, raw, { deferClose: fromQuickVoice, fromQuickVoice });
+  const single = localizeSebastianLocalResult(singleRaw);
   if (single) {
     if (!fromQuickVoice && !single.needsChatOpen) {
       const summary = single.hudText || extractPlainHudSummaryFromHtml(single.html, "Acción ejecutada");
@@ -12424,21 +12533,22 @@ async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
   const combinedHtml = executed.map((r) => r.html).join("");
   const combinedSpoken = executed.map((r) => r.spoken).filter(Boolean).join(" ");
   const combinedHud = `✓ ${executed.length} acciones ejecutadas`;
+  const localizedCombined = localizeSebastianLocalResult({
+    html: combinedHtml,
+    spoken: combinedSpoken,
+    hudText: combinedHud,
+    needsChatOpen
+  });
 
   if (!fromQuickVoice && !needsChatOpen) {
     if (wantsForceClose && typeof toggleBachGptChat === "function") {
       setTimeout(() => toggleBachGptChat(false), 320);
     } else {
-      closeSebastianFloatingIfNotDocked(combinedHud, null);
+      closeSebastianFloatingIfNotDocked(localizedCombined.hudText, null);
     }
   }
 
-  return {
-    html: combinedHtml,
-    spoken: combinedSpoken,
-    hudText: combinedHud,
-    needsChatOpen
-  };
+  return localizedCombined;
 }
 
 function setBachSendButtonMode(isGenerating) {
@@ -24605,7 +24715,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=245", { updateViaCache: "none" })
+      .register("./sw.js?v=246", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
@@ -24863,5 +24973,47 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("cadenza:langchange", () => {
   if (typeof syncSettingsCategorySummaries === "function") {
     try { syncSettingsCategorySummaries(); } catch (_) {}
+  }
+  if (typeof syncBachSettingsUi === "function") {
+    try { syncBachSettingsUi(); } catch (_) {}
+  }
+  if (typeof renderTunerInstrumentIcon === "function") {
+    try { renderTunerInstrumentIcon(); } catch (_) {}
+  }
+  if (typeof renderTunerStringsRow === "function") {
+    try { renderTunerStringsRow(); } catch (_) {}
+  }
+  if (typeof updateTunerHzUI === "function") {
+    try { updateTunerHzUI(); } catch (_) {}
+  }
+  if (typeof updateTunerToolbarChips === "function") {
+    try { updateTunerToolbarChips(); } catch (_) {}
+  }
+  if (typeof updateBachInputPlaceholder === "function") {
+    try { updateBachInputPlaceholder(); } catch (_) {}
+  }
+  if (typeof renderLibrary === "function") {
+    try { renderLibrary(); } catch (_) {}
+  }
+  // If SebastIAn chat is showing a welcome screen (empty thread), re-render it in the new language
+  try {
+    const key = typeof getCurrentBachThreadKey === "function" ? getCurrentBachThreadKey() : "";
+    const thread = key && typeof getBachThreadArray === "function" ? getBachThreadArray(key) : null;
+    if (Array.isArray(thread) && thread.length === 0) {
+      bachRenderedKey = "";
+      const panel = document.getElementById("bachGptPanel");
+      const isOpen = panel && !panel.classList.contains("hidden");
+      if (isOpen) {
+        if (bachContextMode === "work" && typeof openBachGptSpecificWorkMode === "function") openBachGptSpecificWorkMode(bachSelectedWorkId);
+        else if (bachContextMode === "coach" && typeof openBachGptCoachMode === "function") openBachGptCoachMode();
+        else if (bachContextMode === "notebook" && typeof openBachGptNotebookMode === "function") openBachGptNotebookMode();
+        else if (typeof openBachGptGeneralMode === "function") openBachGptGeneralMode(false);
+      }
+    }
+  } catch (_) {}
+  if (typeof window.applyCadenzaI18n === "function") {
+    setTimeout(() => {
+      try { window.applyCadenzaI18n(document); } catch (_) {}
+    }, 60);
   }
 });
