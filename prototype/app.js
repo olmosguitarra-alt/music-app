@@ -1407,6 +1407,12 @@ function initLibraryPdfDragAndDrop() {
 
     if (folderName) {
       await openPdfFolderPreviewModal({ folderName, files: pdfFiles, subfolderCount });
+      if (imageFiles.length > 0 && typeof showPilotBanner === "function") {
+        showPilotBanner(
+          `También se detectaron ${imageFiles.length} ${imageFiles.length === 1 ? "imagen" : "imágenes"} en la carpeta; arrástralas directamente para convertirlas en PDF.`,
+          { duration: 5500 }
+        );
+      }
     } else {
       await handleRealPdfUpload(imageFiles.length > 0 ? [...pdfFiles, ...imageFiles] : pdfFiles);
     }
@@ -3943,9 +3949,16 @@ async function applyPdfCropToWorkshop() {
     return hasStrokes || hasMolds;
   });
   if (annotatedTargets.length > 0) {
-    const proceed = window.confirm(
-      `Hay anotaciones guardadas en ${annotatedTargets.length === 1 ? "1 página" : `${annotatedTargets.length} páginas`} que vas a recortar. Al cambiar los márgenes, los trazos previos podrían desplazarse respecto al pentagrama.\n\n¿Deseas aplicar el recorte de todas formas?`
-    );
+    const cropMsg = `Hay anotaciones guardadas en ${annotatedTargets.length === 1 ? "1 página" : `${annotatedTargets.length} páginas`} que vas a recortar. Al cambiar los márgenes, los trazos previos podrían desplazarse respecto al pentagrama.`;
+    const proceed =
+      typeof openCadenzaConfirm === "function"
+        ? await openCadenzaConfirm({
+            title: "Recortar páginas con anotaciones",
+            message: cropMsg,
+            confirmLabel: "Aplicar recorte",
+            cancelLabel: "Cancelar"
+          })
+        : true;
     if (!proceed) {
       isPdfWorkshopBusy = false;
       if (applyBtn) {
@@ -7210,6 +7223,17 @@ function renderLibrary() {
       emptyTitle = "Sin obras recientes";
       emptyDesc = "Las partituras que abras para estudiar aparecerán aquí automáticamente.";
       emptyAction = `<button type="button" class="empty-state-cta" onclick="selectClassification('all', 'Todo', document.querySelector('.ribbon-tab[data-cls=all]'))">Explorar biblioteca</button>`;
+    } else if (
+      scores.length > 0 &&
+      (currentClassification !== "all" ||
+        selectedComposerFilter !== "all" ||
+        selectedPeriodFilter !== "all" ||
+        selectedGroupFilter !== "all")
+    ) {
+      emptyIcon = "⌕";
+      emptyTitle = "Sin coincidencias para este filtro";
+      emptyDesc = "No hay partituras que coincidan con el filtro seleccionado.";
+      emptyAction = `<button type="button" class="empty-state-cta" onclick="selectClassification('all', 'Todo', document.querySelector('.ribbon-tab[data-cls=all]'))">Ver toda la biblioteca</button>`;
     }
 
     container.innerHTML = `
@@ -13880,7 +13904,8 @@ function scheduleFirstTimeOnboardingIfNeeded() {
   setTimeout(() => {
     const anyModalOpen =
       !document.getElementById("settingsDrawer")?.classList.contains("hidden") ||
-      !document.getElementById("cadenzaAuthBackdrop")?.classList.contains("hidden");
+      !document.getElementById("cadenzaAuthBackdrop")?.classList.contains("hidden") ||
+      (typeof isAnyBlockingModalOpen === "function" && isAnyBlockingModalOpen());
     const inLibrary = !document.body.classList.contains("mode-performer-active");
     if (!anyModalOpen && inLibrary) startCadenzaOnboardingTour(false, "main");
   }, 1400);
@@ -13956,7 +13981,7 @@ function launchCadenzaTourFromSettings(tourKey = "main") {
     }
     // Si hay obra activa o alguna obra en la biblioteca, abrirla en Estudio y lanzar la guía
     if (activeScore && typeof switchMode === "function") {
-      switchMode("performer", { performanceMode: "study" });
+      switchMode("performer", { targetPerfState: "study" });
       setTimeout(() => startCadenzaOnboardingTour(true, "study"), 340);
       return;
     }
@@ -14136,9 +14161,15 @@ async function splitDoubleWorkshopPages() {
     let targets = landscapeIndices;
     if (targets.length === 0) {
       const fIdx = Math.max(0, Math.min(total - 1, (focusedWorkshopPage || 1) - 1));
-      const ok = window.confirm(
-        `No se detectaron páginas horizontales (2-up). ¿Deseas dividir la página actual (Pág. ${fIdx + 1}) en mitad izquierda y mitad derecha?`
-      );
+      const ok =
+        typeof openCadenzaConfirm === "function"
+          ? await openCadenzaConfirm({
+              title: "Dividir página actual",
+              message: `No se detectaron páginas horizontales (2-up). ¿Deseas dividir la página actual (Pág. ${fIdx + 1}) en mitad izquierda y mitad derecha?`,
+              confirmLabel: "Dividir página",
+              cancelLabel: "Cancelar"
+            })
+          : true;
       if (!ok) return;
       targets = [fIdx];
     }
@@ -20570,9 +20601,14 @@ function renderSetlistDrawer() {
   }
 
   const prog = getActiveProgram();
+  const hasProg = Boolean(prog);
   if (detailTitleEl) {
     detailTitleEl.textContent = prog ? prog.name : "Sin programas";
   }
+  const addSearchRow = document.getElementById("progSearchAddInput")?.closest(".prog-add-row, .prog-search-wrap, .setlist-add-bar");
+  if (addSearchRow) addSearchRow.classList.toggle("hidden", !hasProg);
+  const mobileAddBtn = document.getElementById("btnMobileAddToProg");
+  if (mobileAddBtn) mobileAddBtn.classList.toggle("hidden", !hasProg);
 
   const validScores = (prog ? prog.scoreIds : [])
     .map((id) => scores.find((s) => s.id === id))
@@ -20580,9 +20616,11 @@ function renderSetlistDrawer() {
 
   const totalProgramPages = validScores.reduce((acc, sc) => acc + (sc.pageCount || 10), 0);
   if (sumEl) {
-    sumEl.textContent = `Obras (${validScores.length}) · ${totalProgramPages} págs. en total`;
+    sumEl.textContent = hasProg
+      ? `Obras (${validScores.length}) · ${totalProgramPages} págs. en total`
+      : "Crea tu primer programa de concierto";
   }
-  if (launchBtn) launchBtn.disabled = false;
+  if (launchBtn) launchBtn.disabled = !hasProg;
   if (startConcertBtn) startConcertBtn.disabled = validScores.length === 0;
 
   const perfFooterLeft = document.getElementById("performerFooterLeft");
@@ -20591,9 +20629,16 @@ function renderSetlistDrawer() {
   }
 
   if (validScores.length === 0) {
-    itemsEl.innerHTML = `
+    itemsEl.innerHTML = hasProg
+      ? `
       <div class="setlist-empty-state">
         <span>No hay obras en este programa aún</span>
+      </div>
+    `
+      : `
+      <div class="setlist-empty-state">
+        <span>Aún no tienes programas</span>
+        <button type="button" class="empty-state-cta" onclick="toggleNewProgramInput(true)" style="margin-top:10px">＋ Crear primer programa</button>
       </div>
     `;
     return;
@@ -25042,7 +25087,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=248", { updateViaCache: "none" })
+      .register("./sw.js?v=249", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
@@ -25059,6 +25104,12 @@ function initCadenzaPwaServiceWorker() {
 }
 
 async function forceRefreshCadenzaVersion() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner("Sin conexión a internet. Se conserva tu versión actual para uso sin conexión.", { duration: 4200 });
+    }
+    return;
+  }
   try {
     if ("serviceWorker" in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();

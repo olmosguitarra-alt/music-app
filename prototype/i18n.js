@@ -127,7 +127,7 @@
         paperMatteTitle: "Papel mate anti-reflejo",
         paperDark: "Oscuro",
         paperDarkTitle: "Lectura nocturna invertida sin alterar anotaciones",
-        pedalTitle: "Pedal Bluetooth / MIDI",
+        pedalTitle: "Pedal Bluetooth",
         pedalSub: "Activo · Normal",
         pedalSection: "Pedal Bluetooth (cambio de página)",
         pedalEnable: "Habilitar pedal Bluetooth",
@@ -191,9 +191,9 @@
         receiveScoresDesc: "Permite que otros músicos te envíen PDFs usando tu @usuario.",
         autoSaved: "Guardado automáticamente",
         appAndSebastian: "Aplicación y SebastIAn",
-        appAndSebastianSub: "PWA V248 · Asistente",
+        appAndSebastianSub: "PWA V249 · Asistente",
         pwaInstallable: "Aplicación Instalable (PWA Auto-Actualizable)",
-        pwaActiveVersion: "Versión activa: V248 (Auditoría SebastIAn, nube y salas en vivo)",
+        pwaActiveVersion: "Versión activa: V249 (Auditoría final completa — ES/EN, estudio, SebastIAn y nube)",
         pwaInstallDevice: "Instalar Cadenza en este dispositivo",
         pwaReloadNow: "↻ Recargar última versión ahora",
         interactiveTours: "Recorridos interactivos",
@@ -1078,10 +1078,10 @@
         openScannerBtn: "Abrir escáner",
         switchToLightTip: "Cambiar a modo claro",
         switchToDarkTip: "Cambiar a modo oscuro",
-        // Version label V248
-        v246Summary: "PWA V248 · Asistente",
-        v246Tag: "Versión activa: V248 (Auditoría SebastIAn, nube y salas en vivo)",
-        v246Banner: "Versión activa: V248 (Auditoría SebastIAn, nube y salas en vivo)"
+        // Version label V249
+        v246Summary: "PWA V249 · Asistente",
+        v246Tag: "Versión activa: V249 (Auditoría final completa — ES/EN, estudio, SebastIAn y nube)",
+        v246Banner: "Versión activa: V249 (Auditoría final completa — ES/EN, estudio, SebastIAn y nube)"
       }
     },
 
@@ -1202,7 +1202,7 @@
         paperMatteTitle: "Anti-glare matte paper",
         paperDark: "Dark",
         paperDarkTitle: "Inverted night reading without altering annotations",
-        pedalTitle: "Bluetooth / MIDI Pedal",
+        pedalTitle: "Bluetooth Pedal",
         pedalSub: "Active · Normal",
         pedalSection: "Bluetooth pedal (page turns)",
         pedalEnable: "Enable Bluetooth pedal",
@@ -1266,9 +1266,9 @@
         receiveScoresDesc: "Allow other musicians to send you PDFs using your @handle.",
         autoSaved: "Saved automatically",
         appAndSebastian: "App & SebastIAn",
-        appAndSebastianSub: "PWA V248 · Assistant",
+        appAndSebastianSub: "PWA V249 · Assistant",
         pwaInstallable: "Installable App (Auto-Updating PWA)",
-        pwaActiveVersion: "Active version: V248 (SebastIAn, cloud & live rooms audit)",
+        pwaActiveVersion: "Active version: V249 (Complete final audit — ES/EN, study, SebastIAn & cloud)",
         pwaInstallDevice: "Install Cadenza on this device",
         pwaReloadNow: "↻ Reload latest version now",
         interactiveTours: "Interactive walkthroughs",
@@ -2153,10 +2153,10 @@
         openScannerBtn: "Open scanner",
         switchToLightTip: "Switch to light mode",
         switchToDarkTip: "Switch to dark mode",
-        // Version label V248
-        v246Summary: "PWA V248 · Assistant",
-        v246Tag: "Active version: V248 (SebastIAn, cloud & live rooms audit)",
-        v246Banner: "Active version: V248 (SebastIAn, cloud & live rooms audit)"
+        // Version label V249
+        v246Summary: "PWA V249 · Assistant",
+        v246Tag: "Active version: V249 (Complete final audit — ES/EN, study, SebastIAn & cloud)",
+        v246Banner: "Active version: V249 (Complete final audit — ES/EN, study, SebastIAn & cloud)"
       }
     }
   };
@@ -2299,8 +2299,37 @@
     [/^Analizando "(.+)"\.\.\.$/, 'Analyzing "$1"...'],
     [/^Guarda hasta\s+(\d+)\s+tratados o apuntes PDF en tu cuenta y consúltalos sincronizados en todos tus dispositivos\.$/, "Save up to $1 PDF treatises or notes to your account and consult them synced across all your devices."],
     [/^Obra:\s*(.+)$/, "Piece: $1"],
+    [/^Anfitrión\s*·\s*Pág\.\s*(\d+)$/, "Host · Page $1"],
+    [/^👁\s*Espectador\s*·\s*Pág\.\s*(\d+)$/, "👁 Viewer · Page $1"],
+    [/^✎\s*Editor\s*·\s*Pág\.\s*(\d+)$/, "✎ Editor · Page $1"],
+    [/^👁\s*Espectador\s*·\s*(\d+)\s*en sala$/, "👁 Viewer · $1 in room"],
+    [/^👁\s*Espectador\s*·\s*Conectando…$/, "👁 Viewer · Connecting…"],
+    [/^(.+?)\s*\(Tú\)$/, "$1 (You)"],
     [/^(.+?)\s+—\s+(.+?)\s*·\s*Pág\.\s*(\d+)$/, "$1 — $2 · Page $3"],
     [/^(.+?)\s*·\s*Pág\.\s*(\d+)$/, "$1 · Page $2"],
+    [/^(Atelier|Terracota|Salvia|Nocturno|Pizarra|Marfil)\s*·\s*(Papel blanco|Papel marfil|Papel ocre|Papel sepia|Papel mate|Textura|Modo oscuro)$/, function (_, pal, pap) {
+      const pMap = {
+        "Papel blanco": "White paper",
+        "Papel marfil": "Ivory paper",
+        "Papel ocre": "Ochre paper",
+        "Papel sepia": "Sepia paper",
+        "Papel mate": "Matte paper",
+        "Textura": "Textured paper",
+        "Modo oscuro": "Dark paper"
+      };
+      return pal + " · " + (pMap[pap] || pap);
+    }],
+    [/^Conectado\s*·\s*Nube$/, "Connected · Cloud"],
+    [/^Dar edición$/, "Grant edit"],
+    [/^Solo ver$/, "View only"],
+    [/^Invitar a la sala en vivo$/, "Invite to live room"],
+    [/^Sumar a la sala$/, "Add to room"],
+    [/^Abriendo\.\.\.$/, "Opening..."],
+    [/^Sin coincidencias para este filtro$/, "No matches for this filter"],
+    [/^No hay partituras que coincidan con el filtro seleccionado\.$/, "No scores match the selected filter."],
+    [/^Aún no tienes programas$/, "You have no programs yet"],
+    [/^Crea tu primer programa de concierto$/, "Create your first concert program"],
+    [/^＋ Crear primer programa$/, "＋ Create first program"],
     // Counts, dates, programs, study footer
     [/^(\d+)\s+obras?$/, function (_, n) { return n + (n === "1" ? " piece" : " pieces"); }],
     [/^(\d+)\s+págs?\.?$/, function (_, n) { return n + (n === "1" ? " p." : " pp."); }],
@@ -2423,13 +2452,21 @@
           }
         } else if (m.type === "characterData" && m.target && m.target.parentElement) {
           pendingRoots.add(m.target.parentElement);
+        } else if (m.type === "attributes" && m.target && m.target.nodeType === 1) {
+          pendingRoots.add(m.target);
         }
       }
       if (pendingRoots.size && !observerRaf && typeof requestAnimationFrame === "function") {
         observerRaf = requestAnimationFrame(flushObservedRoots);
       }
     });
-    domObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+    domObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["title", "placeholder", "aria-label"]
+    });
   }
 
   function t(key, vars) {
@@ -2492,7 +2529,7 @@
     } else {
       const dyn = translateDynamicText(norm);
       if (dyn !== norm) {
-        if (!el.hasAttribute(origAttr)) el.setAttribute(origAttr, norm);
+        el.setAttribute(origAttr, norm);
         if (raw !== dyn) el.setAttribute(attrName, dyn);
       }
     }
@@ -2525,10 +2562,23 @@
       }
     }
 
-    // 2. Attributes: placeholder, title, aria-label
-    const attrNodes = scope.querySelectorAll(
-      "[placeholder], [title], [aria-label], [data-i18n-placeholder], [data-i18n-title], [data-i18n-aria-label]"
+    // 2. Attributes: placeholder, title, aria-label (including scope itself when triggered on a single mutated element)
+    const attrNodes = Array.from(
+      scope.querySelectorAll(
+        "[placeholder], [title], [aria-label], [data-i18n-placeholder], [data-i18n-title], [data-i18n-aria-label]"
+      )
     );
+    if (
+      scope.nodeType === 1 &&
+      (scope.hasAttribute("placeholder") ||
+        scope.hasAttribute("title") ||
+        scope.hasAttribute("aria-label") ||
+        scope.hasAttribute("data-i18n-placeholder") ||
+        scope.hasAttribute("data-i18n-title") ||
+        scope.hasAttribute("data-i18n-aria-label"))
+    ) {
+      attrNodes.unshift(scope);
+    }
     for (let i = 0; i < attrNodes.length; i++) {
       const el = attrNodes[i];
       if (el.hasAttribute("placeholder") || el.hasAttribute("data-i18n-placeholder")) {
@@ -2594,7 +2644,7 @@
             } else if (currentLang !== DEFAULT_LANG) {
               const dyn = translateDynamicText(norm);
               if (dyn !== norm) {
-                if (!dynamicOriginalEsMap.has(node)) dynamicOriginalEsMap.set(node, norm);
+                dynamicOriginalEsMap.set(node, norm);
                 translated = dyn;
               }
             }

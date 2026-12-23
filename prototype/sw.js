@@ -1,15 +1,15 @@
-// Cadenza Service Worker V248 — Auditoría final Bloques 3 y 4 (SebastIAn, nube, cuenta y salas en vivo)
-const CACHE_NAME = "cadenza-runtime-v248";
+// Cadenza Service Worker V249 — Auditoría final completa (Bloque 5: pulido editorial, ES/EN y respaldo offline)
+const CACHE_NAME = "cadenza-runtime-v249";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=248",
-  "./app.js?v=248",
-  "./cadenza-cloud.js?v=248",
-  "./styles.css?v=248",
-  "./manifest.json?v=248",
-  "./icons/icon-192.png?v=248",
-  "./icons/apple-touch-icon-180.png?v=248"
+  "./i18n.js?v=249",
+  "./app.js?v=249",
+  "./cadenza-cloud.js?v=249",
+  "./styles.css?v=249",
+  "./manifest.json?v=249",
+  "./icons/icon-192.png?v=249",
+  "./icons/apple-touch-icon-180.png?v=249"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
