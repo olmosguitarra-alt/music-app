@@ -191,9 +191,9 @@
         receiveScoresDesc: "Permite que otros músicos te envíen PDFs usando tu @usuario.",
         autoSaved: "Guardado automáticamente",
         appAndSebastian: "Aplicación y SebastIAn",
-        appAndSebastianSub: "PWA V250 · Asistente",
+        appAndSebastianSub: "PWA V251 · Asistente",
         pwaInstallable: "Aplicación Instalable (PWA Auto-Actualizable)",
-        pwaActiveVersion: "Versión activa: V250 (Pre-beta lista — ES/EN, estudio, SebastIAn y nube)",
+        pwaActiveVersion: "Versión activa: V251 (Apertura instantánea móvil y actualización en 1 toque)",
         pwaInstallDevice: "Instalar Cadenza en este dispositivo",
         pwaReloadNow: "↻ Recargar última versión ahora",
         interactiveTours: "Recorridos interactivos",
@@ -1078,10 +1078,10 @@
         openScannerBtn: "Abrir escáner",
         switchToLightTip: "Cambiar a modo claro",
         switchToDarkTip: "Cambiar a modo oscuro",
-        // Version label V250
-        v246Summary: "PWA V250 · Asistente",
-        v246Tag: "Versión activa: V250 (Pre-beta lista — ES/EN, estudio, SebastIAn y nube)",
-        v246Banner: "Versión activa: V250 (Pre-beta lista — ES/EN, estudio, SebastIAn y nube)"
+        // Version label V251
+        v246Summary: "PWA V251 · Asistente",
+        v246Tag: "Versión activa: V251 (Apertura instantánea móvil y actualización en 1 toque)",
+        v246Banner: "Versión activa: V251 (Apertura instantánea móvil y actualización en 1 toque)"
       }
     },
 
@@ -1266,9 +1266,9 @@
         receiveScoresDesc: "Allow other musicians to send you PDFs using your @handle.",
         autoSaved: "Saved automatically",
         appAndSebastian: "App & SebastIAn",
-        appAndSebastianSub: "PWA V250 · Assistant",
+        appAndSebastianSub: "PWA V251 · Assistant",
         pwaInstallable: "Installable App (Auto-Updating PWA)",
-        pwaActiveVersion: "Active version: V250 (Pre-beta ready — ES/EN, study, SebastIAn & cloud)",
+        pwaActiveVersion: "Active version: V251 (Instant mobile startup & 1-tap refresh)",
         pwaInstallDevice: "Install Cadenza on this device",
         pwaReloadNow: "↻ Reload latest version now",
         interactiveTours: "Interactive walkthroughs",
@@ -2153,10 +2153,10 @@
         openScannerBtn: "Open scanner",
         switchToLightTip: "Switch to light mode",
         switchToDarkTip: "Switch to dark mode",
-        // Version label V250
-        v246Summary: "PWA V250 · Assistant",
-        v246Tag: "Active version: V250 (Pre-beta ready — ES/EN, study, SebastIAn & cloud)",
-        v246Banner: "Active version: V250 (Pre-beta ready — ES/EN, study, SebastIAn & cloud)"
+        // Version label V251
+        v246Summary: "PWA V251 · Assistant",
+        v246Tag: "Active version: V251 (Instant mobile startup & 1-tap refresh)",
+        v246Banner: "Active version: V251 (Instant mobile startup & 1-tap refresh)"
       }
     }
   };
@@ -2319,6 +2319,7 @@
       };
       return pal + " · " + (pMap[pap] || pap);
     }],
+    [/^↻ Actualizando versión…$/, "↻ Updating version…"],
     [/^Conectado\s*·\s*Nube$/, "Connected · Cloud"],
     [/^Guardando\.\.\.$/, "Saving..."],
     [/^Guardado local ✓$/, "Saved locally ✓"],

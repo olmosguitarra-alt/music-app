@@ -1,15 +1,15 @@
-// Cadenza Service Worker V250 — Pre-beta lista (verificación QA final de los 8 frentes)
-const CACHE_NAME = "cadenza-runtime-v250";
+// Cadenza Service Worker V251 — Apertura instantánea en datos móviles + actualización directa en 1 toque
+const CACHE_NAME = "cadenza-runtime-v251";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=250",
-  "./app.js?v=250",
-  "./cadenza-cloud.js?v=250",
-  "./styles.css?v=250",
-  "./manifest.json?v=250",
-  "./icons/icon-192.png?v=250",
-  "./icons/apple-touch-icon-180.png?v=250"
+  "./i18n.js?v=251",
+  "./app.js?v=251",
+  "./cadenza-cloud.js?v=251",
+  "./styles.css?v=251",
+  "./manifest.json?v=251",
+  "./icons/icon-192.png?v=251",
+  "./icons/apple-touch-icon-180.png?v=251"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
@@ -22,15 +22,29 @@ self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(
-        [...CORE_SHELL, ...VENDOR_ASSETS].map((url) =>
-          fetch(url, { cache: "no-cache" })
+      Promise.allSettled([
+        ...CORE_SHELL.map((url) =>
+          fetch(url, { cache: "reload" })
             .then((res) => (res && res.ok ? cache.put(url, res.clone()) : null))
             .catch(() => null)
+        ),
+        ...VENDOR_ASSETS.map((url) =>
+          caches.match(url).then((existing) => {
+            if (existing) return cache.put(url, existing.clone());
+            return fetch(url, { cache: "no-cache" })
+              .then((res) => (res && res.ok ? cache.put(url, res.clone()) : null))
+              .catch(() => null);
+          })
         )
-      )
+      ])
     )
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {
@@ -151,22 +165,66 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 2. Código propio de Cadenza: Network-First con timeout de 2.8s para no colgar en datos móviles
+  // 2. Código propio de Cadenza: Apertura instantánea desde caché (0 esperas en datos móviles)
+  //    con actualización silenciosa en segundo plano y recarga directa cuando lleva ?_fresh=
   if (url.origin === self.location.origin) {
     const isNavigate = req.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/");
+    const forceFresh = url.searchParams.has("_fresh");
+
+    if (forceFresh) {
+      event.respondWith(
+        fetch(req.url, { cache: "reload" })
+          .then((res) => {
+            if (res && res.status === 200) {
+              const copy = res.clone();
+              const cleanKey = isNavigate ? "./index.html" : req;
+              caches.open(CACHE_NAME).then((cache) => cache.put(cleanKey, copy)).catch(() => {});
+            }
+            return res;
+          })
+          .catch(async () => {
+            if (isNavigate) {
+              const shell = await caches.match("./index.html", { ignoreSearch: true });
+              if (shell) return shell;
+            }
+            return (await caches.match(req, { ignoreSearch: true })) || new Response("", { status: 504 });
+          })
+      );
+      return;
+    }
+
     event.respondWith(
-      fetchWithTimeout(req.url, { cache: "no-cache" }, 2800)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+      (async () => {
+        // Para archivos con ?v=NNN coincide solo si esa versión exacta ya está guardada;
+        // para la navegación principal entrega el atril al instante y refresca en segundo plano
+        const cached = isNavigate
+          ? (await caches.match("./index.html", { ignoreSearch: true })) || (await caches.match(req))
+          : await caches.match(req);
+
+        if (cached) {
+          if (isNavigate) {
+            event.waitUntil(
+              fetchWithTimeout("./index.html", { cache: "no-cache" }, 4000)
+                .then((fresh) => {
+                  if (fresh && fresh.status === 200) {
+                    return caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", fresh));
+                  }
+                })
+                .catch(() => {})
+            );
           }
-          return res;
-        })
-        .catch(async () => {
-          const exact = await caches.match(req);
-          if (exact) return exact;
-          // Para CSS/JS/JSON: buscar ignorando ?v=NNN (NUNCA devolver index.html para un .js o .css)
+          return cached;
+        }
+
+        try {
+          const netRes = await fetchWithTimeout(req.url, { cache: "no-cache" }, 4500);
+          if (netRes && netRes.status === 200) {
+            const copy = netRes.clone();
+            const key = isNavigate ? "./index.html" : req;
+            caches.open(CACHE_NAME).then((cache) => cache.put(key, copy)).catch(() => {});
+          }
+          return netRes;
+        } catch (_) {
           const loose = await caches.match(req, { ignoreSearch: true });
           if (loose) return loose;
           if (isNavigate) {
@@ -174,7 +232,8 @@ self.addEventListener("fetch", (event) => {
             if (shell) return shell;
           }
           return fetch(req.url).catch(() => new Response("", { status: 504 }));
-        })
+        }
+      })()
     );
   }
 });

@@ -25109,11 +25109,30 @@ async function triggerCadenzaPwaInstall() {
 }
 
 function initCadenzaPwaServiceWorker() {
+  // Limpiar parámetro temporal ?_fresh=... tras una actualización forzada para mantener limpia la barra de direcciones
+  try {
+    const curUrl = new URL(window.location.href);
+    if (curUrl.searchParams.has("_fresh")) {
+      curUrl.searchParams.delete("_fresh");
+      const cleanHref = curUrl.pathname + (curUrl.searchParams.toString() ? `?${curUrl.searchParams.toString()}` : "") + curUrl.hash;
+      window.history.replaceState(null, "", cleanHref);
+    }
+  } catch (_) {}
+
   if ("serviceWorker" in navigator) {
+    // Registrar "./sw.js" sin número viejo fijo para que siempre consulte el archivo más reciente del servidor
     navigator.serviceWorker
-      .register("./sw.js?v=250", { updateViaCache: "none" })
+      .register("./sw.js", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
+        if (reg.waiting) {
+          try { reg.waiting.postMessage({ type: "SKIP_WAITING" }); } catch (_) {}
+        }
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible" && navigator.onLine !== false) {
+            reg.update().catch(() => {});
+          }
+        });
       })
       .catch((err) => {
         console.warn("Service Worker registro omitido:", err);
@@ -25134,21 +25153,43 @@ async function forceRefreshCadenzaVersion() {
     }
     return;
   }
+  const btn = document.getElementById("btnForceRefreshPwa");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "↻ Actualizando versión…";
+  }
   try {
+    // 1. Desregistrar el Service Worker anterior para que no intercepte la recarga con archivos viejos
     if ("serviceWorker" in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
       for (const r of regs) {
-        await r.update();
+        try { await r.unregister(); } catch (_) {}
       }
     }
+    // 2. Limpiar solo las cachés de código de la app (preservando siempre la bandeja de PDFs compartidos)
     if ("caches" in window) {
       const keys = await caches.keys();
       for (const k of keys) {
-        await caches.delete(k);
+        if (k !== "cadenza-share-inbox-v1") {
+          try { await caches.delete(k); } catch (_) {}
+        }
       }
     }
+    // 3. Forzar lectura fresca en navegador y CDN antes de recargar
+    const stamp = Date.now();
+    await Promise.allSettled([
+      fetch(`./index.html?_cb=${stamp}`, { cache: "reload" }),
+      fetch(`./sw.js?_cb=${stamp}`, { cache: "reload" })
+    ]);
   } catch (_) {}
-  window.location.reload();
+
+  try {
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("_fresh", String(Date.now()));
+    window.location.replace(nextUrl.toString());
+  } catch (_) {
+    window.location.reload();
+  }
 }
 
 // ==========================================================================
