@@ -28756,3 +28756,37 @@ body.mode-concert-active .sebastian-voice-hud {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* V240: Grid de 4 velocidades + etiqueta clara "Preparando voz..." */
+.settings-bach-rate-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.settings-bach-rate-grid .settings-bach-seg-btn {
+  padding: 6px 4px;
+  font-size: 12px;
+}
+
+.bach-listen-btn.is-loading {
+  width: auto !important;
+  padding: 3px 9px !important;
+  gap: 6px;
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--accent) 14%, var(--control-surface, var(--card-bg))) !important;
+  color: var(--accent) !important;
+  opacity: 1 !important;
+}
+
+.bach-minimal-ui .bach-bubble-actions:has(.bach-listen-btn.is-loading),
+.bach-minimal-ui .bach-bubble-actions:has(.bach-listen-btn.is-playing) {
+  opacity: 1 !important;
+}
+
+.bach-listen-status {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
