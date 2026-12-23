@@ -127,11 +127,15 @@
       el.classList.add("hidden");
       return;
     }
-    el.textContent = text;
+    el.textContent = typeof window.trCadenza === "function" ? window.trCadenza(text) : text;
     el.classList.remove("hidden");
     clearTimeout(el._hideTimer);
     el._hideTimer = setTimeout(() => el.classList.add("hidden"), 2200);
   }
+
+  window.addEventListener("cadenza:langchange", () => {
+    try { renderSettingsAccountWidget(); } catch (_) {}
+  });
 
   function renderSettingsAccountWidget() {
     const loggedOutEl = document.getElementById("settingsAccountLoggedOut");

@@ -24638,14 +24638,15 @@ function showCadenzaToast(message, opts = {}) {
   if (cadenzaToastTimer) clearTimeout(cadenzaToastTimer);
   if (cadenzaToastHideTimer) clearTimeout(cadenzaToastHideTimer);
 
-  msgEl.textContent = String(message || "");
+  const _tr = typeof window.trCadenza === "function" ? window.trCadenza : (s) => String(s || "");
+  msgEl.textContent = _tr(String(message || ""));
   if (icoEl) icoEl.textContent = opts.icon || "✓";
 
   const hasAction = Boolean(opts.actionLabel && typeof opts.onAction === "function");
   cadenzaToastActionCb = hasAction ? opts.onAction : null;
   if (actBtn) {
     if (hasAction) {
-      actBtn.textContent = opts.actionLabel;
+      actBtn.textContent = _tr(opts.actionLabel);
       actBtn.classList.remove("hidden");
       actBtn.onclick = () => {
         triggerSubtleHaptic(10);
@@ -24695,7 +24696,8 @@ function notifySilentSave(label = "Guardado") {
   }
   lastSilentSaveTs = now;
 
-  if (txt) txt.textContent = label || "Guardado";
+  const _trSave = typeof window.trCadenza === "function" ? window.trCadenza : (s) => String(s || "");
+  if (txt) txt.textContent = _trSave(label || "Guardado");
   if (silentSaveHideTimer) clearTimeout(silentSaveHideTimer);
   if (silentSaveFadeTimer) clearTimeout(silentSaveFadeTimer);
 
@@ -24734,19 +24736,20 @@ function openCadenzaDialogInternal(mode, opts = {}) {
     prev(cadenzaDialogMode === "confirm" ? false : null);
   }
 
+  const _trDlg = typeof window.trCadenza === "function" ? window.trCadenza : (s) => String(s || "");
   cadenzaDialogMode = mode;
-  titleEl.textContent = opts.title || "Confirmar";
-  msgEl.textContent = opts.message || "";
+  titleEl.textContent = _trDlg(opts.title || "Confirmar");
+  msgEl.textContent = _trDlg(opts.message || "");
   if (icoEl) icoEl.textContent = opts.icon || (opts.danger ? "!" : "✦");
-  if (cancelBtn) cancelBtn.textContent = opts.cancelLabel || "Cancelar";
-  confirmBtn.textContent = opts.confirmLabel || "Aceptar";
+  if (cancelBtn) cancelBtn.textContent = _trDlg(opts.cancelLabel || "Cancelar");
+  confirmBtn.textContent = _trDlg(opts.confirmLabel || "Aceptar");
   confirmBtn.classList.toggle("is-danger", Boolean(opts.danger));
 
   if (inpWrap && inpEl) {
     if (mode === "prompt") {
       inpWrap.classList.remove("hidden");
       inpEl.value = opts.defaultValue || "";
-      inpEl.placeholder = opts.placeholder || "";
+      inpEl.placeholder = _trDlg(opts.placeholder || "");
       inpEl.onkeydown = (ev) => {
         if (ev.key === "Enter") {
           ev.preventDefault();
@@ -24819,3 +24822,9 @@ window.addEventListener("keydown", (e) => {
     confirmCadenzaDialog();
   }
 }, true);
+
+window.addEventListener("cadenza:langchange", () => {
+  if (typeof syncSettingsCategorySummaries === "function") {
+    try { syncSettingsCategorySummaries(); } catch (_) {}
+  }
+});

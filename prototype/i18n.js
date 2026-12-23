@@ -731,6 +731,42 @@
         installTitle: "Instala Cadenza en tu dispositivo",
         installSub: "Ábrela en pantalla completa como app, incluso sin internet.",
         installBtn: "Instalar"
+      },
+
+      dynamic: {
+        savedLocal: "Guardado local ✓",
+        savedCloud: "Guardado en la nube ✓",
+        saving: "Guardando...",
+        processingPhoto: "Procesando foto...",
+        photoSavedCloud: "Foto guardada en la nube ✓",
+        photoSavedLocal: "Foto guardada local ✓",
+        photoLoadError: "Error al cargar foto",
+        removingPhoto: "Quitando foto...",
+        photoDeleted: "Foto eliminada ✓",
+        noHandleYet: "Sin @usuario todavía",
+        pageAnnotsCleared: "Anotaciones de esta página limpiadas",
+        annotsRestored: "Anotaciones restauradas",
+        yourPageAnnotsCleared: "Tus anotaciones de esta página limpiadas",
+        yourAnnotsRestored: "Tus anotaciones restauradas",
+        eraseOthersDisabled: "El borrado de marcas de otros está desactivado en esta sesión.",
+        spectatorReadOnly: "Estás en Modo Espectador (solo lectura)",
+        joinedSpectator: "Unido en Modo Espectador · Siguiendo la página del anfitrión",
+        stampOrderReset: "Orden de sellos restablecido",
+        undoAction: "Deshacer",
+        copied: "Copiado ✓",
+        linkCopied: "Enlace copiado ✓",
+        handleCopied: "@usuario copiado ✓",
+        emptyLibrary: "Tu biblioteca está vacía",
+        noResults: "Sin resultados",
+        noPrograms: "Aún no tienes programas",
+        noPassages: "Sin pasajes guardados",
+        noBookmarks: "Sin páginas favoritas",
+        offlineMode: "Sin conexión · Modo local",
+        onlineSynced: "En línea · Sincronizado",
+        hostLabel: "Anfitrión",
+        guestLabel: "Invitado",
+        spectatorLabel: "Espectador",
+        editorLabel: "Editor"
       }
     },
 
@@ -1455,6 +1491,42 @@
         installTitle: "Install Cadenza on your device",
         installSub: "Open it full-screen like a native app, even offline.",
         installBtn: "Install"
+      },
+
+      dynamic: {
+        savedLocal: "Saved locally ✓",
+        savedCloud: "Saved to cloud ✓",
+        saving: "Saving...",
+        processingPhoto: "Processing photo...",
+        photoSavedCloud: "Photo saved to cloud ✓",
+        photoSavedLocal: "Photo saved locally ✓",
+        photoLoadError: "Error loading photo",
+        removingPhoto: "Removing photo...",
+        photoDeleted: "Photo removed ✓",
+        noHandleYet: "No @handle yet",
+        pageAnnotsCleared: "Annotations on this page cleared",
+        annotsRestored: "Annotations restored",
+        yourPageAnnotsCleared: "Your annotations on this page cleared",
+        yourAnnotsRestored: "Your annotations restored",
+        eraseOthersDisabled: "Erasing other participants' marks is disabled in this session.",
+        spectatorReadOnly: "You are in Spectator Mode (read-only)",
+        joinedSpectator: "Joined in Spectator Mode · Following the host's page",
+        stampOrderReset: "Stamp order reset",
+        undoAction: "Undo",
+        copied: "Copied ✓",
+        linkCopied: "Link copied ✓",
+        handleCopied: "@handle copied ✓",
+        emptyLibrary: "Your library is empty",
+        noResults: "No results",
+        noPrograms: "No programs yet",
+        noPassages: "No saved passages",
+        noBookmarks: "No bookmarked pages",
+        offlineMode: "Offline · Local mode",
+        onlineSynced: "Online · Synced",
+        hostLabel: "Host",
+        guestLabel: "Guest",
+        spectatorLabel: "Spectator",
+        editorLabel: "Editor"
       }
     }
   };
@@ -1520,6 +1592,94 @@
     return str.replace(/\{(\w+)\}/g, function (match, name) {
       return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match;
     });
+  }
+
+  const EN_DYNAMIC_PATTERNS = [
+    [/^Pág\.\s*(\d+)\s*\/\s*(\d+)$/, "Page $1 / $2"],
+    [/^Página\s+(\d+)\s*\/\s*(\d+)$/, "Page $1 / $2"],
+    [/^Pág\.\s*(\d+)$/, "Page $1"],
+    [/^Paso\s+(\d+)\s+de\s+(\d+)$/, "Step $1 of $2"],
+    [/^(\d+)\s+obras?$/, function (_, n) { return n + (n === "1" ? " piece" : " pieces"); }],
+    [/^(\d+)\s+págs?\.?$/, function (_, n) { return n + (n === "1" ? " p." : " pp."); }],
+    [/^(\d+)\s+seleccionadas?$/, "$1 selected"],
+    [/^Hoy:\s*(\d+)\s*\/\s*(\d+)\s*min$/, "Today: $1 / $2 min"],
+    [/^Racha:\s*(\d+)\s*días?$/, function (_, n) { return "Streak: " + n + (n === "1" ? " day" : " days"); }],
+    [/^Semana:\s*(\d+)\s*min$/, "Week: $1 min"],
+    [/^(\d+)\s*min\/día$/, "$1 min/day"],
+    [/^Notas de esta página\s*\((\d+)\)$/, "Notes on this page ($1)"],
+    [/^Insertar\s*\((\d+)\)$/, "Insert ($1)"],
+    [/^Todo\s*\((\d+)\)$/, "All ($1)"],
+    [/^(\d+)\s+comp\.$/, function (_, n) { return n + (n === "1" ? " bar" : " bars"); }],
+    [/^Progresivo\s*·\s*(\d+)\s*→\s*(\d+)\s*BPM$/, "Progressive · $1 → $2 BPM"],
+    [/^Llevas\s+(\d+)\s+min de estudio\s*·\s*¿Pausa activa de\s+(\d+)\s+min\?$/, "You've practiced $1 min · Take a $2-min active break?"]
+  ];
+
+  function translateDynamicText(raw) {
+    if (raw === null || raw === undefined) return "";
+    const str = String(raw);
+    if (currentLang === DEFAULT_LANG || !str.trim()) return str;
+    const norm = str.replace(/\s+/g, " ").trim();
+    const exactKey = ES_TEXT_TO_KEY[norm];
+    if (exactKey) return t(exactKey);
+    if (currentLang === "en") {
+      for (let i = 0; i < EN_DYNAMIC_PATTERNS.length; i++) {
+        const pair = EN_DYNAMIC_PATTERNS[i];
+        if (pair[0].test(norm)) {
+          return norm.replace(pair[0], pair[1]);
+        }
+      }
+    }
+    return str;
+  }
+
+  let domObserver = null;
+  let pendingRoots = new Set();
+  let observerRaf = 0;
+
+  function flushObservedRoots() {
+    observerRaf = 0;
+    if (currentLang === DEFAULT_LANG) {
+      pendingRoots.clear();
+      return;
+    }
+    const roots = Array.from(pendingRoots);
+    pendingRoots.clear();
+    for (let i = 0; i < roots.length; i++) {
+      const r = roots[i];
+      if (r && r.isConnected) applyI18n(r);
+    }
+  }
+
+  function ensureDomObserver() {
+    if (currentLang === DEFAULT_LANG) {
+      if (domObserver) {
+        domObserver.disconnect();
+        domObserver = null;
+      }
+      pendingRoots.clear();
+      return;
+    }
+    if (domObserver || typeof MutationObserver !== "function" || !document.body) return;
+    domObserver = new MutationObserver(function (mutations) {
+      if (currentLang === DEFAULT_LANG) return;
+      for (let i = 0; i < mutations.length; i++) {
+        const m = mutations[i];
+        if (m.type === "childList" && m.addedNodes && m.addedNodes.length) {
+          for (let j = 0; j < m.addedNodes.length; j++) {
+            const n = m.addedNodes[j];
+            if (n.nodeType === 1) {
+              const tag = n.tagName;
+              if (tag === "CANVAS" || tag === "SVG" || tag === "PATH" || tag === "SCRIPT" || tag === "STYLE") continue;
+              pendingRoots.add(n);
+            }
+          }
+        }
+      }
+      if (pendingRoots.size && !observerRaf && typeof requestAnimationFrame === "function") {
+        observerRaf = requestAnimationFrame(flushObservedRoots);
+      }
+    });
+    domObserver.observe(document.body, { childList: true, subtree: true });
   }
 
   function t(key, vars) {
@@ -1629,7 +1789,7 @@
           textNodeKeyMap.set(node, key);
         }
 
-        const translated = t(key);
+        const translated = key ? t(key) : translateDynamicText(node.nodeValue);
         const leadingSpace = /^\s/.test(node.nodeValue) ? " " : "";
         const trailingSpace = /\s$/.test(node.nodeValue) ? " " : "";
         const nextVal = leadingSpace + translated + trailingSpace;
@@ -1643,6 +1803,7 @@
       document.documentElement.lang = currentLang;
       document.title = t("common.appTitle");
       syncLanguageSwitchUI();
+      ensureDomObserver();
     }
   }
 
@@ -1681,6 +1842,7 @@
     getLang,
     setLang,
     applyI18n,
+    translateDynamicText,
     syncLanguageSwitchUI
   };
 
@@ -1689,6 +1851,7 @@
   global.getCadenzaLang = getLang;
   global.setCadenzaLang = setLang;
   global.applyCadenzaI18n = applyI18n;
+  global.trCadenza = translateDynamicText;
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () {
