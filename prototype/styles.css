@@ -28790,3 +28790,38 @@ body.mode-concert-active .sebastian-voice-hud {
   letter-spacing: 0.01em;
   white-space: nowrap;
 }
+
+/* ==========================================================================
+   V242: PRESETS HISTÓRICOS DEL AFINADOR (415 / 432 / 440 / 442 Hz)
+   ========================================================================== */
+.tuner-hz-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: -2px;
+  margin-bottom: 6px;
+}
+
+.tuner-hz-preset-btn {
+  padding: 4px 2px;
+  border-radius: 8px;
+  border: 1px solid var(--control-border, var(--glass-border));
+  background: var(--control-surface, var(--card-bg));
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.tuner-hz-preset-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--glass-border));
+  color: var(--text-primary);
+}
+
+.tuner-hz-preset-btn.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+  color: var(--accent);
+}

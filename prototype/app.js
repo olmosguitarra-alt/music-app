@@ -1563,6 +1563,154 @@ function showPilotBanner(msg, opts = {}) {
 let performanceMode = "study"; // 'study' | 'concert'
 const LAST_STUDIED_KEY = "cadenza_last_studied";
 const LAST_SESSION_STORAGE_KEY = "cadenza_last_study_session_v1";
+const WORK_PROGRESS_STORAGE_KEY = "cadenza_work_progress_v1";
+let workProgressByScore = {};
+let sebastianNightCareShownThisSession = false;
+
+function loadWorkProgressMap() {
+  try {
+    const raw = localStorage.getItem(WORK_PROGRESS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        workProgressByScore = parsed;
+        return workProgressByScore;
+      }
+    }
+  } catch (_) {}
+  workProgressByScore = {};
+  return workProgressByScore;
+}
+
+function saveWorkProgressMap() {
+  try {
+    localStorage.setItem(WORK_PROGRESS_STORAGE_KEY, JSON.stringify(workProgressByScore || {}));
+  } catch (_) {}
+}
+
+function getWorkProgressForScore(scoreId) {
+  if (!scoreId) return null;
+  if (!workProgressByScore || Object.keys(workProgressByScore).length === 0) {
+    loadWorkProgressMap();
+  }
+  const entry = workProgressByScore[String(scoreId)];
+  return entry && typeof entry === "object" ? entry : null;
+}
+
+function recordWorkProgressForScore(scoreObj, overrides = {}) {
+  if (!scoreObj || !scoreObj.id) return;
+  if (!workProgressByScore || Object.keys(workProgressByScore).length === 0) {
+    loadWorkProgressMap();
+  }
+  const key = String(scoreObj.id);
+  const prev = workProgressByScore[key] || {};
+  const nextPage = Math.max(1, Number(overrides.lastPage ?? pageNum ?? prev.lastPage ?? 1) || 1);
+  const nextBpm = Math.max(30, Math.min(240, Number(overrides.bpm ?? (typeof metroBpm === "number" ? metroBpm : prev.bpm) ?? 76) || 76));
+  const nextNote = overrides.note !== undefined
+    ? String(overrides.note || "").trim().slice(0, 180)
+    : String(prev.note || "").trim().slice(0, 180);
+  workProgressByScore[key] = {
+    lastPage: nextPage,
+    bpm: nextBpm,
+    note: nextNote,
+    updatedAt: Date.now()
+  };
+  saveWorkProgressMap();
+  if (typeof scheduleBachCloudSync === "function") {
+    scheduleBachCloudSync();
+  }
+}
+
+function maybeShowProactiveStudyNotices(scoreObj, prevProgress, openedPage) {
+  if (!scoreObj || document.body.classList.contains("mode-concert-active")) return;
+  if (performanceMode === "concert") return;
+
+  // 1) Continuidad de obra: ofrecer retomar última página y BPM en 1 toque
+  const totalP = Math.max(1, Number(scoreObj.pageCount) || 10);
+  const savedPage = prevProgress ? Math.max(1, Math.min(totalP, Number(prevProgress.lastPage) || 1)) : 1;
+  const savedBpm = prevProgress && Number(prevProgress.bpm) >= 30 ? Math.round(Number(prevProgress.bpm)) : null;
+  const curBpm = typeof metroBpm === "number" ? metroBpm : 76;
+  const hasMeaningfulPageDiff = savedPage > 1 && savedPage !== Number(openedPage || 1);
+  const hasMeaningfulBpmDiff = savedBpm && Math.abs(savedBpm - curBpm) >= 3;
+
+  if (prevProgress && (hasMeaningfulPageDiff || hasMeaningfulBpmDiff)) {
+    const parts = [];
+    if (savedPage > 1) parts.push(`Pág. ${savedPage}`);
+    if (savedBpm) parts.push(`♩=${savedBpm}`);
+    const label = `Última vez: ${parts.join(" · ")}`;
+    setTimeout(() => {
+      if (document.body.classList.contains("mode-concert-active")) return;
+      if (!activeScore || Number(activeScore.id) !== Number(scoreObj.id)) return;
+      showSebastianVoiceHud(label, {
+        state: "is-success",
+        autoHideMs: 8500,
+        actionLabel: "Retomar",
+        actionFn: () => {
+          if (savedPage > 1 && activeScore && Number(activeScore.id) === Number(scoreObj.id)) {
+            pageNum = savedPage;
+            if (typeof renderActiveScorePage === "function") renderActiveScorePage();
+          }
+          if (savedBpm && typeof setMetronomeBpm === "function") {
+            setMetronomeBpm(savedBpm);
+          }
+          if (typeof showPilotBanner === "function") {
+            showPilotBanner(`✓ Retomado: Pág. ${savedPage}${savedBpm ? ` · ♩=${savedBpm}` : ""}`);
+          }
+        }
+      });
+    }, 650);
+    return;
+  }
+
+  // 2) Cuidado visual nocturno (20:00–06:00, 1 vez por sesión, descartable)
+  if (sebastianNightCareShownThisSession) return;
+  const hour = new Date().getHours();
+  const isNight = hour >= 20 || hour < 6;
+  if (!isNight) return;
+  const isDark = document.body.classList.contains("theme-dark");
+  const curPaper = document.body.dataset.pdfPaper || "white";
+  const needsVisualCare = !isDark || curPaper === "white";
+  if (!needsVisualCare) return;
+
+  sebastianNightCareShownThisSession = true;
+  setTimeout(() => {
+    if (document.body.classList.contains("mode-concert-active")) return;
+    if (!document.body.classList.contains("mode-performer-active")) return;
+    const stillLight = !document.body.classList.contains("theme-dark");
+    const stillWhitePaper = (document.body.dataset.pdfPaper || "white") === "white";
+    if (!stillLight && !stillWhitePaper) return;
+
+    const opts = {
+      state: "is-muted",
+      autoHideMs: 10000
+    };
+    if (stillWhitePaper && stillLight) {
+      opts.actionLabel = "Papel Ocre";
+      opts.actionFn = () => {
+        if (typeof setPdfPaperMode === "function") setPdfPaperMode("ochre");
+        if (typeof showPilotBanner === "function") showPilotBanner("✓ Papel Ocre activado para lectura nocturna");
+      };
+      opts.extraActionLabel = "Modo Oscuro";
+      opts.extraActionFn = () => {
+        if (typeof setThemeMode === "function") setThemeMode("dark");
+        if (typeof showPilotBanner === "function") showPilotBanner("✓ Modo Oscuro activado");
+      };
+    } else if (stillWhitePaper) {
+      opts.actionLabel = "Papel Ocre";
+      opts.actionFn = () => {
+        if (typeof setPdfPaperMode === "function") setPdfPaperMode("ochre");
+        if (typeof showPilotBanner === "function") showPilotBanner("✓ Papel Ocre activado");
+      };
+    } else {
+      opts.actionLabel = "Modo Oscuro";
+      opts.actionFn = () => {
+        if (typeof setThemeMode === "function") setThemeMode("dark");
+        if (typeof showPilotBanner === "function") showPilotBanner("✓ Modo Oscuro activado");
+      };
+    }
+    showSebastianVoiceHud("Lectura nocturna cómoda", opts);
+  }, 1100);
+}
 
 function saveLastStudySessionState() {
   if (!activeScore) return;
@@ -1587,6 +1735,10 @@ function saveLastStudySessionState() {
       updatedAt: now
     };
     localStorage.setItem(LAST_SESSION_STORAGE_KEY, JSON.stringify(payload));
+    recordWorkProgressForScore(activeScore, {
+      lastPage: curPage,
+      bpm: typeof metroBpm === "number" ? metroBpm : 76
+    });
   } catch (_) {}
 }
 
@@ -1791,6 +1943,7 @@ async function openScoreById(scoreId, targetMode = "study", initialPage = 1) {
   const found = scores.find((s) => Number(s.id) === Number(scoreId));
   if (!found) return;
   const openSeq = ++activeScoreOpenSeq;
+  const prevWorkProgress = targetMode !== "concert" ? getWorkProgressForScore(found.id) : null;
 
   // Limpiar cualquier fotograma del PDF anterior ANTES de mostrar el visor
   clearPerformerVisualStage({ showLoader: true });
@@ -1850,6 +2003,9 @@ async function openScoreById(scoreId, targetMode = "study", initialPage = 1) {
   } finally {
     if (openSeq === activeScoreOpenSeq) {
       finishPerformerVisualStage();
+      if (targetMode !== "concert") {
+        maybeShowProactiveStudyNotices(found, prevWorkProgress, initialPage);
+      }
     }
   }
 }
@@ -8117,7 +8273,8 @@ function getBachLocalSyncSnapshot() {
       ttsVoice: bachTtsVoice,
       ttsRate: bachTtsRate,
       sideDocked: bachSideDocked,
-      pageNotes: bachPageNotesByKey
+      pageNotes: bachPageNotesByKey,
+      workProgress: workProgressByScore
     }
   };
 }
@@ -8535,6 +8692,22 @@ function applyBachCloudStateFromSupabase(remote) {
           if (localArr.length > 0) bachPageNotesByKey[k] = localArr.slice(-12);
         });
         try { localStorage.setItem(BACH_PAGE_NOTES_STORAGE_KEY, JSON.stringify(bachPageNotesByKey)); } catch (_) {}
+      }
+      if (remote.prefs.workProgress && typeof remote.prefs.workProgress === "object") {
+        loadWorkProgressMap();
+        Object.entries(remote.prefs.workProgress).forEach(([k, entry]) => {
+          if (!entry || typeof entry !== "object") return;
+          const localEntry = workProgressByScore[k];
+          if (!localEntry || (Number(entry.updatedAt) || 0) > (Number(localEntry.updatedAt) || 0)) {
+            workProgressByScore[k] = {
+              lastPage: Math.max(1, Number(entry.lastPage) || 1),
+              bpm: Math.max(30, Math.min(240, Number(entry.bpm) || 76)),
+              note: String(entry.note || "").slice(0, 180),
+              updatedAt: Number(entry.updatedAt) || Date.now()
+            };
+          }
+        });
+        saveWorkProgressMap();
       }
       try {
         localStorage.setItem(
@@ -9592,6 +9765,7 @@ let sebastianQuickVoiceSilenceTimer = null;
 let sebastianVoiceHudTimer = null;
 let sebastianVoiceHudUndoFn = null;
 let sebastianVoiceHudActionFn = null;
+let sebastianVoiceHudExtraActionFn = null;
 
 function playSebastianVoiceChime(kind = "start") {
   if (document.body.classList.contains("mode-concert-active")) return;
@@ -9667,6 +9841,7 @@ function dismissSebastianVoiceHud() {
   sebastianVoiceHudTimer = null;
   sebastianVoiceHudUndoFn = null;
   sebastianVoiceHudActionFn = null;
+  sebastianVoiceHudExtraActionFn = null;
   const hud = document.getElementById("sebastianVoiceHud");
   if (hud) {
     hud.classList.add("hidden");
@@ -9688,6 +9863,7 @@ function showSebastianVoiceHud(text, opts = {}) {
   sebastianVoiceHudTimer = null;
   sebastianVoiceHudUndoFn = typeof opts.undoFn === "function" ? opts.undoFn : null;
   sebastianVoiceHudActionFn = typeof opts.actionFn === "function" ? opts.actionFn : null;
+  sebastianVoiceHudExtraActionFn = typeof opts.extraActionFn === "function" ? opts.extraActionFn : null;
 
   hud.classList.remove("hidden", "is-listening", "is-success", "is-muted");
   if (opts.state) hud.classList.add(opts.state);
@@ -9696,6 +9872,9 @@ function showSebastianVoiceHud(text, opts = {}) {
   let buttonsHtml = "";
   if (sebastianVoiceHudActionFn && opts.actionLabel) {
     buttonsHtml += `<button type="button" class="svh-action-btn" onclick="runSebastianVoiceHudAction()">${escapeBachHtml(opts.actionLabel)}</button>`;
+  }
+  if (sebastianVoiceHudExtraActionFn && opts.extraActionLabel) {
+    buttonsHtml += `<button type="button" class="svh-action-btn" onclick="runSebastianVoiceHudExtraAction()">${escapeBachHtml(opts.extraActionLabel)}</button>`;
   }
   if (sebastianVoiceHudUndoFn) {
     buttonsHtml += `<button type="button" class="svh-action-btn" onclick="runSebastianVoiceHudUndo()">Deshacer</button>`;
@@ -9711,12 +9890,21 @@ function showSebastianVoiceHud(text, opts = {}) {
       hud.classList.remove("is-listening", "is-success", "is-muted");
       sebastianVoiceHudUndoFn = null;
       sebastianVoiceHudActionFn = null;
+      sebastianVoiceHudExtraActionFn = null;
     }, opts.autoHideMs);
   }
 }
 
 function runSebastianVoiceHudAction() {
   const fn = sebastianVoiceHudActionFn;
+  dismissSebastianVoiceHud();
+  if (typeof fn === "function") {
+    try { fn(); } catch (_) {}
+  }
+}
+
+function runSebastianVoiceHudExtraAction() {
+  const fn = sebastianVoiceHudExtraActionFn;
   dismissSebastianVoiceHud();
   if (typeof fn === "function") {
     try { fn(); } catch (_) {}
@@ -11090,15 +11278,72 @@ function extractSuggestedBpmsFromText(plainText) {
 }
 
 function buildBachStandActionsHtml(plainText) {
-  const bpms = extractSuggestedBpmsFromText(plainText);
-  if (bpms.length === 0) return "";
-  const pills = bpms
-    .map(
-      (b) =>
-        `<button type="button" class="bach-stand-action-pill" onclick="applyBachSuggestedBpm(${b})">♩ Fijar metrónomo a ${b} BPM</button>`
-    )
-    .join("");
-  return `<div class="bach-stand-actions">${pills}</div>`;
+  const txt = String(plainText || "");
+  const pills = [];
+
+  // 1) BPM sugerido (hasta 2)
+  const bpms = extractSuggestedBpmsFromText(txt).slice(0, 2);
+  for (const b of bpms) {
+    pills.push(
+      `<button type="button" class="bach-stand-action-pill" onclick="applyBachSuggestedBpm(${b})">♩ Fijar metrónomo a ${b} BPM</button>`
+    );
+  }
+
+  // 2) Afinación histórica sugerida (415 / 432 / 440 / 442 Hz)
+  const hzMatch = txt.match(/\b(415|432|440|442)\s*hz\b/i) || (/\bafinaci[oó]n\s+barroca\b/i.test(txt) ? [null, "415"] : null);
+  if (hzMatch && hzMatch[1]) {
+    const hz = Number(hzMatch[1]);
+    pills.push(
+      `<button type="button" class="bach-stand-action-pill" onclick="applyBachSuggestedTunerHz(${hz})">♪ Afinador a ${hz} Hz</button>`
+    );
+  }
+
+  // 3) Marcar página actual con ★ (si hay obra abierta y sugiere marcar/destacar página o pasaje)
+  if (
+    activeScore &&
+    /\b(marcar|señalar|destacar|pasaje\s+dif[ií]cil|p[aá]gina\s+clave|favorit|estrella|★)\b/i.test(txt)
+  ) {
+    pills.push(
+      `<button type="button" class="bach-stand-action-pill" onclick="applyBachMarkCurrentPageStar()">★ Marcar pág. actual</button>`
+    );
+  }
+
+  // 4) Abrir / iniciar bloque en el Coach (cuando sugiere rutina, sesión o bloque de estudio)
+  if (
+    bachContextMode !== "coach" &&
+    /\b(rutina|plan\s+de\s+(estudio|ensayo)|sesi[oó]n\s+de\s+(estudio|pr[aá]ctica)|bloque\s+de\s+\d+\s*min|coach)\b/i.test(txt)
+  ) {
+    pills.push(
+      `<button type="button" class="bach-stand-action-pill" onclick="applyBachOpenCoachBlock()">⏱ Abrir Coach</button>`
+    );
+  }
+
+  if (pills.length === 0) return "";
+  return `<div class="bach-stand-actions">${pills.slice(0, 4).join("")}</div>`;
+}
+
+function applyBachSuggestedTunerHz(hz) {
+  const cleanHz = Math.max(415, Math.min(466, parseInt(hz, 10) || 440));
+  if (typeof setTunerFreq === "function") {
+    setTunerFreq(cleanHz);
+  }
+  if (typeof showPilotBanner === "function") {
+    showPilotBanner(`♪ Afinador ajustado a La ${cleanHz} Hz`);
+  }
+}
+
+function applyBachMarkCurrentPageStar() {
+  if (!activeScore) return;
+  if (typeof togglePageBookmark === "function") {
+    togglePageBookmark();
+  }
+  syncCadenzaAiLiveBanner(activeScore.id);
+}
+
+function applyBachOpenCoachBlock() {
+  if (typeof openBachGptCoachMode === "function") {
+    openBachGptCoachMode();
+  }
 }
 
 function applyBachSuggestedBpm(bpm) {
@@ -11469,7 +11714,7 @@ function buildSebastianCommandsHelpHtml() {
     <ul class="bach-md-list">
       <li><strong>Órdenes compuestas:</strong> Combina varias en una sola frase, ej. <em>"Abre Bach, ve a la página 3 y pon el metrónomo a 66"</em>.</li>
       <li><strong>Metrónomo:</strong> "Pon el metrónomo a 60", "Inicia metrónomo", "Para el metrónomo", "Sube 5 BPM", "Baja 10 BPM", "Activa halo visual".</li>
-      <li><strong>Afinador y diapasón:</strong> "Abre el afinador", "Cierra el afinador", "Toca La 440" / "Diapasón".</li>
+      <li><strong>Afinador y diapasón:</strong> "Abre el afinador", "Cierra el afinador", "Pon el afinador en 415 / 432 / 440 / 442", "Afinación barroca", "Toca La 440" / "Diapasón".</li>
       <li><strong>Obras y páginas:</strong> "Abre [nombre de tu obra]", "Ve a la página 4", "Página siguiente", "Página anterior", "Marca esta página", "Vuelve a la biblioteca".</li>
       <li><strong>Creación y PDF:</strong> "Abre una hoja en blanco", "Abre el editor de PDF [con obra]", "Abre el escáner", "Importar PDF".</li>
       <li><strong>Vista, apariencia y estilo:</strong> "Modo concierto", "Modo estudio", "Vista de 1/2 páginas", "Modo oscuro/claro", "Papel ocre/textura/mate/blanco/oscuro", "Paleta Atelier/Terracota/Nocturno/Salvia", "Estilo conservatorio/conciso/pedagógico", "Abre configuración".</li>
@@ -11706,7 +11951,42 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
     };
   }
 
-  // 2) AFINADOR Y DIAPASÓN LA 440
+  // 2) AFINADOR, AFINACIÓN HISTÓRICA (415 / 432 / 440 / 442 Hz) Y DIAPASÓN
+  const tunerHzPresetMatch =
+    norm.match(/(?:pon|cambia|ajusta|fija|usa|activa|abre)?\s*(?:el\s+)?(?:afinador|diapason|la|afinacion)\s*(?:a|en)?\s*(4\d{2})\s*(?:hz|hercios)?$/) ||
+    norm.match(/^afinacion\s+(barroca|historica|verdi|estandar|moderna|orquestal|orquesta)$/);
+  if (tunerHzPresetMatch) {
+    const rawVal = tunerHzPresetMatch[1];
+    let targetHz = 440;
+    let labelHz = "440 Hz (estándar)";
+    if (rawVal === "barroca" || rawVal === "historica") {
+      targetHz = 415;
+      labelHz = "415 Hz (barroca)";
+    } else if (rawVal === "verdi") {
+      targetHz = 432;
+      labelHz = "432 Hz";
+    } else if (rawVal === "orquestal" || rawVal === "orquesta") {
+      targetHz = 442;
+      labelHz = "442 Hz (orquestal)";
+    } else if (rawVal === "estandar" || rawVal === "moderna") {
+      targetHz = 440;
+      labelHz = "440 Hz (estándar)";
+    } else {
+      targetHz = Math.max(415, Math.min(466, parseInt(rawVal, 10) || 440));
+      labelHz = targetHz === 415 ? "415 Hz (barroca)" : targetHz === 442 ? "442 Hz (orquestal)" : `${targetHz} Hz`;
+    }
+    const prevHz = typeof tunerHz === "number" ? tunerHz : 440;
+    if (typeof setTunerFreq === "function") setTunerFreq(targetHz);
+    maybeClose();
+    return {
+      html: `<p class="bach-md-p">✓ Referencia del afinador ajustada a <strong>La ${labelHz}</strong>.</p>`,
+      spoken: `Afinador en ${targetHz} hercios.`,
+      hudText: `✓ Afinador: La ${labelHz}`,
+      wantsClose: true,
+      undoFn: () => { if (typeof setTunerFreq === "function") setTunerFreq(prevHz); }
+    };
+  }
+
   if (/^(apaga|para|deten|silencia|quita)\s+(el\s+)?(diapason|la 440|tono de referencia|tono)$/.test(norm)) {
     if (typeof stopTunerForkTone === "function") stopTunerForkTone();
     return {
@@ -21838,6 +22118,9 @@ function updateTunerHzUI() {
   const chipLbl = document.getElementById("tunerChipLabel");
   const centsSub = document.getElementById("tunerCentsSub");
   if (hzLbl) hzLbl.textContent = `${tunerHz} Hz`;
+  document.querySelectorAll(".tuner-hz-preset-btn").forEach((btn) => {
+    btn.classList.toggle("active", Number(btn.dataset.hz) === Number(tunerHz));
+  });
   if (chipLbl) chipLbl.textContent = `${tunerHz}`;
   if (centsSub && !tunerListening && !tunerOsc) {
     centsSub.textContent = `La = ${tunerHz}.0 Hz`;
@@ -21869,7 +22152,7 @@ function stepTunerFreq(delta) {
 }
 
 function cycleTunerPresetFreq() {
-  const next = tunerHz === 440 ? 442 : tunerHz === 442 ? 415 : 440;
+  const next = tunerHz === 440 ? 442 : tunerHz === 442 ? 415 : tunerHz === 415 ? 432 : 440;
   setTunerFreq(next);
 }
 
@@ -24080,6 +24363,7 @@ async function exportCadenzaFullBackup() {
       scoresMetadata: JSON.parse(localStorage.getItem(SCORES_META_STORAGE_KEY) || "{}"),
       metronomePresets: JSON.parse(localStorage.getItem(METRO_STORAGE_KEY) || "{}"),
       rehearsalPassages: rehearsalPassagesByScore,
+      workProgress: loadWorkProgressMap(),
       rehearsalSessions: JSON.parse(localStorage.getItem(REHEARSAL_SESSIONS_STORAGE_KEY) || "[]"),
       studyBookmarks: JSON.parse(localStorage.getItem(BOOKMARKS_STORAGE_KEY) || "{}"),
       lastStudied: loadLastStudiedRecord(),
@@ -24156,6 +24440,10 @@ async function importCadenzaBackupFile(fileList) {
     if (data.rehearsalPassages && typeof data.rehearsalPassages === "object") {
       rehearsalPassagesByScore = data.rehearsalPassages;
       saveRehearsalPassagesState();
+    }
+    if (data.workProgress && typeof data.workProgress === "object") {
+      workProgressByScore = data.workProgress;
+      saveWorkProgressMap();
     }
 
     if (Array.isArray(data.rehearsalSessions)) {
@@ -24280,7 +24568,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=241", { updateViaCache: "none" })
+      .register("./sw.js?v=242", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })
