@@ -1,7 +1,7 @@
-// Cadenza Service Worker V243 — Internacionalización ES/EN, memoria por obra y afinación histórica
-const CACHE_NAME = "cadenza-runtime-v243";
+// Cadenza Service Worker V244 — Internacionalización completa ES/EN + SebastIAn bilingüe
+const CACHE_NAME = "cadenza-runtime-v244";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
-const CORE_SHELL = ["./index.html", "./i18n.js?v=243", "./manifest.json", "./icons/icon-192.png?v=242"];
+const CORE_SHELL = ["./index.html", "./i18n.js?v=244", "./manifest.json", "./icons/icon-192.png?v=242"];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",

@@ -28825,3 +28825,24 @@ body.mode-concert-active .sebastian-voice-hud {
   border-color: color-mix(in srgb, var(--accent) 65%, transparent);
   color: var(--accent);
 }
+
+/* i18n responsive safeguards (ES / EN / future locales) */
+html[lang="en"] .settings-nav-item strong,
+html[lang="en"] .settings-nav-item span,
+html[lang="en"] .theme-mode-btn span,
+html[lang="en"] .pdf-paper-opt span,
+html[lang="en"] .bach-context-btn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 600px) {
+  html[lang="en"] .pdf-paper-opt span {
+    font-size: 11px;
+  }
+  html[lang="en"] .bach-context-btn {
+    padding-inline: 8px;
+    font-size: 11.5px;
+  }
+}

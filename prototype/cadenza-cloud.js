@@ -2950,7 +2950,10 @@
             apikey: SUPABASE_PUBLISHABLE_KEY,
             Authorization: `Bearer ${accessToken}`
           },
-          body: JSON.stringify(payload || {}),
+          body: JSON.stringify({
+            ...(payload || {}),
+            lang: typeof window.getCadenzaLang === "function" ? window.getCadenzaLang() : "es"
+          }),
           signal: controller ? controller.signal : undefined
         });
 

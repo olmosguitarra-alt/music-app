@@ -9590,7 +9590,14 @@ async function speakAsBachGpt(htmlMessage, forceReplay = false, msgIndex = null)
   // 2. Respaldo gratuito offline del navegador
   if ("speechSynthesis" in window && !win.classList.contains("hidden")) {
     const utter = new SpeechSynthesisUtterance(cleanText);
-    utter.lang = "es-MX";
+    const activeLang = typeof window.getCadenzaLang === "function" ? window.getCadenzaLang() : "es";
+    utter.lang = activeLang === "en" ? "en-US" : "es-MX";
+    try {
+      const voices = window.speechSynthesis.getVoices() || [];
+      const targetPrefix = activeLang === "en" ? "en" : "es";
+      const matchedVoice = voices.find((v) => v && v.lang && v.lang.toLowerCase().startsWith(targetPrefix));
+      if (matchedVoice) utter.voice = matchedVoice;
+    } catch (_) {}
     utter.pitch = 0.92;
     utter.rate = Math.min(1.6, Math.max(0.8, Number(bachTtsRate) || 1.0));
     utter.onstart = () => {
@@ -9701,7 +9708,7 @@ function toggleBachSpeechRecognition() {
   bachVoiceDraftTranscript = "";
 
   bachSpeechRecognition = new SpeechRec();
-  bachSpeechRecognition.lang = "es-MX";
+  bachSpeechRecognition.lang = (typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en") ? "en-US" : "es-MX";
   bachSpeechRecognition.interimResults = true;
   bachSpeechRecognition.continuous = false;
 
@@ -10012,7 +10019,7 @@ function toggleSebastianQuickVoice(e) {
 
   const rec = new SpeechRec();
   sebastianQuickRecognition = rec;
-  rec.lang = "es-MX";
+  rec.lang = (typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en") ? "en-US" : "es-MX";
   rec.interimResults = true;
   rec.continuous = false;
 
@@ -12336,9 +12343,39 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
   return null;
 }
 
+function translateEnglishSebastianCmd(norm) {
+  let s = String(norm || "");
+  if (!s) return s;
+  const rules = [
+    [/\b(?:go to|jump to|open)\s+page\s+(\d+)\b/gi, "ir a pagina $1"],
+    [/\bpage\s+(\d+)\b/gi, "pagina $1"],
+    [/\b(?:next page|turn page)\b/gi, "pagina siguiente"],
+    [/\b(?:previous page|prev page|last page|back page)\b/gi, "pagina anterior"],
+    [/\b(?:start|play|turn on)\s+(?:the\s+)?metronome\b/gi, "iniciar metronomo"],
+    [/\b(?:stop|pause|turn off)\s+(?:the\s+)?metronome\b/gi, "detener metronomo"],
+    [/\bmetronome\s+(?:at\s+|to\s+)?(\d{2,3})\b/gi, "metronomo a $1"],
+    [/\b(?:set\s+)?tempo\s+(?:at\s+|to\s+)?(\d{2,3})\b/gi, "metronomo a $1"],
+    [/\bmetronome\b/gi, "metronomo"],
+    [/\b(?:open|start|turn on)\s+(?:the\s+)?tuner\b/gi, "abrir afinador"],
+    [/\b(?:close|stop|turn off)\s+(?:the\s+)?tuner\b/gi, "cerrar afinador"],
+    [/\btuner\s+(?:at\s+|to\s+)?(\d{3})\b/gi, "afinador a $1"],
+    [/\btuner\b/gi, "afinador"],
+    [/\bdark\s+mode\b/gi, "modo oscuro"],
+    [/\blight\s+mode\b/gi, "modo claro"],
+    [/\bconcert\s+mode\b/gi, "modo concierto"],
+    [/\bstudy\s+mode\b/gi, "modo estudio"],
+    [/\b(?:go to|open)\s+library\b/gi, "abrir biblioteca"],
+    [/\bbookmark\s+(?:this\s+)?page\b/gi, "marcar pagina favorita"]
+  ];
+  for (let i = 0; i < rules.length; i++) {
+    s = s.replace(rules[i][0], rules[i][1]);
+  }
+  return s;
+}
+
 async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
   const raw = String(rawText || "").trim();
-  const norm = normalizeSebastianCmdText(raw);
+  const norm = translateEnglishSebastianCmd(normalizeSebastianCmdText(raw));
   if (!norm) return null;
   const fromQuickVoice = Boolean(opts.fromQuickVoice);
 
@@ -12361,7 +12398,7 @@ async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
 
   // Órdenes compuestas en una sola frase (usando norm ya convertido de palabras a dígitos para no partir "setenta y dos")
   const rawClauses = norm
-    .split(/\s*(?:,|;|\b(?:y|luego|despues|tambien)\b)\s+/i)
+    .split(/\s*(?:,|;|\b(?:y|luego|despues|tambien|and|then|also)\b)\s+/i)
     .map((c) => c.trim())
     .filter((c) => c.length >= 3);
 
