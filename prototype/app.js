@@ -7675,6 +7675,8 @@ function openProgFromWorkMenu(e, scoreId) {
 let bachContextMode = "general"; // 'general' | 'work' | 'coach' | 'notebook'
 let bachSelectedWorkId = 1;
 let bachVoiceEnabled = false;
+let bachTtsVoice = "ash"; // 'ash' | 'onyx' | 'coral' | 'sage'
+let bachTtsRate = 1.0; // 1.0 | 1.15 | 1.25
 let bachResponseStyle = "concise"; // 'concise' | 'deep'
 let bachSideDocked = false;
 let bachSpeechRecognition = null;
@@ -7684,6 +7686,15 @@ let currentBachHtmlAudio = null;
 let currentBachAudioUrl = null;
 let bachTtsFetchAbortController = null;
 let bachChatAbortController = null;
+let bachUnreadBgReply = null;
+let bachActiveLoadingEl = null;
+const bachTtsAudioCache = new Map();
+const BACH_TTS_VOICE_META = {
+  ash: { label: "Ash · Maestro" },
+  onyx: { label: "Onyx · Clásico" },
+  coral: { label: "Coral · Cálida" },
+  sage: { label: "Sage · Serena" }
+};
 let bachSpokenMessagesHistory = [];
 let bachLastCloudStatus = null;
 let bachThreadMessages = {
@@ -8622,6 +8633,12 @@ function loadBachPrefs() {
       const parsed = JSON.parse(raw);
       bachResponseStyle = normalizeBachResponseStyle(parsed.responseStyle);
       bachVoiceEnabled = Boolean(parsed.voiceAuto);
+      if (parsed.ttsVoice && BACH_TTS_VOICE_META[parsed.ttsVoice]) {
+        bachTtsVoice = parsed.ttsVoice;
+      }
+      if ([1.0, 1.15, 1.25].includes(Number(parsed.ttsRate))) {
+        bachTtsRate = Number(parsed.ttsRate);
+      }
       bachSideDocked = Boolean(parsed.sideDocked);
     }
   } catch (_) {}
@@ -8649,7 +8666,13 @@ function saveBachPrefs() {
   try {
     localStorage.setItem(
       BACH_PREFS_STORAGE_KEY,
-      JSON.stringify({ responseStyle: bachResponseStyle, voiceAuto: bachVoiceEnabled, sideDocked: bachSideDocked })
+      JSON.stringify({
+        responseStyle: bachResponseStyle,
+        voiceAuto: bachVoiceEnabled,
+        ttsVoice: bachTtsVoice,
+        ttsRate: bachTtsRate,
+        sideDocked: bachSideDocked
+      })
     );
   } catch (_) {}
   scheduleBachCloudSync();
@@ -8751,6 +8774,28 @@ function syncBachVoiceToggleUi() {
   }
 }
 
+function setBachTtsVoice(voiceId) {
+  const norm = String(voiceId || "").toLowerCase();
+  if (!BACH_TTS_VOICE_META[norm]) return;
+  bachTtsVoice = norm;
+  saveBachPrefs();
+  syncBachSettingsUi();
+  if (typeof showPilotBanner === "function") {
+    showPilotBanner(`Voz neuronal: ${BACH_TTS_VOICE_META[norm].label}`);
+  }
+}
+
+function setBachTtsRate(rateVal) {
+  const r = Number(rateVal);
+  if (![1.0, 1.15, 1.25].includes(r)) return;
+  bachTtsRate = r;
+  saveBachPrefs();
+  syncBachSettingsUi();
+  if (currentBachHtmlAudio) {
+    try { currentBachHtmlAudio.playbackRate = bachTtsRate; } catch (_) {}
+  }
+}
+
 function syncBachSettingsUi() {
   const norm = normalizeBachResponseStyle(bachResponseStyle);
   document.getElementById("btnBachStyleConservatory")?.classList.toggle("active", norm === "conservatory");
@@ -8758,6 +8803,13 @@ function syncBachSettingsUi() {
   document.getElementById("btnBachStylePedagogical")?.classList.toggle("active", norm === "pedagogical");
   const hintEl = document.getElementById("settingsBachStyleHint");
   if (hintEl) hintEl.textContent = getBachStyleMeta(norm).hint;
+  document.getElementById("btnBachVoiceAsh")?.classList.toggle("active", bachTtsVoice === "ash");
+  document.getElementById("btnBachVoiceOnyx")?.classList.toggle("active", bachTtsVoice === "onyx");
+  document.getElementById("btnBachVoiceCoral")?.classList.toggle("active", bachTtsVoice === "coral");
+  document.getElementById("btnBachVoiceSage")?.classList.toggle("active", bachTtsVoice === "sage");
+  document.getElementById("btnBachRate100")?.classList.toggle("active", bachTtsRate === 1.0);
+  document.getElementById("btnBachRate115")?.classList.toggle("active", bachTtsRate === 1.15);
+  document.getElementById("btnBachRate125")?.classList.toggle("active", bachTtsRate === 1.25);
   syncBachVoiceToggleUi();
 }
 
@@ -8996,23 +9048,51 @@ function setBach8BitTalkingAnimation(isTalking) {
 // VOZ NEURONAL (OpenAI vía Supabase Edge Function) + Respaldo local offline
 // ==========================================================================
 const BACH_SPEAKER_ICO_SVG = `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`;
+const BACH_PAUSE_ICO_SVG = `<svg viewBox="0 0 24 24" class="v-ico" fill="currentColor" stroke="none"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>`;
+const BACH_PLAY_ICO_SVG = `<svg viewBox="0 0 24 24" class="v-ico" fill="currentColor" stroke="none"><polygon points="7 5 19 12 7 19 7 5"/></svg>`;
 const BACH_STOP_ICO_SVG = `<svg viewBox="0 0 24 24" class="v-ico" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>`;
+const BACH_SEND_ICO_SVG = `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`;
 const BACH_LOADING_ICO_SVG = `<svg viewBox="0 0 24 24" class="v-ico bach-spin-ico" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`;
+
+function decodeBachHtmlEntities(str) {
+  return String(str || "")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
+
+function primeSebastianAudioForSafari() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!window._sebastianChimeCtx) window._sebastianChimeCtx = new AudioCtx();
+    if (window._sebastianChimeCtx.state === "suspended") {
+      window._sebastianChimeCtx.resume().catch(() => {});
+    }
+  } catch (_) {}
+}
 
 function syncBachBubbleVoiceButtons() {
   document.querySelectorAll(".bach-listen-btn").forEach((btn) => {
     const idx = Number(btn.dataset.msgIdx);
     const isTarget = activeBachSpeakingMsgIdx !== null && idx === activeBachSpeakingMsgIdx;
     btn.classList.toggle("is-loading", isTarget && activeBachVoiceState === "loading");
-    btn.classList.toggle("is-playing", isTarget && activeBachVoiceState === "playing");
+    btn.classList.toggle("is-playing", isTarget && (activeBachVoiceState === "playing" || activeBachVoiceState === "paused"));
     if (isTarget && activeBachVoiceState === "loading") {
       btn.innerHTML = BACH_LOADING_ICO_SVG;
       btn.title = "Cargando voz neuronal... (toca para cancelar)";
       btn.setAttribute("aria-label", "Cancelar carga de voz");
     } else if (isTarget && activeBachVoiceState === "playing") {
-      btn.innerHTML = BACH_STOP_ICO_SVG;
-      btn.title = "Detener voz";
-      btn.setAttribute("aria-label", "Detener voz");
+      btn.innerHTML = BACH_PAUSE_ICO_SVG;
+      btn.title = "Pausar voz";
+      btn.setAttribute("aria-label", "Pausar voz");
+    } else if (isTarget && activeBachVoiceState === "paused") {
+      btn.innerHTML = BACH_PLAY_ICO_SVG;
+      btn.title = "Reanudar voz";
+      btn.setAttribute("aria-label", "Reanudar voz");
     } else {
       btn.innerHTML = BACH_SPEAKER_ICO_SVG;
       btn.title = "Escuchar respuesta";
@@ -9049,21 +9129,65 @@ function stopActiveBachAudio() {
 }
 
 function cleanHtmlForTtsReading(htmlMessage) {
-  let clean = String(htmlMessage || "")
-    .replace(/<button[\s\S]*?<\/button>/gi, "")
-    .replace(/<a[\s\S]*?<\/a>/gi, "")
-    .replace(/<small[\s\S]*?<\/small>/gi, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/[📜🎼🎸▶🏛️✦💬🔊🎙️↗🌐📖🧭📑🔑❓•★♩♪]/g, "")
+  let clean = decodeBachHtmlEntities(
+    String(htmlMessage || "")
+      .replace(/<button[\s\S]*?<\/button>/gi, "")
+      .replace(/<a[\s\S]*?<\/a>/gi, "")
+      .replace(/<small[\s\S]*?<\/small>/gi, "")
+      .replace(/<[^>]+>/g, " ")
+  )
+    .replace(/\[[^\]]{3,85}\]/g, " ")
+    .replace(/\bOp\.\s*/gi, "Opus ")
+    .replace(/\bNo\.\s*/gi, "número ")
+    .replace(/\bNúm\.\s*/gi, "número ")
+    .replace(/\bpágs?\.\s*/gi, "página ")
+    .replace(/\bpág\.\s*/gi, "página ")
+    .replace(/\bcc\.\s*/gi, "compases ")
+    .replace(/\bc\.\s*(\d+)/gi, "compás $1")
+    .replace(/\bmov\.\s*/gi, "movimiento ")
+    .replace(/\bp\.\s*ej\./gi, "por ejemplo")
+    .replace(/[📜🎼🎸▶🏛️✦💬🔊🎙️↗🌐📖🧭📑🔑❓•★♩♪✓☁]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 
-  if (clean.length > 780) {
-    const sub = clean.slice(0, 780);
+  if (clean.length > 1350) {
+    const sub = clean.slice(0, 1350);
     const lastEnd = Math.max(sub.lastIndexOf(". "), sub.lastIndexOf("! "), sub.lastIndexOf("? "));
-    if (lastEnd > 100) clean = sub.slice(0, lastEnd + 1);
+    if (lastEnd > 140) clean = sub.slice(0, lastEnd + 1);
   }
   return clean;
+}
+
+function playCachedOrFetchedBachMp3(audioBase64, mimeType, win) {
+  const binStr = atob(audioBase64);
+  const bytes = new Uint8Array(binStr.length);
+  for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+  const blob = new Blob([bytes], { type: mimeType || "audio/mpeg" });
+  const url = URL.createObjectURL(blob);
+  currentBachAudioUrl = url;
+
+  const audio = new Audio(url);
+  audio.playbackRate = bachTtsRate || 1.0;
+  currentBachHtmlAudio = audio;
+  audio.onplay = () => {
+    activeBachVoiceState = "playing";
+    syncBachBubbleVoiceButtons();
+    setBach8BitTalkingAnimation(true);
+  };
+  audio.onpause = () => {
+    if (!audio.ended && currentBachHtmlAudio === audio) {
+      activeBachVoiceState = "paused";
+      syncBachBubbleVoiceButtons();
+      setBach8BitTalkingAnimation(false);
+    }
+  };
+  audio.onended = () => stopActiveBachAudio();
+  audio.onerror = () => stopActiveBachAudio();
+  if (win && win.classList.contains("hidden")) {
+    stopActiveBachAudio();
+    return Promise.resolve();
+  }
+  return audio.play();
 }
 
 async function speakAsBachGpt(htmlMessage, forceReplay = false, msgIndex = null) {
@@ -9079,6 +9203,18 @@ async function speakAsBachGpt(htmlMessage, forceReplay = false, msgIndex = null)
   activeBachVoiceState = "loading";
   syncBachBubbleVoiceButtons();
 
+  // 0. Caché local en sesión ($0 y reproducción instantánea si ya se escuchó con esta voz)
+  const cacheKey = `${bachTtsVoice}::${cleanText}`;
+  const cachedEntry = bachTtsAudioCache.get(cacheKey);
+  if (cachedEntry && cachedEntry.audioBase64) {
+    try {
+      await playCachedOrFetchedBachMp3(cachedEntry.audioBase64, cachedEntry.mimeType, win);
+      return;
+    } catch (_) {
+      bachTtsAudioCache.delete(cacheKey);
+    }
+  }
+
   // 1. Intentar voz neuronal de OpenAI vía Supabase (si hay sesión e internet)
   if (
     typeof window.requestBachGptTtsCloud === "function" &&
@@ -9090,27 +9226,20 @@ async function speakAsBachGpt(htmlMessage, forceReplay = false, msgIndex = null)
       const controller = new AbortController();
       bachTtsFetchAbortController = controller;
       const res = await window.requestBachGptTtsCloud(cleanText, {
-        signal: controller.signal
+        signal: controller.signal,
+        voice: bachTtsVoice
       });
       if (controller.signal.aborted) return;
       if (res && res.ok && res.audioBase64 && !win.classList.contains("hidden")) {
-        const binStr = atob(res.audioBase64);
-        const bytes = new Uint8Array(binStr.length);
-        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-        const blob = new Blob([bytes], { type: res.mimeType || "audio/mpeg" });
-        const url = URL.createObjectURL(blob);
-        currentBachAudioUrl = url;
-
-        const audio = new Audio(url);
-        currentBachHtmlAudio = audio;
-        audio.onplay = () => {
-          activeBachVoiceState = "playing";
-          syncBachBubbleVoiceButtons();
-          setBach8BitTalkingAnimation(true);
-        };
-        audio.onended = () => stopActiveBachAudio();
-        audio.onerror = () => stopActiveBachAudio();
-        await audio.play();
+        if (bachTtsAudioCache.size >= 18) {
+          const oldestKey = bachTtsAudioCache.keys().next().value;
+          if (oldestKey) bachTtsAudioCache.delete(oldestKey);
+        }
+        bachTtsAudioCache.set(cacheKey, {
+          audioBase64: res.audioBase64,
+          mimeType: res.mimeType || "audio/mpeg"
+        });
+        await playCachedOrFetchedBachMp3(res.audioBase64, res.mimeType || "audio/mpeg", win);
         return;
       }
     } catch (_) {
@@ -9123,8 +9252,8 @@ async function speakAsBachGpt(htmlMessage, forceReplay = false, msgIndex = null)
   if ("speechSynthesis" in window && !win.classList.contains("hidden")) {
     const utter = new SpeechSynthesisUtterance(cleanText);
     utter.lang = "es-MX";
-    utter.pitch = 0.88;
-    utter.rate = 0.96;
+    utter.pitch = 0.92;
+    utter.rate = Math.min(1.4, Math.max(0.85, 0.96 * (bachTtsRate || 1.0)));
     utter.onstart = () => {
       activeBachVoiceState = "playing";
       syncBachBubbleVoiceButtons();
@@ -9139,10 +9268,26 @@ async function speakAsBachGpt(htmlMessage, forceReplay = false, msgIndex = null)
 }
 
 function replaySpecificBachMessage(msgIndex) {
-  // Si ya está cargando o sonando este mismo mensaje, detenerlo limpiamente (evita doble cobro)
-  if (activeBachSpeakingMsgIdx === msgIndex && activeBachVoiceState !== "idle") {
-    stopActiveBachAudio();
-    return;
+  if (activeBachSpeakingMsgIdx === msgIndex) {
+    if (activeBachVoiceState === "loading") {
+      stopActiveBachAudio();
+      return;
+    }
+    if (activeBachVoiceState === "playing" && currentBachHtmlAudio) {
+      try { currentBachHtmlAudio.pause(); } catch (_) {}
+      return;
+    }
+    if (activeBachVoiceState === "paused" && currentBachHtmlAudio) {
+      try {
+        currentBachHtmlAudio.playbackRate = bachTtsRate || 1.0;
+        currentBachHtmlAudio.play();
+      } catch (_) {}
+      return;
+    }
+    if (activeBachVoiceState !== "idle") {
+      stopActiveBachAudio();
+      return;
+    }
   }
   const htmlToReplay = bachSpokenMessagesHistory[msgIndex];
   if (htmlToReplay) {
@@ -9152,13 +9297,16 @@ function replaySpecificBachMessage(msgIndex) {
 
 async function copyBachMessageText(msgIndex, btnEl) {
   const html = bachSpokenMessagesHistory[msgIndex] || "";
-  const plain = html
-    .replace(/<div class="bach-links-stack">[\s\S]*?<\/div>/gi, "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|li|div)>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  const plain = decodeBachHtmlEntities(
+    html
+      .replace(/<div class="bach-links-stack">[\s\S]*?<\/div>/gi, "")
+      .replace(/<div class="bach-stand-actions">[\s\S]*?<\/div>/gi, "")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(p|li|div)>/gi, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+  );
   try {
     await navigator.clipboard.writeText(plain);
     if (btnEl) {
@@ -9174,8 +9322,15 @@ function toggleBachVoiceOutput() {
   syncBachVoiceToggleUi();
   if (!bachVoiceEnabled) {
     stopActiveBachAudio();
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner("Voz neuronal silenciada");
+    }
   } else {
-    speakAsBachGpt("Voz neuronal activada. Listo para acompañarte en el estudio.", true);
+    playSebastianVoiceChime("ok");
+    const vLabel = BACH_TTS_VOICE_META[bachTtsVoice]?.label || "Ash · Maestro";
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(`Voz neuronal activa (${vLabel})`);
+    }
   }
 }
 
@@ -9293,6 +9448,28 @@ function playSebastianVoiceChime(kind = "start") {
       gain.connect(ctx.destination);
       osc.start(now);
       osc.stop(now + 0.15);
+    } else if (kind === "ready") {
+      // Intervalo cálido de 2 notas (Sol5 → Si5) para respuesta lista en segundo plano
+      const osc2 = ctx.createOscillator();
+      const gain2 = ctx.createGain();
+      osc.frequency.setValueAtTime(587.33, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.026, now + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(880, now + 0.085);
+      gain2.gain.setValueAtTime(0.0001, now + 0.085);
+      gain2.gain.linearRampToValueAtTime(0.024, now + 0.105);
+      gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.30);
+      osc2.connect(gain2);
+      gain2.connect(ctx.destination);
+      osc2.start(now + 0.085);
+      osc2.stop(now + 0.32);
     } else if (kind === "ok") {
       osc.frequency.setValueAtTime(659.25, now);
       osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.09);
@@ -9814,19 +9991,87 @@ function initBachGptWidget() {
   scheduleFirstTimeOnboardingIfNeeded();
 }
 
-function populateBachWorkSelect() {
-  const sel = document.getElementById("bachWorkSelect");
-  if (!sel) return;
-  if (!scores.length) {
-    sel.innerHTML = `<option value="">Sin obras importadas</option>`;
+function closeSebastianNativePickers() {
+  ["nbSourcePickerPopover", "bachWorkPickerPopover"].forEach((id) => {
+    document.getElementById(id)?.classList.add("hidden");
+  });
+  ["nbSourcePickerBtn", "bachWorkPickerBtn"].forEach((id) => {
+    document.getElementById(id)?.setAttribute("aria-expanded", "false");
+  });
+}
+
+function toggleBachWorkPicker(e) {
+  if (e) e.stopPropagation();
+  closeBachToolsMenu();
+  closeBachHistoryPopover();
+  document.getElementById("nbSourcePickerPopover")?.classList.add("hidden");
+  document.getElementById("nbSourcePickerBtn")?.setAttribute("aria-expanded", "false");
+
+  const pop = document.getElementById("bachWorkPickerPopover");
+  const btn = document.getElementById("bachWorkPickerBtn");
+  if (!pop || !btn) return;
+  const willOpen = pop.classList.contains("hidden");
+  if (!willOpen) {
+    closeSebastianNativePickers();
     return;
   }
-  sel.innerHTML = scores
-    .map(
-      (s) =>
-        `<option value="${s.id}" ${s.id === bachSelectedWorkId ? "selected" : ""}>${escapeBachHtml(s.clean || s.title)} (${escapeBachHtml((s.composer || "").split("(")[0].trim())})</option>`
-    )
-    .join("");
+
+  if (!scores.length) {
+    pop.innerHTML = `<div class="seb-native-select-empty">Aún no tienes obras importadas.</div>`;
+  } else {
+    pop.innerHTML = scores
+      .map((s) => {
+        const isSel = Number(s.id) === Number(bachSelectedWorkId);
+        const title = s.clean || s.title || "Partitura";
+        const comp = (s.composer || "").split("(")[0].trim();
+        return `
+          <div class="seb-native-select-row${isSel ? " is-selected" : ""}">
+            <button type="button" class="seb-native-select-opt" role="option" aria-selected="${isSel ? "true" : "false"}" onclick="selectBachWorkFromPicker(${Number(s.id)})">
+              <span class="seb-native-select-opt-main">
+                <span class="seb-native-select-opt-title">${escapeBachHtml(title)}</span>
+                ${comp ? `<span class="seb-native-select-opt-meta">${escapeBachHtml(comp)}</span>` : ""}
+              </span>
+              ${isSel ? `<span class="seb-native-select-check" aria-hidden="true">✓</span>` : ""}
+            </button>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  pop.classList.remove("hidden");
+  btn.setAttribute("aria-expanded", "true");
+}
+
+function selectBachWorkFromPicker(scoreId) {
+  closeSebastianNativePickers();
+  changeBachConversationWork(scoreId);
+}
+
+function populateBachWorkSelect() {
+  const sel = document.getElementById("bachWorkSelect");
+  const lbl = document.getElementById("bachWorkPickerLabel");
+  const btn = document.getElementById("bachWorkPickerBtn");
+  if (!scores.length) {
+    if (sel) sel.innerHTML = `<option value="">Sin obras importadas</option>`;
+    if (lbl) lbl.textContent = "Sin obras importadas";
+    if (btn) btn.disabled = true;
+    return;
+  }
+  if (btn) btn.disabled = false;
+  if (sel) {
+    sel.innerHTML = scores
+      .map(
+        (s) =>
+          `<option value="${s.id}" ${s.id === bachSelectedWorkId ? "selected" : ""}>${escapeBachHtml(s.clean || s.title)} (${escapeBachHtml((s.composer || "").split("(")[0].trim())})</option>`
+      )
+      .join("");
+  }
+  const activeW = scores.find((s) => Number(s.id) === Number(bachSelectedWorkId)) || scores[0];
+  if (lbl && activeW) {
+    const comp = (activeW.composer || "").split("(")[0].trim();
+    lbl.textContent = comp ? `${activeW.clean || activeW.title} (${comp})` : (activeW.clean || activeW.title);
+  }
 }
 
 function updateBachInputPlaceholder() {
@@ -9852,6 +10097,10 @@ function handleMainBachFabClick() {
   if (!win) return;
   if (!win.classList.contains("hidden")) {
     toggleBachGptChat(false);
+    return;
+  }
+  if (bachUnreadBgReply) {
+    openSebastianUnreadReply();
     return;
   }
   const performerActive =
@@ -9893,19 +10142,44 @@ function toggleBachSideDock() {
   }, 180);
 }
 
+function openSebastianUnreadReply() {
+  const pending = bachUnreadBgReply;
+  bachUnreadBgReply = null;
+  document.getElementById("bachGptFab")?.classList.remove("has-unread-reply");
+  dismissSebastianVoiceHud();
+  if (pending && pending.mode === "work" && pending.workId) {
+    openBachGptSpecificWorkMode(pending.workId);
+  } else if (pending && pending.mode === "coach") {
+    openBachGptCoachMode();
+  } else if (pending && pending.mode === "notebook") {
+    openBachGptNotebookMode();
+  } else {
+    toggleBachGptChat(true);
+  }
+}
+
 function toggleBachGptChat(forceState) {
   const win = document.getElementById("bachGptWindow");
   if (!win) return;
   const shouldOpen = typeof forceState === "boolean" ? forceState : win.classList.contains("hidden");
   if (shouldOpen) {
     win.classList.remove("hidden");
+    bachUnreadBgReply = null;
+    const fab = document.getElementById("bachGptFab");
+    if (fab) {
+      fab.classList.remove("has-unread-reply");
+      fab.classList.remove("is-bg-thinking");
+    }
     refreshBachSettingsStatus();
   } else {
     win.classList.add("hidden");
+    closeSebastianNativePickers();
+    closeBachToolsMenu();
+    closeBachHistoryPopover();
     stopActiveBachAudio();
+    // NO abortamos bachChatAbortController al cerrar: SebastIAn termina en segundo plano y avisa discretamente
     if (bachChatAbortController) {
-      try { bachChatAbortController.abort(); } catch (_) {}
-      bachChatAbortController = null;
+      document.getElementById("bachGptFab")?.classList.add("is-bg-thinking");
     }
   }
   syncBachSideDockUi();
@@ -9919,6 +10193,7 @@ function toggleBachGptChat(forceState) {
 function closeBachToolsMenu() {
   document.getElementById("bachToolsPopover")?.classList.add("hidden");
   document.getElementById("btnBachToolsMenu")?.classList.remove("is-open");
+  closeSebastianNativePickers();
 }
 
 function toggleBachToolsMenu(e) {
@@ -10292,8 +10567,101 @@ function syncActiveTheoryBookFromSelection() {
   renderNotebookSourceSelectorUi();
 }
 
+function toggleNotebookSourcePicker(e) {
+  if (e) e.stopPropagation();
+  closeBachToolsMenu();
+  closeBachHistoryPopover();
+  document.getElementById("bachWorkPickerPopover")?.classList.add("hidden");
+  document.getElementById("bachWorkPickerBtn")?.setAttribute("aria-expanded", "false");
+
+  const pop = document.getElementById("nbSourcePickerPopover");
+  const btn = document.getElementById("nbSourcePickerBtn");
+  if (!pop || !btn) return;
+  const willOpen = pop.classList.contains("hidden");
+  if (!willOpen) {
+    closeSebastianNativePickers();
+    return;
+  }
+
+  if (notebookSourcesLibrary.length === 0) {
+    pop.innerHTML = `<div class="seb-native-select-empty">Sin fuentes PDF guardadas. Usa <strong>＋ Subir PDF</strong> para agregar tus tratados o apuntes.</div>`;
+  } else {
+    let html = "";
+    if (notebookSourcesLibrary.length > 1) {
+      const isAll = selectedNotebookSourceId === "all";
+      html += `
+        <div class="seb-native-select-row${isAll ? " is-selected" : ""}">
+          <button type="button" class="seb-native-select-opt" role="option" aria-selected="${isAll ? "true" : "false"}" onclick="selectNotebookSourceFromPicker('all')">
+            <span class="seb-native-select-opt-main">
+              <span class="seb-native-select-opt-title">Todas mis fuentes (${notebookSourcesLibrary.length})</span>
+              <span class="seb-native-select-opt-meta">Busca en toda tu biblioteca personal</span>
+            </span>
+            ${isAll ? `<span class="seb-native-select-check" aria-hidden="true">✓</span>` : ""}
+          </button>
+        </div>
+      `;
+    }
+    const trashSvg = `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
+    for (const s of notebookSourcesLibrary) {
+      const isSel = selectedNotebookSourceId === s.id;
+      const meta = `${s.cloudId ? "☁ Sincronizado · " : ""}${Number(s.pages) || 1} págs.`;
+      const safeId = escapeBachHtml(s.id).replace(/'/g, "\\'");
+      html += `
+        <div class="seb-native-select-row${isSel ? " is-selected" : ""}">
+          <button type="button" class="seb-native-select-opt" role="option" aria-selected="${isSel ? "true" : "false"}" onclick="selectNotebookSourceFromPicker('${safeId}')">
+            <span class="seb-native-select-opt-main">
+              <span class="seb-native-select-opt-title">${escapeBachHtml(s.title)}</span>
+              <span class="seb-native-select-opt-meta">${meta}</span>
+            </span>
+            ${isSel ? `<span class="seb-native-select-check" aria-hidden="true">✓</span>` : ""}
+          </button>
+          <button type="button" class="seb-native-select-del" onclick="deleteNotebookSourceById('${safeId}', event)" title="Eliminar fuente" aria-label="Eliminar fuente">
+            ${trashSvg}
+          </button>
+        </div>
+      `;
+    }
+    pop.innerHTML = html;
+  }
+
+  pop.classList.remove("hidden");
+  btn.setAttribute("aria-expanded", "true");
+}
+
+function selectNotebookSourceFromPicker(id) {
+  closeSebastianNativePickers();
+  selectNotebookBookById(id);
+}
+
+async function deleteNotebookSourceById(sourceId, e) {
+  if (e) e.stopPropagation();
+  const target = notebookSourcesLibrary.find((s) => s.id === String(sourceId));
+  if (!target) return;
+  closeSebastianNativePickers();
+
+  notebookSourcesLibrary = notebookSourcesLibrary.filter((s) => s.id !== target.id);
+  saveLocalNotebookSources();
+  if (selectedNotebookSourceId === target.id) {
+    selectedNotebookSourceId = notebookSourcesLibrary.length > 1 ? "all" : (notebookSourcesLibrary[0]?.id || "");
+  } else if (notebookSourcesLibrary.length <= 1) {
+    selectedNotebookSourceId = notebookSourcesLibrary[0]?.id || "";
+  }
+  syncActiveTheoryBookFromSelection();
+  updateBachInputPlaceholder();
+
+  if (target.cloudId && typeof window.deleteCadenzaNotebookSourceCloud === "function") {
+    await window.deleteCadenzaNotebookSourceCloud(target.cloudId);
+  }
+  appendBachMessage(
+    `<p class="bach-md-p">✓ Fuente <strong>"${escapeBachHtml(target.title)}"</strong> eliminada de tu biblioteca personal.</p>`,
+    false
+  );
+}
+
 function renderNotebookSourceSelectorUi() {
   const sel = document.getElementById("nbSourceSelect");
+  const lbl = document.getElementById("nbSourcePickerLabel");
+  const btn = document.getElementById("nbSourcePickerBtn");
   const delBtn = document.getElementById("btnDeleteNotebookSource");
   const headerLbl = document.getElementById("bachCurrentWorkLabel");
   if (sel) {
@@ -10313,9 +10681,22 @@ function renderNotebookSourceSelectorUi() {
       sel.innerHTML = opts;
     }
   }
+  if (lbl) {
+    if (notebookSourcesLibrary.length === 0) {
+      lbl.textContent = "Sin fuentes PDF guardadas";
+    } else if (selectedNotebookSourceId === "all") {
+      lbl.textContent = `Todas mis fuentes (${notebookSourcesLibrary.length})`;
+    } else {
+      const cur = notebookSourcesLibrary.find((s) => s.id === selectedNotebookSourceId) || notebookSourcesLibrary[0];
+      const cloudMark = cur && cur.cloudId ? "☁ " : "";
+      lbl.textContent = cur ? `${cloudMark}${cur.title} (${Number(cur.pages) || 1} págs.)` : "Seleccionar fuente...";
+    }
+  }
+  if (btn) {
+    btn.disabled = notebookSourcesLibrary.length === 0;
+  }
   if (delBtn) {
-    const canDelete = notebookSourcesLibrary.length > 0 && selectedNotebookSourceId && selectedNotebookSourceId !== "all";
-    delBtn.classList.toggle("hidden", !canDelete);
+    delBtn.classList.add("hidden");
   }
   if (bachContextMode === "notebook" && headerLbl) {
     headerLbl.textContent = activeTheoryBook.loaded
@@ -11575,9 +11956,65 @@ async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
   };
 }
 
+function setBachSendButtonMode(isGenerating) {
+  const sendBtn = document.getElementById("bachSendBtn");
+  if (!sendBtn) return;
+  sendBtn.disabled = false;
+  sendBtn.classList.toggle("is-stop-mode", Boolean(isGenerating));
+  if (isGenerating) {
+    sendBtn.innerHTML = BACH_STOP_ICO_SVG;
+    sendBtn.title = "Detener respuesta";
+    sendBtn.setAttribute("aria-label", "Detener respuesta");
+  } else {
+    sendBtn.innerHTML = BACH_SEND_ICO_SVG;
+    sendBtn.title = "Enviar";
+    sendBtn.setAttribute("aria-label", "Enviar");
+  }
+}
+
+function stopBachActiveGeneration() {
+  if (!bachChatAbortController) return;
+  try { bachChatAbortController.abort(); } catch (_) {}
+  bachChatAbortController = null;
+  if (bachActiveLoadingEl) {
+    try { bachActiveLoadingEl.remove(); } catch (_) {}
+    bachActiveLoadingEl = null;
+  }
+  document.getElementById("bachGptFab")?.classList.remove("is-bg-thinking");
+  setBachSendButtonMode(false);
+  appendBachMessage(`<p class="bach-md-p"><em>Consulta detenida.</em></p>`, false);
+}
+
+function handleBachSendOrStopClick() {
+  if (bachChatAbortController) {
+    stopBachActiveGeneration();
+    return;
+  }
+  sendUserMessageToBach();
+}
+
+function notifySebastianBgReplyReady(originMode, originWorkId) {
+  const win = document.getElementById("bachGptWindow");
+  if (!win || !win.classList.contains("hidden")) return;
+  bachUnreadBgReply = { mode: originMode, workId: originWorkId };
+  const fab = document.getElementById("bachGptFab");
+  if (fab) {
+    fab.classList.remove("is-bg-thinking");
+    fab.classList.add("has-unread-reply");
+  }
+  playSebastianVoiceChime("ready");
+  showSebastianVoiceHud("SebastIAn respondió", {
+    state: "is-success",
+    autoHideMs: 7500,
+    actionLabel: "Ver",
+    actionFn: () => openSebastianUnreadReply()
+  });
+}
+
 async function sendPromptToBach(text, opts = {}) {
   const clean = String(text || "").trim();
   if (!clean) return;
+  if (bachVoiceEnabled) primeSebastianAudioForSafari();
   appendUserMessage(clean, true);
 
   // Router local instantáneo: opera funciones físicas de Cadenza a $0 consumo OpenAI
@@ -11596,19 +12033,43 @@ async function sendPromptToBach(text, opts = {}) {
     try { localStorage.setItem(BACH_COACH_STORAGE_KEY, JSON.stringify(bachCoachConfig)); } catch (_) {}
   }
 
+  const originThreadKey = getCurrentBachThreadKey();
+  const originMode = bachContextMode;
+  const originWorkId = bachSelectedWorkId;
+
   const loadingEl = appendBachLoadingBubble();
-  const sendBtn = document.getElementById("bachSendBtn");
-  if (sendBtn) sendBtn.disabled = true;
+  bachActiveLoadingEl = loadingEl;
+  setBachSendButtonMode(true);
 
   if (bachChatAbortController) {
     try { bachChatAbortController.abort(); } catch (_) {}
   }
-  bachChatAbortController = new AbortController();
+  const myController = new AbortController();
+  bachChatAbortController = myController;
 
-  const work = bachContextMode === "work"
-    ? scores.find((s) => s.id === Number(bachSelectedWorkId)) || activeScore || scores[0]
+  const work = originMode === "work"
+    ? scores.find((s) => s.id === Number(originWorkId)) || activeScore || scores[0]
     : null;
   const extraLinksHtml = opts.includeRefLinks && work ? buildExternalReferenceLinksHtml(work) : "";
+
+  const deliverReplyToOrigin = (htmlOut, plainOut, shouldSpeak) => {
+    const win = document.getElementById("bachGptWindow");
+    const isWindowClosed = Boolean(win && win.classList.contains("hidden"));
+    const sameThreadVisible = getCurrentBachThreadKey() === originThreadKey;
+    if (sameThreadVisible) {
+      appendBachMessage(htmlOut, shouldSpeak && !isWindowClosed, plainOut);
+    } else {
+      getBachThreadArray(originThreadKey).push({
+        role: "assistant",
+        content: plainOut,
+        html: htmlOut
+      });
+      saveBachThreadsToStorage();
+    }
+    if (isWindowClosed) {
+      notifySebastianBgReplyReady(originMode, originWorkId);
+    }
+  };
 
   try {
     const payload = await buildBachContextPayload(clean);
@@ -11620,14 +12081,15 @@ async function sendPromptToBach(text, opts = {}) {
     let cloudRes = null;
     if (typeof window.invokeBachGptCloud === "function") {
       cloudRes = await window.invokeBachGptCloud(payload, {
-        signal: bachChatAbortController.signal,
-        timeoutMs: 22000
+        signal: myController.signal,
+        timeoutMs: 26000
       });
     }
 
     if (loadingEl) loadingEl.remove();
+    if (bachActiveLoadingEl === loadingEl) bachActiveLoadingEl = null;
 
-    if (cloudRes && cloudRes.code === "ABORTED") {
+    if (myController.signal.aborted || (cloudRes && cloudRes.code === "ABORTED")) {
       return;
     }
 
@@ -11640,7 +12102,7 @@ async function sendPromptToBach(text, opts = {}) {
       });
       const formatted = formatBachMarkdownSafe(cloudRes.reply);
       const standActionsHtml = buildBachStandActionsHtml(cloudRes.reply);
-      appendBachMessage(`${formatted}${standActionsHtml}${extraLinksHtml}`, true, cloudRes.reply);
+      deliverReplyToOrigin(`${formatted}${standActionsHtml}${extraLinksHtml}`, cloudRes.reply, true);
       return;
     }
 
@@ -11649,14 +12111,19 @@ async function sendPromptToBach(text, opts = {}) {
       updateBachCloudStatusIndicators(cloudRes);
     }
     const fallbackHtml = buildLocalFallbackReplyHtml(clean, cloudRes?.code || "OFFLINE", extraLinksHtml);
-    appendBachMessage(fallbackHtml, true, cleanHtmlForTtsReading(fallbackHtml));
+    deliverReplyToOrigin(fallbackHtml, cleanHtmlForTtsReading(fallbackHtml), true);
   } catch (_) {
     if (loadingEl) loadingEl.remove();
+    if (bachActiveLoadingEl === loadingEl) bachActiveLoadingEl = null;
+    if (myController.signal.aborted) return;
     const fallbackHtml = buildLocalFallbackReplyHtml(clean, "NETWORK_ERROR", extraLinksHtml);
-    appendBachMessage(fallbackHtml, true, cleanHtmlForTtsReading(fallbackHtml));
+    deliverReplyToOrigin(fallbackHtml, cleanHtmlForTtsReading(fallbackHtml), true);
   } finally {
-    bachChatAbortController = null;
-    if (sendBtn) sendBtn.disabled = false;
+    if (bachChatAbortController === myController) {
+      bachChatAbortController = null;
+      setBachSendButtonMode(false);
+    }
+    document.getElementById("bachGptFab")?.classList.remove("is-bg-thinking");
   }
 }
 
@@ -23645,7 +24112,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=238", { updateViaCache: "none" })
+      .register("./sw.js?v=239", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })

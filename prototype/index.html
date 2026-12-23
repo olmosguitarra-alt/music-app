@@ -11,14 +11,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="manifest.json?v=238" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=238" />
+  <link rel="manifest" href="manifest.json?v=239" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=239" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f5f2ec'/%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='4' y1='0' x2='60' y2='0'%3E%3Cstop offset='0%25' stop-color='%236e685f' stop-opacity='0'/%3E%3Cstop offset='25%25' stop-color='%236e685f' stop-opacity='.45'/%3E%3Cstop offset='50%25' stop-color='%236e685f' stop-opacity='.58'/%3E%3Cstop offset='75%25' stop-color='%236e685f' stop-opacity='.45'/%3E%3Cstop offset='100%25' stop-color='%236e685f' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(32 32) scale(0.76) translate(-33 -30.8)'%3E%3Crect x='4' y='24' width='56' height='1.1' fill='url(%23g)'/%3E%3Crect x='4' y='28.7' width='56' height='1.1' fill='url(%23g)'/%3E%3Crect x='4' y='33.5' width='56' height='1.1' fill='url(%23g)'/%3E%3Crect x='4' y='38.3' width='56' height='1.1' fill='url(%23g)'/%3E%3Crect x='4' y='43' width='56' height='1.1' fill='url(%23g)'/%3E%3Cpath d='M41.2 26.2H39.5C38.6 21.8 35.6 18.8 30.8 18.8C24.2 18.8 20.6 24.4 20.6 34C20.6 43.6 24.4 49.2 31.2 49.2C35.8 49.2 38.7 46.5 39.6 41.8H41.3L41 50.6H39.5C39.2 49.6 38.6 49.2 37.6 49.6C35.6 50.5 33.4 51.2 30.5 51.2C21.4 51.2 15.6 44.3 15.6 34C15.6 23.7 21.6 16.8 30.6 16.8C33.4 16.8 35.7 17.5 37.7 18.4C38.6 18.8 39.2 18.4 39.5 17.4H41L41.2 26.2Z' fill='%231c1a17'/%3E%3Cpath d='M31.2 13.8C35.6 9.8 42.8 9.6 47.4 14.2C50.4 17.2 51.2 21.6 49.8 25.8C49.5 26.5 48.6 26.3 48.7 25.5C49.4 21.8 48.2 18.2 45.4 15.7C41.8 12.5 36.2 12.1 32 14.7C31.2 15.1 30.6 14.3 31.2 13.8Z' fill='%2396692b'/%3E%3C/g%3E%3C/svg%3E" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=238" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=239" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Crimson+Pro:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=238" />
+  <link rel="stylesheet" href="styles.css?v=239" />
   <!-- Motores Oficiales para Renderizar (PDF.js) y Particionar/Editar PDFs Reales (pdf-lib) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -1572,7 +1572,14 @@
       <!-- Contexto minimalista de 1 sola línea: Obra -->
       <div class="cadenza-ai-live-banner hidden" id="cadenzaAiLiveBanner">
         <div class="cai-work-top-row">
-          <select id="bachWorkSelect" class="cai-work-select" aria-label="Obra seleccionada" onchange="changeBachConversationWork(this.value)"></select>
+          <div class="seb-native-select-wrap" id="bachWorkPickerWrap">
+            <select id="bachWorkSelect" class="hidden" aria-hidden="true" tabindex="-1" onchange="changeBachConversationWork(this.value)"></select>
+            <button type="button" class="seb-native-select-btn" id="bachWorkPickerBtn" onclick="toggleBachWorkPicker(event)" aria-haspopup="listbox" aria-expanded="false">
+              <span class="seb-native-select-lbl" id="bachWorkPickerLabel">Seleccionar obra...</span>
+              <svg viewBox="0 0 24 24" class="v-ico seb-native-select-caret" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="seb-native-select-popover hidden" id="bachWorkPickerPopover" role="listbox" onclick="event.stopPropagation()"></div>
+          </div>
           <span class="cai-live-badge" id="cadenzaAiLiveSummary">Pág. 1 · ♩=76</span>
           <button type="button" class="bach-mini-ctx-btn" onclick="startBachVisualCropSelection()" title="Recortar 2–4 compases (Beta · 3/día)" aria-label="Ver compás">
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
@@ -1649,9 +1656,16 @@
       <!-- Contexto minimalista: Notebook Pro en la nube (multi-fuente PDF sincronizada) -->
       <div class="bach-notebook-bar hidden" id="bachNotebookBar">
         <div class="nb-top-row">
-          <select id="nbSourceSelect" class="cai-work-select nb-source-select" aria-label="Fuente PDF activa" onchange="selectNotebookBookById(this.value)">
-            <option value="">Sin fuentes PDF guardadas</option>
-          </select>
+          <div class="seb-native-select-wrap nb-source-select" id="nbSourcePickerWrap">
+            <select id="nbSourceSelect" class="hidden" aria-hidden="true" tabindex="-1" onchange="selectNotebookBookById(this.value)">
+              <option value="">Sin fuentes PDF guardadas</option>
+            </select>
+            <button type="button" class="seb-native-select-btn" id="nbSourcePickerBtn" onclick="toggleNotebookSourcePicker(event)" aria-haspopup="listbox" aria-expanded="false">
+              <span class="seb-native-select-lbl" id="nbSourcePickerLabel">Sin fuentes PDF guardadas</span>
+              <svg viewBox="0 0 24 24" class="v-ico seb-native-select-caret" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="seb-native-select-popover hidden" id="nbSourcePickerPopover" role="listbox" onclick="event.stopPropagation()"></div>
+          </div>
           <span id="nbLoadedBookName" class="hidden"></span>
           <button type="button" class="bach-mini-ctx-btn nb-delete-btn hidden" id="btnDeleteNotebookSource" onclick="deleteSelectedNotebookSource()" title="Eliminar esta fuente guardada" aria-label="Eliminar fuente guardada">
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
@@ -1688,13 +1702,14 @@
           </button>
           <input type="text" id="bachUserInput" placeholder="Pregunta a SebastIAn..." onkeydown="if(event.key==='Enter') sendUserMessageToBach()" />
           <button type="button" class="bach-composer-ico-btn bach-mic-btn" id="bachMicBtn" onclick="toggleBachSpeechRecognition()" title="Dictar por voz" aria-label="Dictado por voz">
-            <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" class="v-ico seb-mic-ico" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
               <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
               <line x1="12" y1="19" x2="12" y2="22"/>
             </svg>
+            <span class="seb-mic-wave" aria-hidden="true"><i></i><i></i><i></i></span>
           </button>
-          <button type="button" class="bach-send-btn" id="bachSendBtn" onclick="sendUserMessageToBach()" aria-label="Enviar">
+          <button type="button" class="bach-send-btn" id="bachSendBtn" onclick="handleBachSendOrStopClick()" aria-label="Enviar">
             <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
           </button>
         </div>
@@ -1771,6 +1786,7 @@
         <line x1="12" y1="19" x2="12" y2="23"/>
         <line x1="8" y1="23" x2="16" y2="23"/>
       </svg>
+      <span class="seb-mic-wave" aria-hidden="true"><i></i><i></i><i></i></span>
     </button>
   </div>
 
@@ -1865,7 +1881,7 @@
           <span class="settings-cat-ico"><svg viewBox="0 0 24 24" class="v-ico"><rect x="5" y="2" width="14" height="20" rx="3"/><line x1="10" y1="18" x2="14" y2="18"/></svg></span>
           <span class="settings-cat-copy">
             <strong>Aplicación y SebastIAn</strong>
-            <small id="settingsCatSummaryApp">PWA V238 · Asistente</small>
+            <small id="settingsCatSummaryApp">PWA V239 · Asistente</small>
           </span>
           <svg viewBox="0 0 24 24" class="v-ico settings-cat-chev" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
@@ -2183,7 +2199,7 @@
           <div class="settings-section">
             <span class="settings-label">Aplicación Instalable (PWA Auto-Actualizable)</span>
             <div class="settings-pwa-box">
-              <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V238 (SebastIAn Notebook Pro en la nube)</span>
+              <span class="settings-pwa-version" id="settingsPwaVersionLbl">Versión activa: V239 (SebastIAn: menús nativos, segundo plano, Stop y 4 voces neuronales)</span>
               <button type="button" class="pdf-submodal-btn accent settings-pwa-btn hidden" id="btnInstallCadenzaPwa" onclick="triggerCadenzaPwaInstall()">
                 <svg viewBox="0 0 24 24" class="v-ico settings-btn-ico" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 <span>Instalar Cadenza en este dispositivo</span>
@@ -2219,6 +2235,25 @@
                 <span>Lectura automática con voz neuronal</span>
                 <input type="checkbox" class="cz-pill-switch" id="settingsBachVoiceToggle" onchange="setBachVoiceEnabledFromSettings(this.checked)" />
               </label>
+
+              <div class="settings-bach-group">
+                <span class="settings-bach-sublabel">Voz neuronal</span>
+                <div class="settings-bach-voice-grid" role="group" aria-label="Voz neuronal de SebastIAn">
+                  <button type="button" class="settings-bach-seg-btn active" id="btnBachVoiceAsh" onclick="setBachTtsVoice('ash')">Ash · Maestro</button>
+                  <button type="button" class="settings-bach-seg-btn" id="btnBachVoiceOnyx" onclick="setBachTtsVoice('onyx')">Onyx · Clásico</button>
+                  <button type="button" class="settings-bach-seg-btn" id="btnBachVoiceCoral" onclick="setBachTtsVoice('coral')">Coral · Cálida</button>
+                  <button type="button" class="settings-bach-seg-btn" id="btnBachVoiceSage" onclick="setBachTtsVoice('sage')">Sage · Serena</button>
+                </div>
+              </div>
+
+              <div class="settings-bach-group">
+                <span class="settings-bach-sublabel">Velocidad de lectura</span>
+                <div class="settings-bach-seg" role="group" aria-label="Velocidad de lectura de SebastIAn">
+                  <button type="button" class="settings-bach-seg-btn active" id="btnBachRate100" onclick="setBachTtsRate(1.0)">1.0×</button>
+                  <button type="button" class="settings-bach-seg-btn" id="btnBachRate115" onclick="setBachTtsRate(1.15)">1.15×</button>
+                  <button type="button" class="settings-bach-seg-btn" id="btnBachRate125" onclick="setBachTtsRate(1.25)">1.25×</button>
+                </div>
+              </div>
 
               <div class="settings-bach-actions">
                 <button type="button" class="pdf-submodal-btn settings-pwa-btn" onclick="toggleSettingsDrawer(false); startCadenzaOnboardingTour(true, 'auto');">
@@ -2959,7 +2994,7 @@
     <div class="bach-vision-crop-box hidden" id="bachVisionCropBox"></div>
   </div>
 
-  <script src="app.js?v=238"></script>
-  <script src="cadenza-cloud.js?v=238"></script>
+  <script src="app.js?v=239"></script>
+  <script src="cadenza-cloud.js?v=239"></script>
 </body>
 </html>

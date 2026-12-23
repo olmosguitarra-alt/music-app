@@ -3004,9 +3004,11 @@
   }
 
   async function requestBachGptTtsCloud(text, opts = {}) {
+    const payload = { action: "tts", text: String(text || "").slice(0, 1500) };
+    if (opts.voice) payload.voice = String(opts.voice);
     return invokeBachGptCloud(
-      { action: "tts", text: String(text || "").slice(0, 1500) },
-      { timeoutMs: 16000, signal: opts.signal }
+      payload,
+      { timeoutMs: 18000, signal: opts.signal }
     );
   }
 

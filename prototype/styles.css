@@ -28436,3 +28436,323 @@ body.mode-concert-active .sebastian-voice-hud {
   color: #b44338;
   border-color: color-mix(in srgb, #b44338 45%, var(--glass-border));
 }
+
+/* ==========================================================================
+   V239: MENÚ NATIVO DE FUENTES/OBRA + ONDA ACÚSTICA DE MICRÓFONO + STOP + VOZ
+   ========================================================================== */
+
+/* 1. Menú desplegable nativo de Cadenza (reemplaza <select> oscuro HTML) */
+.seb-native-select-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.seb-native-select-btn {
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--control-border, var(--glass-border));
+  background: var(--control-surface, var(--card-bg));
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.seb-native-select-btn:hover,
+.seb-native-select-btn[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-border));
+  background: color-mix(in srgb, var(--accent) 7%, var(--control-surface, var(--card-bg)));
+}
+
+.seb-native-select-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.seb-native-select-lbl {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.seb-native-select-caret {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  transition: transform 0.18s ease, color 0.16s ease;
+}
+
+.seb-native-select-btn[aria-expanded="true"] .seb-native-select-caret {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.seb-native-select-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  min-width: 220px;
+  max-height: 240px;
+  overflow-y: auto;
+  z-index: 40;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--popover-surface, var(--card-bg));
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--drawer-card-border, var(--glass-border));
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: svhSlideIn 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.seb-native-select-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 9px;
+  transition: background-color 0.14s ease;
+}
+
+.seb-native-select-row:hover {
+  background: var(--control-surface, rgba(128, 128, 128, 0.1));
+}
+
+.seb-native-select-row.is-selected {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.seb-native-select-opt {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.2px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.seb-native-select-row.is-selected .seb-native-select-opt {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.seb-native-select-opt-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.seb-native-select-opt-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.seb-native-select-opt-meta {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.seb-native-select-check {
+  font-size: 12px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.seb-native-select-del {
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.seb-native-select-del:hover {
+  color: #b44338;
+  background: color-mix(in srgb, #b44338 14%, transparent);
+}
+
+.seb-native-select-del .v-ico {
+  width: 13px;
+  height: 13px;
+}
+
+.seb-native-select-empty {
+  padding: 10px 10px;
+  font-size: 11.8px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* 2. Animación acústica nativa y centrada del micrófono (Chat + Cápsula rápida) */
+.seb-mic-wave {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.seb-mic-wave i {
+  display: block;
+  width: 2.5px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: sebMicEq 0.85s ease-in-out infinite;
+}
+
+.seb-mic-wave i:nth-child(1) {
+  animation-delay: 0s;
+}
+
+.seb-mic-wave i:nth-child(2) {
+  height: 12px;
+  animation-delay: 0.16s;
+}
+
+.seb-mic-wave i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes sebMicEq {
+  0%, 100% { transform: scaleY(0.45); opacity: 0.68; }
+  50% { transform: scaleY(1.15); opacity: 1; }
+}
+
+/* Chat composer mic: 32x32 circular perfecto sin rojo chillón ni desbordes */
+.bach-minimal-ui .bach-mic-btn {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 50% !important;
+  border: none !important;
+  background: transparent;
+  color: var(--text-secondary);
+  position: relative;
+  overflow: visible;
+}
+
+.bach-minimal-ui .bach-mic-btn:hover {
+  background: var(--control-surface);
+  color: var(--text-primary);
+}
+
+.bach-minimal-ui .bach-mic-btn.listening {
+  background: color-mix(in srgb, var(--accent) 18%, transparent) !important;
+  color: var(--accent) !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent) !important;
+  animation: none !important;
+}
+
+.bach-minimal-ui .bach-mic-btn.listening .seb-mic-ico {
+  display: none;
+}
+
+.bach-minimal-ui .bach-mic-btn.listening .seb-mic-wave {
+  display: inline-flex;
+}
+
+/* Cápsula flotante mic: onda acústica limpia y centrada sin inset recortado */
+#bachGptFab.bach-split-fab.is-quick-listening .bach-fab-mic-btn {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  animation: none !important;
+}
+
+#bachGptFab.bach-split-fab.is-quick-listening .bach-fab-mic-ico {
+  display: none;
+}
+
+#bachGptFab.bach-split-fab.is-quick-listening .seb-mic-wave {
+  display: inline-flex;
+}
+
+/* 3. Botón Stop mientras SebastIAn genera respuesta */
+.bach-minimal-ui .bach-send-btn.is-stop-mode {
+  background: color-mix(in srgb, var(--accent) 16%, var(--control-surface, var(--card-bg))) !important;
+  color: var(--accent) !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 52%, transparent) !important;
+  cursor: pointer !important;
+  opacity: 1 !important;
+}
+
+.bach-minimal-ui .bach-send-btn.is-stop-mode:hover {
+  background: color-mix(in srgb, var(--accent) 26%, var(--control-surface, var(--card-bg))) !important;
+  transform: scale(1.04);
+}
+
+/* 4. Estado en segundo plano + insignia discreta de respuesta lista en #bachGptFab */
+#bachGptFab.is-bg-thinking {
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent) !important;
+  animation: sebFabThinkPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes sebFabThinkPulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 26%, transparent), 0 8px 24px rgba(0, 0, 0, 0.22); }
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent), 0 8px 24px rgba(0, 0, 0, 0.22); }
+}
+
+#bachGptFab.has-unread-reply::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-primary), 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent);
+  pointer-events: none;
+  animation: svhDotPulse 1.4s ease-in-out infinite;
+}
+
+/* 5. Selector de 4 voces neuronales en Configuración */
+.settings-bach-voice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.settings-bach-voice-grid .settings-bach-seg-btn {
+  padding: 7px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
