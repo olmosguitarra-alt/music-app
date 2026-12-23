@@ -1,9 +1,19 @@
-// Cadenza Service Worker V246 — Cobertura total i18n ES/EN (tours, submenús, afinador, SebastIAn bilingüe)
-const CACHE_NAME = "cadenza-runtime-v246";
+// Cadenza Service Worker V247 — Auditoría final Bloques 1 y 2 (estabilidad, offline real, estudio, zoom y audio)
+const CACHE_NAME = "cadenza-runtime-v247";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
-const CORE_SHELL = ["./index.html", "./i18n.js?v=246", "./styles.css?v=246", "./manifest.json?v=246", "./icons/icon-192.png?v=246"];
+const CORE_SHELL = [
+  "./index.html",
+  "./i18n.js?v=247",
+  "./app.js?v=247",
+  "./cadenza-cloud.js?v=247",
+  "./styles.css?v=247",
+  "./manifest.json?v=247",
+  "./icons/icon-192.png?v=247",
+  "./icons/apple-touch-icon-180.png?v=247"
+];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"
 ];

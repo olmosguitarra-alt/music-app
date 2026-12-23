@@ -401,13 +401,11 @@ function scoreHasStudyAnnotations(scoreId) {
       (k) => k.startsWith(prefix) && Array.isArray(studyPageMoldItems[k]) && studyPageMoldItems[k].length > 0
     );
   if (hasMolds) return true;
-  if (
-    typeof studyBookmarks === "object" &&
-    studyBookmarks &&
-    Array.isArray(studyBookmarks[scoreId]) &&
-    studyBookmarks[scoreId].length > 0
-  ) {
-    return true;
+  if (typeof studyBookmarks === "object" && studyBookmarks && studyBookmarks[scoreId]) {
+    const bm = studyBookmarks[scoreId];
+    if ((bm instanceof Set && bm.size > 0) || (Array.isArray(bm) && bm.length > 0)) {
+      return true;
+    }
   }
   return false;
 }
@@ -419,6 +417,8 @@ async function purgeScoreReferences(scoreId, { removeAnnotations = false } = {})
 
   if (typeof activeScore !== "undefined" && activeScore && Number(activeScore.id) === id) {
     await releaseCurrentPdfDocInstance();
+    activeScore = null;
+    pageNum = 1;
   }
 
   favoriteScoreIds.delete(id);
@@ -1712,7 +1712,7 @@ function maybeShowProactiveStudyNotices(scoreObj, prevProgress, openedPage) {
   }, 1100);
 }
 
-function saveLastStudySessionState() {
+function saveLastStudySessionState(opts = {}) {
   if (!activeScore) return;
   const curPage = Math.max(1, Number(pageNum) || 1);
   const displayTitle = activeScore.clean || activeScore.title || "Partitura";
@@ -1735,10 +1735,12 @@ function saveLastStudySessionState() {
       updatedAt: now
     };
     localStorage.setItem(LAST_SESSION_STORAGE_KEY, JSON.stringify(payload));
-    recordWorkProgressForScore(activeScore, {
-      lastPage: curPage,
-      bpm: typeof metroBpm === "number" ? metroBpm : 76
-    });
+    if (!opts.skipWorkProgress) {
+      recordWorkProgressForScore(activeScore, {
+        lastPage: curPage,
+        bpm: typeof metroBpm === "number" ? metroBpm : 76
+      });
+    }
   } catch (_) {}
 }
 
@@ -1947,12 +1949,19 @@ async function openScoreById(scoreId, targetMode = "study", initialPage = 1) {
 
   // Limpiar cualquier fotograma del PDF anterior ANTES de mostrar el visor
   clearPerformerVisualStage({ showLoader: true });
+  if (typeof stopActiveListeningIfRunning === "function") stopActiveListeningIfRunning();
+  if (typeof dismissSmartInkBox === "function") dismissSmartInkBox();
+  if (typeof resetFolioZoom === "function") resetFolioZoom();
+  activeAnnotationOffset = 0;
 
   activeScore = found;
   pageNum = Math.max(1, parseInt(initialPage, 10) || 1);
   halfPagePhase = 0;
   markScoreRecent(found.id);
-  saveLastStudySessionState();
+  loadMetronomePresetForScore(found.id);
+  if (typeof loadStudyAudioPrefsForScore === "function") loadStudyAudioPrefsForScore(found.id);
+  const hasResumeCandidate = Boolean(prevWorkProgress && Number(prevWorkProgress.lastPage) > 1 && pageNum === 1);
+  saveLastStudySessionState({ skipWorkProgress: hasResumeCandidate });
 
   const displayTitle = found.clean || found.title;
   const shortComp = (found.composer || "").split("(")[0].trim();
@@ -1970,8 +1979,6 @@ async function openScoreById(scoreId, targetMode = "study", initialPage = 1) {
 
   const resolvedMode = targetMode === "concert" ? "concert" : "study";
   switchMode("performer", { skipRender: true, targetPerfState: resolvedMode });
-  loadMetronomePresetForScore(found.id);
-  if (typeof loadStudyAudioPrefsForScore === "function") loadStudyAudioPrefsForScore(found.id);
 
   try {
     await releaseCurrentPdfDocInstance();
@@ -1996,9 +2003,9 @@ async function openScoreById(scoreId, targetMode = "study", initialPage = 1) {
       } else {
         showPilotBanner("No se encontró el archivo PDF guardado en este dispositivo.", { duration: 7500 });
       }
-      await renderActiveScorePage();
+      await renderActiveScorePage({ skipWorkProgress: hasResumeCandidate });
     } else {
-      await renderActiveScorePage();
+      await renderActiveScorePage({ skipWorkProgress: hasResumeCandidate });
     }
   } finally {
     if (openSeq === activeScoreOpenSeq) {
@@ -2010,7 +2017,11 @@ async function openScoreById(scoreId, targetMode = "study", initialPage = 1) {
   }
 }
 
-async function renderActiveScorePage() {
+let activePageRenderSeq = 0;
+
+async function renderActiveScorePage(opts = {}) {
+  if (!activeScore) return;
+  const renderSeq = ++activePageRenderSeq;
   const total = activeScore.pageCount || 10;
   pageNum = Math.max(1, Math.min(total, pageNum));
 
@@ -2053,6 +2064,7 @@ async function renderActiveScorePage() {
   }
   const isStandaloneCover = isTwoPages && coverShown && coverAlone && pageNum === 1;
   const hasSecondPage = isTwoPages && !isStandaloneCover && pageNum + 1 <= total;
+  if (!hasSecondPage) activeAnnotationOffset = 0;
 
   if (spreadWrap && rightSheet) {
     spreadWrap.classList.toggle("two-pages", hasSecondPage);
@@ -2098,13 +2110,17 @@ async function renderActiveScorePage() {
     if (headEl) headEl.classList.add("compact-pdf-head");
 
     const page = await currentPdfDocInstance.getPage(pageNum);
+    if (renderSeq !== activePageRenderSeq) return;
     await renderPdfPageToCanvas(page, pdfCanvas, document.getElementById("performerWrap"));
+    if (renderSeq !== activePageRenderSeq) return;
 
     if (hasSecondPage && pdfCanvasRight) {
       pdfCanvasRight.classList.remove("hidden");
       if (paperSurfRight) paperSurfRight.classList.remove("hidden");
       const page2 = await currentPdfDocInstance.getPage(pageNum + 1);
+      if (renderSeq !== activePageRenderSeq) return;
       await renderPdfPageToCanvas(page2, pdfCanvasRight, document.getElementById("performerWrapRight"));
+      if (renderSeq !== activePageRenderSeq) return;
     } else if (pdfCanvasRight) {
       pdfCanvasRight.classList.add("hidden");
       if (paperSurfRight) paperSurfRight.classList.add("hidden");
@@ -2130,7 +2146,9 @@ async function renderActiveScorePage() {
 
   setupStudyCanvas();
   restoreStudyAnnotationsForCurrentPage();
-  saveLastStudySessionState();
+  if (typeof finishPerformerVisualStage === "function") finishPerformerVisualStage();
+  saveLastStudySessionState({ skipWorkProgress: Boolean(opts.skipWorkProgress) });
+  if (typeof renderSebastianWorkPageNotesUi === "function") renderSebastianWorkPageNotesUi();
   if (typeof syncRehearsalContextBanner === "function") syncRehearsalContextBanner();
   if (typeof updateBookmarkButton === "function") updateBookmarkButton();
   if (typeof renderStudyPageScrubber === "function") renderStudyPageScrubber();
@@ -2613,6 +2631,7 @@ async function openPdfModalById(scoreId) {
     period: s.period || "",
     group: s.group || "",
     tuning: s.tuning || "",
+    studyStatus: s.studyStatus || "",
     isRealPdf: Boolean(s.isRealPdf && loadedPdfBytes),
     pdfBytes: loadedPdfBytes ? loadedPdfBytes.slice(0) : null,
     thumbDataUrl: s.thumbDataUrl || null,
@@ -2824,7 +2843,9 @@ async function applyPdfMetadataChanges() {
     saveScoreMetadataOverride(s);
     if (s.isRealPdf) {
       try {
-        await saveRealPdfToDb(s, draft.pdfBytes ? draft.pdfBytes.slice(0) : null);
+        // Si hay cambios de páginas sin guardar en el taller, persistir solo metadatos para no grabar ediciones descartables
+        const bytesToPersist = !isPdfWorkshopDirty && draft.pdfBytes ? draft.pdfBytes.slice(0) : null;
+        await saveRealPdfToDb(s, bytesToPersist);
       } catch (err) {
         triggerPdfToast(err?.message || "No se pudo guardar en almacenamiento");
         return;
@@ -4627,6 +4648,7 @@ async function commitScannedPagesToWorkshop() {
         period: "Cuaderno / Estudio",
         group: "Personal",
         ensemble: "Personal",
+        program: "",
         pages: `${pageItems.length} ${pageItems.length === 1 ? "pág." : "págs."}`,
         pageCount: pageItems.length,
         pageItems,
@@ -4644,26 +4666,6 @@ async function commitScannedPagesToWorkshop() {
 
       await saveRealPdfToDb(newScoreObj, pdfBytes);
       scores.unshift(newScoreObj);
-  // P0: Clonar anotaciones de estudio y sellos de las páginas extraídas al nuevo scoreId
-  try {
-    let copiedAnyAnnot = false;
-    sortedPages.forEach((pNum, idx) => {
-      const origPage = draft.pageItems[pNum - 1]?.originPage || pNum;
-      const oldKey = `${draft.id}:${origPage}`;
-      const newKey = `${newScoreId}:${idx + 1}`;
-      if (typeof studyPageStrokes === "object" && Array.isArray(studyPageStrokes[oldKey]) && studyPageStrokes[oldKey].length > 0) {
-        studyPageStrokes[newKey] = JSON.parse(JSON.stringify(studyPageStrokes[oldKey]));
-        copiedAnyAnnot = true;
-      }
-      if (typeof studyPageMoldItems === "object" && Array.isArray(studyPageMoldItems[oldKey]) && studyPageMoldItems[oldKey].length > 0) {
-        studyPageMoldItems[newKey] = JSON.parse(JSON.stringify(studyPageMoldItems[oldKey]));
-        copiedAnyAnnot = true;
-      }
-    });
-    if (copiedAnyAnnot && typeof saveStudyAnnotationsToStorage === "function") {
-      saveStudyAnnotationsToStorage();
-    }
-  } catch (_) {}
       saveScoreMetadataOverride(newScoreObj);
       closePdfScanModal();
       refreshDynamicLibraryFilters();
@@ -4902,6 +4904,7 @@ async function confirmCreateNewDocument() {
       period: "Cuaderno / Estudio",
       group: "Personal",
       ensemble: "Personal",
+      program: "",
       pages: `${count} ${count === 1 ? "pág." : "págs."}`,
       pageCount: count,
       pageItems,
@@ -4919,26 +4922,6 @@ async function confirmCreateNewDocument() {
 
     await saveRealPdfToDb(newScoreObj, pdfBytes);
     scores.unshift(newScoreObj);
-  // P0: Clonar anotaciones de estudio y sellos de las páginas extraídas al nuevo scoreId
-  try {
-    let copiedAnyAnnot = false;
-    sortedPages.forEach((pNum, idx) => {
-      const origPage = draft.pageItems[pNum - 1]?.originPage || pNum;
-      const oldKey = `${draft.id}:${origPage}`;
-      const newKey = `${newScoreId}:${idx + 1}`;
-      if (typeof studyPageStrokes === "object" && Array.isArray(studyPageStrokes[oldKey]) && studyPageStrokes[oldKey].length > 0) {
-        studyPageStrokes[newKey] = JSON.parse(JSON.stringify(studyPageStrokes[oldKey]));
-        copiedAnyAnnot = true;
-      }
-      if (typeof studyPageMoldItems === "object" && Array.isArray(studyPageMoldItems[oldKey]) && studyPageMoldItems[oldKey].length > 0) {
-        studyPageMoldItems[newKey] = JSON.parse(JSON.stringify(studyPageMoldItems[oldKey]));
-        copiedAnyAnnot = true;
-      }
-    });
-    if (copiedAnyAnnot && typeof saveStudyAnnotationsToStorage === "function") {
-      saveStudyAnnotationsToStorage();
-    }
-  } catch (_) {}
     saveScoreMetadataOverride(newScoreObj);
 
     closeNewDocumentModal();
@@ -5054,26 +5037,26 @@ async function confirmSaveAsPdfCopy() {
       }
     }
     scores.unshift(newScoreObj);
-  // P0: Clonar anotaciones de estudio y sellos de las páginas extraídas al nuevo scoreId
-  try {
-    let copiedAnyAnnot = false;
-    sortedPages.forEach((pNum, idx) => {
-      const origPage = draft.pageItems[pNum - 1]?.originPage || pNum;
-      const oldKey = `${draft.id}:${origPage}`;
-      const newKey = `${newScoreId}:${idx + 1}`;
-      if (typeof studyPageStrokes === "object" && Array.isArray(studyPageStrokes[oldKey]) && studyPageStrokes[oldKey].length > 0) {
-        studyPageStrokes[newKey] = JSON.parse(JSON.stringify(studyPageStrokes[oldKey]));
-        copiedAnyAnnot = true;
+    // Clonar anotaciones de estudio y sellos respetando el orden actual de las páginas en la copia
+    try {
+      let copiedAnyAnnot = false;
+      (draft.pageItems || []).forEach((item, idx) => {
+        const origPage = item?.originPage || idx + 1;
+        const oldKey = `${draft.id}:${origPage}`;
+        const newKey = `${newId}:${idx + 1}`;
+        if (typeof studyPageStrokes === "object" && Array.isArray(studyPageStrokes[oldKey]) && studyPageStrokes[oldKey].length > 0) {
+          studyPageStrokes[newKey] = JSON.parse(JSON.stringify(studyPageStrokes[oldKey]));
+          copiedAnyAnnot = true;
+        }
+        if (typeof studyPageMoldItems === "object" && Array.isArray(studyPageMoldItems[oldKey]) && studyPageMoldItems[oldKey].length > 0) {
+          studyPageMoldItems[newKey] = JSON.parse(JSON.stringify(studyPageMoldItems[oldKey]));
+          copiedAnyAnnot = true;
+        }
+      });
+      if (copiedAnyAnnot && typeof persistStudyAnnotationsToStorage === "function") {
+        persistStudyAnnotationsToStorage();
       }
-      if (typeof studyPageMoldItems === "object" && Array.isArray(studyPageMoldItems[oldKey]) && studyPageMoldItems[oldKey].length > 0) {
-        studyPageMoldItems[newKey] = JSON.parse(JSON.stringify(studyPageMoldItems[oldKey]));
-        copiedAnyAnnot = true;
-      }
-    });
-    if (copiedAnyAnnot && typeof saveStudyAnnotationsToStorage === "function") {
-      saveStudyAnnotationsToStorage();
-    }
-  } catch (_) {}
+    } catch (_) {}
     saveScoreMetadataOverride(newScoreObj);
 
     closePdfSaveAsModal();
@@ -5486,68 +5469,70 @@ async function handleAppendPdfPages(files) {
   const draft = pdfWorkshopDraft;
   if (!draft) return;
 
-  pushPdfWorkshopUndoState("+ PDF");
   const items = draft.pageItems;
   const file = files[0];
-  const extraBuffer = await file.arrayBuffer();
-  const extraBytes = new Uint8Array(extraBuffer);
+  let extraBytes = null;
+  try {
+    const extraBuffer = await file.arrayBuffer();
+    extraBytes = new Uint8Array(extraBuffer);
+  } catch (err) {
+    console.warn("Error leyendo archivo PDF a anexar:", err);
+    triggerPdfToast("No se pudo leer el archivo seleccionado.");
+    return;
+  }
 
   // Limpiar input para permitir anexar el mismo archivo otra vez si se desea
   const fileInp = document.getElementById("appendPdfFileInput");
   if (fileInp) fileInp.value = "";
 
-  if (window.PDFLib) {
-    try {
-      if (!pdfWorkingDoc) {
-        if (draft.isRealPdf && draft.pdfBytes) {
-          pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
-        } else {
-          pdfWorkingDoc = await window.PDFLib.PDFDocument.create();
-          for (let i = 0; i < items.length; i++) {
-            pdfWorkingDoc.addPage([595.28, 841.89]);
-          }
-          draft.isRealPdf = true;
-        }
-      }
-      const extraDoc = await loadPdfLibDocSafe(extraBytes);
-      const indices = extraDoc.getPageIndices();
-      const copied = await pdfWorkingDoc.copyPages(extraDoc, indices);
-      copied.forEach((cp) => pdfWorkingDoc.addPage(cp));
-      await syncWorkingPdfBytesFromDoc();
-
-      indices.forEach((_, idx) => {
-        items.push({
-          id: `ext-${Date.now()}-${idx}`,
-          kind: "pdf",
-          label: `${file.name} · Pág ${idx + 1}`,
-          rotation: 0,
-          thumbUrl: null
-        });
-      });
-
-      draft.pageCount = items.length;
-      draft.pages = `${draft.pageCount} págs.`;
-      focusedWorkshopPage = items.length;
-      renderWorkshopPageStrip();
-      triggerPdfToast(`+${indices.length} ${indices.length === 1 ? "página anexada" : "páginas anexadas"}`);
-      return;
-    } catch (e) {
-      console.warn("Error anexando PDF con pdf-lib:", e);
-    }
+  if (!window.PDFLib) {
+    triggerPdfToast("El motor de edición PDF no está disponible en este momento.");
+    return;
   }
 
-  items.push({
-    id: `ext-${Date.now()}`,
-    kind: "pdf",
-    label: file.name || "PDF Anexado",
-    rotation: 0,
-    thumbUrl: null
-  });
-  draft.pageCount = items.length;
-  draft.pages = `${draft.pageCount} págs.`;
-  focusedWorkshopPage = items.length;
-  renderWorkshopPageStrip();
-  triggerPdfToast("PDF anexado al final");
+  try {
+    const extraDoc = await loadPdfLibDocSafe(extraBytes);
+    const indices = extraDoc.getPageIndices();
+    if (!indices || indices.length === 0) {
+      triggerPdfToast("El PDF seleccionado no contiene páginas válidas.");
+      return;
+    }
+
+    pushPdfWorkshopUndoState("+ PDF");
+    if (!pdfWorkingDoc) {
+      if (draft.isRealPdf && draft.pdfBytes) {
+        pdfWorkingDoc = await loadPdfLibDocSafe(draft.pdfBytes);
+      } else {
+        pdfWorkingDoc = await window.PDFLib.PDFDocument.create();
+        for (let i = 0; i < items.length; i++) {
+          pdfWorkingDoc.addPage([595.28, 841.89]);
+        }
+        draft.isRealPdf = true;
+      }
+    }
+    const copied = await pdfWorkingDoc.copyPages(extraDoc, indices);
+    copied.forEach((cp) => pdfWorkingDoc.addPage(cp));
+    await syncWorkingPdfBytesFromDoc();
+
+    indices.forEach((_, idx) => {
+      items.push({
+        id: `ext-${Date.now()}-${idx}`,
+        kind: "pdf",
+        label: `${file.name} · Pág ${idx + 1}`,
+        rotation: 0,
+        thumbUrl: null
+      });
+    });
+
+    draft.pageCount = items.length;
+    draft.pages = `${draft.pageCount} págs.`;
+    focusedWorkshopPage = items.length;
+    renderWorkshopPageStrip();
+    triggerPdfToast(`+${indices.length} ${indices.length === 1 ? "página anexada" : "páginas anexadas"}`);
+  } catch (e) {
+    console.warn("Error anexando PDF con pdf-lib:", e);
+    triggerPdfToast("No se pudo anexar este PDF (puede estar dañado o protegido con contraseña).");
+  }
 }
 
 // ==========================================================================
@@ -5665,8 +5650,8 @@ async function confirmCreateExtractedPdf() {
         copiedAnyAnnot = true;
       }
     });
-    if (copiedAnyAnnot && typeof saveStudyAnnotationsToStorage === "function") {
-      saveStudyAnnotationsToStorage();
+    if (copiedAnyAnnot && typeof persistStudyAnnotationsToStorage === "function") {
+      persistStudyAnnotationsToStorage();
     }
   } catch (_) {}
   try {
@@ -5916,6 +5901,16 @@ function switchMode(mode, opts = {}) {
     targetView = "library";
   }
 
+  if (targetView === "performer" && !activeScore) {
+    targetView = "library";
+    if (typeof showPilotBanner === "function") {
+      const msg = scores.length === 0
+        ? "Tu biblioteca aún está vacía. Importa o crea una partitura para abrir el atril."
+        : "Selecciona una partitura de tu Biblioteca para abrir el atril.";
+      showPilotBanner(msg, { duration: 4200 });
+    }
+  }
+
   document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === targetView));
   document.querySelectorAll(".canvas-view").forEach((v) => v.classList.remove("active"));
   document.getElementById(`mode-${targetView}`)?.classList.add("active");
@@ -5938,6 +5933,12 @@ function switchMode(mode, opts = {}) {
     }
     if (typeof stopReferenceAudioPlayback === "function") {
       stopReferenceAudioPlayback();
+    }
+    if (typeof closeTunerPopoverAndStop === "function") {
+      closeTunerPopoverAndStop();
+    }
+    if (typeof stopActiveListeningIfRunning === "function") {
+      stopActiveListeningIfRunning();
     }
     if (typeof clearPerformerVisualStage === "function") {
       clearPerformerVisualStage({ showLoader: false });
@@ -5995,6 +5996,8 @@ function setPerformanceMode(modeState, opts = {}) {
     if (typeof stopReferenceAudioPlayback === "function") {
       stopReferenceAudioPlayback();
     }
+    if (typeof dismissSmartInkBox === "function") dismissSmartInkBox();
+    if (typeof resetFolioZoom === "function") resetFolioZoom();
     if (typeof clearPerformerVisualStage === "function") {
       clearPerformerVisualStage({ showLoader: false });
     }
@@ -6013,6 +6016,9 @@ function setPerformanceMode(modeState, opts = {}) {
     document.getElementById("bookmarksPopover")?.classList.add("hidden");
     closeTunerPopoverAndStop();
   } else {
+    if (typeof stopActiveListeningIfRunning === "function") {
+      stopActiveListeningIfRunning();
+    }
     document.body.classList.remove("concert-immersion");
     if (concertAutoHideTimer) {
       clearTimeout(concertAutoHideTimer);
@@ -7170,12 +7176,12 @@ function renderLibrary() {
       if (s.group !== selectedGroupFilter) return false;
     }
     return (
-      s.title.toLowerCase().includes(q) ||
-      (s.clean && s.clean.toLowerCase().includes(q)) ||
-      s.composer.toLowerCase().includes(q) ||
-      s.period.toLowerCase().includes(q) ||
-      s.group.toLowerCase().includes(q) ||
-      s.program.toLowerCase().includes(q)
+      (s.title || "").toLowerCase().includes(q) ||
+      (s.clean || "").toLowerCase().includes(q) ||
+      (s.composer || "").toLowerCase().includes(q) ||
+      (s.period || "").toLowerCase().includes(q) ||
+      (s.group || "").toLowerCase().includes(q) ||
+      (s.program || "").toLowerCase().includes(q)
     );
   });
 
@@ -7582,7 +7588,8 @@ function renderAnnotationsOverlayPngBytes(strokes, molds, pdfPageW, pdfPageH) {
     ctx.save();
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
-    ctx.textBaseline = "top";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     for (const rawItem of molds) {
       if (!rawItem || !rawItem.text) continue;
       const item = getScaledMoldForViewport(rawItem, targetRect);
@@ -15427,7 +15434,7 @@ function applyStrokeContextStyle(ctx, stroke) {
   ctx.imageSmoothingEnabled = true;
   if (stroke.tool === "marker") {
     ctx.globalCompositeOperation = "multiply";
-    ctx.globalAlpha = 0.34;
+    ctx.globalAlpha = Math.min(0.85, Math.max(0.12, stroke.opacity ?? 0.35));
     ctx.fillStyle = stroke.color || "#d4af37";
     ctx.strokeStyle = stroke.color || "#d4af37";
     return Math.max(14, (stroke.baseWidth || 2.4) * 5.2);
@@ -15920,6 +15927,7 @@ function createEditorialMoldElement(item, pageOffset = 0) {
   let resizing = false;
   let resizeStartY = 0;
   let origFontSize = item.fontSize || 17.5;
+  let resizeUndoPushed = false;
 
   resizeHandle.addEventListener("pointerdown", (e) => {
     if (!isWritingAllowed()) return;
@@ -15927,14 +15935,31 @@ function createEditorialMoldElement(item, pageOffset = 0) {
     resetToolRailInactivityTimer();
     resizeHandle.setPointerCapture(e.pointerId);
     resizing = true;
+    resizeUndoPushed = false;
     resizeStartY = e.clientY;
-    origFontSize = item.fontSize || 17.5;
+    const liveRect = getActivePdfContentRect(pageOffset);
+    const liveDisp = getScaledMoldForViewport(item, liveRect);
+    origFontSize = liveDisp.fontSize || item.fontSize || 17.5;
   });
 
   resizeHandle.addEventListener("pointermove", (e) => {
     if (!resizing) return;
-    const dy = e.clientY - resizeStartY;
+    const dy = (e.clientY - resizeStartY) / (zoomScale || 1);
+    if (!resizeUndoPushed && Math.abs(dy) > 2) {
+      pushStudyUndoSnapshot(pageOffset);
+      resizeUndoPushed = true;
+    }
     const nextSize = Math.max(11, Math.min(44, Math.round((origFontSize + dy * 0.25) * 2) / 2));
+    const liveRect = getActivePdfContentRect(pageOffset);
+    if (liveRect.w > 20 && liveRect.h > 20) {
+      const liveDisp = getScaledMoldForViewport(item, liveRect);
+      item.x = liveDisp.x;
+      item.y = liveDisp.y;
+      item.refX = liveRect.x;
+      item.refY = liveRect.y;
+      item.refW = liveRect.w;
+      item.refH = liveRect.h;
+    }
     item.fontSize = nextSize;
     el.style.fontSize = `${nextSize}px`;
   });
@@ -15942,13 +15967,14 @@ function createEditorialMoldElement(item, pageOffset = 0) {
   resizeHandle.addEventListener("pointerup", () => {
     if (!resizing) return;
     resizing = false;
-    saveStudyAnnotationsForCurrentPage();
+    if (resizeUndoPushed) saveStudyAnnotationsForCurrentPage();
   });
   el.appendChild(resizeHandle);
 
   // Arrastrar nota editorial con precisión y seleccionar caja al tocar
   let dragging = false;
   let moved = false;
+  let dragUndoPushed = false;
   let startX = 0;
   let startY = 0;
   let origX = item.x;
@@ -15963,6 +15989,7 @@ function createEditorialMoldElement(item, pageOffset = 0) {
     el.setPointerCapture(e.pointerId);
     dragging = true;
     moved = false;
+    dragUndoPushed = false;
     startX = e.clientX;
     startY = e.clientY;
     const liveRect = getActivePdfContentRect(pageOffset);
@@ -15975,7 +16002,13 @@ function createEditorialMoldElement(item, pageOffset = 0) {
     if (!dragging) return;
     const dx = (e.clientX - startX) / (zoomScale || 1);
     const dy = (e.clientY - startY) / (zoomScale || 1);
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+      if (!dragUndoPushed) {
+        pushStudyUndoSnapshot(pageOffset);
+        dragUndoPushed = true;
+      }
+      moved = true;
+    }
     const nextX = origX + dx;
     const nextY = origY + dy;
     const liveRect = getActivePdfContentRect(pageOffset);
@@ -16031,7 +16064,8 @@ function createEditorialMoldElement(item, pageOffset = 0) {
   textSpan.addEventListener("blur", () => {
     textSpan.contentEditable = "false";
     const updated = textSpan.textContent.trim();
-    if (updated) {
+    if (updated && updated !== item.text) {
+      pushStudyUndoSnapshot(pageOffset);
       item.text = updated;
       saveStudyAnnotationsForCurrentPage();
     } else {
@@ -16121,23 +16155,45 @@ function applyStudySnapshot(snap, pageOffset = activeAnnotationOffset) {
 }
 
 function undoStudyAction() {
-  const key = getStudyPageKey(activeAnnotationOffset);
-  const stack = studyUndoStacks[key];
+  let targetOffset = activeAnnotationOffset;
+  let key = getStudyPageKey(targetOffset);
+  let stack = studyUndoStacks[key];
+  if ((!stack || stack.length === 0) && layouts[layoutIdx] === "2 Págs") {
+    const altOffset = targetOffset === 1 ? 0 : 1;
+    const altKey = getStudyPageKey(altOffset);
+    if (studyUndoStacks[altKey] && studyUndoStacks[altKey].length > 0) {
+      targetOffset = altOffset;
+      key = altKey;
+      stack = studyUndoStacks[altKey];
+      activeAnnotationOffset = altOffset;
+    }
+  }
   if (!stack || stack.length === 0) return;
   if (!studyRedoStacks[key]) studyRedoStacks[key] = [];
-  studyRedoStacks[key].push(clonePageSnapshot(activeAnnotationOffset));
+  studyRedoStacks[key].push(clonePageSnapshot(targetOffset));
   const prev = stack.pop();
-  applyStudySnapshot(prev, activeAnnotationOffset);
+  applyStudySnapshot(prev, targetOffset);
 }
 
 function redoStudyAction() {
-  const key = getStudyPageKey(activeAnnotationOffset);
-  const rStack = studyRedoStacks[key];
+  let targetOffset = activeAnnotationOffset;
+  let key = getStudyPageKey(targetOffset);
+  let rStack = studyRedoStacks[key];
+  if ((!rStack || rStack.length === 0) && layouts[layoutIdx] === "2 Págs") {
+    const altOffset = targetOffset === 1 ? 0 : 1;
+    const altKey = getStudyPageKey(altOffset);
+    if (studyRedoStacks[altKey] && studyRedoStacks[altKey].length > 0) {
+      targetOffset = altOffset;
+      key = altKey;
+      rStack = studyRedoStacks[altKey];
+      activeAnnotationOffset = altOffset;
+    }
+  }
   if (!rStack || rStack.length === 0) return;
   if (!studyUndoStacks[key]) studyUndoStacks[key] = [];
-  studyUndoStacks[key].push(clonePageSnapshot(activeAnnotationOffset));
+  studyUndoStacks[key].push(clonePageSnapshot(targetOffset));
   const next = rStack.pop();
-  applyStudySnapshot(next, activeAnnotationOffset);
+  applyStudySnapshot(next, targetOffset);
 }
 
 function toggleBrushPopover() {
@@ -16446,12 +16502,11 @@ function commitScrubberPage(val) {
 let toolRailAutoCollapseTimer = null;
 
 function resetToolRailInactivityTimer() {
-  if (toolRailAutoCollapseTimer) clearTimeout(toolRailAutoCollapseTimer);
-  const rail = document.getElementById("performerToolRail");
-  if (!rail || rail.classList.contains("rail-collapsed")) return;
-  toolRailAutoCollapseTimer = setTimeout(() => {
-    toggleToolRailCollapse(false);
-  }, 30000);
+  // La barra de anotación permanece abierta durante toda la sesión de estudio hasta que el músico decida cerrarla
+  if (toolRailAutoCollapseTimer) {
+    clearTimeout(toolRailAutoCollapseTimer);
+    toolRailAutoCollapseTimer = null;
+  }
 }
 
 function toggleToolRailCollapse(forceOpen) {
@@ -16518,6 +16573,9 @@ function applyInkPreset(color, width, tool, btn) {
 
 async function jumpToPage(targetPage) {
   saveStudyAnnotationsForCurrentPage();
+  if (typeof dismissSmartInkBox === "function") dismissSmartInkBox();
+  if (typeof resetFolioZoom === "function") resetFolioZoom();
+  activeAnnotationOffset = 0;
   const total = activeScore?.pageCount || 10;
   pageNum = Math.max(1, Math.min(total, targetPage));
   await renderActiveScorePage();
@@ -17291,17 +17349,18 @@ function tryApplyPenGesture(stroke, pageOffset = activeAnnotationOffset) {
   }
 
   const cRect = canvas.getBoundingClientRect();
+  const invScale = 1 / (zoomScale || 1);
   const moldEls = Array.from(layer.querySelectorAll(".mold-item"));
 
   for (const el of moldEls) {
     const r = el.getBoundingClientRect();
     const box = {
-      left: r.left - cRect.left,
-      top: r.top - cRect.top,
-      right: r.right - cRect.left,
-      bottom: r.bottom - cRect.top,
-      width: Math.max(12, r.width),
-      height: Math.max(12, r.height)
+      left: (r.left - cRect.left) * invScale,
+      top: (r.top - cRect.top) * invScale,
+      right: (r.right - cRect.left) * invScale,
+      bottom: (r.bottom - cRect.top) * invScale,
+      width: Math.max(12, r.width * invScale),
+      height: Math.max(12, r.height * invScale)
     };
 
     const margin = 16;
@@ -18014,7 +18073,7 @@ function bindFolioCanvasDrawing(canvas, pageOffset = 0) {
     activeStroke = {
       id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       tool: studyTool,
-      color: studyTool === "marker" ? "#d4af37" : inkColor,
+      color: inkColor,
       baseWidth: brushWidth,
       opacity: brushOpacity,
       refX: startRect.x,
@@ -18560,6 +18619,9 @@ async function setPageLayoutMode(targetIdx) {
   const nextIdx = targetIdx === 1 ? 1 : 0;
   if (layoutIdx !== nextIdx) {
     saveStudyAnnotationsForCurrentPage();
+    if (typeof dismissSmartInkBox === "function") dismissSmartInkBox();
+    if (typeof resetFolioZoom === "function") resetFolioZoom();
+    activeAnnotationOffset = 0;
     layoutIdx = nextIdx;
     halfPagePhase = 0;
     syncHalfPageVisual();
@@ -18576,7 +18638,8 @@ function toggleLayoutOptionsPopover(e) {
   const willOpen = pop.classList.contains("hidden");
   document.getElementById("bookmarksPopover")?.classList.add("hidden");
   document.getElementById("metronomePopover")?.classList.add("hidden");
-  document.getElementById("tunerPopover")?.classList.add("hidden");
+  if (typeof closeTunerPopoverAndStop === "function") closeTunerPopoverAndStop();
+  else document.getElementById("tunerPopover")?.classList.add("hidden");
   closePerformerListenPopover();
   if (willOpen) {
     renderLayoutOptionsPopover();
@@ -18675,7 +18738,9 @@ async function turnPage(dir, opts = {}) {
   }
 
   saveStudyAnnotationsForCurrentPage();
+  if (typeof dismissSmartInkBox === "function") dismissSmartInkBox();
   resetFolioZoom();
+  activeAnnotationOffset = 0;
   triggerPageTurnFlash(dir);
   triggerFolioTurnAnimation(dir);
 
@@ -18714,6 +18779,9 @@ let lastDetectedIsLandscape = window.innerWidth > window.innerHeight;
 
 async function cyclePageLayout() {
   saveStudyAnnotationsForCurrentPage();
+  if (typeof dismissSmartInkBox === "function") dismissSmartInkBox();
+  if (typeof resetFolioZoom === "function") resetFolioZoom();
+  activeAnnotationOffset = 0;
   layoutIdx = (layoutIdx + 1) % layouts.length;
   halfPagePhase = 0;
   syncHalfPageVisual();
@@ -18791,6 +18859,7 @@ function hasOpenPerformerOverlay() {
 
 function handlePerformerStageTap(e) {
   if (isWritingAllowed()) return;
+  if (typeof zoomScale === "number" && zoomScale > 1.05) return;
   if (performance.now() - lastPageSwipeTimestamp < 320) return;
   if (e.target.closest("button, .floating-bottom-bar, .concert-exit-overlay, .concert-audio-satellite, .mold-item")) {
     if (performanceMode === "concert") scheduleConcertAutoHide();
@@ -18900,6 +18969,23 @@ function startActiveScoreFollowLoop() {
       }, 900);
     }
   }, msPerSystem);
+}
+
+function stopActiveListeningIfRunning() {
+  if (!audioTimer && !isWaitingForFirstNote) return;
+  if (audioTimer) {
+    clearInterval(audioTimer);
+    audioTimer = null;
+  }
+  stopAcousticMicTriggerWait();
+  const btn = document.getElementById("btnAudioFollow");
+  const lbl = document.getElementById("audioFollowLabel");
+  const svgEl = document.getElementById("performerSvg");
+  if (btn) btn.classList.remove("listening");
+  if (lbl) lbl.textContent = "Escucha";
+  if (activeScore && !activeScore.isRealPdf && svgEl) {
+    svgEl.innerHTML = buildPortraitScoreSvg(-1);
+  }
 }
 
 async function toggleAudioFollow() {
@@ -22363,6 +22449,12 @@ function toggleTunerPopover(e) {
 
   const willOpen = pop.classList.contains("hidden");
   if (willOpen) {
+    if (typeof metroIsPlaying !== "undefined" && metroIsPlaying && typeof toggleMetronomePlay === "function") {
+      toggleMetronomePlay();
+    }
+    if (typeof stopReferenceAudioPlayback === "function") {
+      stopReferenceAudioPlayback();
+    }
     pop.classList.remove("hidden");
     document.getElementById("tunerLiveChip")?.classList.add("active");
     tunerTunedStrings.clear();
@@ -22374,6 +22466,7 @@ function toggleTunerPopover(e) {
 }
 
 function closeTunerPopoverAndStop() {
+  tunerStarting = false;
   const pop = document.getElementById("tunerPopover");
   if (pop) pop.classList.add("hidden");
   stopClipTunerListening();
@@ -22753,12 +22846,16 @@ function detectPitchYin(buf, sampleRate) {
   return { freq, rms, confidence: Math.max(0, 1 - cmndf[bestTau]) };
 }
 
+let tunerStarting = false;
+
 async function startClipTunerListening() {
   renderClipTunerDisplay({ idle: true, statusMessage: "Activando micrófono…" });
   setTunerMicDotState("", "Activando micrófono…");
-  if (tunerListening) return;
+  if (tunerListening || tunerStarting) return;
+  tunerStarting = true;
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    tunerStarting = false;
     setTunerMicDotState("error", "Micrófono no disponible en este navegador");
     renderClipTunerDisplay({ idle: true, statusMessage: "Sin micrófono · Usa el diapasón" });
     return;
@@ -22766,18 +22863,26 @@ async function startClipTunerListening() {
 
   try {
     const ctx = getPerformerAudioCtx();
-    if (!ctx) return;
+    if (!ctx) {
+      tunerStarting = false;
+      return;
+    }
     if (ctx.state === "suspended") {
       await ctx.resume().catch(() => {});
     }
 
-    tunerMicStream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
         autoGainControl: false,
         noiseSuppression: false
       }
     });
+    tunerStarting = false;
+    if (tunerMicStream && tunerMicStream !== stream) {
+      tunerMicStream.getTracks().forEach((t) => t.stop());
+    }
+    tunerMicStream = stream;
 
     const pop = document.getElementById("tunerPopover");
     if (!pop || pop.classList.contains("hidden")) {
@@ -22934,6 +23039,7 @@ async function startClipTunerListening() {
 
     tunerRafId = requestAnimationFrame(updatePitchLoop);
   } catch (err) {
+    tunerStarting = false;
     setTunerMicDotState("error", "Permiso de micrófono requerido");
     const denied = err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
     renderClipTunerDisplay({
@@ -22944,6 +23050,7 @@ async function startClipTunerListening() {
 }
 
 function stopClipTunerListening() {
+  tunerStarting = false;
   tunerListening = false;
   tunerSignalActive = false;
   if (tunerRafId) {
@@ -24444,7 +24551,7 @@ window.addEventListener("wheel", (e) => {
   if (isAnyBlockingModalOpen() || isSettingsDrawerOpen()) return;
   const performerView = document.getElementById("mode-performer");
   if (!performerView || !performerView.classList.contains("active")) return;
-  if (typeof folioZoom === "number" && folioZoom > 1.02) return;
+  if (typeof zoomScale === "number" && zoomScale > 1.02) return;
 
   const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
   if (Math.abs(delta) < 4) return;
@@ -24476,8 +24583,16 @@ async function handleViewportOrOrientationChange(forceOrientationCheck = false) 
   return layoutChanged;
 }
 
+let viewportResizeDebounceTimer = null;
 window.addEventListener("resize", () => {
-  handleViewportOrOrientationChange(false);
+  // No redibujar la partitura si el usuario está editando un texto inline (teclado virtual móvil/tablet)
+  if (document.activeElement && document.activeElement.isContentEditable) return;
+  if (viewportResizeDebounceTimer) clearTimeout(viewportResizeDebounceTimer);
+  viewportResizeDebounceTimer = setTimeout(() => {
+    viewportResizeDebounceTimer = null;
+    if (document.activeElement && document.activeElement.isContentEditable) return;
+    handleViewportOrOrientationChange(false);
+  }, 140);
 });
 
 window.addEventListener("orientationchange", () => {
@@ -24715,7 +24830,7 @@ async function triggerCadenzaPwaInstall() {
 function initCadenzaPwaServiceWorker() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
-      .register("./sw.js?v=246", { updateViaCache: "none" })
+      .register("./sw.js?v=247", { updateViaCache: "none" })
       .then((reg) => {
         reg.update().catch(() => {});
       })

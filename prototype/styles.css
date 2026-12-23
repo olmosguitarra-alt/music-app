@@ -23974,12 +23974,18 @@ body.pdf-paper-dark #mode-performer #performerSvg {
   filter: invert(0.9) hue-rotate(180deg) !important;
 }
 
-/* Garantizar que las capas de dibujo y anotaciones NUNCA hereden filtros ni mezcla */
+/* Garantizar que las capas de dibujo y anotaciones NUNCA hereden filtros en papel claro;
+   en papel oscuro se invierten en armonía para que la tinta carbón se lea nítida sobre fondo nocturno */
 #mode-performer .draw-layer,
 #mode-performer .mold-layer,
 #mode-performer .smart-text-layer {
   filter: none !important;
   mix-blend-mode: normal !important;
+}
+body.pdf-paper-dark #mode-performer .draw-layer,
+body.pdf-paper-dark #mode-performer .mold-layer,
+body.pdf-paper-dark #mode-performer .smart-text-layer {
+  filter: invert(0.91) hue-rotate(180deg) !important;
 }
 
 /* ==========================================================================
