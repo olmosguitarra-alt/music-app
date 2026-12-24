@@ -191,9 +191,9 @@
         receiveScoresDesc: "Permite que otros músicos te envíen PDFs usando tu @usuario.",
         autoSaved: "Guardado automáticamente",
         appAndSebastian: "Aplicación y SebastIAn",
-        appAndSebastianSub: "PWA V251 · Asistente",
+        appAndSebastianSub: "PWA V252 · Asistente",
         pwaInstallable: "Aplicación Instalable (PWA Auto-Actualizable)",
-        pwaActiveVersion: "Versión activa: V251 (Apertura instantánea móvil y actualización en 1 toque)",
+        pwaActiveVersion: "Versión activa: V252 (Corrección de Anotaciones en vivo)",
         pwaInstallDevice: "Instalar Cadenza en este dispositivo",
         pwaReloadNow: "↻ Recargar última versión ahora",
         interactiveTours: "Recorridos interactivos",
@@ -1078,10 +1078,10 @@
         openScannerBtn: "Abrir escáner",
         switchToLightTip: "Cambiar a modo claro",
         switchToDarkTip: "Cambiar a modo oscuro",
-        // Version label V251
-        v246Summary: "PWA V251 · Asistente",
-        v246Tag: "Versión activa: V251 (Apertura instantánea móvil y actualización en 1 toque)",
-        v246Banner: "Versión activa: V251 (Apertura instantánea móvil y actualización en 1 toque)"
+        // Version label V252
+        v246Summary: "PWA V252 · Asistente",
+        v246Tag: "Versión activa: V252 (Corrección de Anotaciones en vivo)",
+        v246Banner: "Versión activa: V252 (Corrección de Anotaciones en vivo)"
       }
     },
 
@@ -1266,9 +1266,9 @@
         receiveScoresDesc: "Allow other musicians to send you PDFs using your @handle.",
         autoSaved: "Saved automatically",
         appAndSebastian: "App & SebastIAn",
-        appAndSebastianSub: "PWA V251 · Assistant",
+        appAndSebastianSub: "PWA V252 · Assistant",
         pwaInstallable: "Installable App (Auto-Updating PWA)",
-        pwaActiveVersion: "Active version: V251 (Instant mobile startup & 1-tap refresh)",
+        pwaActiveVersion: "Active version: V252 (Live Annotations fix)",
         pwaInstallDevice: "Install Cadenza on this device",
         pwaReloadNow: "↻ Reload latest version now",
         interactiveTours: "Interactive walkthroughs",
@@ -2153,10 +2153,10 @@
         openScannerBtn: "Open scanner",
         switchToLightTip: "Switch to light mode",
         switchToDarkTip: "Switch to dark mode",
-        // Version label V251
-        v246Summary: "PWA V251 · Assistant",
-        v246Tag: "Active version: V251 (Instant mobile startup & 1-tap refresh)",
-        v246Banner: "Active version: V251 (Instant mobile startup & 1-tap refresh)"
+        // Version label V252
+        v246Summary: "PWA V252 · Assistant",
+        v246Tag: "Active version: V252 (Live Annotations fix)",
+        v246Banner: "Active version: V252 (Live Annotations fix)"
       }
     }
   };

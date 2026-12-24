@@ -2292,20 +2292,21 @@
     }
 
     // Registrar también al primer invitado en live_session_participants con su rol (editor/viewer)
-    await sb
-      .from("live_session_participants")
-      .upsert(
-        {
-          session_id: created.id,
-          host_id: currentUser.id,
-          user_id: recipientProfile.id,
-          role: perm,
-          color: firstGuestColor,
-          status: "invited"
-        },
-        { onConflict: "session_id,user_id" }
-      )
-      .catch(() => {});
+    try {
+      await sb
+        .from("live_session_participants")
+        .upsert(
+          {
+            session_id: created.id,
+            host_id: currentUser.id,
+            user_id: recipientProfile.id,
+            role: perm,
+            color: firstGuestColor,
+            status: "invited"
+          },
+          { onConflict: "session_id,user_id" }
+        );
+    } catch (_) {}
 
     rememberCadenzaContact(recipientProfile);
     if (typeof closeSharePdfPopover === "function") closeSharePdfPopover();
@@ -2585,13 +2586,16 @@
       if (typeof refreshDynamicLibraryFilters === "function") refreshDynamicLibraryFilters();
       if (typeof renderLibrary === "function") renderLibrary();
 
-      await sb.from("live_sessions").update({ status: "active" }).eq("id", item.id).catch(() => {});
+      try {
+        await sb.from("live_sessions").update({ status: "active" }).eq("id", item.id);
+      } catch (_) {}
       if (item._participantId) {
-        await sb
-          .from("live_session_participants")
-          .update({ status: "joined" })
-          .eq("id", item._participantId)
-          .catch(() => {});
+        try {
+          await sb
+            .from("live_session_participants")
+            .update({ status: "joined" })
+            .eq("id", item._participantId);
+        } catch (_) {}
       }
       liveInviteQueue.shift();
 

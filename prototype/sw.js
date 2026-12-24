@@ -1,15 +1,15 @@
-// Cadenza Service Worker V251 — Apertura instantánea en datos móviles + actualización directa en 1 toque
-const CACHE_NAME = "cadenza-runtime-v251";
+// Cadenza Service Worker V252 — Corrección de Anotaciones en vivo (enlace de sala)
+const CACHE_NAME = "cadenza-runtime-v252";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=251",
-  "./app.js?v=251",
-  "./cadenza-cloud.js?v=251",
-  "./styles.css?v=251",
-  "./manifest.json?v=251",
-  "./icons/icon-192.png?v=251",
-  "./icons/apple-touch-icon-180.png?v=251"
+  "./i18n.js?v=252",
+  "./app.js?v=252",
+  "./cadenza-cloud.js?v=252",
+  "./styles.css?v=252",
+  "./manifest.json?v=252",
+  "./icons/icon-192.png?v=252",
+  "./icons/apple-touch-icon-180.png?v=252"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
