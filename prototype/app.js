@@ -23969,10 +23969,13 @@ async function handleRealPdfFolderUpload(fileList) {
 }
 
 // ==========================================================================
-// RECEPCIÓN DIRECTA PWA: "COMPARTIR → CADENZA" Y "ABRIR CON CADENZA" (V222)
+// RECEPCIÓN DIRECTA PWA: "COMPARTIR → CADENZA" Y "ABRIR CON CADENZA" (V268)
 // ==========================================================================
+let pwaShareInboxBusy = false;
+
 async function consumePwaSharedPdfInbox() {
-  if (typeof caches === "undefined") return;
+  if (typeof caches === "undefined" || pwaShareInboxBusy) return;
+  pwaShareInboxBusy = true;
   try {
     const hasInbox = await caches.has(PWA_SHARE_INBOX_CACHE);
     if (!hasInbox) return;
@@ -23980,23 +23983,37 @@ async function consumePwaSharedPdfInbox() {
     const keys = await cache.keys();
     if (!keys || keys.length === 0) return;
 
+    const isEn = typeof sjIsEn === "function" ? sjIsEn() : false;
     const incomingFiles = [];
+    const incomingLinks = [];
+
     for (let i = 0; i < keys.length; i++) {
       const req = keys[i];
       const resp = await cache.match(req);
       if (resp) {
-        const blob = await resp.blob();
-        const rawName = resp.headers.get("X-Cadenza-Filename");
-        let fileName = `partitura-compartida-${i + 1}.pdf`;
-        if (rawName) {
+        const ctype = String(resp.headers.get("Content-Type") || "").toLowerCase();
+        if (ctype.includes("application/json") || req.url.includes("/link-")) {
           try {
-            fileName = decodeURIComponent(rawName);
-          } catch (_) {
-            fileName = rawName;
+            const meta = await resp.json();
+            if (meta) incomingLinks.push(meta);
+          } catch (_) {}
+        } else {
+          const blob = await resp.blob();
+          if (blob && blob.size >= 8) {
+            const rawName = resp.headers.get("X-Cadenza-Filename");
+            let fileName = `partitura-compartida-${i + 1}.pdf`;
+            if (rawName) {
+              try {
+                fileName = decodeURIComponent(rawName);
+              } catch (_) {
+                fileName = rawName;
+              }
+            }
+            if (!fileName.toLowerCase().endsWith(".pdf")) fileName += ".pdf";
+            const lastModified = Number(resp.headers.get("X-Cadenza-LastModified")) || Date.now();
+            incomingFiles.push(new File([blob], fileName, { type: "application/pdf", lastModified }));
           }
         }
-        const lastModified = Number(resp.headers.get("X-Cadenza-LastModified")) || Date.now();
-        incomingFiles.push(new File([blob], fileName, { type: "application/pdf", lastModified }));
       }
       await cache.delete(req);
     }
@@ -24012,17 +24029,69 @@ async function consumePwaSharedPdfInbox() {
     if (incomingFiles.length > 0) {
       showPilotBanner(
         incomingFiles.length === 1
-          ? `Importando "${incomingFiles[0].name}"...`
-          : `Importando ${incomingFiles.length} PDFs compartidos...`
+          ? (isEn ? `Importing "${incomingFiles[0].name}"…` : `Importando "${incomingFiles[0].name}"…`)
+          : (isEn ? `Importing ${incomingFiles.length} shared PDFs…` : `Importando ${incomingFiles.length} PDFs compartidos…`)
       );
       await handleRealPdfUpload(incomingFiles);
+      return;
     }
-  } catch (_) {}
+
+    if (incomingLinks.length > 0) {
+      const lastLink = incomingLinks[incomingLinks.length - 1];
+      const sharedUrl = String(lastLink?.url || "").trim();
+      const isDirectAllowedPdf =
+        /^https:\/\/(www\.mutopiaproject\.org|mutopiaproject\.org|upload\.wikimedia\.org|www\.cpdl\.org|cpdl\.org)\//i.test(sharedUrl) &&
+        /\.pdf(\?|$)/i.test(sharedUrl);
+
+      if (isDirectAllowedPdf && typeof CADENZA_PUBLIC_SCORES_ENDPOINT === "string") {
+        try {
+          showPilotBanner(isEn ? "Downloading shared public-domain PDF…" : "Descargando PDF compartido…");
+          const res = await fetch(CADENZA_PUBLIC_SCORES_ENDPOINT, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "download", url: sharedUrl })
+          });
+          if (res.ok) {
+            const blob = await res.blob();
+            if (blob && blob.size >= 100) {
+              const rawTitle = String(lastLink?.title || sharedUrl.split("/").pop() || "Partitura").replace(/[\\/:*?"<>|]+/g, " ").trim();
+              const fname = rawTitle.toLowerCase().endsWith(".pdf") ? rawTitle : `${rawTitle}.pdf`;
+              await handleRealPdfUpload([new File([blob], fname, { type: "application/pdf" })]);
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+
+      showPilotBanner(
+        isEn
+          ? "Your browser shared the web link instead of the PDF file. Download the PDF (↓) first, then choose Share → Cadenza or use ＋ Import downloaded PDF."
+          : "Tu navegador compartió el enlace web y no el archivo PDF. Descarga primero el PDF (↓) y luego elige Compartir → Cadenza o usa ＋ Importar PDF descargado."
+      );
+    }
+  } catch (_) {
+  } finally {
+    pwaShareInboxBusy = false;
+  }
 }
 
 function initPwaIncomingFileHandlers() {
   // 1. Archivos recibidos por "Compartir → Cadenza" (Web Share Target)
   consumePwaSharedPdfInbox();
+  setTimeout(() => consumePwaSharedPdfInbox(), 900);
+
+  if (navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === "function") {
+    navigator.serviceWorker.addEventListener("message", (ev) => {
+      if (ev?.data?.type === "CADENZA_SHARED_INBOX_READY") {
+        consumePwaSharedPdfInbox();
+      }
+    });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") consumePwaSharedPdfInbox();
+  });
+  window.addEventListener("focus", () => consumePwaSharedPdfInbox());
+  window.addEventListener("pageshow", () => consumePwaSharedPdfInbox());
 
   // 2. Archivos abiertos por "Abrir con Cadenza" (File Handling API)
   if (window.launchQueue && typeof window.launchQueue.setConsumer === "function") {
@@ -24033,17 +24102,18 @@ function initPwaIncomingFileHandlers() {
         try {
           if (fileHandle && typeof fileHandle.getFile === "function") {
             const f = await fileHandle.getFile();
-            if (f && (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"))) {
+            if (f && (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf") || f.size > 100)) {
               incomingFiles.push(f);
             }
           }
         } catch (_) {}
       }
       if (incomingFiles.length > 0) {
+        const isEn = typeof sjIsEn === "function" ? sjIsEn() : false;
         showPilotBanner(
           incomingFiles.length === 1
-            ? `Abriendo "${incomingFiles[0].name}" en Cadenza...`
-            : `Importando ${incomingFiles.length} PDFs en Cadenza...`
+            ? (isEn ? `Opening "${incomingFiles[0].name}" in Cadenza…` : `Abriendo "${incomingFiles[0].name}" en Cadenza…`)
+            : (isEn ? `Importing ${incomingFiles.length} PDFs in Cadenza…` : `Importando ${incomingFiles.length} PDFs en Cadenza…`)
         );
         await handleRealPdfUpload(incomingFiles);
       }
@@ -27511,6 +27581,10 @@ let psaCurrentResults = [];
 let psaCurrentFilter = "all"; // 'all' | 'direct' | 'imslp'
 let psaLastQuery = "";
 let psaLoading = false;
+let psaLoadingMore = false;
+let psaHasMoreImslp = false;
+let psaNextImslpOffset = 0;
+let psaImslpCatalogUrl = "";
 const psaResultCacheById = new Map();
 
 function openPublicScoreArchiveModal(prefillQuery = "") {
@@ -27574,11 +27648,13 @@ function setPublicScoreFilter(filterKey) {
   renderPublicScoreArchiveResults();
 }
 
-async function queryCadenzaPublicScores(query) {
+async function queryCadenzaPublicScores(query, imslpOffset = 0) {
+  const payload = { action: "search", query: String(query || "").trim() };
+  if (imslpOffset > 0) payload.imslpOffset = imslpOffset;
   const res = await fetch(CADENZA_PUBLIC_SCORES_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "search", query: String(query || "").trim() })
+    body: JSON.stringify(payload)
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
@@ -27613,14 +27689,39 @@ async function runPublicScoreArchiveSearch(query) {
     return;
   }
   psaLoading = true;
+  psaHasMoreImslp = false;
+  psaNextImslpOffset = 0;
+  psaImslpCatalogUrl = "";
   renderPublicScoreArchiveResults();
   try {
-    const data = await queryCadenzaPublicScores(query);
+    const data = await queryCadenzaPublicScores(query, 0);
     psaCurrentResults = data.results || [];
+    psaHasMoreImslp = Boolean(data.hasMoreImslp);
+    psaNextImslpOffset = Number(data.nextImslpOffset) || 0;
+    psaImslpCatalogUrl = String(data.imslpCatalogUrl || "");
   } catch (_) {
     psaCurrentResults = [];
   } finally {
     psaLoading = false;
+    renderPublicScoreArchiveResults();
+  }
+}
+
+async function loadMorePublicScores() {
+  if (psaLoadingMore || !psaHasMoreImslp || !psaLastQuery) return;
+  psaLoadingMore = true;
+  renderPublicScoreArchiveResults();
+  try {
+    const data = await queryCadenzaPublicScores(psaLastQuery, psaNextImslpOffset);
+    const existingIds = new Set(psaCurrentResults.map((x) => x.id));
+    const incoming = (data.results || []).filter((x) => x && !existingIds.has(x.id));
+    psaCurrentResults = [...psaCurrentResults, ...incoming];
+    psaHasMoreImslp = Boolean(data.hasMoreImslp) && incoming.length > 0;
+    psaNextImslpOffset = Number(data.nextImslpOffset) || psaNextImslpOffset;
+  } catch (_) {
+    psaHasMoreImslp = false;
+  } finally {
+    psaLoadingMore = false;
     renderPublicScoreArchiveResults();
   }
 }
@@ -27681,6 +27782,30 @@ function renderPublicScoreArchiveResults() {
         </div>`;
     })
     .join("");
+
+  const showLoadMore = psaHasMoreImslp && psaCurrentFilter !== "direct";
+  const showCatalogLink = Boolean(psaImslpCatalogUrl) && psaCurrentFilter !== "direct";
+  if (showLoadMore || showCatalogLink) {
+    box.innerHTML += `
+      <div class="psa-more-bar">
+        ${
+          showLoadMore
+            ? `<button type="button" class="psa-action-btn" onclick="loadMorePublicScores()" ${psaLoadingMore ? "disabled" : ""}>${
+                psaLoadingMore
+                  ? (isEn ? "Loading more…" : "Cargando más…")
+                  : (isEn ? "Load more from IMSLP" : "Cargar más de IMSLP")
+              }</button>`
+            : "<span></span>"
+        }
+        ${
+          showCatalogLink
+            ? `<a class="psa-catalog-link" href="${escapeBachHtml(psaImslpCatalogUrl)}" target="_blank" rel="noopener noreferrer" onclick="showImslpImportHint('', 'IMSLP')">${
+                isEn ? "Browse full IMSLP catalog ↗" : "Explorar catálogo completo en IMSLP ↗"
+              }</a>`
+            : ""
+        }
+      </div>`;
+  }
 }
 
 async function importPublicScoreToLibrary(itemId, btnEl) {

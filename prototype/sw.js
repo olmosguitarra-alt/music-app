@@ -1,15 +1,15 @@
-// Cadenza Service Worker V267 — Grabaciones YouTube/Spotify en SebastIAn y flujo fluido de IMSLP
-const CACHE_NAME = "cadenza-runtime-v267";
+// Cadenza Service Worker V268 — Compartir PDF a Cadenza reparado + Catálogo IMSLP ampliado
+const CACHE_NAME = "cadenza-runtime-v268";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=267",
-  "./app.js?v=267",
-  "./cadenza-cloud.js?v=267",
-  "./styles.css?v=267",
-  "./manifest.json?v=267",
-  "./icons/icon-192.png?v=267",
-  "./icons/apple-touch-icon-180.png?v=267"
+  "./i18n.js?v=268",
+  "./app.js?v=268",
+  "./cadenza-cloud.js?v=268",
+  "./styles.css?v=268",
+  "./manifest.json?v=268",
+  "./icons/icon-192.png?v=268",
+  "./icons/apple-touch-icon-180.png?v=268"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
@@ -109,29 +109,67 @@ self.addEventListener("fetch", (event) => {
               }
             }
           }
-          const pdfEntries = rawEntries.filter((f) => {
-            const name = String(f.name || "").toLowerCase();
-            const type = String(f.type || "").toLowerCase();
-            return type === "application/pdf" || name.endsWith(".pdf");
-          });
-          if (pdfEntries.length > 0) {
-            const cache = await caches.open(SHARE_INBOX_CACHE);
-            const stamp = Date.now();
-            for (let i = 0; i < pdfEntries.length; i++) {
-              const file = pdfEntries[i];
-              const buf = await file.arrayBuffer();
-              const safeName = encodeURIComponent(file.name || `partitura-${i + 1}.pdf`);
-              const keyUrl = new URL(`./__cadenza_shared__/pdf-${stamp}-${i}.pdf`, self.location.href).href;
-              const resp = new Response(buf, {
-                headers: {
-                  "Content-Type": "application/pdf",
-                  "X-Cadenza-Filename": safeName,
-                  "X-Cadenza-LastModified": String(file.lastModified || stamp)
-                }
-              });
-              await cache.put(keyUrl, resp);
+          const cache = await caches.open(SHARE_INBOX_CACHE);
+          const stamp = Date.now();
+          let savedPdfCount = 0;
+
+          for (let i = 0; i < rawEntries.length; i++) {
+            const file = rawEntries[i];
+            const buf = await file.arrayBuffer();
+            if (!buf || buf.byteLength < 8) continue;
+            const head = new Uint8Array(buf, 0, Math.min(8, buf.byteLength));
+            const hasPdfMagic = head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46;
+            const name = String(file.name || "");
+            const type = String(file.type || "").toLowerCase();
+            if (!hasPdfMagic && type !== "application/pdf" && !name.toLowerCase().endsWith(".pdf")) continue;
+
+            let finalName = name.trim() || `partitura-${savedPdfCount + 1}.pdf`;
+            if (!finalName.toLowerCase().endsWith(".pdf")) finalName += ".pdf";
+            const safeName = encodeURIComponent(finalName);
+            const keyUrl = new URL(`./__cadenza_shared__/pdf-${stamp}-${savedPdfCount}.pdf`, self.location.href).href;
+            const resp = new Response(buf, {
+              headers: {
+                "Content-Type": "application/pdf",
+                "X-Cadenza-Filename": safeName,
+                "X-Cadenza-LastModified": String(file.lastModified || stamp)
+              }
+            });
+            await cache.put(keyUrl, resp);
+            savedPdfCount++;
+          }
+
+          // Si el navegador compartió un enlace web (sin archivo PDF), guardar referencia para guiar al usuario
+          if (savedPdfCount === 0) {
+            const sharedTitle = String(formData.get("title") || "").trim();
+            const sharedText = String(formData.get("text") || "").trim();
+            const sharedUrl = String(formData.get("url") || "").trim();
+            const urlMatch = (sharedUrl || sharedText).match(/https?:\/\/[^\s"'<>]+/i);
+            const detectedUrl = urlMatch ? urlMatch[0] : "";
+            if (detectedUrl || sharedTitle || sharedText) {
+              const metaKey = new URL(`./__cadenza_shared__/link-${stamp}.json`, self.location.href).href;
+              await cache.put(
+                metaKey,
+                new Response(
+                  JSON.stringify({
+                    kind: "link",
+                    url: detectedUrl,
+                    title: sharedTitle,
+                    text: sharedText,
+                    ts: stamp
+                  }),
+                  { headers: { "Content-Type": "application/json; charset=utf-8" } }
+                )
+              );
             }
           }
+
+          // Avisar a cualquier ventana de Cadenza que ya estuviera abierta en segundo plano
+          try {
+            const clientsList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+            for (const c of clientsList) {
+              c.postMessage({ type: "CADENZA_SHARED_INBOX_READY" });
+            }
+          } catch (_) {}
         } catch (_) {}
         return Response.redirect("./index.html?share_target=1", 303);
       })()

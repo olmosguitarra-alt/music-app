@@ -30656,3 +30656,26 @@ body.theme-dark .sj-bpm-crop-banner img {
   font-weight: 600;
   flex-shrink: 0;
 }
+
+/* V268 — Paginación "Cargar más" y enlace de catálogo completo en Archivo de Dominio Público */
+.psa-more-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 4px 4px;
+  margin-top: 4px;
+  border-top: 1px solid var(--glass-border, rgba(150, 105, 43, 0.14));
+}
+
+.psa-catalog-link {
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.psa-catalog-link:hover {
+  text-decoration: underline;
+}
