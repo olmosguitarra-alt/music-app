@@ -1,15 +1,15 @@
-// Cadenza Service Worker V260 — Cabecera Biblioteca adaptable y transiciones suaves del panel lateral
-const CACHE_NAME = "cadenza-runtime-v260";
+// Cadenza Service Worker V261 — Alineación exacta de búsqueda y botón Tarjeta/Lista con panel lateral
+const CACHE_NAME = "cadenza-runtime-v261";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=260",
-  "./app.js?v=260",
-  "./cadenza-cloud.js?v=260",
-  "./styles.css?v=260",
-  "./manifest.json?v=260",
-  "./icons/icon-192.png?v=260",
-  "./icons/apple-touch-icon-180.png?v=260"
+  "./i18n.js?v=261",
+  "./app.js?v=261",
+  "./cadenza-cloud.js?v=261",
+  "./styles.css?v=261",
+  "./manifest.json?v=261",
+  "./icons/icon-192.png?v=261",
+  "./icons/apple-touch-icon-180.png?v=261"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

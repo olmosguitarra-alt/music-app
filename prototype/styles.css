@@ -26142,6 +26142,8 @@ body.mode-concert-active .cadenza-pwa-banner {
   .floating-hud-top,
   .performer-top-bar,
   .lib-unified-row,
+  body .lib-unified-row .view-toggle-pill.view-toggle-single,
+  body .lib-unified-row .glass-search,
   .top-glass-cintillo,
   .bottom-glass-cintillo,
   #mode-performer .perf-bottom-right-switch {
@@ -26235,15 +26237,19 @@ body.mode-concert-active .cadenza-pwa-banner {
     gap: 6px !important;
   }
 
-  body.bach-side-docked:not(.mode-concert-active) .lib-unified-row .view-toggle-pill {
-    flex: 0 0 auto !important;
-    min-width: 44px !important;
+  body.bach-side-docked:not(.mode-concert-active) .lib-unified-row .view-toggle-pill.view-toggle-single {
+    right: calc(var(--bach-dock-w, 390px) + 104px) !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
   }
 
   body.bach-side-docked:not(.mode-concert-active) .lib-unified-row .glass-search {
-    flex: 1 1 130px !important;
+    left: 174px !important;
+    right: calc(var(--bach-dock-w, 390px) + 154px) !important;
+    width: auto !important;
     min-width: 110px !important;
-    max-width: 240px !important;
+    max-width: none !important;
   }
 
   body.bach-side-docked:not(.mode-concert-active) .lib-unified-row .lib-filter-bar {
