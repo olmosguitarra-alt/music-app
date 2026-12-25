@@ -1,15 +1,15 @@
-// Cadenza Service Worker V266 — Colores de escritura, Compositores con scroll y Práctica/Bitácora
-const CACHE_NAME = "cadenza-runtime-v266";
+// Cadenza Service Worker V267 — Grabaciones YouTube/Spotify en SebastIAn y flujo fluido de IMSLP
+const CACHE_NAME = "cadenza-runtime-v267";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=266",
-  "./app.js?v=266",
-  "./cadenza-cloud.js?v=266",
-  "./styles.css?v=266",
-  "./manifest.json?v=266",
-  "./icons/icon-192.png?v=266",
-  "./icons/apple-touch-icon-180.png?v=266"
+  "./i18n.js?v=267",
+  "./app.js?v=267",
+  "./cadenza-cloud.js?v=267",
+  "./styles.css?v=267",
+  "./manifest.json?v=267",
+  "./icons/icon-192.png?v=267",
+  "./icons/apple-touch-icon-180.png?v=267"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

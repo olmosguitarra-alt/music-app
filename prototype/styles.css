@@ -30575,3 +30575,84 @@ body.theme-dark .sj-bpm-crop-banner img {
   flex-shrink: 0 !important;
   min-height: 34px !important;
 }
+
+
+/* ==========================================================================
+   V267 — FLUJO IMSLP + TARJETAS DE GRABACIONES YOUTUBE / SPOTIFY EN SEBASTIAN
+   ========================================================================== */
+.psa-imslp-bridge {
+  margin: 0 20px 10px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--card-bg));
+  border-left: 2.5px solid var(--accent);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.psa-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 20px 13px;
+  border-top: 1px solid var(--glass-border, rgba(150, 105, 43, 0.12));
+}
+
+.psa-footer-bar .psa-legal-note {
+  padding: 0;
+  border: none;
+  flex: 1 1 240px;
+}
+
+.seb-rec-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.seb-rec-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border, rgba(150, 105, 43, 0.22));
+  background: color-mix(in srgb, var(--bg-canvas) 40%, var(--card-bg));
+  color: var(--text-primary);
+  text-decoration: none;
+  font-size: 12.5px;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.seb-rec-link:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, var(--card-bg));
+}
+
+.seb-rec-left {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.seb-rec-left strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.seb-rec-left span {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.seb-rec-arrow {
+  color: var(--accent);
+  font-weight: 600;
+  flex-shrink: 0;
+}

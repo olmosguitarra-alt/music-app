@@ -12898,6 +12898,12 @@ async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
     if (psaRes) return psaRes;
   }
 
+  // V267: búsqueda bajo demanda de grabaciones de referencia en YouTube y Spotify (costo 0 en OpenAI)
+  if (typeof tryHandleSebastianRecordingRequest === "function") {
+    const recRes = tryHandleSebastianRecordingRequest(norm, raw);
+    if (recRes) return recRes;
+  }
+
   // Primero intentar como orden simple completa (evita partir títulos como "Preludio y Fuga")
   const singleRaw = await tryHandleSingleSebastianCommand(norm, raw, { deferClose: fromQuickVoice, fromQuickVoice });
   const single = localizeSebastianLocalResult(singleRaw);
@@ -27520,6 +27526,8 @@ function openPublicScoreArchiveModal(prefillQuery = "") {
   const fDir = document.getElementById("psaFilterDirect");
   const fIms = document.getElementById("psaFilterImslp");
   const legal = document.getElementById("psaLegalNote");
+  const importBtn = document.getElementById("psaImportLocalBtn");
+  const imslpBridge = document.getElementById("psaImslpBridgeBar");
 
   if (titleEl) titleEl.textContent = isEn ? "Public Domain Archive" : "Archivo de Dominio Público";
   if (inp) {
@@ -27531,6 +27539,13 @@ function openPublicScoreArchiveModal(prefillQuery = "") {
   if (fAll) fAll.textContent = isEn ? "All" : "Todos";
   if (fDir) fDir.textContent = isEn ? "Direct download" : "Descarga directa";
   if (fIms) fIms.textContent = "IMSLP";
+  if (importBtn) {
+    importBtn.textContent = isEn ? "＋ Import downloaded PDF" : "＋ Importar PDF descargado";
+  }
+  if (imslpBridge) {
+    imslpBridge.classList.add("hidden");
+    imslpBridge.innerHTML = "";
+  }
   if (legal) {
     legal.textContent = isEn
       ? "Only public-domain and open-license repositories are queried (Mutopia, Wikimedia PD, CPDL, IMSLP). Legal availability depends on your country."
@@ -27647,9 +27662,11 @@ function renderPublicScoreArchiveResults() {
   box.innerHTML = filtered
     .map((it) => {
       const metaParts = [it.composer, it.instrument].filter(Boolean).map(escapeBachHtml).join(" · ");
+      const safeTitleArg = String(it.title || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+      const safeSourceArg = String(it.source || "IMSLP").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
       const actionHtml = it.directDownload
         ? `<button type="button" class="psa-action-btn" onclick="importPublicScoreToLibrary('${String(it.id).replace(/'/g, "")}', this)">↓ ${isEn ? "Add to library" : "Añadir"}</button>`
-        : `<a class="psa-action-btn is-ext" href="${escapeBachHtml(it.pageUrl)}" target="_blank" rel="noopener noreferrer">${escapeBachHtml(it.source)} ↗</a>`;
+        : `<a class="psa-action-btn is-ext" href="${escapeBachHtml(it.pageUrl)}" target="_blank" rel="noopener noreferrer" onclick="showImslpImportHint('${safeTitleArg}', '${safeSourceArg}')">${escapeBachHtml(it.source)} ↗</a>`;
 
       return `
         <div class="psa-card">
@@ -27778,16 +27795,144 @@ async function tryHandleSebastianPublicScoreRequest(norm, raw) {
       ? `Public-domain editions found for <strong>${escapeBachHtml(query)}</strong>:`
       : `Ediciones de dominio público encontradas para <strong>${escapeBachHtml(query)}</strong>:`;
 
+    const hasExternal = list.some((it) => !it.directDownload);
+    const imslpTip = hasExternal
+      ? `<p class="bach-md-p" style="margin-top:8px;font-size:11.5px;opacity:0.84;">${
+          isEn
+            ? `After downloading from IMSLP/CPDL, bring the file straight in: <button type="button" class="bach-inline-link" onclick="triggerSinglePdfImport()">＋ Import downloaded PDF</button>`
+            : `Si descargas desde IMSLP/CPDL, súbela al instante aquí: <button type="button" class="bach-inline-link" onclick="triggerSinglePdfImport()">＋ Importar PDF descargado</button>`
+        }</p>`
+      : "";
+
     const moreBtn = `<div style="margin-top:8px;"><button type="button" class="bach-inline-link" onclick="openPublicScoreArchiveModal('${escapeBachHtml(query).replace(/'/g, "\\'")}')">${isEn ? "See all results in Public Domain Archive →" : "Ver todos los resultados en el Archivo →"}</button></div>`;
 
     return {
-      html: `<p class="bach-md-p">${intro}</p><div class="seb-psa-list">${cardsHtml}</div>${moreBtn}`,
+      html: `<p class="bach-md-p">${intro}</p><div class="seb-psa-list">${cardsHtml}</div>${imslpTip}${moreBtn}`,
       hudText: isEn ? "Public-domain scores found" : "Partituras encontradas",
       needsChatOpen: true
     };
   } catch (_) {
     return null;
   }
+}
+
+function showImslpImportHint(title = "", source = "IMSLP") {
+  const bar = document.getElementById("psaImslpBridgeBar");
+  if (!bar) return;
+  const isEn = sjIsEn();
+  const src = escapeBachHtml(source || "IMSLP");
+  const workLabel = title ? ` (${escapeBachHtml(String(title).slice(0, 60))})` : "";
+  bar.innerHTML = isEn
+    ? `<strong>${src} opened${workLabel}:</strong> confirm the public-domain notice and download the PDF to your device. When you return, tap <strong>“＋ Import downloaded PDF”</strong> below to add it to your Cadenza library.`
+    : `<strong>${src} abierto${workLabel}:</strong> confirma el aviso de dominio público y descarga el PDF en tu dispositivo. Al volver aquí, toca <strong>«＋ Importar PDF descargado»</strong> abajo para añadirlo a tu biblioteca de Cadenza.`;
+  bar.classList.remove("hidden");
+}
+
+function tryHandleSebastianRecordingRequest(norm, raw) {
+  const cleanRaw = String(raw || "").trim();
+  if (!cleanRaw) return null;
+  const isEn = sjIsEn();
+
+  // Evitar interferir con peticiones de partituras en PDF
+  if (/\b(?:partitura|pdf|sheet\s*music|imslp)\b/i.test(cleanRaw)) return null;
+
+  // Detectar peticiones de grabaciones, versiones, interpretaciones, YouTube o Spotify
+  const hasRecIntent =
+    /\b(?:grabaci[oó]n(?:es)?|version(?:es)?|interpretaci[oó]n(?:es)?|videos?|youtube|spotify|recordings?|performances?|discograf[ií]a|discography)\b/i.test(cleanRaw) ||
+    /\b(?:busca|buscar|encuentra|recomienda|mu[eé]strame|escuchar|find|search|show\s+me|listen\s+to)\b.*\b(?:grabaci[oó]n(?:es)?|version(?:es)?|youtube|spotify|recordings?|performances?)\b/i.test(cleanRaw);
+
+  if (!hasRecIntent) return null;
+
+  // Extraer el título/compositor de la obra solicitada
+  let query = cleanRaw
+    .replace(/^[¿¡]+|[?!.]+$/g, "")
+    .replace(
+      /^(?:sebasti[aá]n[,\s]+)?(?:por\s+favor[,\s]+|please[,\s]+)?(?:me\s+puedes\s+|puedes\s+|can\s+you\s+|could\s+you\s+)?(?:busca(?:r|me)?|encuentra(?:me)?|mu[eé]strame|recomi[eé]ndame|recomienda|quiero\s+escuchar|escuchar|dame|ponme|find|search(?:\s+for)?|show\s+me|recommend|listen\s+to)\s+/i,
+      ""
+    )
+    .replace(
+      /^(?:algunas?\s+|unas?\s+|las?\s+|los?\s+|el\s+|la\s+|some\s+|the\s+|a\s+)?(?:buenas?\s+|mejores?\s+|best\s+|good\s+|reference\s+)?(?:grabaci[oó]n(?:es)?|version(?:es)?|interpretaci[oó]n(?:es)?|videos?|enlaces?|links?|recordings?|performances?|discograf[ií]a|discography)\s*/i,
+      ""
+    )
+    .replace(/^(?:en\s+|on\s+|de\s+|del\s+|of\s+|for\s+|para\s+)?(?:youtube\s*(?:o|y|or|and)\s*spotify|spotify\s*(?:o|y|or|and)\s*youtube|youtube|spotify)\s*/i, "")
+    .replace(/^(?:de\s+la\s+|de\s+los\s+|de\s+las\s+|del\s+|de\s+|of\s+the\s+|of\s+|for\s+)/i, "")
+    .replace(/\b(?:en\s+|on\s+)?(?:youtube\s*(?:o|y|or|and)\s*spotify|spotify\s*(?:o|y|or|and)\s*youtube|youtube|spotify)\b/gi, "")
+    .replace(/\b(?:por\s+favor|please)\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const refersToCurrentWork =
+    !query ||
+    /^(?:esta\s+obra|esta\s+pieza|esta\s+partitura|la\s+obra\s+actual|la\s+obra|this\s+piece|this\s+work|this\s+score|current\s+piece)$/i.test(query);
+
+  if (refersToCurrentWork) {
+    if (typeof activeScore !== "undefined" && activeScore && activeScore.title) {
+      const comp = String(activeScore.composer || "").trim();
+      const validComp = comp && !/por\s+clasificar|unclassified|cuaderno|blank/i.test(comp) ? comp : "";
+      query = [validComp, String(activeScore.title || "").trim()].filter(Boolean).join(" ").trim();
+    } else {
+      return {
+        html: `<p class="bach-md-p">${
+          isEn
+            ? "Tell me the composer and work (for example: <em>“find recordings of Bach Fugue BWV 1000”</em>) or open a score in the stand first."
+            : "Indícame el compositor y la obra (por ejemplo: <em>«busca grabaciones de la fuga BWV 1000 de Bach»</em>) o abre una partitura en el atril."
+        }</p>`,
+        hudText: isEn ? "Specify a work" : "Indica una obra",
+        needsChatOpen: true
+      };
+    }
+  }
+
+  if (query.length < 2) return null;
+
+  const qEnc = encodeURIComponent(query);
+  const qScoreEnc = encodeURIComponent(`${query} score`);
+  const ytUrl = `https://www.youtube.com/results?search_query=${qEnc}`;
+  const ytScoreUrl = `https://www.youtube.com/results?search_query=${qScoreEnc}`;
+  const spUrl = `https://open.spotify.com/search/${qEnc}`;
+  const safeQ = escapeBachHtml(query);
+
+  const html = `
+    <p class="bach-md-p">${
+      isEn
+        ? `Reference recordings for <strong>${safeQ}</strong>:`
+        : `Grabaciones de referencia para <strong>${safeQ}</strong>:`
+    }</p>
+    <div class="seb-rec-grid">
+      <a class="seb-rec-link" href="${ytUrl}" target="_blank" rel="noopener noreferrer">
+        <span class="seb-rec-left">
+          <strong>YouTube — ${isEn ? "Concert recordings" : "Grabaciones de concierto"}</strong>
+          <span>${isEn ? "Compare interpretations and stage versions" : "Compara interpretaciones y versiones en vivo"}</span>
+        </span>
+        <span class="seb-rec-arrow">↗</span>
+      </a>
+      <a class="seb-rec-link" href="${ytScoreUrl}" target="_blank" rel="noopener noreferrer">
+        <span class="seb-rec-left">
+          <strong>YouTube — ${isEn ? "With scrolling score" : "Con partitura en pantalla"}</strong>
+          <span>${isEn ? "Follow phrasing, tempo and editions" : "Sigue fraseo, tempo y ediciones paso a paso"}</span>
+        </span>
+        <span class="seb-rec-arrow">↗</span>
+      </a>
+      <a class="seb-rec-link" href="${spUrl}" target="_blank" rel="noopener noreferrer">
+        <span class="seb-rec-left">
+          <strong>Spotify — ${isEn ? "Studio discography" : "Catálogo discográfico"}</strong>
+          <span>${isEn ? "Full albums in your Spotify app" : "Álbumes completos en tu app de Spotify"}</span>
+        </span>
+        <span class="seb-rec-arrow">↗</span>
+      </a>
+    </div>
+    <p class="bach-md-p" style="margin-top:8px;font-size:11.5px;opacity:0.82;">${
+      isEn
+        ? "Tip: if you have your own MP3/WAV file, load it in the stand's Reference Audio player for A–B loops and speed control."
+        : "Consejo: si tienes tu propio archivo de audio (MP3/WAV), cárgalo en el reproductor de Referencia del atril para usar bucles A–B y control de velocidad."
+    }</p>
+  `;
+
+  return {
+    html,
+    hudText: isEn ? "Recordings ready" : "Grabaciones listas",
+    needsChatOpen: true
+  };
 }
 
 
