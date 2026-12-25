@@ -1,15 +1,830 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="refresh" content="0; url=./prototype/" />
-  <title>Cadenza — Abriendo...</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Cadenza — AI-Powered Music Workstation</title>
+  <meta name="description" content="Digital music stand, live collaborative scores, and conservatory-grade AI built for serious musicians. Private Beta. Available in English and Spanish." />
+  <meta name="theme-color" content="#f5f2ec" />
+
+  <!-- Open Graph / WhatsApp / iMessage / LinkedIn -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Cadenza" />
+  <meta property="og:url" content="https://olmosguitarra-alt.github.io/music-app/" />
+  <meta property="og:title" content="Cadenza — AI-Powered Music Workstation" />
+  <meta property="og:description" content="Digital music stand, live collaborative scores, and conservatory-grade AI built for serious musicians. Private Beta. Available in English and Spanish." />
+  <meta property="og:image" content="https://olmosguitarra-alt.github.io/music-app/prototype/icons/og-cadenza-beta.jpg?v=253" />
+  <meta property="og:image:secure_url" content="https://olmosguitarra-alt.github.io/music-app/prototype/icons/og-cadenza-beta.jpg?v=253" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Cadenza — AI-Powered Music Workstation (Private Beta)" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="es_ES" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Cadenza — AI-Powered Music Workstation" />
+  <meta name="twitter:description" content="Digital music stand, live collaborative scores, and conservatory-grade AI built for serious musicians. Private Beta. Available in English and Spanish." />
+  <meta name="twitter:image" content="https://olmosguitarra-alt.github.io/music-app/prototype/icons/og-cadenza-beta.jpg?v=253" />
+
+  <link rel="canonical" href="https://olmosguitarra-alt.github.io/music-app/" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./prototype/icons/icon-192.png?v=252" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./prototype/icons/apple-touch-icon-180.png?v=252" />
+
+  <!-- Instant bypass for returning musicians or installed PWA (unless ?welcome=1 is passed) -->
   <script>
-    window.location.replace("./prototype/");
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var forceWelcome = params.has("welcome") || params.has("beta") || params.has("intro");
+        var isStandalone =
+          (window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches)) ||
+          window.navigator.standalone === true;
+        var hasSeen =
+          localStorage.getItem("cadenza_beta_welcome_seen_v1") === "1" ||
+          Boolean(localStorage.getItem("cadenza_last_study_session_v1"));
+
+        if (!forceWelcome && (isStandalone || hasSeen)) {
+          window.location.replace("./prototype/" + (window.location.hash || ""));
+        }
+      } catch (_) {}
+    })();
   </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600&display=swap" />
+
+  <style>
+    :root {
+      --ivory: #f5f2ec;
+      --ivory-light: #fbf9f4;
+      --ivory-edge: #eae3d7;
+      --ink: #1c1a17;
+      --ink-soft: #5c564d;
+      --ink-muted: #7a7368;
+      --gold: #96692b;
+      --gold-soft: rgba(150, 105, 43, 0.22);
+      --hairline: rgba(28, 26, 23, 0.09);
+      --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      min-height: 100%;
+      width: 100%;
+      background: var(--ivory);
+      color: var(--ink);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    body {
+      position: relative;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(ellipse 80% 78% at 50% 42%, var(--ivory-light) 0%, var(--ivory) 58%, var(--ivory-edge) 100%);
+      transition: opacity 0.42s var(--ease-editorial);
+    }
+
+    body.is-exiting {
+      opacity: 0;
+    }
+
+    /* Ambient breathing stage light */
+    .ambient-halo {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .ambient-halo::before,
+    .ambient-halo::after {
+      content: "";
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(20px);
+      will-change: transform, opacity;
+    }
+
+    .ambient-halo::before {
+      top: -18vh;
+      left: -14vw;
+      width: 58vmax;
+      height: 58vmax;
+      background: radial-gradient(circle, rgba(150, 105, 43, 0.09) 0%, rgba(150, 105, 43, 0) 68%);
+      animation: haloBreathA 14s ease-in-out infinite alternate;
+    }
+
+    .ambient-halo::after {
+      bottom: -20vh;
+      right: -14vw;
+      width: 62vmax;
+      height: 62vmax;
+      background: radial-gradient(circle, rgba(150, 105, 43, 0.10) 0%, rgba(150, 105, 43, 0) 68%);
+      animation: haloBreathB 16s ease-in-out infinite alternate;
+    }
+
+    /* Subtle editorial hairline frame */
+    .atelier-frame {
+      position: fixed;
+      inset: clamp(12px, 2.2vw, 26px);
+      border: 1px solid rgba(150, 105, 43, 0.18);
+      border-radius: clamp(10px, 1.5vw, 16px);
+      pointer-events: none;
+      z-index: 1;
+      opacity: 0;
+      animation: fadeInSoft 1.2s var(--ease-editorial) 0.15s forwards;
+    }
+
+    /* Background helical staff drawing itself smoothly */
+    .bg-staff-wrap {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.46;
+    }
+
+    .bg-staff-wrap svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .staff-line-anim {
+      fill: none;
+      stroke: url(#welcomeStaffFade);
+      stroke-width: 1.1;
+      stroke-dasharray: 2200;
+      stroke-dashoffset: 2200;
+      animation: drawStaff 2.1s var(--ease-editorial) forwards;
+    }
+
+    .staff-line-anim:nth-child(2) { animation-delay: 0.08s; }
+    .staff-line-anim:nth-child(3) { animation-delay: 0.16s; }
+    .staff-line-anim:nth-child(4) { animation-delay: 0.24s; }
+    .staff-line-anim:nth-child(5) { animation-delay: 0.32s; }
+
+    /* Top utility bar: quiet ES | EN language switch */
+    .top-bar {
+      position: fixed;
+      top: clamp(20px, 3.4vw, 38px);
+      right: clamp(22px, 3.6vw, 42px);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      opacity: 0;
+      animation: fadeInSoft 0.9s var(--ease-editorial) 0.6s forwards;
+    }
+
+    .lang-pill {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(251, 249, 244, 0.72);
+      border: 1px solid rgba(150, 105, 43, 0.22);
+      border-radius: 999px;
+      padding: 3px;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .lang-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    .lang-btn.active {
+      background: var(--ink);
+      color: var(--ivory-light);
+    }
+
+    /* Main centered stage */
+    .stage {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 740px;
+      padding: clamp(68px, 8vh, 96px) clamp(24px, 6vw, 48px) clamp(36px, 5vh, 56px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    /* Eyebrow */
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: clamp(16px, 2.6vh, 24px);
+      opacity: 0;
+      transform: translateY(10px);
+      animation: riseIn 0.95s var(--ease-editorial) 0.45s forwards;
+    }
+
+    .eyebrow::before,
+    .eyebrow::after {
+      content: "";
+      display: block;
+      width: 24px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(150, 105, 43, 0.55));
+    }
+
+    .eyebrow::after {
+      background: linear-gradient(90deg, rgba(150, 105, 43, 0.55), transparent);
+    }
+
+    /* Animated Cadenza Logo */
+    .logo-stage {
+      width: min(360px, 78vw);
+      height: auto;
+      margin-bottom: clamp(14px, 2.2vh, 20px);
+    }
+
+    .logo-stage svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      overflow: visible;
+    }
+
+    .logo-staff-rect {
+      transform-origin: center;
+      transform: scaleX(0);
+      opacity: 0;
+      animation: unfoldStaff 1.15s var(--ease-editorial) 0.35s forwards;
+    }
+
+    .logo-c-path {
+      opacity: 0;
+      transform: translateY(4px);
+      animation: fadeLogoPart 0.95s var(--ease-editorial) 0.65s forwards;
+    }
+
+    .logo-arc-path {
+      opacity: 0;
+      transform-origin: 40px 18px;
+      transform: scale(0.84) rotate(-8deg);
+      animation: arcReveal 1.05s var(--ease-editorial) 0.9s forwards;
+    }
+
+    .logo-tail-text {
+      font-family: "Cormorant Garamond", "Georgia", serif;
+      font-weight: 500;
+      opacity: 0;
+      transform: translateX(-6px);
+      animation: fadeLogoPart 1.05s var(--ease-editorial) 0.85s forwards;
+    }
+
+    /* Headline & Subtitle */
+    .headline {
+      font-family: "Cormorant Garamond", "Georgia", serif;
+      font-size: clamp(25px, 4.2vw, 39px);
+      font-weight: 500;
+      line-height: 1.16;
+      letter-spacing: 0.01em;
+      color: var(--ink);
+      text-wrap: balance;
+      margin-bottom: 14px;
+      opacity: 0;
+      transform: translateY(14px);
+      animation: riseIn 1.05s var(--ease-editorial) 1.15s forwards;
+    }
+
+    .subtitle {
+      max-width: 540px;
+      font-size: clamp(13.5px, 1.8vw, 15.5px);
+      line-height: 1.65;
+      color: var(--ink-soft);
+      font-weight: 400;
+      text-wrap: balance;
+      margin-bottom: clamp(24px, 3.8vh, 36px);
+      opacity: 0;
+      transform: translateY(12px);
+      animation: riseIn 1.05s var(--ease-editorial) 1.35s forwards;
+    }
+
+    /* Fine gold hairline rule */
+    .gold-rule {
+      width: 56px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--gold), transparent);
+      margin-bottom: clamp(24px, 3.6vh, 34px);
+      opacity: 0;
+      transform: scaleX(0);
+      animation: unfoldRule 0.9s var(--ease-editorial) 1.48s forwards;
+    }
+
+    /* Three editorial pillars */
+    .pillars {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: clamp(28px, 4.4vh, 42px);
+    }
+
+    .pillar {
+      padding: 16px 14px;
+      border-radius: 12px;
+      background: rgba(251, 249, 244, 0.56);
+      border: 1px solid rgba(28, 26, 23, 0.065);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      transform: translateY(14px);
+      animation: riseIn 0.95s var(--ease-editorial) forwards;
+    }
+
+    .pillar:nth-child(1) { animation-delay: 1.62s; }
+    .pillar:nth-child(2) { animation-delay: 1.78s; }
+    .pillar:nth-child(3) { animation-delay: 1.94s; }
+
+    .pillar-ico {
+      width: 22px;
+      height: 22px;
+      color: var(--gold);
+      stroke-width: 1.45;
+      flex-shrink: 0;
+    }
+
+    .pillar-title {
+      font-family: "Cormorant Garamond", "Georgia", serif;
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+
+    .pillar-desc {
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+    }
+
+    /* Primary serene CTA */
+    .cta-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      opacity: 0;
+      transform: translateY(14px);
+      animation: riseIn 1s var(--ease-editorial) 2.1s forwards;
+    }
+
+    .btn-enter {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-width: 224px;
+      padding: 15px 34px;
+      border: 1px solid rgba(28, 26, 23, 0.9);
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--ivory-light);
+      font-family: inherit;
+      font-size: 14.5px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      overflow: hidden;
+      box-shadow: 0 12px 30px -12px rgba(28, 26, 23, 0.38);
+      transition: transform 0.3s var(--ease-editorial), box-shadow 0.3s var(--ease-editorial), background 0.3s ease;
+    }
+
+    .btn-enter::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(110deg, transparent 25%, rgba(207, 169, 114, 0.22) 50%, transparent 75%);
+      transform: translateX(-110%);
+      transition: transform 0.8s var(--ease-editorial);
+    }
+
+    .btn-enter:hover {
+      transform: translateY(-1.5px);
+      background: #28241f;
+      box-shadow: 0 16px 34px -12px rgba(28, 26, 23, 0.45);
+    }
+
+    .btn-enter:hover::after {
+      transform: translateX(110%);
+    }
+
+    .btn-enter:active {
+      transform: translateY(0) scale(0.985);
+    }
+
+    .btn-enter svg {
+      width: 16px;
+      height: 16px;
+      transition: transform 0.3s var(--ease-editorial);
+    }
+
+    .btn-enter:hover svg {
+      transform: translateX(3px);
+    }
+
+    /* Quiet expandable install tip */
+    .install-tip-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: inherit;
+      font-size: 12.5px;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      transition: color 0.2s ease;
+    }
+
+    .install-tip-btn:hover {
+      color: var(--gold);
+    }
+
+    .install-tip-panel {
+      max-width: 460px;
+      margin-top: 2px;
+      padding: 14px 18px;
+      border-radius: 12px;
+      background: rgba(251, 249, 244, 0.78);
+      border: 1px solid rgba(150, 105, 43, 0.2);
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--ink-soft);
+      text-align: left;
+      display: none;
+    }
+
+    .install-tip-panel.open {
+      display: block;
+      animation: fadeInSoft 0.35s var(--ease-editorial);
+    }
+
+    .install-tip-panel p + p {
+      margin-top: 6px;
+    }
+
+    .install-tip-panel strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    /* Keyframes */
+    @keyframes drawStaff {
+      to { stroke-dashoffset: 0; }
+    }
+
+    @keyframes unfoldStaff {
+      0% { transform: scaleX(0); opacity: 0; }
+      100% { transform: scaleX(1); opacity: 1; }
+    }
+
+    @keyframes unfoldRule {
+      0% { transform: scaleX(0); opacity: 0; }
+      100% { transform: scaleX(1); opacity: 1; }
+    }
+
+    @keyframes fadeLogoPart {
+      0% { opacity: 0; }
+      100% { opacity: 1; transform: translate(0, 0); }
+    }
+
+    @keyframes arcReveal {
+      0% { opacity: 0; transform: scale(0.84) rotate(-8deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+
+    @keyframes riseIn {
+      0% { opacity: 0; transform: translateY(14px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fadeInSoft {
+      0% { opacity: 0; }
+      100% { opacity: 1; }
+    }
+
+    @keyframes haloBreathA {
+      0% { transform: translate(0, 0) scale(1); opacity: 0.85; }
+      100% { transform: translate(3vw, 2vh) scale(1.07); opacity: 1; }
+    }
+
+    @keyframes haloBreathB {
+      0% { transform: translate(0, 0) scale(1); opacity: 0.8; }
+      100% { transform: translate(-3vw, -2vh) scale(1.06); opacity: 1; }
+    }
+
+    /* Responsive layout for phones */
+    @media (max-width: 680px) {
+      .stage {
+        padding: 74px 22px 34px;
+      }
+
+      .logo-stage {
+        width: min(268px, 72vw);
+      }
+
+      .pillars {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .pillar {
+        flex-direction: row;
+        text-align: left;
+        align-items: flex-start;
+        padding: 13px 16px;
+        gap: 12px;
+      }
+
+      .pillar-ico {
+        margin-top: 2px;
+      }
+
+      .pillar-body {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .btn-enter {
+        width: 100%;
+        max-width: 300px;
+      }
+    }
+
+    /* Respect reduced motion preferences */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+      .staff-line-anim { stroke-dashoffset: 0; }
+      .logo-staff-rect, .gold-rule { transform: scaleX(1); opacity: 1; }
+      .eyebrow, .logo-c-path, .logo-arc-path, .logo-tail-text,
+      .headline, .subtitle, .pillar, .cta-wrap, .atelier-frame, .top-bar {
+        opacity: 1;
+        transform: none;
+      }
+    }
+  </style>
 </head>
-<body style="background:#161311;color:#f5efe6;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
-  <p>Abriendo <a href="./prototype/" style="color:#cfa972;">Cadenza</a>...</p>
+<body>
+  <div class="ambient-halo" aria-hidden="true"></div>
+  <div class="atelier-frame" aria-hidden="true"></div>
+
+  <!-- Helical staff drawing itself softly across the ivory paper -->
+  <div class="bg-staff-wrap" aria-hidden="true">
+    <svg viewBox="0 0 1440 900" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="welcomeStaffFade" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#6e685f" stop-opacity="0.04" />
+          <stop offset="22%" stop-color="#6e685f" stop-opacity="0.28" />
+          <stop offset="50%" stop-color="#6e685f" stop-opacity="0.46" />
+          <stop offset="78%" stop-color="#6e685f" stop-opacity="0.28" />
+          <stop offset="100%" stop-color="#6e685f" stop-opacity="0.04" />
+        </linearGradient>
+      </defs>
+      <path class="staff-line-anim" d="M-40 880 C 260 640, 480 465, 720 450 C 960 435, 1180 260, 1480 20" />
+      <path class="staff-line-anim" d="M-40 820 C 275 610, 490 460, 720 450 C 950 440, 1165 290, 1480 80" />
+      <path class="staff-line-anim" d="M-40 760 C 290 580, 500 455, 720 450 C 940 445, 1150 320, 1480 140" />
+      <path class="staff-line-anim" d="M-40 700 C 305 550, 510 452, 720 450 C 930 448, 1135 350, 1480 200" />
+      <path class="staff-line-anim" d="M-40 640 C 320 520, 520 448, 720 450 C 920 452, 1120 380, 1480 260" />
+    </svg>
+  </div>
+
+  <!-- Quiet bilingual toggle -->
+  <div class="top-bar">
+    <div class="lang-pill" role="group" aria-label="Language">
+      <button type="button" class="lang-btn" id="btnLangEn" onclick="setWelcomeLang('en')">EN</button>
+      <button type="button" class="lang-btn" id="btnLangEs" onclick="setWelcomeLang('es')">ES</button>
+    </div>
+  </div>
+
+  <main class="stage">
+    <div class="eyebrow" id="elEyebrow">Private Beta</div>
+
+    <div class="logo-stage" role="img" aria-label="Cadenza">
+      <svg viewBox="0 0 190 62" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="welcomeLogoStaff" gradientUnits="userSpaceOnUse" x1="2" y1="0" x2="188" y2="0">
+            <stop offset="0%" stop-color="#6e685f" stop-opacity="0" />
+            <stop offset="12%" stop-color="#6e685f" stop-opacity="0.34" />
+            <stop offset="50%" stop-color="#6e685f" stop-opacity="0.22" />
+            <stop offset="88%" stop-color="#6e685f" stop-opacity="0.30" />
+            <stop offset="100%" stop-color="#6e685f" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <rect class="logo-staff-rect" x="2" y="24.2" width="186" height="0.85" fill="url(#welcomeLogoStaff)" />
+        <rect class="logo-staff-rect" x="2" y="28.9" width="186" height="0.85" fill="url(#welcomeLogoStaff)" />
+        <rect class="logo-staff-rect" x="2" y="33.6" width="186" height="0.85" fill="url(#welcomeLogoStaff)" />
+        <rect class="logo-staff-rect" x="2" y="38.3" width="186" height="0.85" fill="url(#welcomeLogoStaff)" />
+        <rect class="logo-staff-rect" x="2" y="43.0" width="186" height="0.85" fill="url(#welcomeLogoStaff)" />
+        <g transform="translate(8 0)">
+          <path class="logo-c-path" d="M41.2 26.2H39.5C38.6 21.8 35.6 18.8 30.8 18.8C24.2 18.8 20.6 24.4 20.6 34C20.6 43.6 24.4 49.2 31.2 49.2C35.8 49.2 38.7 46.5 39.6 41.8H41.3L41 50.6H39.5C39.2 49.6 38.6 49.2 37.6 49.6C35.6 50.5 33.4 51.2 30.5 51.2C21.4 51.2 15.6 44.3 15.6 34C15.6 23.7 21.6 16.8 30.6 16.8C33.4 16.8 35.7 17.5 37.7 18.4C38.6 18.8 39.2 18.4 39.5 17.4H41L41.2 26.2Z" fill="#1c1a17" />
+          <path class="logo-arc-path" d="M31.2 13.8C35.6 9.8 42.8 9.6 47.4 14.2C50.4 17.2 51.2 21.6 49.8 25.8C49.5 26.5 48.6 26.3 48.7 25.5C49.4 21.8 48.2 18.2 45.4 15.7C41.8 12.5 36.2 12.1 32 14.7C31.2 15.1 30.6 14.3 31.2 13.8Z" fill="#96692b" />
+          <text class="logo-tail-text" x="46" y="42.8" fill="#1c1a17" font-size="35.5" letter-spacing="2.0">adenza</text>
+        </g>
+      </svg>
+    </div>
+
+    <h1 class="headline" id="elHeadline">AI-Powered Music Workstation</h1>
+    <p class="subtitle" id="elSubtitle">Digital music stand, live collaborative scores, and conservatory-grade AI built for serious musicians.</p>
+
+    <div class="gold-rule" aria-hidden="true"></div>
+
+    <section class="pillars" aria-label="Highlights">
+      <article class="pillar">
+        <svg class="pillar-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        </svg>
+        <div class="pillar-body">
+          <h2 class="pillar-title" id="elP1Title">Digital Music Stand</h2>
+          <p class="pillar-desc" id="elP1Desc">Distraction-free Study &amp; Concert modes with precision ink.</p>
+        </div>
+      </article>
+
+      <article class="pillar">
+        <svg class="pillar-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+        <div class="pillar-body">
+          <h2 class="pillar-title" id="elP2Title">Live Collaborative Scores</h2>
+          <p class="pillar-desc" id="elP2Desc">Share markings and rehearsal rooms in real time.</p>
+        </div>
+      </article>
+
+      <article class="pillar">
+        <svg class="pillar-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18V5l12-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="16" r="3" />
+        </svg>
+        <div class="pillar-body">
+          <h2 class="pillar-title" id="elP3Title">Conservatory-Grade AI</h2>
+          <p class="pillar-desc" id="elP3Desc">SebastIAn accompanies your repertoire and practice.</p>
+        </div>
+      </article>
+    </section>
+
+    <div class="cta-wrap">
+      <button type="button" class="btn-enter" id="btnEnterCadenza" onclick="enterCadenzaBeta()">
+        <span id="elCtaLabel">Enter Cadenza</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="5" y1="12" x2="19" y2="12" />
+          <polyline points="12 5 19 12 12 19" />
+        </svg>
+      </button>
+
+      <button type="button" class="install-tip-btn" id="btnInstallTip" onclick="toggleInstallTip()" aria-expanded="false">
+        <span id="elInstallTipLbl">Install as an app on iPad, iPhone or Android</span>
+        <span id="elInstallCaret" aria-hidden="true">▾</span>
+      </button>
+
+      <div class="install-tip-panel" id="installTipPanel">
+        <p id="elTipIos"></p>
+        <p id="elTipAndroid"></p>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    var WELCOME_COPY = {
+      en: {
+        eyebrow: "Private Beta",
+        headline: "AI-Powered Music Workstation",
+        subtitle: "Digital music stand, live collaborative scores, and conservatory-grade AI built for serious musicians.",
+        p1Title: "Digital Music Stand",
+        p1Desc: "Distraction-free Study & Concert modes with precision ink.",
+        p2Title: "Live Collaborative Scores",
+        p2Desc: "Share markings and rehearsal rooms in real time.",
+        p3Title: "Conservatory-Grade AI",
+        p3Desc: "SebastIAn accompanies your repertoire and daily practice.",
+        cta: "Enter Cadenza",
+        installBtn: "Install as an app on iPad, iPhone or Android",
+        tipIos: "<strong>iPad / iPhone (Safari):</strong> Tap the Share button and choose <em>Add to Home Screen</em>.",
+        tipAndroid: "<strong>Android (Chrome):</strong> Open the browser menu (⋮) and select <em>Install app</em> or <em>Add to Home screen</em>."
+      },
+      es: {
+        eyebrow: "Beta Privada",
+        headline: "Estación Musical con Inteligencia Artificial",
+        subtitle: "Atril digital, partituras colaborativas en vivo e inteligencia artificial de nivel conservatorio para músicos exigentes.",
+        p1Title: "Atril Digital",
+        p1Desc: "Modos Estudio y Concierto sin distracciones y anotación precisa.",
+        p2Title: "Partituras en Vivo",
+        p2Desc: "Comparte indicaciones y salas de ensayo en tiempo real.",
+        p3Title: "IA de Conservatorio",
+        p3Desc: "SebastIAn acompaña tu repertorio y tu estudio diario.",
+        cta: "Entrar a Cadenza",
+        installBtn: "Instalar como app en iPad, iPhone o Android",
+        tipIos: "<strong>iPad / iPhone (Safari):</strong> Toca el botón Compartir y elige <em>Añadir a pantalla de inicio</em>.",
+        tipAndroid: "<strong>Android (Chrome):</strong> Abre el menú del navegador (⋮) y elige <em>Instalar aplicación</em> o <em>Añadir a pantalla de inicio</em>."
+      }
+    };
+
+    var currentWelcomeLang = "en";
+
+    function detectInitialLang() {
+      try {
+        var saved = localStorage.getItem("cadenza_lang_v1");
+        if (saved === "es" || saved === "en") return saved;
+      } catch (_) {}
+      var nav = (navigator.language || "en").toLowerCase();
+      return nav.indexOf("es") === 0 ? "es" : "en";
+    }
+
+    function setWelcomeLang(lang) {
+      currentWelcomeLang = lang === "es" ? "es" : "en";
+      var c = WELCOME_COPY[currentWelcomeLang];
+      document.documentElement.lang = currentWelcomeLang;
+      document.getElementById("elEyebrow").textContent = c.eyebrow;
+      document.getElementById("elHeadline").textContent = c.headline;
+      document.getElementById("elSubtitle").textContent = c.subtitle;
+      document.getElementById("elP1Title").textContent = c.p1Title;
+      document.getElementById("elP1Desc").textContent = c.p1Desc;
+      document.getElementById("elP2Title").textContent = c.p2Title;
+      document.getElementById("elP2Desc").textContent = c.p2Desc;
+      document.getElementById("elP3Title").textContent = c.p3Title;
+      document.getElementById("elP3Desc").textContent = c.p3Desc;
+      document.getElementById("elCtaLabel").textContent = c.cta;
+      document.getElementById("elInstallTipLbl").textContent = c.installBtn;
+      document.getElementById("elTipIos").innerHTML = c.tipIos;
+      document.getElementById("elTipAndroid").innerHTML = c.tipAndroid;
+
+      document.getElementById("btnLangEn").classList.toggle("active", currentWelcomeLang === "en");
+      document.getElementById("btnLangEs").classList.toggle("active", currentWelcomeLang === "es");
+    }
+
+    function toggleInstallTip() {
+      var panel = document.getElementById("installTipPanel");
+      var btn = document.getElementById("btnInstallTip");
+      var caret = document.getElementById("elInstallCaret");
+      var isOpen = panel.classList.toggle("open");
+      btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      caret.textContent = isOpen ? "▴" : "▾";
+    }
+
+    function enterCadenzaBeta() {
+      try {
+        localStorage.setItem("cadenza_beta_welcome_seen_v1", "1");
+        localStorage.setItem("cadenza_lang_v1", currentWelcomeLang);
+      } catch (_) {}
+      document.body.classList.add("is-exiting");
+      setTimeout(function () {
+        window.location.href = "./prototype/";
+      }, 320);
+    }
+
+    setWelcomeLang(detectInitialLang());
+  </script>
 </body>
 </html>
