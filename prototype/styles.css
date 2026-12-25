@@ -30107,3 +30107,236 @@ body.theme-dark .study-journal-overlay {
   color: var(--sj-accent);
   background: color-mix(in srgb, var(--sj-accent) 18%, transparent);
 }
+
+
+/* ==========================================================================
+   V256 — ARCHIVO DE DOMINIO PÚBLICO (MODAL EDITORIAL + TARJETAS EN SEBASTIAN)
+   ========================================================================== */
+.psa-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1350;
+  background: rgba(20, 17, 14, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(10px, 2.5vw, 24px);
+}
+
+.psa-modal-sheet {
+  width: min(680px, 100%);
+  max-height: min(84dvh, 720px);
+  display: flex;
+  flex-direction: column;
+  background: var(--card-bg, #fbf9f3);
+  color: var(--text-primary, #1c1a17);
+  border: 1px solid var(--glass-border, rgba(150, 105, 43, 0.2));
+  border-radius: 16px;
+  box-shadow: 0 26px 70px -22px rgba(18, 15, 12, 0.44);
+  overflow: hidden;
+  animation: sjReveal 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.psa-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 20px 10px;
+}
+
+.psa-title {
+  font-family: "Cormorant Garamond", "Georgia", serif;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.psa-search-form {
+  display: flex;
+  gap: 8px;
+  padding: 0 20px 12px;
+}
+
+.psa-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  appearance: none;
+  border: 1px solid var(--glass-border, rgba(150, 105, 43, 0.22));
+  background: color-mix(in srgb, var(--bg-canvas) 45%, var(--card-bg));
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13.5px;
+  padding: 9px 13px;
+  border-radius: 10px;
+  outline: none;
+}
+
+.psa-search-input:focus {
+  border-color: var(--accent);
+}
+
+.psa-search-btn {
+  appearance: none;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink, #17130f);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 18px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.psa-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 20px 12px;
+  border-bottom: 1px solid var(--glass-border, rgba(150, 105, 43, 0.14));
+}
+
+.psa-filter-pill {
+  appearance: none;
+  border: 1px solid var(--glass-border, rgba(150, 105, 43, 0.2));
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.psa-filter-pill.active {
+  background: var(--text-primary);
+  color: var(--card-bg);
+  border-color: var(--text-primary);
+}
+
+.psa-results {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 12px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.psa-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--glass-border, rgba(150, 105, 43, 0.16));
+  background: color-mix(in srgb, var(--bg-canvas) 35%, var(--card-bg));
+}
+
+.psa-card-info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.psa-card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.psa-card-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.psa-source-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.psa-action-btn {
+  appearance: none;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+  flex-shrink: 0;
+  transition: background 0.18s ease;
+}
+
+.psa-action-btn:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.psa-action-btn.is-ext {
+  border-color: var(--glass-border);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.psa-action-btn.is-done {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink, #17130f);
+}
+
+.psa-empty {
+  text-align: center;
+  padding: 28px 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.psa-legal-note {
+  padding: 10px 20px 13px;
+  border-top: 1px solid var(--glass-border, rgba(150, 105, 43, 0.12));
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  opacity: 0.85;
+}
+
+/* Tarjetas compactas dentro del chat de SebastIAn */
+.seb-psa-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.seb-psa-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--glass-border, rgba(150, 105, 43, 0.2));
+  background: color-mix(in srgb, var(--bg-canvas) 40%, var(--card-bg));
+}

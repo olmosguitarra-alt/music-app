@@ -12812,6 +12812,12 @@ async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
     }
   }
 
+  // V256: búsqueda bajo demanda de partituras de dominio público en SebastIAn (costo 0 en OpenAI)
+  if (typeof tryHandleSebastianPublicScoreRequest === "function") {
+    const psaRes = await tryHandleSebastianPublicScoreRequest(norm, raw);
+    if (psaRes) return psaRes;
+  }
+
   // Primero intentar como orden simple completa (evita partir títulos como "Preludio y Fuga")
   const singleRaw = await tryHandleSingleSebastianCommand(norm, raw, { deferClose: fromQuickVoice, fromQuickVoice });
   const single = localizeSebastianLocalResult(singleRaw);
@@ -27354,4 +27360,285 @@ function tryHandleStudyJournalVoiceCommand(norm, raw) {
   }
 
   return null;
+}
+
+
+// ============================================================================
+// V256 — ARCHIVO DE DOMINIO PÚBLICO (ICONO ENLACE + BUSCADOR + SEBASTIAN)
+// ============================================================================
+const CADENZA_PUBLIC_SCORES_ENDPOINT = "https://hexkfcbhhsrqxpevghrj.supabase.co/functions/v1/cadenza-public-scores";
+let psaCurrentResults = [];
+let psaCurrentFilter = "all"; // 'all' | 'direct' | 'imslp'
+let psaLastQuery = "";
+let psaLoading = false;
+const psaResultCacheById = new Map();
+
+function openPublicScoreArchiveModal(prefillQuery = "") {
+  const isEn = sjIsEn();
+  document.getElementById("importPdfMenu")?.classList.add("hidden");
+  const modal = document.getElementById("publicScoreArchiveModal");
+  if (!modal) return;
+
+  const titleEl = document.getElementById("psaModalTitle");
+  const inp = document.getElementById("psaSearchInput");
+  const subBtn = document.getElementById("psaSearchSubmitBtn");
+  const fAll = document.getElementById("psaFilterAll");
+  const fDir = document.getElementById("psaFilterDirect");
+  const fIms = document.getElementById("psaFilterImslp");
+  const legal = document.getElementById("psaLegalNote");
+
+  if (titleEl) titleEl.textContent = isEn ? "Public Domain Archive" : "Archivo de Dominio Público";
+  if (inp) {
+    inp.placeholder = isEn
+      ? "Composer or work (e.g. Vivaldi, Sor Op. 35, Bach BWV 1004…)"
+      : "Compositor u obra (ej. Vivaldi, Sor Op. 35, Bach BWV 1004…)";
+  }
+  if (subBtn) subBtn.textContent = isEn ? "Search" : "Buscar";
+  if (fAll) fAll.textContent = isEn ? "All" : "Todos";
+  if (fDir) fDir.textContent = isEn ? "Direct download" : "Descarga directa";
+  if (fIms) fIms.textContent = "IMSLP";
+  if (legal) {
+    legal.textContent = isEn
+      ? "Only public-domain and open-license repositories are queried (Mutopia, Wikimedia PD, CPDL, IMSLP). Legal availability depends on your country."
+      : "Solo se consultan repositorios de dominio público o licencia abierta (Mutopia, Wikimedia PD, CPDL e IMSLP). La disponibilidad legal depende de tu país.";
+  }
+
+  modal.classList.remove("hidden");
+  if (prefillQuery && inp) {
+    inp.value = prefillQuery;
+    runPublicScoreArchiveSearch(prefillQuery);
+  } else {
+    renderPublicScoreArchiveResults();
+    setTimeout(() => inp?.focus(), 40);
+  }
+}
+
+function closePublicScoreArchiveModal() {
+  document.getElementById("publicScoreArchiveModal")?.classList.add("hidden");
+}
+
+function setPublicScoreFilter(filterKey) {
+  psaCurrentFilter = filterKey === "direct" || filterKey === "imslp" ? filterKey : "all";
+  document.getElementById("psaFilterAll")?.classList.toggle("active", psaCurrentFilter === "all");
+  document.getElementById("psaFilterDirect")?.classList.toggle("active", psaCurrentFilter === "direct");
+  document.getElementById("psaFilterImslp")?.classList.toggle("active", psaCurrentFilter === "imslp");
+  renderPublicScoreArchiveResults();
+}
+
+async function queryCadenzaPublicScores(query) {
+  const res = await fetch(CADENZA_PUBLIC_SCORES_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "search", query: String(query || "").trim() })
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const list = Array.isArray(data?.results) ? data.results : [];
+  list.forEach((it) => {
+    if (it && it.id) psaResultCacheById.set(it.id, it);
+  });
+  return { ...data, results: list };
+}
+
+function submitPublicScoreSearch(ev) {
+  if (ev) ev.preventDefault();
+  const inp = document.getElementById("psaSearchInput");
+  const q = String(inp?.value || "").trim();
+  if (q.length < 2) return;
+  runPublicScoreArchiveSearch(q);
+}
+
+async function runPublicScoreArchiveSearch(query) {
+  psaLastQuery = query;
+  psaLoading = true;
+  renderPublicScoreArchiveResults();
+  try {
+    const data = await queryCadenzaPublicScores(query);
+    psaCurrentResults = data.results || [];
+  } catch (_) {
+    psaCurrentResults = [];
+  } finally {
+    psaLoading = false;
+    renderPublicScoreArchiveResults();
+  }
+}
+
+function renderPublicScoreArchiveResults() {
+  const box = document.getElementById("psaResultsList");
+  if (!box) return;
+  const isEn = sjIsEn();
+
+  if (psaLoading) {
+    box.innerHTML = `<div class="psa-empty">${isEn ? "Searching public-domain archives…" : "Consultando archivos de dominio público…"}</div>`;
+    return;
+  }
+
+  if (!psaLastQuery) {
+    box.innerHTML = `<div class="psa-empty">${
+      isEn
+        ? "Search by composer, work, or catalog number (e.g. <strong>Sor Op. 35</strong>, <strong>Bach BWV 1004</strong>, <strong>Vivaldi Concerto</strong>)."
+        : "Busca por compositor, obra o catálogo (ej. <strong>Sor Op. 35</strong>, <strong>Bach BWV 1004</strong>, <strong>Concierto de Vivaldi</strong>)."
+    }</div>`;
+    return;
+  }
+
+  const filtered = psaCurrentResults.filter((it) => {
+    if (psaCurrentFilter === "direct") return Boolean(it.directDownload);
+    if (psaCurrentFilter === "imslp") return it.source === "IMSLP";
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    box.innerHTML = `<div class="psa-empty">${
+      isEn
+        ? "No public-domain editions matched this filter. Try a shorter query (composer + work) or switch to All."
+        : "No se encontraron ediciones con este filtro. Prueba una búsqueda más breve (compositor + obra) o cambia a Todos."
+    }</div>`;
+    return;
+  }
+
+  box.innerHTML = filtered
+    .map((it) => {
+      const metaParts = [it.composer, it.instrument].filter(Boolean).map(escapeBachHtml).join(" · ");
+      const actionHtml = it.directDownload
+        ? `<button type="button" class="psa-action-btn" onclick="importPublicScoreToLibrary('${String(it.id).replace(/'/g, "")}', this)">↓ ${isEn ? "Add to library" : "Añadir"}</button>`
+        : `<a class="psa-action-btn is-ext" href="${escapeBachHtml(it.pageUrl)}" target="_blank" rel="noopener noreferrer">${escapeBachHtml(it.source)} ↗</a>`;
+
+      return `
+        <div class="psa-card">
+          <div class="psa-card-info">
+            <div class="psa-card-title">${escapeBachHtml(it.title)}</div>
+            <div class="psa-card-meta">
+              <span class="psa-source-tag">${escapeBachHtml(it.source)}</span>
+              ${metaParts ? `<span>${metaParts}</span>` : ""}
+            </div>
+          </div>
+          ${actionHtml}
+        </div>`;
+    })
+    .join("");
+}
+
+async function importPublicScoreToLibrary(itemId, btnEl) {
+  const item = psaResultCacheById.get(itemId);
+  const isEn = sjIsEn();
+  if (!item || !item.pdfUrl) return;
+  if (btnEl && btnEl.dataset.busy === "1") return;
+
+  if (btnEl) {
+    btnEl.dataset.busy = "1";
+    btnEl.textContent = isEn ? "Downloading…" : "Descargando…";
+    btnEl.disabled = true;
+  }
+
+  try {
+    const res = await fetch(CADENZA_PUBLIC_SCORES_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "download", url: item.pdfUrl })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    if (!blob || blob.size < 100) throw new Error("Empty PDF");
+
+    const cleanBase = `${item.composer ? `${item.composer} - ` : ""}${item.title || "Partitura"}`
+      .replace(/[\\/:*?"<>|]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 95);
+    const pdfFile = new File([blob], `${cleanBase}.pdf`, { type: "application/pdf" });
+
+    if (typeof handleRealPdfUpload === "function") {
+      await handleRealPdfUpload([pdfFile]);
+    }
+
+    if (btnEl) {
+      btnEl.classList.add("is-done");
+      btnEl.textContent = isEn ? "✓ Added" : "✓ Añadida";
+      btnEl.disabled = false;
+      btnEl.dataset.busy = "0";
+    }
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(
+        isEn ? `✓ "${item.title}" added to your library` : `✓ "${item.title}" añadida a tu biblioteca`
+      );
+    }
+  } catch (_) {
+    if (btnEl) {
+      btnEl.textContent = isEn ? "Retry ↓" : "Reintentar ↓";
+      btnEl.disabled = false;
+      btnEl.dataset.busy = "0";
+    }
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(
+        isEn ? "Could not download this PDF. Try another edition." : "No se pudo descargar este PDF. Prueba otra edición."
+      );
+    }
+  }
+}
+
+async function tryHandleSebastianPublicScoreRequest(norm, raw) {
+  const cleanRaw = String(raw || "").trim();
+  const isEn = sjIsEn();
+
+  // Detectar peticiones naturales de partituras en español o inglés
+  const scoreRequestRx =
+    /(?:partitura|pdf|sheet\s*music|score)\s+(?:de|del|de\s+la|de\s+los|para|for|of)\s+(.+)|(?:busca|buscar|mu[eé]strame|mostrarme|encuentra|descarga|descargar|consigue|find|search|show\s+me|download)\s+(?:la\s+|el\s+|una\s+|the\s+|a\s+)?(?:partitura|sheet\s*music|score)(?:\s+(?:de|del|de\s+la|for|of))?\s+(.+)/i;
+
+  const m = cleanRaw.match(scoreRequestRx);
+  if (!m) return null;
+
+  let query = String(m[1] || m[2] || "")
+    .replace(/[?¿!¡.]+$/g, "")
+    .replace(/\b(?:por\s+favor|please|en\s+pdf|in\s+pdf)\b/gi, "")
+    .trim();
+
+  if (query.length < 3) return null;
+
+  try {
+    const data = await queryCadenzaPublicScores(query);
+    const list = (data.results || []).slice(0, 6);
+    if (list.length === 0) {
+      return {
+        html: `<p class="bach-md-p">${
+          isEn
+            ? `I searched public-domain archives for <strong>${escapeBachHtml(query)}</strong>, but found no direct match. <button type="button" class="bach-inline-link" onclick="openPublicScoreArchiveModal('${escapeBachHtml(query).replace(/'/g, "\\'")}')">Open Public Domain Archive</button>`
+            : `Consulté los archivos de dominio público para <strong>${escapeBachHtml(query)}</strong> sin coincidencias directas. <button type="button" class="bach-inline-link" onclick="openPublicScoreArchiveModal('${escapeBachHtml(query).replace(/'/g, "\\'")}')">Abrir Archivo de Dominio Público</button>`
+        }</p>`,
+        hudText: isEn ? "No public-domain match found" : "Sin coincidencias directas",
+        needsChatOpen: true
+      };
+    }
+
+    const cardsHtml = list
+      .map((it) => {
+        const meta = [it.source, it.composer].filter(Boolean).map(escapeBachHtml).join(" · ");
+        const btn = it.directDownload
+          ? `<button type="button" class="psa-action-btn" onclick="importPublicScoreToLibrary('${String(it.id).replace(/'/g, "")}', this)">↓ ${isEn ? "Add" : "Añadir"}</button>`
+          : `<a class="psa-action-btn is-ext" href="${escapeBachHtml(it.pageUrl)}" target="_blank" rel="noopener noreferrer">${escapeBachHtml(it.source)} ↗</a>`;
+        return `
+          <div class="seb-psa-card">
+            <div class="psa-card-info">
+              <div class="psa-card-title">${escapeBachHtml(it.title)}</div>
+              <div class="psa-card-meta">${meta}</div>
+            </div>
+            ${btn}
+          </div>`;
+      })
+      .join("");
+
+    const intro = isEn
+      ? `Public-domain editions found for <strong>${escapeBachHtml(query)}</strong>:`
+      : `Ediciones de dominio público encontradas para <strong>${escapeBachHtml(query)}</strong>:`;
+
+    const moreBtn = `<div style="margin-top:8px;"><button type="button" class="bach-inline-link" onclick="openPublicScoreArchiveModal('${escapeBachHtml(query).replace(/'/g, "\\'")}')">${isEn ? "See all results in Public Domain Archive →" : "Ver todos los resultados en el Archivo →"}</button></div>`;
+
+    return {
+      html: `<p class="bach-md-p">${intro}</p><div class="seb-psa-list">${cardsHtml}</div>${moreBtn}`,
+      hudText: isEn ? "Public-domain scores found" : "Partituras encontradas",
+      needsChatOpen: true
+    };
+  } catch (_) {
+    return null;
+  }
 }

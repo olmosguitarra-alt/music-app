@@ -1,15 +1,15 @@
-// Cadenza Service Worker V255 — Libreta Editorial Completa (Sugerencias SebastIAn + Voz Local)
-const CACHE_NAME = "cadenza-runtime-v255";
+// Cadenza Service Worker V256 — Archivo de Dominio Público + Libreta Editorial
+const CACHE_NAME = "cadenza-runtime-v256";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=255",
-  "./app.js?v=255",
-  "./cadenza-cloud.js?v=255",
-  "./styles.css?v=255",
-  "./manifest.json?v=255",
-  "./icons/icon-192.png?v=255",
-  "./icons/apple-touch-icon-180.png?v=255"
+  "./i18n.js?v=256",
+  "./app.js?v=256",
+  "./cadenza-cloud.js?v=256",
+  "./styles.css?v=256",
+  "./manifest.json?v=256",
+  "./icons/icon-192.png?v=256",
+  "./icons/apple-touch-icon-180.png?v=256"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
