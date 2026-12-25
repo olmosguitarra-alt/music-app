@@ -26144,8 +26144,8 @@ body.mode-concert-active .cadenza-pwa-banner {
 
   @keyframes bachDockGlideIn {
     from {
-      opacity: 0;
-      transform: translate3d(24px, 0, 0);
+      opacity: 0.25;
+      transform: translate3d(10px, 0, 0);
     }
     to {
       opacity: 1;
@@ -26176,7 +26176,8 @@ body.mode-concert-active .cadenza-pwa-banner {
     border-left: 1px solid var(--drawer-card-border, var(--glass-border)) !important;
     box-shadow: -12px 0 36px rgba(0, 0, 0, 0.14) !important;
     will-change: transform, opacity;
-    animation: bachDockGlideIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+    transition: none !important;
+    animation: bachDockGlideIn 0.24s cubic-bezier(0.25, 0.1, 0.25, 1) !important;
   }
 
   body.theme-dark.bach-side-docked:not(.mode-concert-active):not(.bach-journal-open) .bachgpt-chat-window:not(.bach-journal-expanded) {
@@ -29014,13 +29015,7 @@ html[lang="en"] .bach-context-btn {
 }
 
 .bachgpt-chat-window {
-  transition:
-    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    max-width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    inset 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.22s ease-out, box-shadow 0.24s ease-out;
 }
 
 body.bach-journal-open .bachgpt-widget-root {

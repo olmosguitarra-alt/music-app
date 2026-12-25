@@ -1,15 +1,15 @@
-// Cadenza Service Worker V264 — Transición ligera 60 fps al anclar/desanclar SebastIAn
-const CACHE_NAME = "cadenza-runtime-v264";
+// Cadenza Service Worker V265 — Transición sutil y sin rebote en panel lateral de SebastIAn
+const CACHE_NAME = "cadenza-runtime-v265";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=264",
-  "./app.js?v=264",
-  "./cadenza-cloud.js?v=264",
-  "./styles.css?v=264",
-  "./manifest.json?v=264",
-  "./icons/icon-192.png?v=264",
-  "./icons/apple-touch-icon-180.png?v=264"
+  "./i18n.js?v=265",
+  "./app.js?v=265",
+  "./cadenza-cloud.js?v=265",
+  "./styles.css?v=265",
+  "./manifest.json?v=265",
+  "./icons/icon-192.png?v=265",
+  "./icons/apple-touch-icon-180.png?v=265"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
