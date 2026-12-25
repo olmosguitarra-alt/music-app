@@ -1,15 +1,15 @@
-// Cadenza Service Worker V269 — Importación directa de PDFs compartidos desde IMSLP
-const CACHE_NAME = "cadenza-runtime-v269";
+// Cadenza Service Worker V270 — Bloque C: Metas concierto, marcas BPM en PDF, Escalera y Bitácora
+const CACHE_NAME = "cadenza-runtime-v270";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=269",
-  "./app.js?v=269",
-  "./cadenza-cloud.js?v=269",
-  "./styles.css?v=269",
-  "./manifest.json?v=269",
-  "./icons/icon-192.png?v=269",
-  "./icons/apple-touch-icon-180.png?v=269"
+  "./i18n.js?v=270",
+  "./app.js?v=270",
+  "./cadenza-cloud.js?v=270",
+  "./styles.css?v=270",
+  "./manifest.json?v=270",
+  "./icons/icon-192.png?v=270",
+  "./icons/apple-touch-icon-180.png?v=270"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

@@ -30679,3 +30679,314 @@ body.theme-dark .sj-bpm-crop-banner img {
 .psa-catalog-link:hover {
   text-decoration: underline;
 }
+
+/* ==========================================================================
+   V270 — BLOQUE C: METAS DE CONCIERTO, MARCAS BPM EN PDF, ESCALERA Y BITÁCORA
+   ========================================================================== */
+
+/* 1. Cuenta regresiva de recital / audición en Práctica */
+.bach-coach-countdown {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 11%, var(--card-bg));
+  border-left: 2.5px solid var(--accent);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.bach-coach-cd-left {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.bach-coach-cd-title {
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bach-coach-cd-prog {
+  font-size: 10.5px;
+  color: var(--accent);
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  font-family: inherit;
+}
+
+.bach-coach-cd-prog:hover {
+  text-decoration: underline;
+}
+
+.bach-coach-cd-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  white-space: nowrap;
+}
+
+/* 2. Marcas discretas de Cuadrículas BPM sobre el fragmento exacto del PDF */
+.pdf-paper-surface {
+  position: relative;
+}
+
+.pdf-bpm-marker-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+body.concert-mode-active .pdf-bpm-marker-layer {
+  display: none !important;
+}
+
+.pdf-bpm-region-box {
+  position: absolute;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 68%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  border-radius: 5px;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.pdf-bpm-region-tag,
+.pdf-bpm-margin-tag {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--card-bg) 90%, transparent);
+  color: var(--text-primary);
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.pdf-bpm-region-tag {
+  position: absolute;
+  top: -11px;
+  right: 4px;
+  white-space: nowrap;
+}
+
+.pdf-bpm-region-tag:hover,
+.pdf-bpm-margin-tag:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.pdf-bpm-margin-stack {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.pdf-bpm-tag-note {
+  color: var(--accent);
+}
+
+/* 3. Escalera de Tempo (segundo formato BPM) */
+.sj-ladder-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sj-ladder-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sj-accent) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sj-accent) 22%, transparent);
+}
+
+.sj-ladder-progress-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--sj-ink-soft);
+}
+
+.sj-ladder-progress-head strong {
+  color: var(--sj-ink);
+}
+
+.sj-ladder-track {
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sj-ink) 12%, transparent);
+  overflow: hidden;
+}
+
+.sj-ladder-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sj-accent);
+  transition: width 0.25s ease;
+}
+
+.sj-ladder-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--sj-rule);
+}
+
+.sj-ladder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 2px;
+  border-bottom: 1px solid var(--sj-rule);
+  font-size: 13.5px;
+}
+
+.sj-ladder-row-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sj-ladder-date {
+  font-size: 12px;
+  color: var(--sj-ink-soft);
+  min-width: 56px;
+  flex-shrink: 0;
+}
+
+.sj-ladder-bpm-btn {
+  border: 1px solid color-mix(in srgb, var(--sj-accent) 36%, transparent);
+  background: color-mix(in srgb, var(--sj-accent) 10%, transparent);
+  color: var(--sj-ink);
+  font-weight: 700;
+  font-size: 12.5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sj-ladder-bpm-btn:hover {
+  background: var(--sj-accent);
+  color: #fff;
+}
+
+.sj-ladder-note {
+  color: var(--sj-ink-soft);
+  font-size: 12.5px;
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 4. Buscador en historial y renombrado inline de sesiones en Bitácora */
+.sj-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--sj-rule);
+  background: color-mix(in srgb, var(--sj-paper) 94%, var(--sj-accent));
+}
+
+.sj-search-input {
+  flex: 1;
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--sj-accent) 45%, transparent);
+  background: transparent;
+  color: var(--sj-ink);
+  font-size: 13.5px;
+  padding: 4px 2px;
+  outline: none;
+}
+
+.sj-search-results {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 6px 20px 10px;
+  border-bottom: 1px solid var(--sj-rule);
+  background: var(--sj-paper);
+}
+
+.sj-search-hit {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--sj-rule);
+  padding: 7px 2px;
+  cursor: pointer;
+  color: var(--sj-ink);
+  font-size: 13px;
+}
+
+.sj-search-hit:hover {
+  color: var(--sj-accent);
+}
+
+.sj-search-hit-date {
+  font-size: 11.5px;
+  color: var(--sj-ink-soft);
+  flex-shrink: 0;
+}
+
+.sj-session-title {
+  cursor: pointer;
+}
+
+.sj-session-title:hover {
+  text-decoration: underline dotted color-mix(in srgb, var(--sj-accent) 60%, transparent);
+}
+
+.sj-session-rename-input {
+  border: none;
+  border-bottom: 1.5px solid var(--sj-accent);
+  background: transparent;
+  color: var(--sj-ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 0 2px;
+  width: min(220px, 54vw);
+  outline: none;
+}

@@ -2160,6 +2160,7 @@ async function renderActiveScorePage(opts = {}) {
   if (typeof finishPerformerVisualStage === "function") finishPerformerVisualStage();
   saveLastStudySessionState({ skipWorkProgress: Boolean(opts.skipWorkProgress) });
   if (typeof renderSebastianWorkPageNotesUi === "function") renderSebastianWorkPageNotesUi();
+  if (typeof renderPdfBpmMarkersForVisiblePages === "function") renderPdfBpmMarkersForVisiblePages();
   if (typeof syncRehearsalContextBanner === "function") syncRehearsalContextBanner();
   if (typeof updateBookmarkButton === "function") updateBookmarkButton();
   if (typeof renderStudyPageScrubber === "function") renderStudyPageScrubber();
@@ -6046,6 +6047,9 @@ function setPerformanceMode(modeState, opts = {}) {
       window.refreshIncomingTransferToast();
     }
   }
+  if (typeof renderPdfBpmMarkersForVisiblePages === "function") {
+    renderPdfBpmMarkersForVisiblePages();
+  }
 
   // Actualizar pie del folio según el estado
   const footerLeft = document.getElementById("performerFooterLeft");
@@ -8991,11 +8995,13 @@ function saveBachCoachConfig() {
   const focusEl = document.getElementById("coachFocusArea");
   const goalEl = document.getElementById("coachGoalInput");
   const dateEl = document.getElementById("coachDateInput");
+  const progEl = document.getElementById("coachProgramSelect");
 
   if (minEl) bachCoachConfig.dailyMinutes = Number(minEl.value) || 45;
   if (focusEl) bachCoachConfig.focusArea = focusEl.value || "Equilibrado (técnica y repertorio)";
   if (goalEl) bachCoachConfig.goalTitle = String(goalEl.value || "").trim().slice(0, 100);
   if (dateEl) bachCoachConfig.targetDate = String(dateEl.value || "").trim().slice(0, 20);
+  if (progEl) bachCoachConfig.programId = String(progEl.value || "").trim();
 
   try {
     localStorage.setItem(BACH_COACH_STORAGE_KEY, JSON.stringify(bachCoachConfig));
@@ -9004,12 +9010,70 @@ function saveBachCoachConfig() {
   scheduleBachCloudSync();
 }
 
+function openLinkedCoachProgram(programId) {
+  if (!programId || typeof programsState === "undefined" || !Array.isArray(programsState.list)) return;
+  const exists = programsState.list.some((p) => String(p.id) === String(programId));
+  if (!exists) return;
+  programsState.activeId = programId;
+  if (typeof switchMode === "function") switchMode("library");
+  if (typeof openProgramsSlideView === "function") openProgramsSlideView();
+}
+
+function renderBachCoachCountdownStrip() {
+  const strip = document.getElementById("bachCoachCountdownStrip");
+  if (!strip) return;
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const goalTitle = String(bachCoachConfig.goalTitle || "").trim();
+  const targetDate = String(bachCoachConfig.targetDate || "").trim();
+  const progId = String(bachCoachConfig.programId || "").trim();
+  const linkedProg =
+    progId && typeof programsState !== "undefined" && Array.isArray(programsState.list)
+      ? programsState.list.find((p) => String(p.id) === progId)
+      : null;
+
+  if (!goalTitle && !targetDate && !linkedProg) {
+    strip.classList.add("hidden");
+    strip.innerHTML = "";
+    return;
+  }
+
+  let badgeText = "";
+  if (targetDate && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+    const [ty, tm, td] = targetDate.split("-").map(Number);
+    const targetMs = new Date(ty, tm - 1, td).getTime();
+    const now = new Date();
+    const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const diffDays = Math.round((targetMs - todayMs) / 86400000);
+    if (diffDays > 1) badgeText = isEn ? `${diffDays} days left` : `Faltan ${diffDays} días`;
+    else if (diffDays === 1) badgeText = isEn ? "Tomorrow" : "Mañana";
+    else if (diffDays === 0) badgeText = isEn ? "Today!" : "¡Hoy!";
+    else badgeText = isEn ? `${Math.abs(diffDays)}d ago` : `Hace ${Math.abs(diffDays)} d`;
+  }
+
+  const titleDisplay = goalTitle || (linkedProg ? linkedProg.name : isEn ? "Upcoming milestone" : "Próximo objetivo");
+  const progBtnHtml = linkedProg
+    ? `<button type="button" class="bach-coach-cd-prog" onclick="openLinkedCoachProgram('${String(linkedProg.id).replace(/'/g, "\\'")}')">${isEn ? "Program" : "Programa"}: ${escapeBachHtml(linkedProg.name)} →</button>`
+    : "";
+
+  strip.innerHTML = `
+    <div class="bach-coach-cd-left">
+      <span class="bach-coach-cd-title">${escapeBachHtml(titleDisplay)}</span>
+      ${progBtnHtml}
+    </div>
+    ${badgeText ? `<span class="bach-coach-cd-badge">${escapeBachHtml(badgeText)}</span>` : ""}
+  `;
+  strip.classList.remove("hidden");
+}
+
 function syncBachCoachSummaryUi() {
   const lbl = document.getElementById("bachCoachSummaryLbl");
   const minEl = document.getElementById("coachDailyMinutes");
   const focusEl = document.getElementById("coachFocusArea");
   const goalEl = document.getElementById("coachGoalInput");
   const dateEl = document.getElementById("coachDateInput");
+  const progEl = document.getElementById("coachProgramSelect");
+  const progLbl = document.getElementById("coachProgramFieldLbl");
+  const isEnCoach = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
 
   if (minEl) minEl.value = String(bachCoachConfig.dailyMinutes || 45);
   if (focusEl && [...focusEl.options].some((o) => o.value === bachCoachConfig.focusArea)) {
@@ -9017,15 +9081,24 @@ function syncBachCoachSummaryUi() {
   }
   if (goalEl && document.activeElement !== goalEl) goalEl.value = bachCoachConfig.goalTitle || "";
   if (dateEl && document.activeElement !== dateEl) dateEl.value = bachCoachConfig.targetDate || "";
+  if (progLbl) progLbl.textContent = isEnCoach ? "Linked program (optional)" : "Programa vinculado (opcional)";
+  if (progEl) {
+    const list = typeof programsState !== "undefined" && Array.isArray(programsState.list) ? programsState.list : [];
+    const curVal = String(bachCoachConfig.programId || "");
+    progEl.innerHTML =
+      `<option value="">${isEnCoach ? "No linked program" : "Sin programa vinculado"}</option>` +
+      list.map((p) => `<option value="${escapeBachHtml(String(p.id))}">${escapeBachHtml(p.name)}</option>`).join("");
+    progEl.value = list.some((p) => String(p.id) === curVal) ? curVal : "";
+  }
 
   if (lbl) {
-    const isEnCoach = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
     const focusRaw = bachCoachConfig.focusArea.split("(")[0].trim();
     const focusDisplay = isEnCoach && typeof window.trCadenza === "function" ? window.trCadenza(focusRaw) : focusRaw;
     const goalPart = bachCoachConfig.goalTitle ? ` · ${bachCoachConfig.goalTitle}` : ` · ${focusDisplay}`;
     const datePart = bachCoachConfig.targetDate ? ` (${bachCoachConfig.targetDate})` : "";
     lbl.textContent = `${bachCoachConfig.dailyMinutes || 45} ${isEnCoach ? "min/day" : "min/día"}${goalPart}${datePart}`;
   }
+  renderBachCoachCountdownStrip();
   renderBachCoachTrackerUi();
 }
 
@@ -13301,7 +13374,7 @@ function startBachVisualCropSelection(opts = null) {
 
     const croppedDataUrl = cropScoreCanvasFromViewportRect({ left: x, top: y, right: x + w, bottom: y + h });
     if (localCb && typeof localCb.onCrop === "function") {
-      localCb.onCrop(croppedDataUrl || "");
+      localCb.onCrop(croppedDataUrl || "", lastBachCropMeta);
       return;
     }
     openBachGptSpecificWorkMode(activeScore ? activeScore.id : bachSelectedWorkId);
@@ -13336,7 +13409,10 @@ function cancelBachVisualCropSelection() {
   openBachGptSpecificWorkMode(activeScore ? activeScore.id : bachSelectedWorkId);
 }
 
+let lastBachCropMeta = null;
+
 function cropScoreCanvasFromViewportRect(sel) {
+  lastBachCropMeta = null;
   const candidates = [
     document.getElementById("performerPdfRenderCanvas"),
     document.getElementById("performerPdfRenderCanvasRight")
@@ -13371,6 +13447,16 @@ function cropScoreCanvasFromViewportRect(sel) {
   const sw = Math.min(bestCanvas.width - sx, Math.round(iw * scaleX));
   const sh = Math.min(bestCanvas.height - sy, Math.round(ih * scaleY));
   if (sw < 20 || sh < 20) return null;
+
+  const isRightCanvas = bestCanvas.id === "performerPdfRenderCanvasRight";
+  const actualPdfPage = Math.max(1, (Number(pageNum) || 1) + (isRightCanvas ? 1 : 0));
+  lastBachCropMeta = {
+    pdfPageNum: actualPdfPage,
+    x: Number((sx / bestCanvas.width).toFixed(4)),
+    y: Number((sy / bestCanvas.height).toFixed(4)),
+    w: Number((sw / bestCanvas.width).toFixed(4)),
+    h: Number((sh / bestCanvas.height).toFixed(4))
+  };
 
   const maxOutW = 1024;
   const ratio = sw > maxOutW ? maxOutW / sw : 1;
@@ -26517,12 +26603,20 @@ function openNewBpmGridCreator(prefillFromActiveWork = false) {
     targetBpm: Math.min(220, Math.max(40, bpmNow) + 18),
     step: 2,
     targetReps: 5,
+    format: "classic",
     strictMode: false,
     linkMode: prefillFromActiveWork && activeScore ? "page" : "free",
     pageRange: prefillFromActiveWork && activeScore ? String(curPage) : "",
-    cropDataUrl: ""
+    cropDataUrl: "",
+    cropRegion: null
   };
   bpmGridCreatorOpen = true;
+  renderStudyJournalUi();
+}
+
+function setBpmCreatorFormat(fmt) {
+  syncBpmCreatorDraftFromInputs();
+  bpmGridCreatorDraft.format = fmt === "ladder" ? "ladder" : "classic";
   renderStudyJournalUi();
 }
 
@@ -26577,13 +26671,23 @@ function triggerLocalPdfCropForBpmDraft(existingGridId = "") {
     hudText: isEn
       ? "Drag a box over the passage to attach it to your <strong>BPM Grid</strong> (local · no AI cost)"
       : "Arrastra un recuadro sobre el pasaje para pegarlo en tu <strong>Cuadrícula BPM</strong> (local · sin costo IA)",
-    onCrop: (dataUrl) => {
+    onCrop: (dataUrl, cropMeta) => {
       if (existingGridId) {
         if (dataUrl) saveBpmGridCrop(existingGridId, dataUrl);
+        const existing = (studyJournalState.bpmGrids || []).find((x) => x.id === existingGridId);
+        if (existing && cropMeta && activeScore) {
+          existing.scoreId = Number(activeScore.id);
+          existing.scoreTitle = String(activeScore.clean || activeScore.title || "").slice(0, 80);
+          existing.cropRegion = cropMeta;
+          existing.updatedAt = Date.now();
+          saveStudyJournalState();
+          renderPdfBpmMarkersForVisiblePages();
+        }
         openStudyJournalFullscreen("bpm", existingGridId);
       } else {
         if (dataUrl) {
           bpmGridCreatorDraft.cropDataUrl = dataUrl;
+          bpmGridCreatorDraft.cropRegion = cropMeta || null;
           bpmGridCreatorDraft.linkMode = "crop";
         }
         openStudyJournalFullscreen("bpm");
@@ -26604,6 +26708,7 @@ function submitNewBpmGrid(ev) {
     return;
   }
 
+  const fmt = bpmGridCreatorDraft.format === "ladder" ? "ladder" : "classic";
   const bpms = buildBpmColumnArray(bpmGridCreatorDraft.startBpm, bpmGridCreatorDraft.targetBpm, bpmGridCreatorDraft.step);
   const gridId = `g-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
   const rowId = `r-${Date.now()}`;
@@ -26614,15 +26719,23 @@ function submitNewBpmGrid(ev) {
   const newGrid = {
     id: gridId,
     title,
+    format: fmt,
+    startBpm: bpmGridCreatorDraft.startBpm,
+    targetBpm: bpmGridCreatorDraft.targetBpm,
     step: bpmGridCreatorDraft.step,
     targetReps: bpmGridCreatorDraft.targetReps,
     strictMode: Boolean(bpmGridCreatorDraft.strictMode),
     bpms,
     rows: [{ id: rowId, label: sjFormatShortDate(sjTodayIso()), counts: {} }],
+    ladderEntries:
+      fmt === "ladder"
+        ? [{ id: `le-${Date.now()}`, dateIso: sjTodayIso(), bpm: bpmGridCreatorDraft.startBpm, note: "" }]
+        : [],
     scoreId: isLinked ? Number(activeScore.id) : undefined,
     scoreTitle: isLinked ? String(activeScore.clean || activeScore.title || "").slice(0, 80) : undefined,
     pageNum: isLinked ? curPage : undefined,
     pageRange: isLinked ? String(bpmGridCreatorDraft.pageRange || curPage || "").trim().slice(0, 24) : undefined,
+    cropRegion: isLinked && bpmGridCreatorDraft.cropRegion ? bpmGridCreatorDraft.cropRegion : undefined,
     updatedAt: Date.now()
   };
 
@@ -26637,6 +26750,7 @@ function submitNewBpmGrid(ev) {
   bpmGridCreatorOpen = false;
   saveStudyJournalState();
   renderStudyJournalUi();
+  renderPdfBpmMarkersForVisiblePages();
 }
 
 function selectBpmGrid(gridId) {
@@ -26662,6 +26776,7 @@ function deleteActiveBpmGrid(gridId) {
   bpmGridSelectedId = studyJournalState.bpmGrids[0]?.id || "";
   saveStudyJournalState();
   renderStudyJournalUi();
+  renderPdfBpmMarkersForVisiblePages();
 }
 
 function setMetronomeFromBpmGrid(bpm) {
@@ -27046,12 +27161,19 @@ function renderStudyJournalDiaryTab(bodyEl, iso) {
           </form>`
         : "";
 
+      const isRenamingSess = studyJournalRenamingSessionId === s.id;
+      const sessTitleHtml = isRenamingSess
+        ? `<input type="text" class="sj-session-rename-input" id="sjRenameSessIn-${s.id}" value="${escapeBachHtml(s.title)}" maxlength="50"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();saveRenameStudyJournalSession('${s.id}');}else if(event.key==='Escape'){studyJournalRenamingSessionId=null;renderStudyJournalUi();}"
+            onblur="saveRenameStudyJournalSession('${s.id}')" />`
+        : `<span class="sj-session-title" onclick="startRenameStudyJournalSession('${s.id}')" title="${isEn ? "Tap to rename session" : "Toca para renombrar sesión"}">${escapeBachHtml(s.title)}</span>`;
+
       return `
         <div class="sj-session-group">
           <div class="sj-session-row">
             <div class="sj-session-left">
               <span class="sj-session-idx">${isEn ? `S${idx + 1}` : `S${idx + 1}`}</span>
-              <span class="sj-session-title">${escapeBachHtml(s.title)}</span>
+              ${sessTitleHtml}
             </div>
             <div class="sj-session-right">
               <span class="sj-subtotal">${sjFormatDuration(subtotal)}</span>
@@ -27148,11 +27270,20 @@ function renderStudyJournalBpmTab(bodyEl) {
   const creatorHtml = bpmGridCreatorOpen
     ? `
       <form class="sj-bpm-creator" onsubmit="submitNewBpmGrid(event)">
-        <div class="sj-bpm-preset-row">
-          <button type="button" class="sj-bpm-chip ${bpmGridCreatorDraft.step === 1 ? "active" : ""}" onclick="applyBpmCreatorPreset(1, 5)">${isEn ? "Precision (+1 BPM)" : "Precisión (+1 BPM)"}</button>
-          <button type="button" class="sj-bpm-chip ${bpmGridCreatorDraft.step === 2 ? "active" : ""}" onclick="applyBpmCreatorPreset(2, 5)">${isEn ? "Progressive (+2 BPM)" : "Progresivo (+2 BPM)"}</button>
-          <button type="button" class="sj-bpm-chip ${bpmGridCreatorDraft.step === 5 ? "active" : ""}" onclick="applyBpmCreatorPreset(5, 5)">${isEn ? "Wide step (+5 BPM)" : "Salto amplio (+5 BPM)"}</button>
+        <div class="sj-bpm-preset-row" style="margin-bottom:8px;">
+          <button type="button" class="sj-bpm-chip ${bpmGridCreatorDraft.format !== "ladder" ? "active" : ""}" onclick="setBpmCreatorFormat('classic')">${isEn ? "Classic Grid (tally marks)" : "Cuadrícula clásica (marcas)"}</button>
+          <button type="button" class="sj-bpm-chip ${bpmGridCreatorDraft.format === "ladder" ? "active" : ""}" onclick="setBpmCreatorFormat('ladder')">${isEn ? "Tempo Ladder (by date)" : "Escalera de Tempo (por fecha)"}</button>
         </div>
+
+        ${
+          bpmGridCreatorDraft.format !== "ladder"
+            ? `<div class="sj-bpm-preset-row">
+                <button type="button" class="sj-bpm-chip ${bpmGridCreatorDraft.step === 1 ? "active" : ""}" onclick="applyBpmCreatorPreset(1, 5)">${isEn ? "Precision (+1 BPM)" : "Precisión (+1 BPM)"}</button>
+                <button type="button" class="sj-bpm-chip ${bpmGridCreatorDraft.step === 2 ? "active" : ""}" onclick="applyBpmCreatorPreset(2, 5)">${isEn ? "Progressive (+2 BPM)" : "Progresivo (+2 BPM)"}</button>
+                <button type="button" class="sj-bpm-chip ${bpmGridCreatorDraft.step === 5 ? "active" : ""}" onclick="applyBpmCreatorPreset(5, 5)">${isEn ? "Wide step (+5 BPM)" : "Salto amplio (+5 BPM)"}</button>
+              </div>`
+            : ""
+        }
 
         <div class="sj-bpm-field" style="margin-bottom:10px;">
           <label>${isEn ? "Passage or exercise" : "Pasaje o ejercicio"}</label>
@@ -27168,14 +27299,18 @@ function renderStudyJournalBpmTab(bodyEl) {
             <label>${isEn ? "Target BPM" : "Pulso objetivo"}</label>
             <input type="number" class="sj-bpm-input" id="sjBpmTargetIn" value="${bpmGridCreatorDraft.targetBpm}" min="30" max="240" />
           </div>
-          <div class="sj-bpm-field">
-            <label>${isEn ? "Step (+BPM)" : "Salto (+BPM)"}</label>
-            <input type="number" class="sj-bpm-input" id="sjBpmStepIn" value="${bpmGridCreatorDraft.step}" min="1" max="20" />
-          </div>
-          <div class="sj-bpm-field">
-            <label>${isEn ? "Clean reps" : "Repeticiones"}</label>
-            <input type="number" class="sj-bpm-input" id="sjBpmRepsIn" value="${bpmGridCreatorDraft.targetReps}" min="1" max="20" />
-          </div>
+          ${
+            bpmGridCreatorDraft.format !== "ladder"
+              ? `<div class="sj-bpm-field">
+                  <label>${isEn ? "Step (+BPM)" : "Salto (+BPM)"}</label>
+                  <input type="number" class="sj-bpm-input" id="sjBpmStepIn" value="${bpmGridCreatorDraft.step}" min="1" max="20" />
+                </div>
+                <div class="sj-bpm-field">
+                  <label>${isEn ? "Clean reps" : "Repeticiones"}</label>
+                  <input type="number" class="sj-bpm-input" id="sjBpmRepsIn" value="${bpmGridCreatorDraft.targetReps}" min="1" max="20" />
+                </div>`
+              : ""
+          }
         </div>
 
         <div class="sj-bpm-preset-row" style="margin-top:8px;">
@@ -27269,6 +27404,10 @@ function renderStudyJournalBpmTab(bodyEl) {
 
       ${cropImg ? `<div class="sj-bpm-crop-banner"><img src="${cropImg}" alt="${escapeBachHtml(activeGrid.title)}" /></div>` : ""}
 
+      ${
+        activeGrid.format === "ladder"
+          ? renderBpmLadderBodyHtml(activeGrid, isEn)
+          : `
       <div class="sj-bpm-scroll">
         <table class="sj-bpm-table">
           <thead>
@@ -27319,7 +27458,8 @@ function renderStudyJournalBpmTab(bodyEl) {
           <button type="button" class="sj-compact-btn" onclick="incrementBpmGridCell('${activeGrid.id}', '${activeRowId}', ${activeBpm}, -1)">−1</button>
           <button type="button" class="sj-compact-btn" onclick="resetBpmGridCell('${activeGrid.id}', '${activeRowId}', ${activeBpm})">↺</button>
         </div>
-      </div>
+      </div>`
+      }
     `;
   }
 
@@ -28126,3 +28266,401 @@ window.addEventListener("beforeunload", () => {
     }
   }
 });
+
+// ============================================================================
+// V270 — BLOQUE C: MARCAS BPM EN PDF, ESCALERA DE TEMPO Y MEJORAS DE BITÁCORA
+// ============================================================================
+let studyJournalRenamingSessionId = null;
+
+function startRenameStudyJournalSession(sessionId) {
+  studyJournalRenamingSessionId = sessionId;
+  renderStudyJournalUi();
+  setTimeout(() => {
+    const inp = document.getElementById(`sjRenameSessIn-${sessionId}`);
+    if (inp) {
+      inp.focus();
+      inp.select();
+    }
+  }, 20);
+}
+
+function saveRenameStudyJournalSession(sessionId) {
+  if (studyJournalRenamingSessionId !== sessionId) return;
+  const inp = document.getElementById(`sjRenameSessIn-${sessionId}`);
+  const nextTitle = String(inp?.value || "").trim().slice(0, 50);
+  studyJournalRenamingSessionId = null;
+  const iso = studyJournalSelectedDate || sjTodayIso();
+  const day = studyJournalState.days?.[iso];
+  const sess = day?.sessions?.find((s) => s.id === sessionId);
+  if (sess && nextTitle) {
+    sess.title = nextTitle;
+    day.updatedAt = Date.now();
+    saveStudyJournalState(iso);
+  }
+  renderStudyJournalUi();
+}
+
+function toggleStudyJournalSearchBar(ev) {
+  if (ev) ev.stopPropagation();
+  const bar = document.getElementById("sjSearchBar");
+  const res = document.getElementById("sjSearchResults");
+  const inp = document.getElementById("sjSearchInput");
+  if (!bar) return;
+  const nowHidden = bar.classList.toggle("hidden");
+  if (nowHidden) {
+    if (res) {
+      res.classList.add("hidden");
+      res.innerHTML = "";
+    }
+    if (inp) inp.value = "";
+  } else {
+    const isEn = sjIsEn();
+    if (inp) {
+      inp.placeholder = isEn
+        ? "Search work, passage or note across your journal…"
+        : "Buscar obra, pasaje o nota en tu historial…";
+      setTimeout(() => inp.focus(), 30);
+    }
+    renderStudyJournalSearchResults();
+  }
+}
+
+function renderStudyJournalSearchResults() {
+  const inp = document.getElementById("sjSearchInput");
+  const box = document.getElementById("sjSearchResults");
+  if (!inp || !box) return;
+  const q = String(inp.value || "").trim().toLowerCase();
+  if (q.length < 2) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+
+  const isEn = sjIsEn();
+  const hits = [];
+  const days = studyJournalState.days || {};
+  const datesDesc = Object.keys(days).sort().reverse();
+
+  for (const iso of datesDesc) {
+    const day = days[iso];
+    if (!day) continue;
+    for (const s of day.sessions || []) {
+      for (const it of s.items || []) {
+        const blob = `${s.title || ""} ${it.title || ""} ${it.detail || ""} ${it.note || ""}`.toLowerCase();
+        if (blob.includes(q)) {
+          hits.push({
+            iso,
+            label: `${it.title || s.title}${it.note ? ` — ${it.note}` : ""}`,
+            mins: Number(it.minutes) || 0
+          });
+        }
+      }
+    }
+    for (const d of day.directiveForNext || []) {
+      if (String(d.text || "").toLowerCase().includes(q)) {
+        hits.push({
+          iso,
+          label: `${isEn ? "Directive" : "Directriz"}: ${d.text}`,
+          mins: 0
+        });
+      }
+    }
+    if (hits.length >= 20) break;
+  }
+
+  if (hits.length === 0) {
+    box.innerHTML = `<div style="padding:8px 2px;font-size:12.5px;color:var(--sj-ink-soft);">${
+      isEn ? "No matching entries in your journal history." : "Sin coincidencias en tu historial de la Bitácora."
+    }</div>`;
+    box.classList.remove("hidden");
+    return;
+  }
+
+  box.innerHTML = hits
+    .slice(0, 18)
+    .map(
+      (h) => `
+      <button type="button" class="sj-search-hit" onclick="jumpToStudyJournalSearchDate('${h.iso}')">
+        <span>${escapeBachHtml(h.label.slice(0, 95))}</span>
+        <span class="sj-search-hit-date">${sjFormatShortDate(h.iso)}${h.mins ? ` · ${h.mins}'` : ""}</span>
+      </button>`
+    )
+    .join("");
+  box.classList.remove("hidden");
+}
+
+function jumpToStudyJournalSearchDate(iso) {
+  studyJournalSelectedDate = iso;
+  studyJournalActiveTab = "diary";
+  document.getElementById("sjSearchBar")?.classList.add("hidden");
+  document.getElementById("sjSearchResults")?.classList.add("hidden");
+  renderStudyJournalUi();
+}
+
+function getBpmGridBestAndTarget(grid) {
+  if (!grid) return { best: 0, target: 0, start: 0 };
+  if (grid.format === "ladder") {
+    const start = Number(grid.startBpm) || 60;
+    const target = Number(grid.targetBpm) || 120;
+    const entries = Array.isArray(grid.ladderEntries) ? grid.ladderEntries : [];
+    const best = entries.reduce((mx, e) => Math.max(mx, Number(e.bpm) || 0), start);
+    return { best, target, start };
+  }
+  const start = Number(grid.bpms?.[0]) || Number(grid.startBpm) || 60;
+  const target = Number(grid.bpms?.[grid.bpms.length - 1]) || Number(grid.targetBpm) || 120;
+  let best = 0;
+  (grid.rows || []).forEach((r) => {
+    Object.entries(r.counts || {}).forEach(([k, v]) => {
+      if ((Number(v) || 0) >= (Number(grid.targetReps) || 5)) {
+        best = Math.max(best, Number(k) || 0);
+      }
+    });
+  });
+  return { best: best || start, target, start };
+}
+
+function renderBpmLadderBodyHtml(grid, isEn) {
+  const entries = Array.isArray(grid.ladderEntries) ? grid.ladderEntries : [];
+  const { best, target, start } = getBpmGridBestAndTarget(grid);
+  const span = Math.max(1, target - start);
+  const pct = Math.max(0, Math.min(100, Math.round(((best - start) / span) * 100)));
+  const suggestedNext = Math.min(target, best + 2);
+
+  const rowsHtml = entries
+    .slice()
+    .reverse()
+    .map(
+      (e) => `
+      <div class="sj-ladder-row">
+        <div class="sj-ladder-row-left">
+          <span class="sj-ladder-date">${sjFormatShortDate(e.dateIso || sjTodayIso())}</span>
+          <button type="button" class="sj-ladder-bpm-btn" onclick="setMetronomeFromBpmGrid(${Number(e.bpm) || 80})" title="${isEn ? "Set metronome" : "Poner metrónomo"}">♩ = ${Number(e.bpm) || 80}</button>
+          ${e.note ? `<span class="sj-ladder-note">${escapeBachHtml(e.note)}</span>` : ""}
+        </div>
+        <button type="button" class="sj-ghost-btn" onclick="deleteBpmLadderEntry('${grid.id}', '${String(e.id).replace(/'/g, "")}')" aria-label="${isEn ? "Delete" : "Eliminar"}">×</button>
+      </div>`
+    )
+    .join("");
+
+  return `
+    <div class="sj-ladder-wrap">
+      <div class="sj-ladder-progress">
+        <div class="sj-ladder-progress-head">
+          <span>${isEn ? "Tempo Ladder" : "Escalera de Tempo"} · ♩=${start} → ♩=${target}</span>
+          <strong>${isEn ? "Best" : "Mejor"}: ♩=${best} (${pct}%)</strong>
+        </div>
+        <div class="sj-ladder-track"><div class="sj-ladder-fill" style="width:${pct}%"></div></div>
+      </div>
+
+      <form class="sj-line-form" style="padding-left:0;" onsubmit="submitBpmLadderEntry(event, '${grid.id}')">
+        <input type="number" class="sj-line-input sj-line-input-mins" id="sjLadderBpmIn" value="${suggestedNext}" min="30" max="240" required aria-label="BPM" />
+        <input type="text" class="sj-line-input sj-line-input-grow" id="sjLadderNoteIn" placeholder="${isEn ? "Short note (e.g. clean legato, relaxed hand…)" : "Observación breve (ej. limpio con metrónomo, mano relajada…)"}" maxlength="120" />
+        <button type="submit" class="sj-line-submit">${isEn ? "＋ Log BPM" : "＋ Registrar"}</button>
+      </form>
+
+      <div class="sj-ladder-list">
+        ${rowsHtml || `<div style="padding:12px 2px;font-size:13px;color:var(--sj-ink-soft);">${isEn ? "Log your first tempo milestone above." : "Registra arriba tu primera marca de pulso."}</div>`}
+      </div>
+    </div>
+  `;
+}
+
+function submitBpmLadderEntry(ev, gridId) {
+  if (ev) ev.preventDefault();
+  const grid = (studyJournalState.bpmGrids || []).find((g) => g.id === gridId);
+  if (!grid) return;
+  const bpmEl = document.getElementById("sjLadderBpmIn");
+  const noteEl = document.getElementById("sjLadderNoteIn");
+  const bpm = Math.max(30, Math.min(240, Number(bpmEl?.value) || 80));
+  const note = String(noteEl?.value || "").trim().slice(0, 120);
+  if (!Array.isArray(grid.ladderEntries)) grid.ladderEntries = [];
+  grid.ladderEntries.push({
+    id: `le-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    dateIso: sjTodayIso(),
+    bpm,
+    note
+  });
+  grid.updatedAt = Date.now();
+  saveStudyJournalState();
+  renderStudyJournalUi();
+  renderPdfBpmMarkersForVisiblePages();
+}
+
+function deleteBpmLadderEntry(gridId, entryId) {
+  const grid = (studyJournalState.bpmGrids || []).find((g) => g.id === gridId);
+  if (!grid || !Array.isArray(grid.ladderEntries)) return;
+  grid.ladderEntries = grid.ladderEntries.filter((e) => e.id !== entryId);
+  grid.updatedAt = Date.now();
+  saveStudyJournalState();
+  renderStudyJournalUi();
+  renderPdfBpmMarkersForVisiblePages();
+}
+
+function renderPdfBpmMarkersForVisiblePages() {
+  const leftLayer = document.getElementById("performerBpmMarkerLayer");
+  const rightLayer = document.getElementById("performerBpmMarkerLayerRight");
+  if (!leftLayer && !rightLayer) return;
+
+  if (leftLayer) leftLayer.innerHTML = "";
+  if (rightLayer) rightLayer.innerHTML = "";
+
+  // Silencio absoluto en Modo Concierto o cuando no hay PDF activo
+  if (
+    typeof performanceMode !== "undefined" && performanceMode === "concert" ||
+    document.body.classList.contains("concert-mode-active") ||
+    typeof activeScore === "undefined" || !activeScore
+  ) {
+    return;
+  }
+
+  const grids = (studyJournalState.bpmGrids || []).filter(
+    (g) => g && Number(g.scoreId) === Number(activeScore.id)
+  );
+  if (grids.length === 0) return;
+
+  const coverOffset = typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(activeScore.id) : 0;
+  const leftPdfPage = Math.max(1, Number(pageNum) || 1);
+  const leftMusPage = Math.max(1, leftPdfPage - coverOffset);
+
+  const renderForLayer = (layerEl, pdfPg, musPg) => {
+    if (!layerEl) return;
+    const matched = grids.filter((g) => {
+      if (g.cropRegion && Number(g.cropRegion.pdfPageNum) === pdfPg) return true;
+      if (!g.cropRegion && Number(g.pageNum) === musPg) return true;
+      if (!g.cropRegion && g.pageRange) {
+        const m = String(g.pageRange).match(/(\d+)\s*[–-]\s*(\d+)/);
+        if (m) {
+          const a = Number(m[1]);
+          const b = Number(m[2]);
+          if (musPg >= Math.min(a, b) && musPg <= Math.max(a, b)) return true;
+        }
+      }
+      return false;
+    });
+    if (matched.length === 0) return;
+
+    const marginPills = [];
+    let html = "";
+
+    for (const g of matched) {
+      const { best, target } = getBpmGridBestAndTarget(g);
+      const label = `♩ ${best}→${target}`;
+      const safeId = String(g.id).replace(/'/g, "");
+      const safeTitle = escapeBachHtml(g.title || "BPM");
+
+      if (g.cropRegion && g.cropRegion.w > 0 && g.cropRegion.h > 0 && Number(g.cropRegion.pdfPageNum) === pdfPg) {
+        const lPct = (Math.max(0, Math.min(0.95, g.cropRegion.x)) * 100).toFixed(2);
+        const tPct = (Math.max(0, Math.min(0.95, g.cropRegion.y)) * 100).toFixed(2);
+        const wPct = (Math.max(0.04, Math.min(1, g.cropRegion.w)) * 100).toFixed(2);
+        const hPct = (Math.max(0.03, Math.min(1, g.cropRegion.h)) * 100).toFixed(2);
+        html += `
+          <div class="pdf-bpm-region-box" style="left:${lPct}%;top:${tPct}%;width:${wPct}%;height:${hPct}%;">
+            <button type="button" class="pdf-bpm-region-tag" onclick="event.stopPropagation(); openStudyJournalFullscreen('bpm', '${safeId}')" title="${safeTitle}">
+              <span class="pdf-bpm-tag-note">${label}</span>
+            </button>
+          </div>`;
+      } else {
+        marginPills.push(
+          `<button type="button" class="pdf-bpm-margin-tag" onclick="event.stopPropagation(); openStudyJournalFullscreen('bpm', '${safeId}')" title="${safeTitle}">
+            <span class="pdf-bpm-tag-note">${label}</span>
+            <span>${safeTitle.slice(0, 18)}</span>
+          </button>`
+        );
+      }
+    }
+
+    if (marginPills.length > 0) {
+      html += `<div class="pdf-bpm-margin-stack">${marginPills.join("")}</div>`;
+    }
+    layerEl.innerHTML = html;
+  };
+
+  renderForLayer(leftLayer, leftPdfPage, leftMusPage);
+
+  const rightSurface = document.getElementById("performerPdfPaperSurfaceRight");
+  if (rightLayer && rightSurface && !rightSurface.classList.contains("hidden")) {
+    renderForLayer(rightLayer, leftPdfPage + 1, leftMusPage + 1);
+  }
+}
+
+function exportStudyJournalPrintable() {
+  const isEn = sjIsEn();
+  const activeIso = studyJournalSelectedDate || sjTodayIso();
+  const monthPrefix = activeIso.slice(0, 7);
+  const days = studyJournalState.days || {};
+  const monthDates = Object.keys(days)
+    .filter((d) => d.startsWith(monthPrefix) && getStudyJournalMinutesForDate(d) > 0)
+    .sort();
+
+  const datesToPrint = monthDates.length > 0 ? monthDates : [activeIso];
+  const totalMins = datesToPrint.reduce((acc, d) => acc + getStudyJournalMinutesForDate(d), 0);
+
+  const daysHtml = datesToPrint
+    .map((iso) => {
+      const day = days[iso] || { sessions: [], directiveForNext: [] };
+      const sessHtml = (day.sessions || [])
+        .map((s) => {
+          const items = (s.items || [])
+            .map(
+              (it) =>
+                `<li><strong>${escapeBachHtml(it.title)}</strong> (${Number(it.minutes) || 0} min)${it.note ? ` — <em>${escapeBachHtml(it.note)}</em>` : ""}</li>`
+            )
+            .join("");
+          return `<div class="sess"><h4>${escapeBachHtml(s.title)}</h4><ul>${items || "<li>—</li>"}</ul></div>`;
+        })
+        .join("");
+      const dirHtml = (day.directiveForNext || []).length
+        ? `<div class="dir"><strong>${isEn ? "Directive for next day:" : "Directriz para el día siguiente:"}</strong><ul>${day.directiveForNext
+            .map((d) => `<li>${escapeBachHtml(d.text)}</li>`)
+            .join("")}</ul></div>`
+        : "";
+      return `<section class="day"><h3>${iso} · ${sjFormatDuration(getStudyJournalMinutesForDate(iso))}</h3>${sessHtml}${dirHtml}</section>`;
+    })
+    .join("");
+
+  const bpmHtml = (studyJournalState.bpmGrids || []).length
+    ? `<section class="bpm"><h3>${isEn ? "BPM Grids & Tempo Ladders" : "Cuadrículas BPM y Escaleras de Tempo"}</h3><ul>${(studyJournalState.bpmGrids || [])
+        .map((g) => {
+          const { best, target } = getBpmGridBestAndTarget(g);
+          return `<li><strong>${escapeBachHtml(g.title)}</strong>${g.scoreTitle ? ` (${escapeBachHtml(g.scoreTitle)})` : ""} — ♩=${best} → ♩=${target}</li>`;
+        })
+        .join("")}</ul></section>`
+    : "";
+
+  const win = window.open("", "_blank", "width=820,height=960");
+  if (!win) {
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(isEn ? "Allow pop-ups to export your journal to PDF." : "Permite ventanas emergentes para exportar tu Bitácora a PDF.");
+    }
+    return;
+  }
+
+  win.document.write(`<!DOCTYPE html>
+<html lang="${isEn ? "en" : "es"}">
+<head>
+  <meta charset="utf-8" />
+  <title>Cadenza — ${isEn ? "Study Journal" : "Bitácora de Estudio"} (${monthPrefix})</title>
+  <style>
+    body { font-family: Georgia, "Times New Roman", serif; color: #1c1a17; background: #fff; margin: 32px auto; max-width: 720px; line-height: 1.55; }
+    header { border-bottom: 1.5px solid #96692b; padding-bottom: 12px; margin-bottom: 22px; display: flex; justify-content: space-between; align-items: baseline; }
+    h1 { font-size: 22px; margin: 0; font-weight: 600; }
+    .meta { font-family: system-ui, sans-serif; font-size: 12px; color: #6e685f; }
+    h3 { font-size: 15px; border-bottom: 1px solid #e6dfd5; padding-bottom: 4px; margin: 20px 0 8px; color: #96692b; }
+    h4 { font-size: 13.5px; margin: 8px 0 4px; font-family: system-ui, sans-serif; }
+    ul { margin: 0 0 8px 18px; padding: 0; font-size: 13px; }
+    .dir { margin-top: 6px; padding: 8px 12px; border-left: 2.5px solid #96692b; background: #faf8f4; font-size: 13px; }
+    @media print { body { margin: 16px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Cadenza · ${isEn ? "Study Journal" : "Bitácora de Estudio"}</h1>
+    <span class="meta">${monthPrefix} · ${isEn ? "Total" : "Total"}: ${sjFormatDuration(totalMins)}</span>
+  </header>
+  ${daysHtml}
+  ${bpmHtml}
+  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };</script>
+</body>
+</html>`);
+  win.document.close();
+}
