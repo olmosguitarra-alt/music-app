@@ -31109,3 +31109,161 @@ body.concert-mode-active .pdf-bpm-marker-layer {
   border-color: var(--accent);
   color: var(--accent);
 }
+
+/* ==========================================================================
+   V272 — COMPOSITOR INTEGRADO DE NOTA / DICTADO DE CLASE DENTRO DE FUENTES
+   ========================================================================== */
+.nb-note-studio {
+  margin-top: 8px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-canvas) 55%, var(--card-bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--glass-border, rgba(150, 105, 43, 0.2)));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.nb-note-studio-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nb-note-title-in {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  border-bottom: 1px solid var(--glass-border, rgba(150, 105, 43, 0.24));
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 2px;
+  outline: none;
+}
+
+.nb-note-title-in:focus {
+  border-bottom-color: var(--accent);
+}
+
+.nb-note-voice-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.nb-voice-rec-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 44%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--card-bg));
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.nb-voice-rec-btn:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--card-bg));
+}
+
+.nb-voice-rec-btn.is-recording {
+  border-color: #c84b31;
+  background: color-mix(in srgb, #c84b31 16%, var(--card-bg));
+  color: #c84b31;
+}
+
+.nb-voice-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: none;
+}
+
+.nb-voice-rec-btn.is-recording .nb-voice-dot {
+  display: inline-block;
+  background: #c84b31;
+  animation: nbVoicePulse 1.2s ease-in-out infinite;
+}
+
+@keyframes nbVoicePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.82); }
+}
+
+.nb-voice-lang-btn {
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border, rgba(150, 105, 43, 0.25));
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nb-voice-lang-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.nb-voice-timer {
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #c84b31;
+  margin-left: auto;
+}
+
+.nb-voice-interim {
+  font-size: 11.5px;
+  font-style: italic;
+  color: var(--accent);
+  padding: 2px 4px;
+  line-height: 1.4;
+}
+
+.nb-note-body-in {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--glass-border, rgba(150, 105, 43, 0.2));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card-bg) 82%, transparent);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 7px 9px;
+  resize: vertical;
+  min-height: 92px;
+  max-height: 220px;
+  outline: none;
+}
+
+.nb-note-body-in:focus {
+  border-color: var(--accent);
+}
+
+.nb-note-courtesy {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  opacity: 0.82;
+}
+
+.nb-note-studio-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}

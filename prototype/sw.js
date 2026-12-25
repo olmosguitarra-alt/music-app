@@ -1,15 +1,15 @@
-// Cadenza Service Worker V271 — Bloque D: Fuentes con casillas, citas clicables, notas y cruce con el atril
-const CACHE_NAME = "cadenza-runtime-v271";
+// Cadenza Service Worker V272 — Fuentes: compositor integrado con dictado continuo de clases
+const CACHE_NAME = "cadenza-runtime-v272";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=271",
-  "./app.js?v=271",
-  "./cadenza-cloud.js?v=271",
-  "./styles.css?v=271",
-  "./manifest.json?v=271",
-  "./icons/icon-192.png?v=271",
-  "./icons/apple-touch-icon-180.png?v=271"
+  "./i18n.js?v=272",
+  "./app.js?v=272",
+  "./cadenza-cloud.js?v=272",
+  "./styles.css?v=272",
+  "./manifest.json?v=272",
+  "./icons/icon-192.png?v=272",
+  "./icons/apple-touch-icon-180.png?v=272"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

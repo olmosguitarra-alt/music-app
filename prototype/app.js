@@ -11883,39 +11883,327 @@ function askBachNotebook(action) {
   }
 }
 
-function openAddNotebookTextNoteModal() {
-  const modal = document.getElementById("nbTextNoteModal");
-  if (!modal) return;
+const NB_NOTE_DRAFT_KEY = "cadenza_nb_note_draft_v1";
+let nbDictationRec = null;
+let nbDictationActive = false;
+let nbDictationLang = ""; // '' = follow app lang, 'es-MX' | 'en-US'
+let nbDictationStartedAt = 0;
+let nbDictationTimerId = null;
+let nbWakeLockSentinel = null;
+
+function getEffectiveNbDictationLang() {
+  if (nbDictationLang) return nbDictationLang;
   const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
-  const tEl = document.getElementById("nbTextNoteModalTitle");
+  return isEn ? "en-US" : "es-MX";
+}
+
+function saveNotebookNoteDraft() {
+  try {
+    const title = String(document.getElementById("nbTextNoteTitleIn")?.value || "");
+    const body = String(document.getElementById("nbTextNoteBodyIn")?.value || "");
+    localStorage.setItem(NB_NOTE_DRAFT_KEY, JSON.stringify({ title, body, ts: Date.now() }));
+  } catch (_) {}
+}
+
+function clearNotebookNoteDraft() {
+  try {
+    localStorage.removeItem(NB_NOTE_DRAFT_KEY);
+  } catch (_) {}
+}
+
+function toggleInlineNotebookNoteStudio() {
+  const studio = document.getElementById("nbInlineNoteStudio");
+  if (!studio) return;
+  if (studio.classList.contains("hidden")) {
+    openAddNotebookTextNoteModal();
+  } else {
+    closeAddNotebookTextNoteModal();
+  }
+}
+
+function openAddNotebookTextNoteModal() {
+  const studio = document.getElementById("nbInlineNoteStudio");
+  if (!studio) return;
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
   const titleIn = document.getElementById("nbTextNoteTitleIn");
   const bodyIn = document.getElementById("nbTextNoteBodyIn");
-  const cancelBtn = document.getElementById("nbTextNoteCancelBtn");
   const saveBtn = document.getElementById("nbTextNoteSaveBtn");
-  if (tEl) tEl.textContent = isEn ? "New text note as source" : "Nueva nota como fuente";
+  const orderBtn = document.getElementById("nbOrderWithSebastianBtn");
+  const recLbl = document.getElementById("nbVoiceRecLbl");
+  const langBtn = document.getElementById("nbVoiceLangBtn");
+  const courtesyLbl = document.getElementById("nbNoteCourtesyLbl");
+
   if (titleIn) {
-    titleIn.value = "";
-    titleIn.placeholder = isEn ? "Title (e.g. Bach masterclass, Program notes…)" : "Título (ej. Clase magistral de Bach, Notas de programa…)";
+    titleIn.placeholder = isEn ? "Title (e.g. Bach masterclass, Lecture notes…)" : "Título (ej. Clase magistral de Bach, Conferencia…)";
   }
   if (bodyIn) {
-    bodyIn.value = "";
-    bodyIn.placeholder = isEn ? "Paste or write your study notes, quotes or teacher feedback…" : "Pega o escribe aquí tus apuntes, citas o indicaciones de clase…";
+    bodyIn.placeholder = isEn
+      ? "Write, paste, or dictate your class or lecture notes live…"
+      : "Escribe, pega o dicta en vivo los apuntes de tu clase o conferencia…";
   }
-  if (cancelBtn) cancelBtn.textContent = isEn ? "Cancel" : "Cancelar";
   if (saveBtn) saveBtn.textContent = isEn ? "Save source" : "Guardar fuente";
-  modal.classList.remove("hidden");
-  setTimeout(() => titleIn?.focus(), 40);
+  if (orderBtn) orderBtn.textContent = isEn ? "✦ Organize with SebastIAn" : "✦ Ordenar con SebastIAn";
+  if (recLbl && !nbDictationActive) recLbl.textContent = isEn ? "🎙 Dictate class" : "🎙 Dictar clase";
+  if (langBtn) langBtn.textContent = getEffectiveNbDictationLang().startsWith("en") ? "EN" : "ES";
+  if (courtesyLbl) {
+    courtesyLbl.textContent = isEn
+      ? "Live dictation uses zero AI. Keep screen awake and confirm permission before recording."
+      : "El dictado en vivo no consume IA. Mantén la pantalla activa y verifica permiso antes de grabar.";
+  }
+
+  // Restaurar borrador autoguardado si los campos están vacíos
+  if (titleIn && bodyIn && !titleIn.value && !bodyIn.value) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(NB_NOTE_DRAFT_KEY) || "null");
+      if (saved && (saved.title || saved.body)) {
+        titleIn.value = String(saved.title || "");
+        bodyIn.value = String(saved.body || "");
+      }
+    } catch (_) {}
+  }
+
+  closeNotebookCitationPreview();
+  studio.classList.remove("hidden");
+  document.getElementById("btnNbAddTextNote")?.classList.add("is-active");
+  setTimeout(() => (titleIn?.value ? bodyIn?.focus() : titleIn?.focus()), 30);
 }
 
 function closeAddNotebookTextNoteModal() {
-  document.getElementById("nbTextNoteModal")?.classList.add("hidden");
+  stopNotebookContinuousDictation();
+  document.getElementById("nbInlineNoteStudio")?.classList.add("hidden");
+  document.getElementById("btnNbAddTextNote")?.classList.remove("is-active");
+}
+
+function toggleNotebookDictationLang() {
+  const cur = getEffectiveNbDictationLang();
+  nbDictationLang = cur.startsWith("en") ? "es-MX" : "en-US";
+  const langBtn = document.getElementById("nbVoiceLangBtn");
+  if (langBtn) langBtn.textContent = nbDictationLang.startsWith("en") ? "EN" : "ES";
+  if (nbDictationActive) {
+    stopNotebookContinuousDictation();
+    toggleNotebookContinuousDictation();
+  }
+}
+
+function stopNotebookContinuousDictation() {
+  nbDictationActive = false;
+  if (nbDictationRec) {
+    try {
+      nbDictationRec.onend = null;
+      nbDictationRec.stop();
+    } catch (_) {}
+    nbDictationRec = null;
+  }
+  if (nbDictationTimerId) {
+    clearInterval(nbDictationTimerId);
+    nbDictationTimerId = null;
+  }
+  if (nbWakeLockSentinel) {
+    try { nbWakeLockSentinel.release(); } catch (_) {}
+    nbWakeLockSentinel = null;
+  }
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const btn = document.getElementById("nbVoiceRecBtn");
+  const lbl = document.getElementById("nbVoiceRecLbl");
+  const timerEl = document.getElementById("nbVoiceTimerLbl");
+  const interimEl = document.getElementById("nbVoiceInterimLbl");
+  if (btn) btn.classList.remove("is-recording");
+  if (lbl) lbl.textContent = isEn ? "🎙 Dictate class" : "🎙 Dictar clase";
+  if (timerEl) timerEl.classList.add("hidden");
+  if (interimEl) {
+    interimEl.classList.add("hidden");
+    interimEl.textContent = "";
+  }
+}
+
+function toggleNotebookContinuousDictation() {
+  if (nbDictationActive) {
+    stopNotebookContinuousDictation();
+    return;
+  }
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(
+        isEn
+          ? "Live voice dictation is not supported on this browser."
+          : "El dictado por voz en vivo no está disponible en este navegador."
+      );
+    }
+    return;
+  }
+
+  nbDictationActive = true;
+  nbDictationStartedAt = Date.now();
+  const btn = document.getElementById("nbVoiceRecBtn");
+  const lbl = document.getElementById("nbVoiceRecLbl");
+  const timerEl = document.getElementById("nbVoiceTimerLbl");
+  const interimEl = document.getElementById("nbVoiceInterimLbl");
+
+  if (btn) btn.classList.add("is-recording");
+  if (lbl) lbl.textContent = isEn ? "Stop" : "Detener";
+  if (timerEl) {
+    timerEl.textContent = "00:00";
+    timerEl.classList.remove("hidden");
+  }
+
+  if (navigator.wakeLock && typeof navigator.wakeLock.request === "function") {
+    navigator.wakeLock.request("screen").then((s) => { nbWakeLockSentinel = s; }).catch(() => {});
+  }
+
+  nbDictationTimerId = setInterval(() => {
+    if (!nbDictationActive || !timerEl) return;
+    const sec = Math.floor((Date.now() - nbDictationStartedAt) / 1000);
+    timerEl.textContent = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+  }, 1000);
+
+  const startSession = () => {
+    if (!nbDictationActive) return;
+    const rec = new SR();
+    rec.lang = getEffectiveNbDictationLang();
+    rec.continuous = true;
+    rec.interimResults = true;
+    nbDictationRec = rec;
+
+    rec.onresult = (event) => {
+      const bodyIn = document.getElementById("nbTextNoteBodyIn");
+      let interim = "";
+      let committed = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const chunk = String(event.results[i][0]?.transcript || "").trim();
+        if (!chunk) continue;
+        if (event.results[i].isFinal) {
+          committed += (committed ? " " : "") + chunk;
+        } else {
+          interim += (interim ? " " : "") + chunk;
+        }
+      }
+      if (committed && bodyIn) {
+        const prev = bodyIn.value.trim();
+        bodyIn.value = prev ? `${prev}\n${committed}` : committed;
+        bodyIn.scrollTop = bodyIn.scrollHeight;
+        saveNotebookNoteDraft();
+      }
+      if (interimEl) {
+        if (interim) {
+          interimEl.textContent = `… ${interim}`;
+          interimEl.classList.remove("hidden");
+        } else {
+          interimEl.classList.add("hidden");
+          interimEl.textContent = "";
+        }
+      }
+    };
+
+    rec.onerror = (e) => {
+      if (e?.error === "not-allowed" || e?.error === "service-not-allowed") {
+        stopNotebookContinuousDictation();
+        if (typeof showPilotBanner === "function") {
+          showPilotBanner(isEn ? "Microphone permission was denied." : "Permiso de micrófono denegado.");
+        }
+      }
+    };
+
+    rec.onend = () => {
+      if (nbDictationActive) {
+        setTimeout(() => {
+          if (nbDictationActive) startSession();
+        }, 280);
+      }
+    };
+
+    try {
+      rec.start();
+    } catch (_) {
+      stopNotebookContinuousDictation();
+    }
+  };
+
+  startSession();
+}
+
+async function structureNotebookDraftWithSebastian() {
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const bodyIn = document.getElementById("nbTextNoteBodyIn");
+  const titleIn = document.getElementById("nbTextNoteTitleIn");
+  const btn = document.getElementById("nbOrderWithSebastianBtn");
+  const rawBody = String(bodyIn?.value || "").trim();
+
+  if (rawBody.length < 25) {
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(
+        isEn
+          ? "Write or dictate a bit more text first so SebastIAn can organize it."
+          : "Escribe o dicta un poco más de texto primero para que SebastIAn pueda ordenarlo."
+      );
+    }
+    return;
+  }
+
+  if (typeof window.isCadenzaCloudSignedIn !== "function" || !window.isCadenzaCloudSignedIn()) {
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(isEn ? "Sign in to organize notes with SebastIAn." : "Inicia sesión para ordenar apuntes con SebastIAn.");
+    }
+    return;
+  }
+  if (navigator.onLine === false || typeof window.requestBachGptCloud !== "function") {
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(isEn ? "Requires an internet connection." : "Requiere conexión a internet.");
+    }
+    return;
+  }
+
+  stopNotebookContinuousDictation();
+  const prevLbl = btn ? btn.textContent : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = isEn ? "✦ Organizing…" : "✦ Ordenando…";
+  }
+
+  try {
+    const titleHint = String(titleIn?.value || "").trim();
+    const prompt = isEn
+      ? `Clean up and structure these raw class/lecture notes${titleHint ? ` ("${titleHint}")` : ""} into concise, conservatory-grade study notes with clear sections (Core Ideas, Technical & Interpretive Advice, Works Mentioned, Practice Takeaways). Preserve every musical detail without inventing facts:\n\n${rawBody.slice(0, 7500)}`
+      : `Limpia y estructura estos apuntes en bruto de clase o conferencia${titleHint ? ` ("${titleHint}")` : ""} en notas claras de conservatorio con secciones breves (Ideas centrales, Consejos técnicos e interpretativos, Obras mencionadas, Puntos para estudiar). Conserva cada detalle musical sin inventar información:\n\n${rawBody.slice(0, 7500)}`;
+
+    const res = await window.requestBachGptCloud({
+      action: "chat",
+      mode: "general",
+      responseStyle: "direct",
+      message: prompt,
+      history: []
+    });
+
+    if (res && res.ok && res.reply && bodyIn) {
+      bodyIn.value = String(res.reply).trim().slice(0, 16000);
+      saveNotebookNoteDraft();
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(isEn ? "✓ Notes structured — review and tap Save source" : "✓ Apuntes ordenados — revísalos y toca Guardar fuente");
+      }
+    } else if (typeof showPilotBanner === "function") {
+      showPilotBanner(isEn ? "Could not organize notes right now." : "No se pudieron ordenar los apuntes en este momento.");
+    }
+  } catch (_) {
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(isEn ? "Could not organize notes right now." : "No se pudieron ordenar los apuntes en este momento.");
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = prevLbl || (isEn ? "✦ Organize with SebastIAn" : "✦ Ordenar con SebastIAn");
+    }
+  }
 }
 
 async function submitAddNotebookTextNote(ev) {
   if (ev) ev.preventDefault();
+  stopNotebookContinuousDictation();
   const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
-  const title = String(document.getElementById("nbTextNoteTitleIn")?.value || "").trim().slice(0, 80);
-  const body = String(document.getElementById("nbTextNoteBodyIn")?.value || "").trim().slice(0, 16000);
+  const titleIn = document.getElementById("nbTextNoteTitleIn");
+  const bodyIn = document.getElementById("nbTextNoteBodyIn");
+  const title = String(titleIn?.value || "").trim().slice(0, 80);
+  const body = String(bodyIn?.value || "").trim().slice(0, 16000);
   if (!title || !body) return;
 
   if (notebookSourcesLibrary.length >= NOTEBOOK_MAX_SOURCES && !notebookSourcesLibrary.some((s) => s.title.toLowerCase() === title.toLowerCase())) {
@@ -11931,7 +12219,6 @@ async function submitAddNotebookTextNote(ev) {
     return;
   }
 
-  // Dividir notas largas en páginas de ~1500 caracteres para citas precisas
   const pageChunks = [];
   for (let i = 0; i < body.length; i += 1500) {
     pageChunks.push({ page: pageChunks.length + 1, text: body.slice(i, i + 1500).trim() });
@@ -11953,6 +12240,9 @@ async function submitAddNotebookTextNote(ev) {
   saveNotebookSelectedIds();
   syncActiveTheoryBookFromSelection();
   updateBachInputPlaceholder();
+  clearNotebookNoteDraft();
+  if (titleIn) titleIn.value = "";
+  if (bodyIn) bodyIn.value = "";
   closeAddNotebookTextNoteModal();
 
   if (typeof window.saveCadenzaNotebookSourceCloud === "function" && typeof window.isCadenzaCloudSignedIn === "function" && window.isCadenzaCloudSignedIn()) {
