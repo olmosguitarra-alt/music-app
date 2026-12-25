@@ -1,15 +1,15 @@
-// Cadenza Service Worker V272 — Fuentes: compositor integrado con dictado continuo de clases
-const CACHE_NAME = "cadenza-runtime-v272";
+// Cadenza Service Worker V273 — Fuentes: Ordenar con SebastIAn activo e icono lineal
+const CACHE_NAME = "cadenza-runtime-v273";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=272",
-  "./app.js?v=272",
-  "./cadenza-cloud.js?v=272",
-  "./styles.css?v=272",
-  "./manifest.json?v=272",
-  "./icons/icon-192.png?v=272",
-  "./icons/apple-touch-icon-180.png?v=272"
+  "./i18n.js?v=273",
+  "./app.js?v=273",
+  "./cadenza-cloud.js?v=273",
+  "./styles.css?v=273",
+  "./manifest.json?v=273",
+  "./icons/icon-192.png?v=273",
+  "./icons/apple-touch-icon-180.png?v=273"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

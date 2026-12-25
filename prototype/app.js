@@ -11943,7 +11943,7 @@ function openAddNotebookTextNoteModal() {
   }
   if (saveBtn) saveBtn.textContent = isEn ? "Save source" : "Guardar fuente";
   if (orderBtn) orderBtn.textContent = isEn ? "✦ Organize with SebastIAn" : "✦ Ordenar con SebastIAn";
-  if (recLbl && !nbDictationActive) recLbl.textContent = isEn ? "🎙 Dictate class" : "🎙 Dictar clase";
+  if (recLbl && !nbDictationActive) recLbl.textContent = isEn ? "Dictate class" : "Dictar clase";
   if (langBtn) langBtn.textContent = getEffectiveNbDictationLang().startsWith("en") ? "EN" : "ES";
   if (courtesyLbl) {
     courtesyLbl.textContent = isEn
@@ -12008,7 +12008,7 @@ function stopNotebookContinuousDictation() {
   const timerEl = document.getElementById("nbVoiceTimerLbl");
   const interimEl = document.getElementById("nbVoiceInterimLbl");
   if (btn) btn.classList.remove("is-recording");
-  if (lbl) lbl.textContent = isEn ? "🎙 Dictate class" : "🎙 Dictar clase";
+  if (lbl) lbl.textContent = isEn ? "Dictate class" : "Dictar clase";
   if (timerEl) timerEl.classList.add("hidden");
   if (interimEl) {
     interimEl.classList.add("hidden");
@@ -12147,7 +12147,7 @@ async function structureNotebookDraftWithSebastian() {
     }
     return;
   }
-  if (navigator.onLine === false || typeof window.requestBachGptCloud !== "function") {
+  if (navigator.onLine === false || typeof window.invokeBachGptCloud !== "function") {
     if (typeof showPilotBanner === "function") {
       showPilotBanner(isEn ? "Requires an internet connection." : "Requiere conexión a internet.");
     }
@@ -12163,17 +12163,25 @@ async function structureNotebookDraftWithSebastian() {
 
   try {
     const titleHint = String(titleIn?.value || "").trim();
+    const profile =
+      typeof window.getCadenzaMusicalProfile === "function"
+        ? window.getCadenzaMusicalProfile()
+        : { displayName: "", username: "", instrument: "", role: "concertista", institution: "" };
     const prompt = isEn
       ? `Clean up and structure these raw class/lecture notes${titleHint ? ` ("${titleHint}")` : ""} into concise, conservatory-grade study notes with clear sections (Core Ideas, Technical & Interpretive Advice, Works Mentioned, Practice Takeaways). Preserve every musical detail without inventing facts:\n\n${rawBody.slice(0, 7500)}`
       : `Limpia y estructura estos apuntes en bruto de clase o conferencia${titleHint ? ` ("${titleHint}")` : ""} en notas claras de conservatorio con secciones breves (Ideas centrales, Consejos técnicos e interpretativos, Obras mencionadas, Puntos para estudiar). Conserva cada detalle musical sin inventar información:\n\n${rawBody.slice(0, 7500)}`;
 
-    const res = await window.requestBachGptCloud({
-      action: "chat",
-      mode: "general",
-      responseStyle: "direct",
-      message: prompt,
-      history: []
-    });
+    const res = await window.invokeBachGptCloud(
+      {
+        action: "chat",
+        mode: "general",
+        responseStyle: "direct",
+        profile,
+        message: prompt,
+        history: []
+      },
+      { timeoutMs: 28000 }
+    );
 
     if (res && res.ok && res.reply && bodyIn) {
       bodyIn.value = String(res.reply).trim().slice(0, 16000);

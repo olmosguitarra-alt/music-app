@@ -31194,6 +31194,15 @@ body.concert-mode-active .pdf-bpm-marker-layer {
   animation: nbVoicePulse 1.2s ease-in-out infinite;
 }
 
+.nb-voice-mic-ico {
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+
+.nb-voice-rec-btn.is-recording .nb-voice-mic-ico {
+  display: none;
+}
+
 @keyframes nbVoicePulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.35; transform: scale(0.82); }
