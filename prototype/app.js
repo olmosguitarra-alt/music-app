@@ -10717,6 +10717,7 @@ function toggleBachGptChat(forceState) {
   } else {
     win.classList.add("hidden");
     win.classList.remove("bach-journal-expanded");
+    document.body.classList.remove("bach-journal-open");
     document.getElementById("studyJournalOverlay")?.classList.add("hidden");
     document.getElementById("bachJournalBackdrop")?.classList.add("hidden");
     closeSebastianNativePickers();
@@ -25988,6 +25989,7 @@ function openStudyJournalFullscreen(tab = "diary", gridIdToSelect = "") {
   closeBachHistoryPopover();
 
   if (backdrop) backdrop.classList.remove("hidden");
+  document.body.classList.add("bach-journal-open");
   win.classList.add("bach-journal-expanded");
   overlay.classList.remove("hidden");
   renderStudyJournalUi();
@@ -25995,6 +25997,7 @@ function openStudyJournalFullscreen(tab = "diary", gridIdToSelect = "") {
 
 function closeStudyJournalFullscreen(alsoCloseChat = false) {
   studyJournalSummaryOpen = false;
+  document.body.classList.remove("bach-journal-open");
   document.getElementById("sjSummaryPopover")?.classList.add("hidden");
   document.getElementById("studyJournalOverlay")?.classList.add("hidden");
   document.getElementById("bachGptWindow")?.classList.remove("bach-journal-expanded");

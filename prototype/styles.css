@@ -26137,7 +26137,7 @@ body.mode-concert-active .cadenza-pwa-banner {
     --bach-dock-w: 390px;
   }
 
-  body.bach-side-docked:not(.mode-concert-active) .bachgpt-widget-root {
+  body.bach-side-docked:not(.mode-concert-active):not(.bach-journal-open) .bachgpt-widget-root {
     top: 0 !important;
     right: 0 !important;
     bottom: 0 !important;
@@ -26145,7 +26145,7 @@ body.mode-concert-active .cadenza-pwa-banner {
     z-index: 120 !important;
   }
 
-  body.bach-side-docked:not(.mode-concert-active) .bachgpt-chat-window {
+  body.bach-side-docked:not(.mode-concert-active):not(.bach-journal-open) .bachgpt-chat-window:not(.bach-journal-expanded) {
     width: var(--bach-dock-w, 390px) !important;
     height: 100dvh !important;
     max-height: 100dvh !important;
@@ -26158,7 +26158,7 @@ body.mode-concert-active .cadenza-pwa-banner {
     animation: none !important;
   }
 
-  body.theme-dark.bach-side-docked:not(.mode-concert-active) .bachgpt-chat-window {
+  body.theme-dark.bach-side-docked:not(.mode-concert-active):not(.bach-journal-open) .bachgpt-chat-window:not(.bach-journal-expanded) {
     box-shadow: -14px 0 42px rgba(0, 0, 0, 0.42) !important;
   }
 
@@ -28940,6 +28940,11 @@ html[lang="en"] .bach-context-btn {
     box-shadow 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+body.bach-journal-open .bachgpt-widget-root {
+  z-index: 1300 !important;
+}
+
+body.bach-journal-open .bachgpt-chat-window.bach-journal-expanded,
 .bachgpt-chat-window.bach-journal-expanded {
   position: fixed !important;
   top: clamp(10px, 2vh, 22px) !important;
@@ -28952,7 +28957,7 @@ html[lang="en"] .bach-context-btn {
   max-height: none !important;
   margin: 0 auto !important;
   border-radius: 16px !important;
-  z-index: 1300 !important;
+  z-index: 1305 !important;
   overflow: hidden !important;
   box-shadow: 0 28px 80px -24px rgba(18, 15, 12, 0.42) !important;
 }
