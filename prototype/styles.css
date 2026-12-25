@@ -26173,8 +26173,26 @@ body.mode-concert-active .cadenza-pwa-banner {
     right: calc(var(--bach-dock-w, 390px) + 12px) !important;
   }
 
-  body.bach-side-docked:not(.mode-concert-active) #bottomNavDock {
+  body.bach-side-docked:not(.mode-concert-active) #bottomNavDock,
+  body.bach-side-docked:not(.mode-concert-active) #bpmStandFloatingPill,
+  body.bach-side-docked:not(.mode-concert-active) #sebastianVoiceHud {
     left: calc((100vw - var(--bach-dock-w, 390px)) / 2) !important;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) #mode-performer .perf-bottom-right-switch {
+    right: calc(var(--bach-dock-w, 390px) + 14px) !important;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) #mode-performer .performer-scrubber-bar {
+    left: calc((100vw - var(--bach-dock-w, 390px)) / 2) !important;
+    max-width: calc(100vw - var(--bach-dock-w, 390px) - 240px) !important;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) #mode-performer .score-viewport,
+  body.bach-side-docked:not(.mode-concert-active) #mode-performer .performer-stage {
+    width: 100% !important;
+    max-width: 100% !important;
+    justify-content: center !important;
   }
 
   body.bach-side-docked:not(.mode-concert-active) #bachGptFab {

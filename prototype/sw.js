@@ -1,15 +1,15 @@
-// Cadenza Service Worker V258 — Corrección Libreta de Estudio cuando SebastIAn está anclado lateralmente
-const CACHE_NAME = "cadenza-runtime-v258";
+// Cadenza Service Worker V259 — Atril automático en 1 página y Biblioteca adaptada al panel lateral
+const CACHE_NAME = "cadenza-runtime-v259";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=258",
-  "./app.js?v=258",
-  "./cadenza-cloud.js?v=258",
-  "./styles.css?v=258",
-  "./manifest.json?v=258",
-  "./icons/icon-192.png?v=258",
-  "./icons/apple-touch-icon-180.png?v=258"
+  "./i18n.js?v=259",
+  "./app.js?v=259",
+  "./cadenza-cloud.js?v=259",
+  "./styles.css?v=259",
+  "./manifest.json?v=259",
+  "./icons/icon-192.png?v=259",
+  "./icons/apple-touch-icon-180.png?v=259"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

@@ -7822,7 +7822,10 @@ function openWorkActionsMenu(e, scoreId) {
     const menuH = Math.max(176, menu.offsetHeight || 176);
     const bottomSafeEdge = window.innerHeight - 76; // Evita quedar encima del cintillo inferior en celular
     const rawLeft = cardEl ? cardEl.getBoundingClientRect().left : rect.right - mw;
-    const left = Math.max(12, Math.min(window.innerWidth - mw - 12, rawLeft));
+    const rightSafeEdge = document.body.classList.contains("bach-side-docked")
+      ? Math.max(320, window.innerWidth - 390)
+      : window.innerWidth;
+    const left = Math.max(12, Math.min(rightSafeEdge - mw - 12, rawLeft));
     let top = rect.bottom + 6;
     if (top + menuH > bottomSafeEdge) {
       top = Math.max(12, rect.top - menuH - 6);
@@ -10657,19 +10660,56 @@ function handleMainBachFabClick() {
   refreshBachSettingsStatus();
 }
 
+let bachSideDockWasActive = false;
+let bachSideDockSavedTwoPageLayout = false;
+
 function syncBachSideDockUi() {
   const win = document.getElementById("bachGptWindow");
   const btn = document.getElementById("btnBachDockSide");
   const isOpen = Boolean(win && !win.classList.contains("hidden"));
   const canDock = window.innerWidth >= 900 && !document.body.classList.contains("mode-concert-active");
   const activeDock = Boolean(bachSideDocked && isOpen && canDock);
+  const changed = activeDock !== bachSideDockWasActive;
+  bachSideDockWasActive = activeDock;
 
   document.body.classList.toggle("bach-side-docked", activeDock);
   if (btn) {
+    const isEnDock = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
     btn.classList.toggle("active", Boolean(bachSideDocked));
     btn.title = bachSideDocked
-      ? "Volver a ventana flotante"
-      : "Fijar como panel lateral (sin tapar la partitura)";
+      ? (isEnDock ? "Return to floating window" : "Volver a ventana flotante")
+      : (isEnDock ? "Dock as side panel" : "Fijar como panel lateral (sin tapar la partitura)");
+  }
+
+  // V259: Al anclar SebastIAn en Modo Estudio, pasar automáticamente a 1 página centrada y restaurar 2 páginas al cerrar/desanclar
+  if (changed && typeof layouts !== "undefined" && Array.isArray(layouts)) {
+    const idxSingle = layouts.indexOf("1 Pág");
+    const idxDouble = layouts.indexOf("2 Págs");
+    if (activeDock) {
+      if (idxDouble >= 0 && layoutIdx === idxDouble && idxSingle >= 0) {
+        bachSideDockSavedTwoPageLayout = true;
+        layoutIdx = idxSingle;
+        if (typeof syncPerformerLayoutButtonUi === "function") syncPerformerLayoutButtonUi();
+      }
+    } else if (bachSideDockSavedTwoPageLayout) {
+      bachSideDockSavedTwoPageLayout = false;
+      if (idxDouble >= 0) {
+        layoutIdx = idxDouble;
+        if (typeof syncPerformerLayoutButtonUi === "function") syncPerformerLayoutButtonUi();
+      }
+    }
+
+    const performerOpen =
+      document.getElementById("mode-performer")?.classList.contains("active") ||
+      document.body.classList.contains("mode-performer-active");
+    if (performerOpen && activeScore) {
+      setTimeout(() => {
+        try {
+          if (typeof renderPerformerPage === "function") renderPerformerPage(pageNum);
+          window.dispatchEvent(new Event("resize"));
+        } catch (_) {}
+      }, 220);
+    }
   }
 }
 
