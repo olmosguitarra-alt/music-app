@@ -26246,11 +26246,12 @@ body.mode-concert-active .cadenza-pwa-banner {
 
   body.bach-side-docked:not(.mode-concert-active) .lib-unified-row .glass-search {
     position: fixed !important;
-    left: 204px !important;
-    right: calc(var(--bach-dock-w, 390px) + 164px) !important;
+    left: 202px !important;
+    right: calc(var(--bach-dock-w, 390px) + 162px) !important;
+    transform: none !important;
     width: auto !important;
     min-width: 110px !important;
-    max-width: 460px !important;
+    max-width: 420px !important;
     margin-left: auto !important;
     margin-right: auto !important;
   }

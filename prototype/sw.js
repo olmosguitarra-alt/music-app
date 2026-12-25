@@ -1,15 +1,15 @@
-// Cadenza Service Worker V262 — Búsqueda centrada en cabecera y retorno exacto desde Libreta
-const CACHE_NAME = "cadenza-runtime-v262";
+// Cadenza Service Worker V263 — Corrección definitiva de barra de búsqueda con panel lateral
+const CACHE_NAME = "cadenza-runtime-v263";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=262",
-  "./app.js?v=262",
-  "./cadenza-cloud.js?v=262",
-  "./styles.css?v=262",
-  "./manifest.json?v=262",
-  "./icons/icon-192.png?v=262",
-  "./icons/apple-touch-icon-180.png?v=262"
+  "./i18n.js?v=263",
+  "./app.js?v=263",
+  "./cadenza-cloud.js?v=263",
+  "./styles.css?v=263",
+  "./manifest.json?v=263",
+  "./icons/icon-192.png?v=263",
+  "./icons/apple-touch-icon-180.png?v=263"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
