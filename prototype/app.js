@@ -10703,12 +10703,17 @@ function syncBachSideDockUi() {
       document.getElementById("mode-performer")?.classList.contains("active") ||
       document.body.classList.contains("mode-performer-active");
     if (performerOpen && activeScore) {
+      const vp = document.querySelector("#mode-performer .score-viewport");
+      if (vp) vp.classList.add("is-dock-refitting");
       setTimeout(() => {
         try {
           if (typeof renderPerformerPage === "function") renderPerformerPage(pageNum);
           window.dispatchEvent(new Event("resize"));
         } catch (_) {}
-      }, 220);
+        setTimeout(() => {
+          if (vp) vp.classList.remove("is-dock-refitting");
+        }, 60);
+      }, 320);
     }
   }
 }

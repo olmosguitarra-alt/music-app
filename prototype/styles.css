@@ -26133,6 +26133,54 @@ body.mode-concert-active .cadenza-pwa-banner {
 }
 
 @media (min-width: 900px) {
+  /* Transiciones suaves y sincronizadas al anclar o desanclar el panel lateral */
+  #mode-library,
+  #mode-performer {
+    transition: padding-right 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .floating-hud-top,
+  .performer-top-bar,
+  .lib-unified-row,
+  .top-glass-cintillo,
+  .bottom-glass-cintillo,
+  #mode-performer .perf-bottom-right-switch {
+    transition:
+      right 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      left 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #bottomNavDock,
+  #bpmStandFloatingPill,
+  #sebastianVoiceHud,
+  #mode-performer .performer-scrubber-bar {
+    transition:
+      left 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #mode-performer .score-viewport {
+    transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #mode-performer .score-viewport.is-dock-refitting {
+    opacity: 0.72;
+  }
+
+  @keyframes bachDockGlideIn {
+    from {
+      opacity: 0.75;
+      transform: translateX(18px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
   body.bach-side-docked:not(.mode-concert-active) {
     --bach-dock-w: 390px;
   }
@@ -26155,7 +26203,7 @@ body.mode-concert-active .cadenza-pwa-banner {
     border-bottom: none !important;
     border-left: 1px solid var(--drawer-card-border, var(--glass-border)) !important;
     box-shadow: -12px 0 36px rgba(0, 0, 0, 0.14) !important;
-    animation: none !important;
+    animation: bachDockGlideIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
 
   body.theme-dark.bach-side-docked:not(.mode-concert-active):not(.bach-journal-open) .bachgpt-chat-window:not(.bach-journal-expanded) {
@@ -26165,12 +26213,48 @@ body.mode-concert-active .cadenza-pwa-banner {
   body.bach-side-docked:not(.mode-concert-active) #mode-library,
   body.bach-side-docked:not(.mode-concert-active) #mode-performer {
     padding-right: var(--bach-dock-w, 390px) !important;
-    transition: padding-right 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) .top-glass-cintillo,
+  body.bach-side-docked:not(.mode-concert-active) .bottom-glass-cintillo {
+    right: var(--bach-dock-w, 390px) !important;
+    width: auto !important;
   }
 
   body.bach-side-docked:not(.mode-concert-active) .floating-hud-top,
   body.bach-side-docked:not(.mode-concert-active) .performer-top-bar {
-    right: calc(var(--bach-dock-w, 390px) + 12px) !important;
+    right: calc(var(--bach-dock-w, 390px) + 16px) !important;
+    width: auto !important;
+    max-width: calc(100vw - var(--bach-dock-w, 390px) - 24px) !important;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) .lib-unified-row {
+    left: 20px !important;
+    right: calc(var(--bach-dock-w, 390px) + 20px) !important;
+    width: auto !important;
+    gap: 6px !important;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) .lib-unified-row .view-toggle-pill {
+    flex: 0 0 auto !important;
+    min-width: 44px !important;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) .lib-unified-row .glass-search {
+    flex: 1 1 130px !important;
+    min-width: 110px !important;
+    max-width: 240px !important;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) .lib-unified-row .lib-filter-bar {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    overflow-x: auto !important;
+    scrollbar-width: none;
+  }
+
+  body.bach-side-docked:not(.mode-concert-active) .lib-unified-row .lib-filter-bar::-webkit-scrollbar {
+    display: none;
   }
 
   body.bach-side-docked:not(.mode-concert-active) #bottomNavDock,

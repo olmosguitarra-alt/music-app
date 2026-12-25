@@ -1,15 +1,15 @@
-// Cadenza Service Worker V259 — Atril automático en 1 página y Biblioteca adaptada al panel lateral
-const CACHE_NAME = "cadenza-runtime-v259";
+// Cadenza Service Worker V260 — Cabecera Biblioteca adaptable y transiciones suaves del panel lateral
+const CACHE_NAME = "cadenza-runtime-v260";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=259",
-  "./app.js?v=259",
-  "./cadenza-cloud.js?v=259",
-  "./styles.css?v=259",
-  "./manifest.json?v=259",
-  "./icons/icon-192.png?v=259",
-  "./icons/apple-touch-icon-180.png?v=259"
+  "./i18n.js?v=260",
+  "./app.js?v=260",
+  "./cadenza-cloud.js?v=260",
+  "./styles.css?v=260",
+  "./manifest.json?v=260",
+  "./icons/icon-192.png?v=260",
+  "./icons/apple-touch-icon-180.png?v=260"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
