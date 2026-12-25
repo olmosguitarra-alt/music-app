@@ -1,15 +1,15 @@
-// Cadenza Service Worker V274 — Fuentes: micrófono Tomar notas estabilizado para tablet y móvil
-const CACHE_NAME = "cadenza-runtime-v274";
+// Cadenza Service Worker V275 — Pulido responsive multi-dispositivo (celular, tablet y PC)
+const CACHE_NAME = "cadenza-runtime-v275";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=274",
-  "./app.js?v=274",
-  "./cadenza-cloud.js?v=274",
-  "./styles.css?v=274",
-  "./manifest.json?v=274",
-  "./icons/icon-192.png?v=274",
-  "./icons/apple-touch-icon-180.png?v=274"
+  "./i18n.js?v=275",
+  "./app.js?v=275",
+  "./cadenza-cloud.js?v=275",
+  "./styles.css?v=275",
+  "./manifest.json?v=275",
+  "./icons/icon-192.png?v=275",
+  "./icons/apple-touch-icon-180.png?v=275"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

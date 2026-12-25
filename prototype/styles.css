@@ -31276,3 +31276,219 @@ body.concert-mode-active .pdf-bpm-marker-layer {
   gap: 8px;
   padding-top: 2px;
 }
+
+/* ==========================================================================
+   V275 — ADAPTACIÓN ORGÁNICA MULTI-DISPOSITIVO (CELULAR, TABLET Y PC)
+   ========================================================================== */
+
+/* Base fluida para Fuentes, Bitácora y Archivo en cualquier ancho */
+#bachNotebookBar .nb-top-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+#bachNotebookBar .nb-source-select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+#bachNotebookBar .bach-coach-edit-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.nb-quick-strip {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+.nb-note-studio {
+  max-height: min(56vh, 420px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.nb-citation-card {
+  max-height: 170px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Escritorio / PC (≥ 1025px): alineación editorial centrada y aire generoso */
+@media (min-width: 1025px) {
+  .sj-search-bar,
+  .sj-search-results {
+    padding-left: max(28px, calc((100% - 1040px) / 2));
+    padding-right: max(28px, calc((100% - 1040px) / 2));
+  }
+
+  .nb-note-body-in {
+    min-height: 112px;
+    max-height: 250px;
+  }
+
+  .psa-dialog {
+    max-width: 660px;
+  }
+}
+
+/* Tablet (601px – 1024px): equilibrio cómodo para dedo y stylus */
+@media (min-width: 601px) and (max-width: 1024px) {
+  .sj-topbar {
+    gap: 8px;
+    padding: 10px 16px;
+  }
+
+  .sj-search-bar,
+  .sj-search-results {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .nb-voice-rec-btn,
+  .nb-quick-pill {
+    min-height: 30px;
+  }
+}
+
+/* Celular (≤ 600px): ergonomía táctil, cero desbordes y prevención de auto-zoom */
+@media (max-width: 600px) {
+  /* Cabecera de Bitácora limpia sin saturar en pantallas estrechas */
+  .sj-topbar {
+    padding: 8px 10px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .sj-top-actions {
+    gap: 4px;
+  }
+
+  #sjBtnBackCompactLbl {
+    display: none;
+  }
+
+  .sj-compact-btn {
+    min-height: 32px;
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+
+  .sj-search-bar {
+    padding: 8px 12px;
+  }
+
+  .sj-search-results {
+    padding: 4px 12px 10px;
+    max-height: 40vh;
+  }
+
+  /* Evitar auto-zoom en iOS al tocar campos de texto */
+  .sj-search-input,
+  .nb-note-title-in,
+  .nb-note-body-in,
+  .sj-session-rename-input {
+    font-size: 15px;
+  }
+
+  /* Escalera de Tempo: nota legible en segunda línea si hace falta */
+  .sj-ladder-row {
+    align-items: flex-start;
+    padding: 8px 2px;
+  }
+
+  .sj-ladder-row-left {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .sj-ladder-note {
+    flex-basis: 100%;
+    white-space: normal;
+    line-height: 1.4;
+  }
+
+  /* Fuentes y compositor de notas integrado en móvil */
+  #bachNotebookBar .nb-top-row {
+    gap: 5px;
+  }
+
+  #bachNotebookBar .bach-coach-edit-btn {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+
+  .nb-note-studio {
+    padding: 9px 10px;
+    max-height: 52dvh;
+  }
+
+  .nb-note-body-in {
+    min-height: 84px;
+    max-height: 160px;
+  }
+
+  .nb-voice-rec-btn,
+  .nb-voice-lang-btn {
+    min-height: 32px;
+  }
+
+  .nb-note-studio-foot {
+    gap: 6px;
+  }
+
+  .nb-note-studio-foot .nb-quick-pill,
+  .nb-note-studio-foot .psa-action-btn {
+    min-height: 34px;
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+  }
+
+  /* Archivo de Dominio Público y puente IMSLP en móvil */
+  .psa-imslp-bridge {
+    margin: 0 12px 8px;
+    padding: 9px 11px;
+    font-size: 11.5px;
+  }
+
+  .psa-footer-bar {
+    padding: 9px 12px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .psa-footer-bar #psaImportLocalBtn {
+    width: 100%;
+    justify-content: center;
+    min-height: 36px;
+  }
+
+  .psa-more-bar {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  /* Marcas BPM sobre PDF en pantallas pequeñas */
+  .pdf-bpm-region-tag,
+  .pdf-bpm-margin-tag {
+    font-size: 9.5px;
+    padding: 2px 6px;
+  }
+
+  .pdf-bpm-region-tag {
+    top: -9px;
+    right: 2px;
+  }
+
+  /* Cuenta regresiva de Práctica en móvil */
+  .bach-coach-countdown {
+    padding: 6px 9px;
+    gap: 6px;
+  }
+}
