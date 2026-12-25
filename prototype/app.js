@@ -8158,23 +8158,37 @@ function renderBachCoachTrackerUi() {
   const entry = getTodayCoachEntry();
   const doneSet = new Set(Array.isArray(entry.doneIds) ? entry.doneIds : []);
 
-  // Recalcular minutos completados hoy según bloques palomeados
-  const doneMins = blocks.reduce((acc, b) => (doneSet.has(b.id) ? acc + b.minutes : acc), 0);
+  // Motor unificado: sincronizar minutos reales de la Libreta de Estudio con Coach
+  const legacyBlockMins = blocks.reduce((acc, b) => (doneSet.has(b.id) ? acc + b.minutes : acc), 0);
+  const journalTodayMins =
+    typeof getStudyJournalMinutesForDate === "function"
+      ? getStudyJournalMinutesForDate(getTodayIsoLocal())
+      : 0;
+  const doneMins = Math.max(legacyBlockMins, journalTodayMins);
   entry.minutes = doneMins;
 
   const pct = Math.min(100, Math.round((doneMins / Math.max(1, targetMins)) * 100));
   const streak = computeCoachStreakDays();
   const weekMins = computeCoachWeeklyMinutes();
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
 
   const kpiToday = document.getElementById("coachKpiToday");
   const kpiStreak = document.getElementById("coachKpiStreak");
   const kpiWeek = document.getElementById("coachKpiWeek");
   const fill = document.getElementById("coachProgressFill");
   const listEl = document.getElementById("bachCoachBlocksList");
+  const journalBtnLbl = document.getElementById("btnOpenStudyJournalLbl");
+  const paramsBtn = document.getElementById("btnToggleCoachParams");
 
-  if (kpiToday) kpiToday.textContent = `Hoy: ${doneMins} / ${targetMins} min`;
-  if (kpiStreak) kpiStreak.textContent = `Racha: ${streak} ${streak === 1 ? "día" : "días"}`;
-  if (kpiWeek) kpiWeek.textContent = `Semana: ${weekMins} min`;
+  if (kpiToday) kpiToday.textContent = isEn ? `Today: ${doneMins} / ${targetMins} min` : `Hoy: ${doneMins} / ${targetMins} min`;
+  if (kpiStreak) {
+    kpiStreak.textContent = isEn
+      ? `Streak: ${streak} ${streak === 1 ? "day" : "days"}`
+      : `Racha: ${streak} ${streak === 1 ? "día" : "días"}`;
+  }
+  if (kpiWeek) kpiWeek.textContent = isEn ? `Week: ${weekMins} min` : `Semana: ${weekMins} min`;
+  if (journalBtnLbl) journalBtnLbl.textContent = isEn ? "Notebook" : "Libreta";
+  if (paramsBtn) paramsBtn.textContent = isEn ? "Goals" : "Metas";
   if (fill) fill.style.width = `${pct}%`;
 
   if (listEl) {
@@ -8325,7 +8339,8 @@ function getBachLocalSyncSnapshot() {
       ttsRate: bachTtsRate,
       sideDocked: bachSideDocked,
       pageNotes: bachPageNotesByKey,
-      workProgress: workProgressByScore
+      workProgress: workProgressByScore,
+      studyJournal: typeof getPrunedStudyJournalForSync === "function" ? getPrunedStudyJournalForSync() : undefined
     }
   };
 }
@@ -8416,8 +8431,11 @@ function renderSebastianWorkPageNotesUi(scoreId, pageNumber) {
     return;
   }
 
+  const isEnNotes = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
   wrap.classList.remove("hidden");
-  lbl.textContent = `Notas de esta página (${notes.length})`;
+  lbl.textContent = isEnNotes
+    ? `Notes on this page (${notes.length})`
+    : `Notas de esta página (${notes.length})`;
   listEl.classList.toggle("hidden", !bachWorkPageNotesExpanded);
   if (caretEl) caretEl.textContent = bachWorkPageNotesExpanded ? "▴" : "▾";
 
@@ -8765,6 +8783,9 @@ function applyBachCloudStateFromSupabase(remote) {
           }
         });
         saveWorkProgressMap();
+      }
+      if (remote.prefs.studyJournal && typeof mergeRemoteStudyJournalState === "function") {
+        mergeRemoteStudyJournalState(remote.prefs.studyJournal);
       }
       try {
         localStorage.setItem(
@@ -10656,6 +10677,9 @@ function toggleBachGptChat(forceState) {
     refreshBachSettingsStatus();
   } else {
     win.classList.add("hidden");
+    win.classList.remove("bach-journal-expanded");
+    document.getElementById("studyJournalOverlay")?.classList.add("hidden");
+    document.getElementById("bachJournalBackdrop")?.classList.add("hidden");
     closeSebastianNativePickers();
     closeBachToolsMenu();
     closeBachHistoryPopover();
@@ -10695,45 +10719,74 @@ function toggleBachToolsMenu(e) {
   }
 
   let items = [];
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
   const styleLabel = getBachStyleMeta(bachResponseStyle).label;
   if (bachContextMode === "work") {
-    items = [
-      { label: "Ver compás · Beta (3/día)", action: "closeBachToolsMenu(); startBachVisualCropSelection();" },
-      { label: "Diccionario estilístico de atril", action: "closeBachToolsMenu(); promptSebastianGlossaryLookup();" },
-      { label: "Armonía y Forma", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('harmony');" },
-      { label: "Plan de Ensayo", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('studyplan');" },
-      { label: "Técnica y Digitación", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('fingering');" },
-      { label: "Audios de referencia y Estilo", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('references');" },
-      { label: "Pausa activa y ergonomía (2 min)", action: "closeBachToolsMenu(); openSebastianWellnessStretch();" },
-      { label: `Estilo: ${styleLabel} (cambiar)`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
-    ];
+    items = isEn
+      ? [
+          { label: "Inspect measure · Beta (3/day)", action: "closeBachToolsMenu(); startBachVisualCropSelection();" },
+          { label: "Harmony & Form", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('harmony');" },
+          { label: "Practice Plan", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('studyplan');" },
+          { label: "Technique & Fingering", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('fingering');" },
+          { label: "Stand glossary", action: "closeBachToolsMenu(); promptSebastianGlossaryLookup();" },
+          { label: `Style: ${styleLabel}`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
+        ]
+      : [
+          { label: "Ver compás · Beta (3/día)", action: "closeBachToolsMenu(); startBachVisualCropSelection();" },
+          { label: "Armonía y Forma", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('harmony');" },
+          { label: "Plan de Ensayo", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('studyplan');" },
+          { label: "Técnica y Digitación", action: "closeBachToolsMenu(); runCadenzaAiQuickAction('fingering');" },
+          { label: "Diccionario estilístico de atril", action: "closeBachToolsMenu(); promptSebastianGlossaryLookup();" },
+          { label: `Estilo: ${styleLabel}`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
+        ];
   } else if (bachContextMode === "coach") {
-    items = [
-      { label: "Rutina de hoy", action: "closeBachToolsMenu(); runBachCoachAction('today');" },
-      { label: "Plan semanal", action: "closeBachToolsMenu(); runBachCoachAction('weekly');" },
-      { label: "Evaluar sesión", action: "closeBachToolsMenu(); runBachCoachAction('evaluate');" },
-      { label: "Abrir / ocultar Tablero", action: "closeBachToolsMenu(); toggleBachCoachTrackerPanel();" },
-      { label: "Ajustar metas diarias", action: "closeBachToolsMenu(); toggleBachCoachParamsForm();" },
-      { label: "Pausa activa y ergonomía (2 min)", action: "closeBachToolsMenu(); openSebastianWellnessStretch();" },
-      { label: `Estilo: ${styleLabel} (cambiar)`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
-    ];
+    items = isEn
+      ? [
+          { label: "Open Study Notebook", action: "closeBachToolsMenu(); openStudyJournalFullscreen('diary');" },
+          { label: "Today's routine", action: "closeBachToolsMenu(); runBachCoachAction('today');" },
+          { label: "Weekly plan", action: "closeBachToolsMenu(); runBachCoachAction('weekly');" },
+          { label: "Active ergonomic pause (2 min)", action: "closeBachToolsMenu(); openSebastianWellnessStretch();" },
+          { label: `Style: ${styleLabel}`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
+        ]
+      : [
+          { label: "Abrir Libreta de Estudio", action: "closeBachToolsMenu(); openStudyJournalFullscreen('diary');" },
+          { label: "Rutina de hoy", action: "closeBachToolsMenu(); runBachCoachAction('today');" },
+          { label: "Plan semanal", action: "closeBachToolsMenu(); runBachCoachAction('weekly');" },
+          { label: "Pausa activa y ergonomía (2 min)", action: "closeBachToolsMenu(); openSebastianWellnessStretch();" },
+          { label: `Estilo: ${styleLabel}`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
+        ];
   } else if (bachContextMode === "notebook") {
-    items = [
-      { label: "Subir libro o tratado PDF", action: "closeBachToolsMenu(); document.getElementById('theoryBookPdfInput').click();" },
-      { label: "Resumen estructurado", action: "closeBachToolsMenu(); askBachNotebook('summary');" },
-      { label: "Conceptos teóricos clave", action: "closeBachToolsMenu(); askBachNotebook('concepts');" },
-      { label: "Preguntas de repaso", action: "closeBachToolsMenu(); askBachNotebook('quiz');" },
-      { label: `Estilo: ${styleLabel} (cambiar)`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
-    ];
+    items = isEn
+      ? [
+          { label: "Upload treatise or PDF book", action: "closeBachToolsMenu(); document.getElementById('theoryBookPdfInput').click();" },
+          { label: "Structured summary", action: "closeBachToolsMenu(); askBachNotebook('summary');" },
+          { label: "Key theoretical concepts", action: "closeBachToolsMenu(); askBachNotebook('concepts');" },
+          { label: "Review questions", action: "closeBachToolsMenu(); askBachNotebook('quiz');" },
+          { label: `Style: ${styleLabel}`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
+        ]
+      : [
+          { label: "Subir libro o tratado PDF", action: "closeBachToolsMenu(); document.getElementById('theoryBookPdfInput').click();" },
+          { label: "Resumen estructurado", action: "closeBachToolsMenu(); askBachNotebook('summary');" },
+          { label: "Conceptos teóricos clave", action: "closeBachToolsMenu(); askBachNotebook('concepts');" },
+          { label: "Preguntas de repaso", action: "closeBachToolsMenu(); askBachNotebook('quiz');" },
+          { label: `Estilo: ${styleLabel}`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
+        ];
   } else {
-    items = [
-      { label: "Buscar en mi biblioteca", action: "closeBachToolsMenu(); promptSebastianLibrarySearch();" },
-      { label: "Diccionario estilístico de atril", action: "closeBachToolsMenu(); promptSebastianGlossaryLookup();" },
-      { label: "Comandos de voz de Cadenza", action: "closeBachToolsMenu(); sendPromptToBach('Comandos de voz');" },
-      { label: "Pausa activa y ergonomía (2 min)", action: "closeBachToolsMenu(); openSebastianWellnessStretch();" },
-      { label: `Estilo: ${styleLabel} (cambiar)`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" },
-      { label: "Guía visual de Cadenza", action: "closeBachToolsMenu(); startCadenzaOnboardingTour(true);" }
-    ];
+    items = isEn
+      ? [
+          { label: "Search my library", action: "closeBachToolsMenu(); promptSebastianLibrarySearch();" },
+          { label: "Stand glossary", action: "closeBachToolsMenu(); promptSebastianGlossaryLookup();" },
+          { label: "Voice commands", action: "closeBachToolsMenu(); sendPromptToBach('Voice commands');" },
+          { label: "Active ergonomic pause (2 min)", action: "closeBachToolsMenu(); openSebastianWellnessStretch();" },
+          { label: `Style: ${styleLabel}`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
+        ]
+      : [
+          { label: "Buscar en mi biblioteca", action: "closeBachToolsMenu(); promptSebastianLibrarySearch();" },
+          { label: "Diccionario estilístico de atril", action: "closeBachToolsMenu(); promptSebastianGlossaryLookup();" },
+          { label: "Comandos de voz de Cadenza", action: "closeBachToolsMenu(); sendPromptToBach('Comandos de voz');" },
+          { label: "Pausa activa y ergonomía (2 min)", action: "closeBachToolsMenu(); openSebastianWellnessStretch();" },
+          { label: `Estilo: ${styleLabel}`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
+        ];
   }
 
   pop.innerHTML = items
@@ -10907,19 +10960,20 @@ function openBachGptSpecificWorkMode(scoreId) {
   const coverOffset = work && typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(work.id) : 0;
   const displayPage = isCurrentActive ? Math.max(1, (pageNum || 1) - coverOffset) : 1;
 
-  document.getElementById("bachModeTag").textContent = "Obra";
-  document.getElementById("bachCurrentWorkLabel").textContent = `${title} — ${shortComposer} · Pág. ${displayPage}`;
+  const isEnWork = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  document.getElementById("bachModeTag").textContent = isEnWork ? "Work" : "Obra";
+  document.getElementById("bachCurrentWorkLabel").textContent = `${title} — ${shortComposer} · ${isEnWork ? "P." : "Pág."} ${displayPage}`;
   updateBachInputPlaceholder();
 
   renderBachThreadOrWelcome(
     `work:${targetId}`,
     `<div class="bach-empty-title">${escapeBachHtml(title)}</div>
-     <div class="bach-empty-sub">${escapeBachHtml(work?.composer || shortComposer)} · Pág. ${displayPage}</div>
+     <div class="bach-empty-sub">${escapeBachHtml(work?.composer || shortComposer)} · ${isEnWork ? "Page" : "Pág."} ${displayPage}</div>
      <div class="bach-empty-chips">
-       <button type="button" class="bach-suggest-chip" onclick="runCadenzaAiQuickAction('harmony')">Armonía y Forma</button>
-       <button type="button" class="bach-suggest-chip" onclick="runCadenzaAiQuickAction('studyplan')">Plan de Ensayo</button>
-       <button type="button" class="bach-suggest-chip" onclick="runCadenzaAiQuickAction('fingering')">Técnica y Digitación</button>
-       <button type="button" class="bach-suggest-chip" onclick="startBachVisualCropSelection()">Ver compás · Beta</button>
+       <button type="button" class="bach-suggest-chip" onclick="runCadenzaAiQuickAction('harmony')">${isEnWork ? "Harmony & Form" : "Armonía y Forma"}</button>
+       <button type="button" class="bach-suggest-chip" onclick="runCadenzaAiQuickAction('studyplan')">${isEnWork ? "Practice Plan" : "Plan de Ensayo"}</button>
+       <button type="button" class="bach-suggest-chip" onclick="runCadenzaAiQuickAction('fingering')">${isEnWork ? "Technique & Fingering" : "Técnica y Digitación"}</button>
+       <button type="button" class="bach-suggest-chip" onclick="startBachVisualCropSelection()">${isEnWork ? "Inspect measure · Beta" : "Ver compás · Beta"}</button>
      </div>`
   );
 }
@@ -10990,18 +11044,21 @@ function openBachGptCoachMode() {
   setActiveBachTabUi("coach");
   syncBachCoachSummaryUi();
 
+  const isEnCoach = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
   document.getElementById("bachModeTag").textContent = "Coach";
-  document.getElementById("bachCurrentWorkLabel").textContent = "Rutinas, metas y seguimiento de estudio";
+  document.getElementById("bachCurrentWorkLabel").textContent = isEnCoach
+    ? "Study Notebook, goals, and practice guidance"
+    : "Libreta de estudio, metas y seguimiento";
   updateBachInputPlaceholder();
 
   renderBachThreadOrWelcome(
     "coach",
-    `<div class="bach-empty-title">Coach de Estudio</div>
-     <div class="bach-empty-sub">Rutinas, metas y seguimiento con tu repertorio de Cadenza.</div>
+    `<div class="bach-empty-title">${isEnCoach ? "Study Coach" : "Coach de Estudio"}</div>
+     <div class="bach-empty-sub">${isEnCoach ? "Open your Study Notebook to log sessions and directives, or ask SebastIAn for guidance." : "Abre tu Libreta de Estudio para registrar sesiones y tu Directriz, o consulta a SebastIAn."}</div>
      <div class="bach-empty-chips">
-       <button type="button" class="bach-suggest-chip" onclick="runBachCoachAction('today')">Rutina de hoy</button>
-       <button type="button" class="bach-suggest-chip" onclick="runBachCoachAction('weekly')">Plan semanal</button>
-       <button type="button" class="bach-suggest-chip" onclick="runBachCoachAction('evaluate')">Evaluar sesión</button>
+       <button type="button" class="bach-suggest-chip" onclick="openStudyJournalFullscreen('diary')">${isEnCoach ? "Open Study Notebook" : "Abrir Libreta de Estudio"}</button>
+       <button type="button" class="bach-suggest-chip" onclick="runBachCoachAction('today')">${isEnCoach ? "Today's routine" : "Rutina de hoy"}</button>
+       <button type="button" class="bach-suggest-chip" onclick="runBachCoachAction('weekly')">${isEnCoach ? "Weekly plan" : "Plan semanal"}</button>
      </div>`
   );
 }
@@ -11384,7 +11441,8 @@ function openBachGptNotebookMode() {
   toggleBachGptChat(true);
   setActiveBachTabUi("notebook");
 
-  document.getElementById("bachModeTag").textContent = "Fuentes";
+  const isEnNb = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  document.getElementById("bachModeTag").textContent = isEnNb ? "Sources" : "Fuentes";
   renderNotebookSourceSelectorUi();
   updateBachInputPlaceholder();
 
@@ -11394,12 +11452,12 @@ function openBachGptNotebookMode() {
 
   renderBachThreadOrWelcome(
     "notebook",
-    `<div class="bach-empty-title">Notebook Pro · Fuentes PDF</div>
-     <div class="bach-empty-sub">Guarda hasta ${NOTEBOOK_MAX_SOURCES} tratados o apuntes PDF en tu cuenta y consúltalos sincronizados en todos tus dispositivos.</div>
+    `<div class="bach-empty-title">${isEnNb ? "Notebook Pro · PDF Sources" : "Notebook Pro · Fuentes PDF"}</div>
+     <div class="bach-empty-sub">${isEnNb ? `Save up to ${NOTEBOOK_MAX_SOURCES} treatises or PDF study notes in your account and consult them across your devices.` : `Guarda hasta ${NOTEBOOK_MAX_SOURCES} tratados o apuntes PDF en tu cuenta y consúltalos sincronizados en todos tus dispositivos.`}</div>
      <div class="bach-empty-chips">
-       <button type="button" class="bach-suggest-chip" onclick="document.getElementById('theoryBookPdfInput').click()">＋ Subir libro PDF</button>
-       <button type="button" class="bach-suggest-chip" onclick="askBachNotebook('summary')">Resumen</button>
-       <button type="button" class="bach-suggest-chip" onclick="askBachNotebook('concepts')">Conceptos clave</button>
+       <button type="button" class="bach-suggest-chip" onclick="document.getElementById('theoryBookPdfInput').click()">${isEnNb ? "＋ Upload PDF book" : "＋ Subir libro PDF"}</button>
+       <button type="button" class="bach-suggest-chip" onclick="askBachNotebook('summary')">${isEnNb ? "Summary" : "Resumen"}</button>
+       <button type="button" class="bach-suggest-chip" onclick="askBachNotebook('concepts')">${isEnNb ? "Key concepts" : "Conceptos clave"}</button>
      </div>`
   );
 }
@@ -25461,3 +25519,805 @@ window.addEventListener("cadenza:langchange", () => {
     }, 60);
   }
 });
+
+
+// ============================================================================
+// V253 — LIBRETA DE ESTUDIO EDITORIAL (BLOQUE 1: DIARIO, SESIONES Y DIRECTRIZ)
+// ============================================================================
+const STUDY_JOURNAL_STORAGE_KEY = "cadenza_study_journal_v1";
+let studyJournalState = { days: {}, updatedAt: 0 };
+let studyJournalSelectedDate = "";
+let studyJournalActiveTab = "diary"; // 'diary' | 'bpm'
+let studyJournalOpenFormSessionId = null;
+let studyJournalTimerState = { dateIso: "", sessionId: "", itemId: "", startedAt: 0, intervalId: null };
+
+function sjIsEn() {
+  return typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+}
+
+function sjTodayIso() {
+  if (typeof getTodayIsoLocal === "function") return getTodayIsoLocal();
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function sjShiftIsoDate(iso, deltaDays) {
+  const parts = String(iso || sjTodayIso()).split("-").map(Number);
+  const dt = new Date(parts[0] || 2026, (parts[1] || 1) - 1, parts[2] || 1);
+  dt.setDate(dt.getDate() + Number(deltaDays || 0));
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+}
+
+function sjFormatEditorialDate(iso) {
+  const parts = String(iso || sjTodayIso()).split("-").map(Number);
+  const dt = new Date(parts[0] || 2026, (parts[1] || 1) - 1, parts[2] || 1);
+  const monthsEs = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+  const monthsEn = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  const m = (sjIsEn() ? monthsEn : monthsEs)[dt.getMonth()] || "ENE";
+  return `${String(dt.getDate()).padStart(2, "0")} · ${m} · ${dt.getFullYear()}`;
+}
+
+function sjFormatShortDate(iso) {
+  const parts = String(iso || sjTodayIso()).split("-").map(Number);
+  const dt = new Date(parts[0] || 2026, (parts[1] || 1) - 1, parts[2] || 1);
+  const monthsEs = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const m = (sjIsEn() ? monthsEn : monthsEs)[dt.getMonth()] || "ene";
+  return `${dt.getDate()} ${m}`;
+}
+
+function sjFormatDuration(totalMins) {
+  const mins = Math.max(0, Math.round(Number(totalMins) || 0));
+  if (mins === 0) return "0'";
+  if (mins < 60) return `${mins}'`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m === 0 ? `${h}h` : `${h}h ${String(m).padStart(2, "0")}m`;
+}
+
+function loadStudyJournalState() {
+  try {
+    const raw = localStorage.getItem(STUDY_JOURNAL_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && parsed.days && typeof parsed.days === "object") {
+        studyJournalState = {
+          days: parsed.days,
+          updatedAt: Number(parsed.updatedAt) || Date.now()
+        };
+      }
+    }
+  } catch (_) {
+    studyJournalState = { days: {}, updatedAt: 0 };
+  }
+  if (!studyJournalSelectedDate) studyJournalSelectedDate = sjTodayIso();
+}
+
+function getStudyJournalMinutesForDate(iso) {
+  const day = studyJournalState.days && studyJournalState.days[iso];
+  if (!day || !Array.isArray(day.sessions)) return 0;
+  return day.sessions.reduce((sum, s) => {
+    const items = Array.isArray(s.items) ? s.items : [];
+    return sum + items.reduce((acc, it) => acc + Math.max(0, Number(it.minutes) || 0), 0);
+  }, 0);
+}
+
+function syncStudyJournalDayToCoachTracker(iso) {
+  if (!iso || typeof bachCoachTracker !== "object") return;
+  if (!bachCoachTracker.byDate) bachCoachTracker.byDate = {};
+  const mins = getStudyJournalMinutesForDate(iso);
+  const existing = bachCoachTracker.byDate[iso] || { minutes: 0, doneIds: [] };
+  if (mins > 0 || (Array.isArray(existing.doneIds) && existing.doneIds.length === 0)) {
+    bachCoachTracker.byDate[iso] = {
+      minutes: mins,
+      doneIds: Array.isArray(existing.doneIds) ? existing.doneIds : []
+    };
+  }
+  if (typeof saveBachCoachTracker === "function") {
+    try { localStorage.setItem(BACH_COACH_TRACKER_KEY, JSON.stringify(bachCoachTracker)); } catch (_) {}
+  }
+  if (typeof renderBachCoachTrackerUi === "function") {
+    renderBachCoachTrackerUi();
+  }
+}
+
+function saveStudyJournalState(changedIso) {
+  studyJournalState.updatedAt = Date.now();
+  try {
+    // Conservar los últimos 120 días ordenados para mantener almacenamiento ligero
+    const keys = Object.keys(studyJournalState.days || {}).sort();
+    if (keys.length > 120) {
+      keys.slice(0, keys.length - 120).forEach((k) => delete studyJournalState.days[k]);
+    }
+    localStorage.setItem(STUDY_JOURNAL_STORAGE_KEY, JSON.stringify(studyJournalState));
+  } catch (_) {}
+  if (changedIso) syncStudyJournalDayToCoachTracker(changedIso);
+  if (typeof scheduleBachCloudSync === "function") scheduleBachCloudSync();
+}
+
+function getPrunedStudyJournalForSync() {
+  const outDays = {};
+  const keys = Object.keys(studyJournalState.days || {}).sort().slice(-90);
+  keys.forEach((k) => {
+    const d = studyJournalState.days[k];
+    if (!d || typeof d !== "object") return;
+    const sessions = Array.isArray(d.sessions)
+      ? d.sessions.slice(0, 12).map((s) => ({
+          id: String(s.id || ""),
+          title: String(s.title || "").slice(0, 60),
+          items: (Array.isArray(s.items) ? s.items : []).slice(0, 20).map((it) => ({
+            id: String(it.id || ""),
+            title: String(it.title || "").slice(0, 80),
+            detail: String(it.detail || "").slice(0, 80),
+            note: String(it.note || "").slice(0, 180),
+            minutes: Math.max(0, Math.min(600, Number(it.minutes) || 0)),
+            scoreId: it.scoreId ? Number(it.scoreId) : undefined,
+            pageNum: it.pageNum ? Number(it.pageNum) : undefined
+          }))
+        }))
+      : [];
+    const directiveForNext = Array.isArray(d.directiveForNext)
+      ? d.directiveForNext.slice(0, 15).map((dir) => ({
+          id: String(dir.id || ""),
+          text: String(dir.text || "").slice(0, 200),
+          done: Boolean(dir.done)
+        }))
+      : [];
+    if (sessions.length > 0 || directiveForNext.length > 0) {
+      outDays[k] = {
+        sessions,
+        directiveForNext,
+        updatedAt: Number(d.updatedAt) || Date.now()
+      };
+    }
+  });
+  return { days: outDays, updatedAt: Number(studyJournalState.updatedAt) || Date.now() };
+}
+
+function mergeRemoteStudyJournalState(remoteJournal) {
+  if (!remoteJournal || typeof remoteJournal !== "object" || !remoteJournal.days) return;
+  if (!studyJournalState.days) studyJournalState.days = {};
+  let changed = false;
+  Object.entries(remoteJournal.days).forEach(([iso, rDay]) => {
+    if (!rDay || typeof rDay !== "object") return;
+    const lDay = studyJournalState.days[iso];
+    if (!lDay || (Number(rDay.updatedAt) || 0) > (Number(lDay.updatedAt) || 0)) {
+      studyJournalState.days[iso] = {
+        sessions: Array.isArray(rDay.sessions) ? rDay.sessions : [],
+        directiveForNext: Array.isArray(rDay.directiveForNext) ? rDay.directiveForNext : [],
+        updatedAt: Number(rDay.updatedAt) || Date.now()
+      };
+      changed = true;
+    }
+  });
+  if (changed) {
+    try { localStorage.setItem(STUDY_JOURNAL_STORAGE_KEY, JSON.stringify(studyJournalState)); } catch (_) {}
+    syncStudyJournalDayToCoachTracker(sjTodayIso());
+    const ov = document.getElementById("studyJournalOverlay");
+    if (ov && !ov.classList.contains("hidden")) renderStudyJournalUi();
+  }
+}
+
+function ensureStudyJournalDay(iso) {
+  if (!studyJournalState.days) studyJournalState.days = {};
+  if (!studyJournalState.days[iso]) {
+    studyJournalState.days[iso] = { sessions: [], directiveForNext: [], updatedAt: Date.now() };
+  }
+  return studyJournalState.days[iso];
+}
+
+function findPreviousDirectiveSource(targetIso) {
+  const keys = Object.keys(studyJournalState.days || {})
+    .filter((k) => k < targetIso)
+    .sort()
+    .reverse();
+  for (const k of keys) {
+    const arr = studyJournalState.days[k]?.directiveForNext;
+    if (Array.isArray(arr) && arr.length > 0) {
+      return { sourceIso: k, items: arr };
+    }
+  }
+  return null;
+}
+
+function computeStudyJournalStats() {
+  const today = sjTodayIso();
+  const todayParts = today.split("-").map(Number);
+  const curMonthPrefix = `${todayParts[0]}-${String(todayParts[1]).padStart(2, "0")}-`;
+
+  let weekMins = 0;
+  let weekDays = 0;
+  for (let i = 0; i < 7; i++) {
+    const iso = sjShiftIsoDate(today, -i);
+    const m = Math.max(
+      getStudyJournalMinutesForDate(iso),
+      Number(bachCoachTracker?.byDate?.[iso]?.minutes || 0)
+    );
+    if (m > 0) {
+      weekMins += m;
+      weekDays++;
+    }
+  }
+
+  let monthMins = 0;
+  let monthDays = 0;
+  const workTotals = {};
+  const allMonthKeys = new Set([
+    ...Object.keys(studyJournalState.days || {}),
+    ...Object.keys(bachCoachTracker?.byDate || {})
+  ]);
+  allMonthKeys.forEach((iso) => {
+    if (!iso.startsWith(curMonthPrefix)) return;
+    const m = Math.max(
+      getStudyJournalMinutesForDate(iso),
+      Number(bachCoachTracker?.byDate?.[iso]?.minutes || 0)
+    );
+    if (m > 0) {
+      monthMins += m;
+      monthDays++;
+    }
+    const day = studyJournalState.days?.[iso];
+    if (day && Array.isArray(day.sessions)) {
+      day.sessions.forEach((s) => {
+        (Array.isArray(s.items) ? s.items : []).forEach((it) => {
+          const name = String(it.title || s.title || "").trim();
+          const mins = Math.max(0, Number(it.minutes) || 0);
+          if (name && mins > 0) {
+            workTotals[name] = (workTotals[name] || 0) + mins;
+          }
+        });
+      });
+    }
+  });
+
+  const topWorks = Object.entries(workTotals)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4);
+
+  const todayMins = Math.max(
+    getStudyJournalMinutesForDate(today),
+    Number(bachCoachTracker?.byDate?.[today]?.minutes || 0)
+  );
+  let streak = 0;
+  for (let i = 0; i < 90; i++) {
+    const iso = sjShiftIsoDate(today, -i);
+    const m = Math.max(
+      getStudyJournalMinutesForDate(iso),
+      Number(bachCoachTracker?.byDate?.[iso]?.minutes || 0)
+    );
+    if (m > 0) {
+      streak++;
+    } else if (i > 0) {
+      break;
+    }
+  }
+
+  return { todayMins, weekMins, weekDays, monthMins, monthDays, streak, topWorks };
+}
+
+function openStudyJournalFullscreen(tab = "diary") {
+  loadStudyJournalState();
+  studyJournalActiveTab = tab === "bpm" ? "bpm" : "diary";
+  if (!studyJournalSelectedDate) studyJournalSelectedDate = sjTodayIso();
+
+  const win = document.getElementById("bachGptWindow");
+  const overlay = document.getElementById("studyJournalOverlay");
+  const backdrop = document.getElementById("bachJournalBackdrop");
+  if (!win || !overlay) return;
+
+  if (win.classList.contains("hidden")) {
+    toggleBachGptChat(true);
+  }
+  closeBachToolsMenu();
+  closeBachHistoryPopover();
+
+  if (backdrop) backdrop.classList.remove("hidden");
+  win.classList.add("bach-journal-expanded");
+  overlay.classList.remove("hidden");
+  renderStudyJournalUi();
+}
+
+function closeStudyJournalFullscreen(alsoCloseChat = false) {
+  const win = document.getElementById("bachGptWindow");
+  const overlay = document.getElementById("studyJournalOverlay");
+  const backdrop = document.getElementById("bachJournalBackdrop");
+
+  if (overlay) overlay.classList.add("hidden");
+  if (win) win.classList.remove("bach-journal-expanded");
+  if (backdrop) backdrop.classList.add("hidden");
+
+  if (alsoCloseChat) {
+    toggleBachGptChat(false);
+  }
+}
+
+function switchStudyJournalTab(tab) {
+  studyJournalActiveTab = tab === "bpm" ? "bpm" : "diary";
+  renderStudyJournalUi();
+}
+
+function navigateStudyJournalDate(deltaDays) {
+  studyJournalSelectedDate = sjShiftIsoDate(studyJournalSelectedDate || sjTodayIso(), deltaDays);
+  studyJournalOpenFormSessionId = null;
+  renderStudyJournalUi();
+}
+
+function goStudyJournalToday() {
+  studyJournalSelectedDate = sjTodayIso();
+  studyJournalOpenFormSessionId = null;
+  renderStudyJournalUi();
+}
+
+function addStudyJournalSession(presetTitle) {
+  const iso = studyJournalSelectedDate || sjTodayIso();
+  const day = ensureStudyJournalDay(iso);
+  let title = String(presetTitle || "").trim();
+  if (!title) {
+    const promptMsg = sjIsEn()
+      ? "Session name (e.g. Technique, Repertoire A, Sight-Reading):"
+      : "Nombre de la sesión (ej. Técnica, Repertorio A, Primera Vista):";
+    const typed = window.prompt(promptMsg, "");
+    if (!typed || !typed.trim()) return;
+    title = typed.trim().slice(0, 60);
+  }
+  const newSess = {
+    id: `s-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    title,
+    items: []
+  };
+  day.sessions.push(newSess);
+  day.updatedAt = Date.now();
+  studyJournalOpenFormSessionId = newSess.id;
+  saveStudyJournalState(iso);
+  renderStudyJournalUi();
+}
+
+function deleteStudyJournalSession(sessionId) {
+  const iso = studyJournalSelectedDate || sjTodayIso();
+  const day = studyJournalState.days?.[iso];
+  if (!day || !Array.isArray(day.sessions)) return;
+  day.sessions = day.sessions.filter((s) => s.id !== sessionId);
+  day.updatedAt = Date.now();
+  if (studyJournalOpenFormSessionId === sessionId) studyJournalOpenFormSessionId = null;
+  saveStudyJournalState(iso);
+  renderStudyJournalUi();
+}
+
+function toggleStudyJournalItemForm(sessionId) {
+  studyJournalOpenFormSessionId = studyJournalOpenFormSessionId === sessionId ? null : sessionId;
+  renderStudyJournalUi();
+}
+
+function submitStudyJournalItemForm(ev, sessionId) {
+  if (ev) ev.preventDefault();
+  const iso = studyJournalSelectedDate || sjTodayIso();
+  const day = ensureStudyJournalDay(iso);
+  const sess = day.sessions.find((s) => s.id === sessionId);
+  if (!sess) return;
+
+  const titleEl = document.getElementById(`sjItemTitle-${sessionId}`);
+  const minsEl = document.getElementById(`sjItemMins-${sessionId}`);
+  const noteEl = document.getElementById(`sjItemNote-${sessionId}`);
+  const title = String(titleEl?.value || "").trim().slice(0, 80);
+  if (!title) {
+    titleEl?.focus();
+    return;
+  }
+  const minutes = Math.max(1, Math.min(600, Number(minsEl?.value) || 20));
+  const note = String(noteEl?.value || "").trim().slice(0, 180);
+
+  sess.items.push({
+    id: `i-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    title,
+    detail: "",
+    note,
+    minutes
+  });
+  day.updatedAt = Date.now();
+  saveStudyJournalState(iso);
+  renderStudyJournalUi();
+}
+
+function quickLogActiveWorkToSession(sessionId) {
+  const iso = studyJournalSelectedDate || sjTodayIso();
+  const day = ensureStudyJournalDay(iso);
+  const sess = day.sessions.find((s) => s.id === sessionId);
+  if (!sess || !activeScore) return;
+
+  const title = String(activeScore.clean || activeScore.title || "").slice(0, 80);
+  const coverOffset = typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(activeScore.id) : 0;
+  const p = Math.max(1, (pageNum || 1) - coverOffset);
+  const bpmVal = typeof metroBpm === "number" ? metroBpm : 76;
+  const detail = sjIsEn() ? `P. ${p} · ♩=${bpmVal}` : `Pág. ${p} · ♩=${bpmVal}`;
+
+  sess.items.push({
+    id: `i-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    title,
+    detail,
+    note: "",
+    minutes: 20,
+    scoreId: Number(activeScore.id),
+    pageNum: p
+  });
+  day.updatedAt = Date.now();
+  saveStudyJournalState(iso);
+  renderStudyJournalUi();
+}
+
+function deleteStudyJournalItem(sessionId, itemId) {
+  const iso = studyJournalSelectedDate || sjTodayIso();
+  const day = studyJournalState.days?.[iso];
+  const sess = day?.sessions?.find((s) => s.id === sessionId);
+  if (!sess) return;
+  sess.items = (sess.items || []).filter((it) => it.id !== itemId);
+  day.updatedAt = Date.now();
+  saveStudyJournalState(iso);
+  renderStudyJournalUi();
+}
+
+function toggleStudyJournalItemTimer(sessionId, itemId) {
+  const iso = studyJournalSelectedDate || sjTodayIso();
+  const sameRunning =
+    studyJournalTimerState.intervalId &&
+    studyJournalTimerState.dateIso === iso &&
+    studyJournalTimerState.sessionId === sessionId &&
+    studyJournalTimerState.itemId === itemId;
+
+  if (studyJournalTimerState.intervalId) {
+    clearInterval(studyJournalTimerState.intervalId);
+    const elapsedMin = Math.max(1, Math.round((Date.now() - studyJournalTimerState.startedAt) / 60000));
+    const prevDay = studyJournalState.days?.[studyJournalTimerState.dateIso];
+    const prevSess = prevDay?.sessions?.find((s) => s.id === studyJournalTimerState.sessionId);
+    const prevItem = prevSess?.items?.find((it) => it.id === studyJournalTimerState.itemId);
+    if (prevItem && Date.now() - studyJournalTimerState.startedAt >= 30000) {
+      prevItem.minutes = Math.min(600, (Number(prevItem.minutes) || 0) + elapsedMin);
+      prevDay.updatedAt = Date.now();
+      saveStudyJournalState(studyJournalTimerState.dateIso);
+    }
+    studyJournalTimerState = { dateIso: "", sessionId: "", itemId: "", startedAt: 0, intervalId: null };
+    if (sameRunning) {
+      renderStudyJournalUi();
+      return;
+    }
+  }
+
+  studyJournalTimerState = {
+    dateIso: iso,
+    sessionId,
+    itemId,
+    startedAt: Date.now(),
+    intervalId: setInterval(() => {
+      const el = document.getElementById(`sjTimerLbl-${itemId}`);
+      if (el) {
+        const sec = Math.floor((Date.now() - studyJournalTimerState.startedAt) / 1000);
+        const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+        const ss = String(sec % 60).padStart(2, "0");
+        el.textContent = `⏸ ${mm}:${ss}`;
+      }
+    }, 1000)
+  };
+  renderStudyJournalUi();
+}
+
+function addStudyJournalDirective(ev) {
+  if (ev) ev.preventDefault();
+  const iso = studyJournalSelectedDate || sjTodayIso();
+  const inp = document.getElementById("sjDirectiveInput");
+  const text = String(inp?.value || "").trim().slice(0, 200);
+  if (!text) return;
+
+  const day = ensureStudyJournalDay(iso);
+  day.directiveForNext.push({
+    id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    text,
+    done: false
+  });
+  day.updatedAt = Date.now();
+  if (inp) inp.value = "";
+  saveStudyJournalState(iso);
+  renderStudyJournalUi();
+}
+
+function deleteStudyJournalDirective(dirId) {
+  const iso = studyJournalSelectedDate || sjTodayIso();
+  const day = studyJournalState.days?.[iso];
+  if (!day || !Array.isArray(day.directiveForNext)) return;
+  day.directiveForNext = day.directiveForNext.filter((d) => d.id !== dirId);
+  day.updatedAt = Date.now();
+  saveStudyJournalState(iso);
+  renderStudyJournalUi();
+}
+
+function togglePreviousDirectiveDone(sourceIso, dirId) {
+  const day = studyJournalState.days?.[sourceIso];
+  if (!day || !Array.isArray(day.directiveForNext)) return;
+  const item = day.directiveForNext.find((d) => d.id === dirId);
+  if (!item) return;
+  item.done = !item.done;
+  day.updatedAt = Date.now();
+  saveStudyJournalState();
+  renderStudyJournalUi();
+}
+
+function renderStudyJournalUi() {
+  const isEn = sjIsEn();
+  const iso = studyJournalSelectedDate || sjTodayIso();
+  const isToday = iso === sjTodayIso();
+  const day = studyJournalState.days?.[iso] || { sessions: [], directiveForNext: [] };
+  const stats = computeStudyJournalStats();
+
+  // Encabezado y pestañas
+  const titleEl = document.getElementById("sjBrandTitle");
+  const tabDiaryBtn = document.getElementById("sjTabDiaryBtn");
+  const tabBpmBtn = document.getElementById("sjTabBpmBtn");
+  const backLbl = document.getElementById("sjBtnBackCompactLbl");
+  if (titleEl) titleEl.textContent = isEn ? "Study Notebook" : "Libreta de Estudio";
+  if (tabDiaryBtn) {
+    tabDiaryBtn.textContent = isEn ? "Journal" : "Diario";
+    tabDiaryBtn.classList.toggle("active", studyJournalActiveTab === "diary");
+    tabDiaryBtn.setAttribute("aria-selected", studyJournalActiveTab === "diary" ? "true" : "false");
+  }
+  if (tabBpmBtn) {
+    tabBpmBtn.textContent = isEn ? "BPM Grids" : "Cuadrículas BPM";
+    tabBpmBtn.classList.toggle("active", studyJournalActiveTab === "bpm");
+    tabBpmBtn.setAttribute("aria-selected", studyJournalActiveTab === "bpm" ? "true" : "false");
+  }
+  if (backLbl) backLbl.textContent = "SebastIAn";
+
+  // Cinta superior Diario · Semanal · Mensual + Navegación de fecha
+  const stripEl = document.getElementById("sjSummaryStrip");
+  if (stripEl) {
+    stripEl.innerHTML = `
+      <div class="sj-kpi-group">
+        <span class="sj-kpi-item">${isEn ? "Today" : "Hoy"}: <strong>${sjFormatDuration(stats.todayMins)}</strong></span>
+        <span class="sj-kpi-dot" aria-hidden="true"></span>
+        <span class="sj-kpi-item">${isEn ? "Week" : "Semana"}: <strong>${sjFormatDuration(stats.weekMins)}</strong></span>
+        <span class="sj-kpi-dot" aria-hidden="true"></span>
+        <span class="sj-kpi-item">${isEn ? "Month" : "Mes"}: <strong>${sjFormatDuration(stats.monthMins)}</strong></span>
+        <span class="sj-kpi-dot" aria-hidden="true"></span>
+        <span class="sj-kpi-item">${isEn ? "Streak" : "Racha"}: <strong>${stats.streak} ${isEn ? (stats.streak === 1 ? "day" : "days") : (stats.streak === 1 ? "día" : "días")}</strong></span>
+      </div>
+      ${
+        studyJournalActiveTab === "diary"
+          ? `<div class="sj-date-nav">
+              <button type="button" class="sj-date-btn" onclick="navigateStudyJournalDate(-1)" aria-label="${isEn ? "Previous day" : "Día anterior"}">‹</button>
+              <span class="sj-date-label">${sjFormatEditorialDate(iso)}</span>
+              <button type="button" class="sj-date-btn" onclick="navigateStudyJournalDate(1)" aria-label="${isEn ? "Next day" : "Día siguiente"}">›</button>
+              ${!isToday ? `<button type="button" class="sj-date-btn" onclick="goStudyJournalToday()">${isEn ? "Today" : "Hoy"}</button>` : ""}
+            </div>`
+          : ""
+      }
+    `;
+  }
+
+  const bodyEl = document.getElementById("sjBodyContainer");
+  if (!bodyEl) return;
+
+  // Vista Cuadrículas BPM (lista para Bloque 2)
+  if (studyJournalActiveTab === "bpm") {
+    bodyEl.innerHTML = `
+      <div class="sj-bpm-placeholder">
+        <h3>${isEn ? "Progressive BPM Grids" : "Cuadrículas Progresivas BPM"}</h3>
+        <p>${
+          isEn
+            ? "Your interactive metronome repetition tables — linked directly to your PDF passages and Cadenza's metronome — will live right here in Block 2."
+            : "Tus tablas interactivas de repeticiones progresivas — conectadas directamente a los pasajes de tus PDFs y al metrónomo de Cadenza — vivirán aquí mismo en el Bloque 2."
+        }</p>
+        <button type="button" class="sj-btn-soft" onclick="switchStudyJournalTab('diary')">${isEn ? "← Back to Journal" : "← Volver al Diario"}</button>
+      </div>
+    `;
+    return;
+  }
+
+  // Vista Diario: Libreta abierta en dos páginas
+  const prevDirective = findPreviousDirectiveSource(iso);
+  const prevDirectiveHtml = prevDirective
+    ? `
+      <div class="sj-prev-directive-box">
+        <div class="sj-prev-directive-head">
+          ${isEn ? `Today's Focus · from ${sjFormatShortDate(prevDirective.sourceIso)} directive` : `Enfoque de hoy · Directriz del ${sjFormatShortDate(prevDirective.sourceIso)}`}
+        </div>
+        ${prevDirective.items
+          .map(
+            (d) => `
+            <label class="sj-check-row ${d.done ? "is-done" : ""}">
+              <input type="checkbox" ${d.done ? "checked" : ""} onchange="togglePreviousDirectiveDone('${prevDirective.sourceIso}', '${String(d.id).replace(/'/g, "")}')" />
+              <span>${escapeBachHtml(d.text)}</span>
+            </label>`
+          )
+          .join("")}
+      </div>`
+    : "";
+
+  const sessions = Array.isArray(day.sessions) ? day.sessions : [];
+  const activeWorkTitle = activeScore ? String(activeScore.clean || activeScore.title || "").slice(0, 36) : "";
+  const sessionsHtml =
+    sessions.length === 0
+      ? `<p style="font-size:13.5px;color:var(--sj-ink-muted);padding:12px 0 8px;">${
+          isEn
+            ? "Start your practice page by choosing a session below (Technique, Repertoire A, Sight-Reading…)."
+            : "Inicia tu hoja del día eligiendo una sesión abajo (Técnica, Repertorio A, Primera Vista…)."
+        }</p>`
+      : sessions
+          .map((s, idx) => {
+            const items = Array.isArray(s.items) ? s.items : [];
+            const subtotal = items.reduce((acc, it) => acc + Math.max(0, Number(it.minutes) || 0), 0);
+            const formOpen = studyJournalOpenFormSessionId === s.id;
+            const itemsHtml = items
+              .map((it) => {
+                const isRunning =
+                  studyJournalTimerState.intervalId &&
+                  studyJournalTimerState.dateIso === iso &&
+                  studyJournalTimerState.sessionId === s.id &&
+                  studyJournalTimerState.itemId === it.id;
+                const sec = isRunning ? Math.floor((Date.now() - studyJournalTimerState.startedAt) / 1000) : 0;
+                const timerText = isRunning
+                  ? `⏸ ${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`
+                  : "▶";
+                return `
+                  <div class="sj-item-row">
+                    <div class="sj-item-main">
+                      <strong>${escapeBachHtml(it.title)}</strong>
+                      ${it.detail ? `<span class="sj-item-detail">${escapeBachHtml(it.detail)}</span>` : ""}
+                      ${it.note ? `<span class="sj-item-note">${escapeBachHtml(it.note)}</span>` : ""}
+                    </div>
+                    <div class="sj-item-right">
+                      <button type="button" class="sj-timer-pill ${isRunning ? "is-running" : ""}" id="sjTimerLbl-${it.id}" onclick="toggleStudyJournalItemTimer('${s.id}', '${it.id}')" title="${isEn ? "Start/stop timer" : "Iniciar/detener cronómetro"}">${timerText}</button>
+                      <span class="sj-item-mins">${Number(it.minutes) || 0}'</span>
+                      <button type="button" class="sj-icon-mini" onclick="deleteStudyJournalItem('${s.id}', '${it.id}')" aria-label="${isEn ? "Delete" : "Eliminar"}">×</button>
+                    </div>
+                  </div>`;
+              })
+              .join("");
+
+            const formHtml = formOpen
+              ? `
+                <form class="sj-add-item-form" onsubmit="submitStudyJournalItemForm(event, '${s.id}')">
+                  <input type="text" class="sj-input sj-input-grow" id="sjItemTitle-${s.id}" placeholder="${isEn ? "Work or exercise (e.g. Bach Fugue)" : "Obra o ejercicio (ej. Bach Fuga)"}" maxlength="80" required />
+                  <input type="number" class="sj-input sj-input-mins" id="sjItemMins-${s.id}" value="20" min="1" max="300" aria-label="${isEn ? "Minutes" : "Minutos"}" />
+                  <input type="text" class="sj-input sj-input-grow" id="sjItemNote-${s.id}" placeholder="${isEn ? "Passage / observation (optional)" : "Pasaje u observación (opcional)"}" maxlength="180" />
+                  <button type="submit" class="sj-btn-primary">${isEn ? "Add" : "Añadir"}</button>
+                </form>`
+              : "";
+
+            return `
+              <div class="sj-session-block">
+                <div class="sj-session-head">
+                  <div class="sj-session-title-wrap">
+                    <span class="sj-session-num">${isEn ? `Session ${idx + 1}` : `Sesión ${idx + 1}`}</span>
+                    <span class="sj-session-name">${escapeBachHtml(s.title)}</span>
+                  </div>
+                  <div class="sj-session-meta">
+                    <span class="sj-session-subtotal">${sjFormatDuration(subtotal)}</span>
+                    <button type="button" class="sj-icon-mini" onclick="deleteStudyJournalSession('${s.id}')" title="${isEn ? "Remove session" : "Eliminar sesión"}" aria-label="${isEn ? "Remove session" : "Eliminar sesión"}">×</button>
+                  </div>
+                </div>
+                <div class="sj-item-list">${itemsHtml}</div>
+                <div class="sj-session-actions-bar">
+                  <button type="button" class="sj-btn-soft" onclick="toggleStudyJournalItemForm('${s.id}')">${formOpen ? (isEn ? "Cancel" : "Cerrar") : (isEn ? "＋ Add block" : "＋ Bloque")}</button>
+                  ${
+                    activeScore
+                      ? `<button type="button" class="sj-btn-soft" onclick="quickLogActiveWorkToSession('${s.id}')">${isEn ? `＋ Active score (${escapeBachHtml(activeWorkTitle)})` : `＋ Obra actual (${escapeBachHtml(activeWorkTitle)})`}</button>`
+                      : ""
+                  }
+                </div>
+                ${formHtml}
+              </div>`;
+          })
+          .join("");
+
+  const dayTotal = getStudyJournalMinutesForDate(iso);
+  const nextIso = sjShiftIsoDate(iso, 1);
+  const directives = Array.isArray(day.directiveForNext) ? day.directiveForNext : [];
+  const presets = isEn
+    ? ["Technique", "Repertoire A", "Repertoire B", "Sight-Reading", "Rehearsal"]
+    : ["Técnica", "Repertorio A", "Repertorio B", "Primera Vista", "Ensayo"];
+
+  const topWorksHtml =
+    stats.topWorks.length > 0
+      ? `<div class="sj-top-works">
+          <span class="sj-new-session-lbl" style="margin-bottom:4px;">${isEn ? "Most studied this month" : "Más trabajado este mes"}</span>
+          ${stats.topWorks
+            .map(
+              ([name, mins]) => `
+              <div class="sj-top-work-row">
+                <span>${escapeBachHtml(name)}</span>
+                <strong>${sjFormatDuration(mins)}</strong>
+              </div>`
+            )
+            .join("")}
+        </div>`
+      : "";
+
+  bodyEl.innerHTML = `
+    <div class="sj-spread">
+      <!-- PÁGINA IZQUIERDA: DIARIO DEL DÍA -->
+      <div class="sj-page sj-page-left">
+        <div class="sj-page-head">
+          <h2 class="sj-page-title">${isEn ? "Practice Journal" : "Diario de Estudio"}</h2>
+          <span class="sj-page-date-stamp">${sjFormatEditorialDate(iso)}</span>
+        </div>
+
+        ${prevDirectiveHtml}
+        ${sessionsHtml}
+
+        <div class="sj-new-session-wrap">
+          <span class="sj-new-session-lbl">${isEn ? "＋ New session" : "＋ Nueva sesión"}</span>
+          <div class="sj-cat-chips">
+            ${presets
+              .map((p) => `<button type="button" class="sj-cat-chip" onclick="addStudyJournalSession('${p.replace(/'/g, "\\'")}')">＋ ${escapeBachHtml(p)}</button>`)
+              .join("")}
+            <button type="button" class="sj-cat-chip" onclick="addStudyJournalSession('')">${isEn ? "＋ Custom…" : "＋ Otra…"}</button>
+          </div>
+        </div>
+
+        <div class="sj-day-total-bar">
+          <span>${isEn ? "Day total" : "Total del día"}</span>
+          <span>${sjFormatDuration(dayTotal)}</span>
+        </div>
+      </div>
+
+      <!-- PÁGINA DERECHA: DIRECTRIZ PARA MAÑANA + CONSTANCIA -->
+      <div class="sj-page sj-page-right">
+        <div class="sj-page-head">
+          <h2 class="sj-page-title">${isEn ? `Directive → ${sjFormatShortDate(nextIso)}` : `Directriz → ${sjFormatShortDate(nextIso)}`}</h2>
+        </div>
+
+        <div class="sj-directive-card">
+          <div class="sj-directive-list">
+            ${
+              directives.length === 0
+                ? `<p style="font-size:13px;color:var(--sj-ink-muted);line-height:1.5;">${
+                    isEn
+                      ? "Close your day with 2–4 concrete notes. Tomorrow they will appear automatically at the top of your new page."
+                      : "Cierra tu jornada con 2–4 directrices concretas. Mañana aparecerán automáticamente en lo alto de tu hoja como guía de estudio."
+                  }</p>`
+                : directives
+                    .map(
+                      (d) => `
+                      <div class="sj-directive-item">
+                        <div><span class="sj-directive-bullet">—</span><span>${escapeBachHtml(d.text)}</span></div>
+                        <button type="button" class="sj-icon-mini" onclick="deleteStudyJournalDirective('${String(d.id).replace(/'/g, "")}')" aria-label="${isEn ? "Delete" : "Eliminar"}">×</button>
+                      </div>`
+                    )
+                    .join("")
+            }
+          </div>
+          <form class="sj-directive-form" onsubmit="addStudyJournalDirective(event)">
+            <input type="text" class="sj-input sj-input-grow" id="sjDirectiveInput" placeholder="${isEn ? "Add directive for tomorrow…" : "Añadir directriz para mañana…"}" maxlength="200" />
+            <button type="submit" class="sj-btn-primary">${isEn ? "Add" : "Anotar"}</button>
+          </form>
+        </div>
+
+        <div class="sj-ledger-card">
+          <h3 class="sj-ledger-title">${isEn ? "Weekly & Monthly Rhythm" : "Constancia Semanal y Mensual"}</h3>
+          <div class="sj-ledger-grid">
+            <div class="sj-ledger-stat">
+              <span>${isEn ? "This week" : "Esta semana"}</span>
+              <strong>${sjFormatDuration(stats.weekMins)}</strong>
+            </div>
+            <div class="sj-ledger-stat">
+              <span>${isEn ? "This month" : "Este mes"}</span>
+              <strong>${sjFormatDuration(stats.monthMins)}</strong>
+            </div>
+            <div class="sj-ledger-stat">
+              <span>${isEn ? "Days this month" : "Días este mes"}</span>
+              <strong>${stats.monthDays}</strong>
+            </div>
+            <div class="sj-ledger-stat">
+              <span>${isEn ? "Current streak" : "Racha actual"}</span>
+              <strong>${stats.streak} ${isEn ? (stats.streak === 1 ? "day" : "days") : (stats.streak === 1 ? "día" : "días")}</strong>
+            </div>
+          </div>
+          ${topWorksHtml}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// Inicializar la Libreta de Estudio al cargar la app
+try {
+  loadStudyJournalState();
+  syncStudyJournalDayToCoachTracker(sjTodayIso());
+} catch (_) {}

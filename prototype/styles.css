@@ -28852,3 +28852,854 @@ html[lang="en"] .bach-context-btn {
     font-size: 11.5px;
   }
 }
+
+
+/* ==========================================================================
+   V253 — PULIDO SEBASTIAN + LIBRETA DE ESTUDIO EDITORIAL (BLOQUE 1)
+   ========================================================================== */
+
+/* Ocultar botón de panel lateral en móvil para despejar la cabecera de SebastIAn */
+@media (max-width: 760px) {
+  #btnBachDockSide {
+    display: none !important;
+  }
+}
+
+/* Botón destacado "Libreta" en la barra de Coach */
+.bach-coach-journal-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent) !important;
+  background: color-mix(in srgb, var(--accent) 12%, transparent) !important;
+  color: var(--text-primary) !important;
+  font-weight: 600 !important;
+}
+
+.bach-coach-journal-btn .v-ico {
+  width: 13px;
+  height: 13px;
+  color: var(--accent);
+}
+
+.bach-coach-journal-btn:hover {
+  background: color-mix(in srgb, var(--accent) 20%, transparent) !important;
+}
+
+/* Velo tranquilo al expandir SebastIAn a pantalla completa */
+.bach-journal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1290;
+  background: rgba(20, 17, 14, 0.38);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bach-journal-backdrop:not(.hidden) {
+  opacity: 1;
+}
+
+/* Microanimación elegante de expansión de la ventana de SebastIAn */
+.bachgpt-chat-window {
+  transition:
+    width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    max-width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    max-height 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    inset 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bachgpt-chat-window.bach-journal-expanded {
+  position: fixed !important;
+  top: clamp(10px, 2.2vh, 24px) !important;
+  bottom: clamp(10px, 2.2vh, 24px) !important;
+  left: clamp(10px, 2.6vw, 36px) !important;
+  right: clamp(10px, 2.6vw, 36px) !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: 1180px !important;
+  max-height: none !important;
+  margin: 0 auto !important;
+  border-radius: 18px !important;
+  z-index: 1300 !important;
+  overflow: hidden !important;
+  box-shadow: 0 28px 80px -24px rgba(18, 15, 12, 0.42) !important;
+}
+
+.bachgpt-chat-window.bach-journal-expanded > :not(.study-journal-overlay) {
+  display: none !important;
+}
+
+/* Superficie editorial de la Libreta de Estudio */
+.study-journal-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--sj-paper, #f8f5ee);
+  color: var(--sj-ink, #1c1a17);
+  --sj-paper: #f8f5ee;
+  --sj-paper-elevated: #fbf9f4;
+  --sj-rule: rgba(110, 104, 95, 0.13);
+  --sj-ink: #1c1a17;
+  --sj-ink-soft: #5c564d;
+  --sj-ink-muted: #827b70;
+  --sj-accent: #96692b;
+  --sj-border: rgba(150, 105, 43, 0.18);
+  animation: sjFadeReveal 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.theme-dark .study-journal-overlay {
+  --sj-paper: #191714;
+  --sj-paper-elevated: #211e1a;
+  --sj-rule: rgba(226, 208, 180, 0.085);
+  --sj-ink: #f3ede3;
+  --sj-ink-soft: #b8aea0;
+  --sj-ink-muted: #8a8175;
+  --sj-accent: var(--accent, #cfa972);
+  --sj-border: rgba(226, 208, 180, 0.14);
+}
+
+@keyframes sjFadeReveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Barra superior editorial de la Libreta */
+.sj-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px clamp(16px, 2.8vw, 28px);
+  border-bottom: 1px solid var(--sj-border);
+  background: var(--sj-paper-elevated);
+  flex-shrink: 0;
+}
+
+.sj-brand {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.sj-brand-title {
+  font-family: "Cormorant Garamond", "Georgia", serif;
+  font-size: clamp(20px, 2.2vw, 25px);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--sj-ink);
+  white-space: nowrap;
+}
+
+.sj-ribbon-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sj-ink) 5%, transparent);
+  border: 1px solid var(--sj-border);
+}
+
+.sj-ribbon-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--sj-ink-soft);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+  white-space: nowrap;
+}
+
+.sj-ribbon-btn.active {
+  background: var(--sj-ink);
+  color: var(--sj-paper-elevated);
+}
+
+.sj-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sj-compact-btn {
+  appearance: none;
+  border: 1px solid var(--sj-border);
+  background: transparent;
+  color: var(--sj-ink-soft);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+
+.sj-compact-btn .v-ico {
+  width: 14px;
+  height: 14px;
+}
+
+.sj-compact-btn:hover {
+  border-color: var(--sj-accent);
+  color: var(--sj-ink);
+  background: color-mix(in srgb, var(--sj-accent) 8%, transparent);
+}
+
+/* Cinta serena de resumen Diario · Semanal · Mensual */
+.sj-summary-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding: 10px clamp(16px, 2.8vw, 28px);
+  border-bottom: 1px solid var(--sj-rule);
+  background: color-mix(in srgb, var(--sj-paper-elevated) 60%, var(--sj-paper));
+  font-size: 12.5px;
+  color: var(--sj-ink-soft);
+  flex-shrink: 0;
+}
+
+.sj-kpi-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.sj-kpi-item strong {
+  color: var(--sj-ink);
+  font-weight: 600;
+}
+
+.sj-kpi-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--sj-accent);
+  opacity: 0.65;
+}
+
+.sj-date-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sj-date-btn {
+  appearance: none;
+  border: 1px solid var(--sj-border);
+  background: var(--sj-paper-elevated);
+  color: var(--sj-ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.sj-date-btn:hover {
+  border-color: var(--sj-accent);
+}
+
+.sj-date-label {
+  font-family: "Cormorant Garamond", "Georgia", serif;
+  font-size: 16.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--sj-ink);
+  min-width: 132px;
+  text-align: center;
+}
+
+/* Cuerpo principal de la libreta */
+.sj-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: clamp(16px, 2.6vw, 28px);
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Efecto de libreta abierta en dos páginas (tablet y escritorio) */
+.sj-spread {
+  display: grid;
+  grid-template-columns: 1.24fr 0.86fr;
+  gap: 0;
+  max-width: 1080px;
+  margin: 0 auto;
+  background: var(--sj-paper-elevated);
+  border: 1px solid var(--sj-border);
+  border-radius: 14px;
+  box-shadow: 0 14px 40px -24px rgba(28, 26, 23, 0.25);
+  overflow: hidden;
+  position: relative;
+}
+
+.sj-spread::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 59%;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, var(--sj-border) 12%, var(--sj-border) 88%, transparent);
+  pointer-events: none;
+}
+
+.sj-page {
+  padding: clamp(18px, 2.6vw, 28px);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 31px,
+    var(--sj-rule) 31px,
+    var(--sj-rule) 32px
+  );
+  background-position: 0 12px;
+  min-height: 460px;
+}
+
+.sj-page-right {
+  background-color: color-mix(in srgb, var(--sj-paper) 45%, var(--sj-paper-elevated));
+}
+
+.sj-page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+  border-bottom: 1.2px solid color-mix(in srgb, var(--sj-accent) 40%, transparent);
+}
+
+.sj-page-title {
+  font-family: "Cormorant Garamond", "Georgia", serif;
+  font-size: 21px;
+  font-weight: 600;
+  color: var(--sj-ink);
+}
+
+.sj-page-date-stamp {
+  font-family: "Cormorant Garamond", "Georgia", serif;
+  font-size: 14.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sj-accent);
+  font-weight: 600;
+}
+
+/* Directriz heredada del día anterior (Enfoque de hoy) */
+.sj-prev-directive-box {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sj-accent) 7%, var(--sj-paper-elevated));
+  border-left: 2.5px solid var(--sj-accent);
+}
+
+.sj-prev-directive-head {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sj-accent);
+  margin-bottom: 8px;
+}
+
+.sj-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--sj-ink);
+}
+
+.sj-check-row input[type="checkbox"] {
+  margin-top: 3px;
+  accent-color: var(--sj-accent);
+  cursor: pointer;
+}
+
+.sj-check-row.is-done span {
+  text-decoration: line-through;
+  color: var(--sj-ink-muted);
+}
+
+/* Sesiones del día estilo libreta */
+.sj-session-block {
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed var(--sj-border);
+}
+
+.sj-session-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sj-session-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sj-session-num {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sj-accent);
+}
+
+.sj-session-name {
+  font-family: "Cormorant Garamond", "Georgia", serif;
+  font-size: 18.5px;
+  font-weight: 600;
+  color: var(--sj-ink);
+  border-bottom: 1px solid color-mix(in srgb, var(--sj-ink) 28%, transparent);
+  padding-bottom: 1px;
+}
+
+.sj-session-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sj-session-subtotal {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sj-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.sj-icon-mini {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--sj-ink-muted);
+  font-size: 14px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.sj-icon-mini:hover {
+  color: var(--sj-ink);
+  background: color-mix(in srgb, var(--sj-ink) 7%, transparent);
+}
+
+/* Renglones de bloques dentro de cada sesión */
+.sj-item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.sj-item-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  align-items: start;
+  padding: 5px 6px;
+  border-radius: 8px;
+  transition: background 0.18s ease;
+}
+
+.sj-item-row:hover {
+  background: color-mix(in srgb, var(--sj-ink) 3.5%, transparent);
+}
+
+.sj-item-main {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--sj-ink);
+}
+
+.sj-item-main strong {
+  font-weight: 600;
+}
+
+.sj-item-detail {
+  color: var(--sj-ink-soft);
+  font-size: 12.5px;
+  margin-left: 6px;
+}
+
+.sj-item-note {
+  display: block;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--sj-ink-muted);
+  margin-top: 2px;
+}
+
+.sj-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sj-item-mins {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sj-ink);
+  min-width: 34px;
+  text-align: right;
+}
+
+.sj-timer-pill {
+  appearance: none;
+  border: 1px solid var(--sj-border);
+  background: var(--sj-paper-elevated);
+  color: var(--sj-ink-soft);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.sj-timer-pill.is-running {
+  border-color: var(--sj-accent);
+  background: color-mix(in srgb, var(--sj-accent) 16%, var(--sj-paper-elevated));
+  color: var(--sj-ink);
+}
+
+/* Formulario compacto para añadir bloque a una sesión */
+.sj-add-item-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sj-ink) 3.5%, transparent);
+}
+
+.sj-input {
+  appearance: none;
+  border: 1px solid var(--sj-border);
+  background: var(--sj-paper-elevated);
+  color: var(--sj-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  outline: none;
+}
+
+.sj-input:focus {
+  border-color: var(--sj-accent);
+}
+
+.sj-input-grow {
+  flex: 1 1 150px;
+  min-width: 120px;
+}
+
+.sj-input-mins {
+  width: 66px;
+  text-align: center;
+}
+
+.sj-btn-soft {
+  appearance: none;
+  border: 1px solid var(--sj-border);
+  background: var(--sj-paper-elevated);
+  color: var(--sj-ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.sj-btn-soft:hover {
+  border-color: var(--sj-accent);
+  background: color-mix(in srgb, var(--sj-accent) 10%, var(--sj-paper-elevated));
+}
+
+.sj-btn-primary {
+  appearance: none;
+  border: 1px solid var(--sj-ink);
+  background: var(--sj-ink);
+  color: var(--sj-paper-elevated);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.sj-session-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* Barra para crear una nueva sesión */
+.sj-new-session-wrap {
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.sj-new-session-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sj-ink-muted);
+  margin-bottom: 8px;
+  display: block;
+}
+
+.sj-cat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sj-cat-chip {
+  appearance: none;
+  border: 1px solid var(--sj-border);
+  background: var(--sj-paper-elevated);
+  color: var(--sj-ink-soft);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+
+.sj-cat-chip:hover {
+  border-color: var(--sj-accent);
+  color: var(--sj-ink);
+  background: color-mix(in srgb, var(--sj-accent) 9%, var(--sj-paper-elevated));
+}
+
+/* Total del día */
+.sj-day-total-bar {
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1.5px solid color-mix(in srgb, var(--sj-ink) 28%, transparent);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-family: "Cormorant Garamond", "Georgia", serif;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--sj-ink);
+}
+
+/* Página derecha: Directriz para mañana */
+.sj-directive-card {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--sj-paper-elevated);
+  border: 1px solid var(--sj-border);
+  border-left: 3px solid var(--sj-accent);
+  margin-bottom: 20px;
+}
+
+.sj-directive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.sj-directive-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--sj-ink);
+  padding: 3px 0;
+}
+
+.sj-directive-bullet {
+  color: var(--sj-accent);
+  margin-right: 6px;
+  font-weight: 700;
+}
+
+.sj-directive-form {
+  display: flex;
+  gap: 6px;
+}
+
+/* Resumen semanal y mensual editorial */
+.sj-ledger-card {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--sj-paper-elevated);
+  border: 1px solid var(--sj-border);
+}
+
+.sj-ledger-title {
+  font-family: "Cormorant Garamond", "Georgia", serif;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--sj-ink);
+  margin-bottom: 10px;
+}
+
+.sj-ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.sj-ledger-stat {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sj-ink) 3.5%, transparent);
+}
+
+.sj-ledger-stat span {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sj-ink-muted);
+  margin-bottom: 3px;
+}
+
+.sj-ledger-stat strong {
+  font-family: "Cormorant Garamond", "Georgia", serif;
+  font-size: 21px;
+  font-weight: 600;
+  color: var(--sj-ink);
+}
+
+.sj-top-works {
+  border-top: 1px solid var(--sj-rule);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sj-top-work-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--sj-ink-soft);
+}
+
+.sj-top-work-row strong {
+  color: var(--sj-ink);
+  font-weight: 600;
+}
+
+/* Placeholder sereno de Cuadrículas BPM (listo para Bloque 2) */
+.sj-bpm-placeholder {
+  max-width: 680px;
+  margin: 28px auto;
+  padding: 36px 28px;
+  border-radius: 14px;
+  background: var(--sj-paper-elevated);
+  border: 1px solid var(--sj-border);
+  text-align: center;
+}
+
+.sj-bpm-placeholder h3 {
+  font-family: "Cormorant Garamond", "Georgia", serif;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--sj-ink);
+  margin-bottom: 8px;
+}
+
+.sj-bpm-placeholder p {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--sj-ink-soft);
+  max-width: 480px;
+  margin: 0 auto 18px;
+}
+
+/* Adaptación limpia a tablet estrecha y móvil */
+@media (max-width: 860px) {
+  .sj-spread {
+    grid-template-columns: 1fr;
+  }
+  .sj-spread::before {
+    display: none;
+  }
+  .sj-page {
+    min-height: auto;
+  }
+  .sj-page-right {
+    border-top: 1px solid var(--sj-border);
+  }
+}
+
+@media (max-width: 680px) {
+  .bachgpt-chat-window.bach-journal-expanded {
+    top: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    border-radius: 0 !important;
+  }
+  .sj-topbar {
+    padding: 12px 14px;
+  }
+  .sj-brand {
+    gap: 10px;
+  }
+  .sj-brand-title {
+    font-size: 19px;
+  }
+  .sj-compact-btn span {
+    display: none;
+  }
+  .sj-body {
+    padding: 12px;
+  }
+}
