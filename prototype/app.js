@@ -24040,12 +24040,12 @@ async function consumePwaSharedPdfInbox() {
       const lastLink = incomingLinks[incomingLinks.length - 1];
       const sharedUrl = String(lastLink?.url || "").trim();
       const isDirectAllowedPdf =
-        /^https:\/\/(www\.mutopiaproject\.org|mutopiaproject\.org|upload\.wikimedia\.org|www\.cpdl\.org|cpdl\.org)\//i.test(sharedUrl) &&
-        /\.pdf(\?|$)/i.test(sharedUrl);
+        /^https:\/\/(?:www\.mutopiaproject\.org|mutopiaproject\.org|upload\.wikimedia\.org|www\.cpdl\.org|cpdl\.org|(?:[a-z0-9-]+\.)?imslp\.(?:org|eu|hk|info)|(?:[a-z0-9-]+\.)?petruccimusiclibrary\.ca)\//i.test(sharedUrl) &&
+        (/\.pdf(\?|$)/i.test(sharedUrl) || /\/files\/imglnks\//i.test(sharedUrl));
 
       if (isDirectAllowedPdf && typeof CADENZA_PUBLIC_SCORES_ENDPOINT === "string") {
         try {
-          showPilotBanner(isEn ? "Downloading shared public-domain PDF…" : "Descargando PDF compartido…");
+          showPilotBanner(isEn ? "Importing shared PDF from link…" : "Importando partitura compartida…", { duration: 9000 });
           const res = await fetch(CADENZA_PUBLIC_SCORES_ENDPOINT, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -24054,7 +24054,15 @@ async function consumePwaSharedPdfInbox() {
           if (res.ok) {
             const blob = await res.blob();
             if (blob && blob.size >= 100) {
-              const rawTitle = String(lastLink?.title || sharedUrl.split("/").pop() || "Partitura").replace(/[\\/:*?"<>|]+/g, " ").trim();
+              const urlLeaf = decodeURIComponent(sharedUrl.split("?")[0].split("/").pop() || "Partitura");
+              const cleanedLeaf = urlLeaf
+                .replace(/^IMSLP\d+-PMLP\d+-/i, "")
+                .replace(/^IMSLP\d+-/i, "")
+                .replace(/[_]+/g, " ")
+                .replace(/[\\/:*?"<>|]+/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+              const rawTitle = cleanedLeaf || String(lastLink?.title || "Partitura").replace(/[\\/:*?"<>|]+/g, " ").trim();
               const fname = rawTitle.toLowerCase().endsWith(".pdf") ? rawTitle : `${rawTitle}.pdf`;
               await handleRealPdfUpload([new File([blob], fname, { type: "application/pdf" })]);
               return;
@@ -24063,11 +24071,26 @@ async function consumePwaSharedPdfInbox() {
         } catch (_) {}
       }
 
-      showPilotBanner(
-        isEn
-          ? "Your browser shared the web link instead of the PDF file. Download the PDF (↓) first, then choose Share → Cadenza or use ＋ Import downloaded PDF."
-          : "Tu navegador compartió el enlace web y no el archivo PDF. Descarga primero el PDF (↓) y luego elige Compartir → Cadenza o usa ＋ Importar PDF descargado."
-      );
+      if (typeof openCadenzaConfirm === "function") {
+        const wantLocal = await openCadenzaConfirm({
+          title: isEn ? "Save PDF to your device first" : "Guarda primero el PDF en tu dispositivo",
+          message: isEn
+            ? "Your browser shared the web address instead of the PDF file. In IMSLP's viewer, tap the Download (↓) icon to save the PDF, then import it here in one tap."
+            : "Tu navegador compartió el enlace web y no el archivo PDF. En el visor de IMSLP, toca el icono de Descargar (↓) para guardar el PDF en tu dispositivo y luego impórtalo aquí en un toque.",
+          confirmLabel: isEn ? "＋ Import downloaded PDF" : "＋ Importar PDF descargado",
+          cancelLabel: isEn ? "Close" : "Cerrar"
+        });
+        if (wantLocal && typeof triggerSinglePdfImport === "function") {
+          triggerSinglePdfImport();
+        }
+      } else {
+        showPilotBanner(
+          isEn
+            ? "Your browser shared the web link instead of the PDF file. Download the PDF (↓) first, then choose Share → Cadenza or use ＋ Import downloaded PDF."
+            : "Tu navegador compartió el enlace web y no el archivo PDF. Descarga primero el PDF (↓) y luego elige Compartir → Cadenza o usa ＋ Importar PDF descargado.",
+          { duration: 9000 }
+        );
+      }
     }
   } catch (_) {
   } finally {

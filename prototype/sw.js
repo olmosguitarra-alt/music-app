@@ -1,15 +1,15 @@
-// Cadenza Service Worker V268 — Compartir PDF a Cadenza reparado + Catálogo IMSLP ampliado
-const CACHE_NAME = "cadenza-runtime-v268";
+// Cadenza Service Worker V269 — Importación directa de PDFs compartidos desde IMSLP
+const CACHE_NAME = "cadenza-runtime-v269";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=268",
-  "./app.js?v=268",
-  "./cadenza-cloud.js?v=268",
-  "./styles.css?v=268",
-  "./manifest.json?v=268",
-  "./icons/icon-192.png?v=268",
-  "./icons/apple-touch-icon-180.png?v=268"
+  "./i18n.js?v=269",
+  "./app.js?v=269",
+  "./cadenza-cloud.js?v=269",
+  "./styles.css?v=269",
+  "./manifest.json?v=269",
+  "./icons/icon-192.png?v=269",
+  "./icons/apple-touch-icon-180.png?v=269"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
