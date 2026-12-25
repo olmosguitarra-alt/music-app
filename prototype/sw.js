@@ -1,15 +1,15 @@
-// Cadenza Service Worker V254 — Libreta Editorial Minimalista + Cuadrículas BPM
-const CACHE_NAME = "cadenza-runtime-v254";
+// Cadenza Service Worker V255 — Libreta Editorial Completa (Sugerencias SebastIAn + Voz Local)
+const CACHE_NAME = "cadenza-runtime-v255";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=254",
-  "./app.js?v=254",
-  "./cadenza-cloud.js?v=254",
-  "./styles.css?v=254",
-  "./manifest.json?v=254",
-  "./icons/icon-192.png?v=254",
-  "./icons/apple-touch-icon-180.png?v=254"
+  "./i18n.js?v=255",
+  "./app.js?v=255",
+  "./cadenza-cloud.js?v=255",
+  "./styles.css?v=255",
+  "./manifest.json?v=255",
+  "./icons/icon-192.png?v=255",
+  "./icons/apple-touch-icon-180.png?v=255"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

@@ -30006,3 +30006,104 @@ body.theme-dark .study-journal-overlay {
     background-position: 0 14px;
   }
 }
+
+
+/* V255 — Sugerencias discretas de SebastIAn bajo demanda y dictado local en Libreta */
+.sj-ai-suggest-line {
+  height: var(--sj-line);
+  line-height: var(--sj-line);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: var(--sj-line);
+}
+
+.sj-ai-suggest-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--sj-accent);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: opacity 0.18s ease;
+}
+
+.sj-ai-suggest-btn:hover {
+  opacity: 0.78;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sj-sum-ai-wrap {
+  border-top: 1px solid var(--sj-rule);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.sj-sum-ai-title {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sj-accent);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.sj-sum-ai-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sj-sum-ai-pill {
+  appearance: none;
+  border: 1px solid var(--sj-border);
+  background: transparent;
+  color: var(--sj-ink-soft);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.sj-sum-ai-pill:hover,
+.sj-sum-ai-pill.is-timely {
+  border-color: var(--sj-accent);
+  background: color-mix(in srgb, var(--sj-accent) 12%, transparent);
+  color: var(--sj-ink);
+}
+
+.sj-mic-mini {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--sj-ink-muted);
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease;
+}
+
+.sj-mic-mini:hover {
+  color: var(--sj-accent);
+  background: color-mix(in srgb, var(--sj-accent) 10%, transparent);
+}
+
+.sj-mic-mini.is-listening {
+  color: var(--sj-accent);
+  background: color-mix(in srgb, var(--sj-accent) 18%, transparent);
+}
