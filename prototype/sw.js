@@ -1,15 +1,15 @@
-// Cadenza Service Worker V253 — Libreta de Estudio (Bloque 1) + Pulido SebastIAn
-const CACHE_NAME = "cadenza-runtime-v253";
+// Cadenza Service Worker V254 — Libreta Editorial Minimalista + Cuadrículas BPM
+const CACHE_NAME = "cadenza-runtime-v254";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=253",
-  "./app.js?v=253",
-  "./cadenza-cloud.js?v=253",
-  "./styles.css?v=253",
-  "./manifest.json?v=253",
-  "./icons/icon-192.png?v=253",
-  "./icons/apple-touch-icon-180.png?v=253"
+  "./i18n.js?v=254",
+  "./app.js?v=254",
+  "./cadenza-cloud.js?v=254",
+  "./styles.css?v=254",
+  "./manifest.json?v=254",
+  "./icons/icon-192.png?v=254",
+  "./icons/apple-touch-icon-180.png?v=254"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
