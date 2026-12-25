@@ -30555,3 +30555,23 @@ body.theme-dark .sj-bpm-crop-banner img {
     font-size: 11.5px;
   }
 }
+
+
+/* ==========================================================================
+   V266 — FILTRO DE COMPOSITORES CON SCROLL LIMPIO Y DIFUMINADO INFERIOR
+   ========================================================================== */
+#sharedFilterMenu.filter-dd-menu {
+  max-height: min(280px, 46vh) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%);
+  padding-bottom: 18px !important;
+}
+
+#sharedFilterMenu.filter-dd-menu > * {
+  flex-shrink: 0 !important;
+  min-height: 34px !important;
+}

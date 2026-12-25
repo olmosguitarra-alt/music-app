@@ -7994,8 +7994,8 @@ function toggleBachHistoryPopover(e) {
 
   const isEnHist = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
   const modeLabels = isEnHist
-    ? { general: "General", work: "Work", coach: "Coach", notebook: "Sources" }
-    : { general: "General", work: "Obra", coach: "Coach", notebook: "Fuentes" };
+    ? { general: "General", work: "Work", coach: "Practice", notebook: "Sources" }
+    : { general: "General", work: "Obra", coach: "Práctica", notebook: "Fuentes" };
   if (!bachArchivedConversations.length) {
     pop.innerHTML = isEnHist
       ? `<div class="bach-history-head"><span>History</span></div><div class="bach-history-empty">No archived conversations yet. Tap <strong>＋</strong> to start a new chat and the current one will be saved here automatically.</div>`
@@ -8195,8 +8195,10 @@ function renderBachCoachTrackerUi() {
       : `Racha: ${streak} ${streak === 1 ? "día" : "días"}`;
   }
   if (kpiWeek) kpiWeek.textContent = isEn ? `Week: ${weekMins} min` : `Semana: ${weekMins} min`;
-  if (journalBtnLbl) journalBtnLbl.textContent = isEn ? "Notebook" : "Libreta";
+  if (journalBtnLbl) journalBtnLbl.textContent = isEn ? "Journal" : "Bitácora";
   if (paramsBtn) paramsBtn.textContent = isEn ? "Goals" : "Metas";
+  const coachTabBtn = document.getElementById("bctxCoachBtn");
+  if (coachTabBtn) coachTabBtn.textContent = isEn ? "Practice" : "Práctica";
   if (fill) fill.style.width = `${pct}%`;
 
   if (listEl) {
@@ -10820,14 +10822,14 @@ function toggleBachToolsMenu(e) {
   } else if (bachContextMode === "coach") {
     items = isEn
       ? [
-          { label: "Open Study Notebook", action: "closeBachToolsMenu(); openStudyJournalFullscreen('diary');" },
+          { label: "Open Practice Journal", action: "closeBachToolsMenu(); openStudyJournalFullscreen('diary');" },
           { label: "Today's routine", action: "closeBachToolsMenu(); runBachCoachAction('today');" },
           { label: "Weekly plan", action: "closeBachToolsMenu(); runBachCoachAction('weekly');" },
           { label: "Active ergonomic pause (2 min)", action: "closeBachToolsMenu(); openSebastianWellnessStretch();" },
           { label: `Style: ${styleLabel}`, action: "closeBachToolsMenu(); cycleSebastianStyleFromMenu();" }
         ]
       : [
-          { label: "Abrir Libreta de Estudio", action: "closeBachToolsMenu(); openStudyJournalFullscreen('diary');" },
+          { label: "Abrir Bitácora", action: "closeBachToolsMenu(); openStudyJournalFullscreen('diary');" },
           { label: "Rutina de hoy", action: "closeBachToolsMenu(); runBachCoachAction('today');" },
           { label: "Plan semanal", action: "closeBachToolsMenu(); runBachCoachAction('weekly');" },
           { label: "Pausa activa y ergonomía (2 min)", action: "closeBachToolsMenu(); openSebastianWellnessStretch();" },
@@ -11124,18 +11126,18 @@ function openBachGptCoachMode() {
   syncBachCoachSummaryUi();
 
   const isEnCoach = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
-  document.getElementById("bachModeTag").textContent = "Coach";
+  document.getElementById("bachModeTag").textContent = isEnCoach ? "Practice" : "Práctica";
   document.getElementById("bachCurrentWorkLabel").textContent = isEnCoach
-    ? "Study Notebook, goals, and practice guidance"
-    : "Libreta de estudio, metas y seguimiento";
+    ? "Practice journal, goals, and guidance"
+    : "Bitácora, metas y seguimiento de práctica";
   updateBachInputPlaceholder();
 
   renderBachThreadOrWelcome(
     "coach",
-    `<div class="bach-empty-title">${isEnCoach ? "Study Coach" : "Coach de Estudio"}</div>
-     <div class="bach-empty-sub">${isEnCoach ? "Open your Study Notebook to log sessions and directives, or ask SebastIAn for guidance." : "Abre tu Libreta de Estudio para registrar sesiones y tu Directriz, o consulta a SebastIAn."}</div>
+    `<div class="bach-empty-title">${isEnCoach ? "Practice Studio" : "Práctica Musical"}</div>
+     <div class="bach-empty-sub">${isEnCoach ? "Open your Journal to log sessions, directives, and BPM grids, or ask SebastIAn." : "Abre tu Bitácora para registrar sesiones, Directriz y cuadrículas BPM, o consulta a SebastIAn."}</div>
      <div class="bach-empty-chips">
-       <button type="button" class="bach-suggest-chip" onclick="openStudyJournalFullscreen('diary')">${isEnCoach ? "Open Study Notebook" : "Abrir Libreta de Estudio"}</button>
+       <button type="button" class="bach-suggest-chip" onclick="openStudyJournalFullscreen('diary')">${isEnCoach ? "Open Journal" : "Abrir Bitácora"}</button>
        <button type="button" class="bach-suggest-chip" onclick="runBachCoachAction('today')">${isEnCoach ? "Today's routine" : "Rutina de hoy"}</button>
        <button type="button" class="bach-suggest-chip" onclick="runBachCoachAction('weekly')">${isEnCoach ? "Weekly plan" : "Plan semanal"}</button>
      </div>`
@@ -16725,6 +16727,19 @@ function applyToolBrushProfileToUI(tool) {
 
   const dot = document.getElementById("brushSwatchDot");
   if (dot) dot.style.background = inkColor;
+  syncInkColorSelectionUi(inkColor);
+}
+
+function syncInkColorSelectionUi(activeColor) {
+  const norm = String(activeColor || "").trim().toLowerCase();
+  document.querySelectorAll(".ink-well").forEach((el) => {
+    const c = String(el.dataset.ink || "").trim().toLowerCase();
+    el.classList.toggle("active", Boolean(c && c === norm));
+  });
+  document.querySelectorAll(".ink-preset-dot").forEach((el) => {
+    const bg = String(el.getAttribute("onclick") || "").toLowerCase();
+    el.classList.toggle("active", Boolean(norm && bg.includes(norm)));
+  });
 }
 
 function setBrushWidthPreset(val) {
@@ -17014,23 +17029,22 @@ function toggleToolRailCollapse(forceOpen) {
 }
 
 function applyInkPreset(color, width, tool, btn) {
-  const targetTool = tool || "pen";
+  // Mantener la herramienta de escritura activa (pluma, lápiz, resaltador o texto); solo cambiar a pluma si estaba en borrador
+  const targetTool =
+    studyTool === "pen" || studyTool === "pencil" || studyTool === "marker" || studyTool === "smarttext"
+      ? studyTool
+      : (tool || "pen");
+  if (studyTool === "eraser") {
+    setStudyTool(targetTool);
+  }
+  inkColor = color;
   if (toolBrushProfiles[targetTool]) {
     toolBrushProfiles[targetTool].color = color;
-    toolBrushProfiles[targetTool].width = width;
     saveToolBrushProfiles();
   }
-  setStudyTool(targetTool);
-  inkColor = color;
-  brushWidth = width;
-  document.querySelectorAll(".ink-preset-dot").forEach((d) => d.classList.toggle("active", d === btn));
   const dot = document.getElementById("brushSwatchDot");
   if (dot) dot.style.background = color;
-  const lbl = document.getElementById("brushWidthLabel");
-  const rng = document.getElementById("brushWidthRange");
-  if (lbl) lbl.textContent = `${width.toFixed(1)} px`;
-  if (rng) rng.value = String(width);
-  syncWidthPresetButtons(width);
+  syncInkColorSelectionUi(color);
   resetToolRailInactivityTimer();
 }
 
@@ -17091,16 +17105,22 @@ function toggleAutoMold() {
   document.getElementById("btnMoldToggle")?.classList.toggle("magic-active", autoMold);
 }
 
-function setInk(color, btn) {
+function setInk(color, btn, ev) {
+  if (ev) ev.stopPropagation();
+  if (studyTool === "eraser") {
+    studyTool = "pen";
+    document.getElementById("btnEraser")?.classList.remove("active");
+    document.getElementById("btnPen")?.classList.add("active");
+  }
   inkColor = color;
-  document.querySelectorAll(".ink-well").forEach((d) => d.classList.remove("active"));
-  if (btn) btn.classList.add("active");
   const dot = document.getElementById("brushSwatchDot");
   if (dot) dot.style.background = color;
   if (toolBrushProfiles[studyTool]) {
     toolBrushProfiles[studyTool].color = color;
     saveToolBrushProfiles();
   }
+  syncInkColorSelectionUi(color);
+  resetToolRailInactivityTimer();
 }
 
 function setupStudyCanvas() {

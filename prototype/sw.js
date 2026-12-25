@@ -1,15 +1,15 @@
-// Cadenza Service Worker V265 — Transición sutil y sin rebote en panel lateral de SebastIAn
-const CACHE_NAME = "cadenza-runtime-v265";
+// Cadenza Service Worker V266 — Colores de escritura, Compositores con scroll y Práctica/Bitácora
+const CACHE_NAME = "cadenza-runtime-v266";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=265",
-  "./app.js?v=265",
-  "./cadenza-cloud.js?v=265",
-  "./styles.css?v=265",
-  "./manifest.json?v=265",
-  "./icons/icon-192.png?v=265",
-  "./icons/apple-touch-icon-180.png?v=265"
+  "./i18n.js?v=266",
+  "./app.js?v=266",
+  "./cadenza-cloud.js?v=266",
+  "./styles.css?v=266",
+  "./manifest.json?v=266",
+  "./icons/icon-192.png?v=266",
+  "./icons/apple-touch-icon-180.png?v=266"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
