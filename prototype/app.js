@@ -7989,14 +7989,19 @@ function toggleBachHistoryPopover(e) {
     return;
   }
 
-  const modeLabels = { general: "General", work: "Obra", coach: "Coach", notebook: "Fuentes" };
+  const isEnHist = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const modeLabels = isEnHist
+    ? { general: "General", work: "Work", coach: "Coach", notebook: "Sources" }
+    : { general: "General", work: "Obra", coach: "Coach", notebook: "Fuentes" };
   if (!bachArchivedConversations.length) {
-    pop.innerHTML = `<div class="bach-history-head"><span>Historial</span></div><div class="bach-history-empty">Aún no hay conversaciones archivadas. Al tocar <strong>＋</strong> para iniciar una nueva, la actual se guarda aquí automáticamente.</div>`;
+    pop.innerHTML = isEnHist
+      ? `<div class="bach-history-head"><span>History</span></div><div class="bach-history-empty">No archived conversations yet. Tap <strong>＋</strong> to start a new chat and the current one will be saved here automatically.</div>`
+      : `<div class="bach-history-head"><span>Historial</span></div><div class="bach-history-empty">Aún no hay conversaciones archivadas. Al tocar <strong>＋</strong> para iniciar una nueva, la actual se guarda aquí automáticamente.</div>`;
   } else {
     const rows = bachArchivedConversations
       .map((item) => {
         const dt = item.updatedAt
-          ? new Date(item.updatedAt).toLocaleDateString("es-MX", { day: "numeric", month: "short" })
+          ? new Date(item.updatedAt).toLocaleDateString(isEnHist ? "en-US" : "es-MX", { day: "numeric", month: "short" })
           : "";
         const mLbl = modeLabels[item.mode] || "General";
         return `
@@ -8005,12 +8010,12 @@ function toggleBachHistoryPopover(e) {
               <span class="bach-history-title">${escapeBachHtml(item.title)}</span>
               <span class="bach-history-meta">${mLbl}${dt ? ` · ${dt}` : ""}</span>
             </button>
-            <button type="button" class="bach-history-del" onclick="deleteArchivedBachConversation('${item.id}', event)" title="Eliminar" aria-label="Eliminar conversación">✕</button>
+            <button type="button" class="bach-history-del" onclick="deleteArchivedBachConversation('${item.id}', event)" title="${isEnHist ? "Delete" : "Eliminar"}" aria-label="${isEnHist ? "Delete conversation" : "Eliminar conversación"}">✕</button>
           </div>
         `;
       })
       .join("");
-    pop.innerHTML = `<div class="bach-history-head"><span>Historial (${bachArchivedConversations.length})</span></div><div class="bach-history-list">${rows}</div>`;
+    pop.innerHTML = `<div class="bach-history-head"><span>${isEnHist ? "History" : "Historial"} (${bachArchivedConversations.length})</span></div><div class="bach-history-list">${rows}</div>`;
   }
 
   pop.classList.remove("hidden");
@@ -8451,12 +8456,29 @@ function renderSebastianWorkPageNotesUi(scoreId, pageNumber) {
 }
 
 function buildSebastianWellnessStretchHtml() {
+  const isEnWell = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
   const profile =
     typeof window.getCadenzaMusicalProfile === "function"
       ? window.getCadenzaMusicalProfile()
       : { instrument: "" };
   const inst = String(profile?.instrument || "").trim();
   const instLow = normalizeSebastianCmdText(inst);
+
+  if (isEnWell) {
+    const instEn = inst && typeof window.trCadenza === "function" ? window.trCadenza(inst) : inst;
+    const titleEn = instEn ? `2-min active ergonomic pause (${instEn})` : "2-min active ergonomic pause for musicians";
+    const tipsEn = [
+      "<strong>Wrists & forearms (40 s):</strong> Extend one arm forward with palm up and gently release fingers toward you with zero pain; repeat on the other side.",
+      "<strong>Shoulders & neck (40 s):</strong> Make 5 slow backward shoulder rolls, let both arms drop heavy, and gently tilt each ear toward the shoulder for 15 s.",
+      "<strong>Breath & vision (40 s):</strong> Focus on a distant point to relax stand eye-strain and take 4 slow exhalations releasing the jaw."
+    ];
+    return `
+      <div class="bach-wellness-card">
+        <p class="bach-md-p"><strong>${escapeBachHtml(titleEn)}</strong></p>
+        <ul class="bach-md-list">${tipsEn.map((t) => `<li>${t}</li>`).join("")}</ul>
+      </div>
+    `;
+  }
 
   let title = inst ? `Pausa activa de 2 min para ${inst}` : "Pausa activa de 2 min para músicos";
   let tips = [
@@ -8542,7 +8564,14 @@ function startSebastianWellnessMonitorOnce() {
     ) {
       const banner = document.getElementById("bachWellnessBanner");
       const txt = document.getElementById("bachWellnessBannerText");
-      if (txt) txt.textContent = `Llevas ${sebastianContinuousStudyMin} min de estudio · ¿Pausa activa de 2 min?`;
+      const isEnWell = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+      if (txt) {
+        txt.textContent = isEnWell
+          ? `You've practiced ${sebastianContinuousStudyMin} min · 2-min active pause?`
+          : `Llevas ${sebastianContinuousStudyMin} min de estudio · ¿Pausa activa de 2 min?`;
+      }
+      const stretchBtn = banner?.querySelector(".bach-wellness-btn.primary");
+      if (stretchBtn) stretchBtn.textContent = isEnWell ? "Stretches" : "Estiramientos";
       if (banner) banner.classList.remove("hidden");
       document.getElementById("bachGptFab")?.classList.add("has-wellness-dot");
     }
@@ -8872,24 +8901,31 @@ function normalizeBachResponseStyle(val) {
 
 function getBachStyleMeta(style) {
   const norm = normalizeBachResponseStyle(style);
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
   if (norm === "conservatory") {
     return {
       key: "conservatory",
-      label: "Conservatorio",
-      hint: "Rigor académico completo, cifrado armónico, técnica detallada y referencias históricas."
+      label: isEn ? "Conservatory" : "Conservatorio",
+      hint: isEn
+        ? "Full academic rigor, harmonic analysis, detailed technique, and historical references."
+        : "Rigor académico completo, cifrado armónico, técnica detallada y referencias históricas."
     };
   }
   if (norm === "pedagogical") {
     return {
       key: "pedagogical",
-      label: "Pedagógico",
-      hint: "Tono cercano y motivador, explicaciones paso a paso ideales para estudio guiado."
+      label: isEn ? "Pedagogical" : "Pedagógico",
+      hint: isEn
+        ? "Warm, encouraging tone with clear step-by-step guidance for structured practice."
+        : "Tono cercano y motivador, explicaciones paso a paso ideales para estudio guiado."
     };
   }
   return {
     key: "concise",
-    label: "Conciso",
-    hint: "Respuestas ultracortas de 2–3 líneas pensadas para leer en el atril sin perder tiempo."
+    label: isEn ? "Concise" : "Conciso",
+    hint: isEn
+      ? "Ultra-short 2–3 line answers designed to read cleanly at the music stand."
+      : "Respuestas ultracortas de 2–3 líneas pensadas para leer en el atril sin perder tiempo."
   };
 }
 
@@ -8978,9 +9014,12 @@ function syncBachCoachSummaryUi() {
   if (dateEl && document.activeElement !== dateEl) dateEl.value = bachCoachConfig.targetDate || "";
 
   if (lbl) {
-    const goalPart = bachCoachConfig.goalTitle ? ` · ${bachCoachConfig.goalTitle}` : ` · ${bachCoachConfig.focusArea.split("(")[0].trim()}`;
+    const isEnCoach = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+    const focusRaw = bachCoachConfig.focusArea.split("(")[0].trim();
+    const focusDisplay = isEnCoach && typeof window.trCadenza === "function" ? window.trCadenza(focusRaw) : focusRaw;
+    const goalPart = bachCoachConfig.goalTitle ? ` · ${bachCoachConfig.goalTitle}` : ` · ${focusDisplay}`;
     const datePart = bachCoachConfig.targetDate ? ` (${bachCoachConfig.targetDate})` : "";
-    lbl.textContent = `${bachCoachConfig.dailyMinutes || 45} min/día${goalPart}${datePart}`;
+    lbl.textContent = `${bachCoachConfig.dailyMinutes || 45} ${isEnCoach ? "min/day" : "min/día"}${goalPart}${datePart}`;
   }
   renderBachCoachTrackerUi();
 }
@@ -25557,6 +25596,24 @@ window.addEventListener("cadenza:langchange", () => {
   if (typeof updateBachInputPlaceholder === "function") {
     try { updateBachInputPlaceholder(); } catch (_) {}
   }
+  if (typeof syncBachCoachSummaryUi === "function") {
+    try { syncBachCoachSummaryUi(); } catch (_) {}
+  }
+  if (typeof renderStudyJournalUi === "function") {
+    const ov = document.getElementById("studyJournalOverlay");
+    if (ov && !ov.classList.contains("hidden")) {
+      try { renderStudyJournalUi(); } catch (_) {}
+    }
+  }
+  if (typeof renderBpmStandPill === "function") {
+    try { renderBpmStandPill(); } catch (_) {}
+  }
+  if (typeof renderPublicScoreArchiveResults === "function") {
+    const psaM = document.getElementById("publicScoreArchiveModal");
+    if (psaM && !psaM.classList.contains("hidden")) {
+      try { openPublicScoreArchiveModal(); } catch (_) {}
+    }
+  }
   if (typeof renderLibrary === "function") {
     try { renderLibrary(); } catch (_) {}
   }
@@ -26035,17 +26092,23 @@ function toggleStudyJournalSessionPicker() {
   renderStudyJournalUi();
 }
 
-function addStudyJournalSession(presetTitle) {
+async function addStudyJournalSession(presetTitle) {
   const iso = studyJournalSelectedDate || sjTodayIso();
   const day = ensureStudyJournalDay(iso);
   let title = String(presetTitle || "").trim();
   if (!title) {
-    const typed = window.prompt(
-      sjIsEn() ? "Session name (e.g. Technique, Repertoire A):" : "Nombre de la sesión (ej. Técnica, Repertorio A):",
-      ""
-    );
-    if (!typed || !typed.trim()) return;
-    title = typed.trim().slice(0, 60);
+    const isEn = sjIsEn();
+    const typed =
+      typeof openCadenzaPrompt === "function"
+        ? await openCadenzaPrompt({
+            title: isEn ? "New practice session" : "Nueva sesión de estudio",
+            placeholder: isEn ? "e.g. Technique, Repertoire A, Sight-Reading" : "ej. Técnica, Repertorio A, Primera Vista",
+            confirmLabel: isEn ? "Create" : "Crear",
+            cancelLabel: isEn ? "Cancel" : "Cancelar"
+          })
+        : window.prompt(isEn ? "Session name:" : "Nombre de la sesión:", "");
+    if (!typed || !String(typed).trim()) return;
+    title = String(typed).trim().slice(0, 60);
   }
   const newSess = { id: `s-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, title, items: [] };
   day.sessions.push(newSess);
@@ -26469,17 +26532,23 @@ function toggleBpmGridRowPicker() {
   renderStudyJournalUi();
 }
 
-function addBpmGridRow(presetLabel) {
+async function addBpmGridRow(presetLabel) {
   const g = getActiveBpmGrid();
   if (!g) return;
   let label = String(presetLabel || "").trim();
   if (!label) {
-    const typed = window.prompt(
-      sjIsEn() ? "Row label (date, rhythm, articulation…):" : "Etiqueta de la fila (fecha, ritmo, articulación…):",
-      ""
-    );
-    if (!typed || !typed.trim()) return;
-    label = typed.trim().slice(0, 40);
+    const isEn = sjIsEn();
+    const typed =
+      typeof openCadenzaPrompt === "function"
+        ? await openCadenzaPrompt({
+            title: isEn ? "New BPM Grid row" : "Nueva fila en Cuadrícula BPM",
+            placeholder: isEn ? "Date, rhythm, or articulation…" : "Fecha, ritmo o articulación…",
+            confirmLabel: isEn ? "Add" : "Añadir",
+            cancelLabel: isEn ? "Cancel" : "Cancelar"
+          })
+        : window.prompt(isEn ? "Row label:" : "Etiqueta de la fila:", "");
+    if (!typed || !String(typed).trim()) return;
+    label = String(typed).trim().slice(0, 40);
   }
   const newRow = { id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 4)}`, label, counts: {} };
   g.rows.push(newRow);
@@ -27450,6 +27519,19 @@ function submitPublicScoreSearch(ev) {
 
 async function runPublicScoreArchiveSearch(query) {
   psaLastQuery = query;
+  if (navigator.onLine === false) {
+    psaLoading = false;
+    psaCurrentResults = [];
+    const box = document.getElementById("psaResultsList");
+    if (box) {
+      box.innerHTML = `<div class="psa-empty">${
+        sjIsEn()
+          ? "You appear to be offline. The Public Domain Archive requires an internet connection."
+          : "Sin conexión a internet. El Archivo de Dominio Público requiere conexión para consultar partituras."
+      }</div>`;
+    }
+    return;
+  }
   psaLoading = true;
   renderPublicScoreArchiveResults();
   try {
@@ -27642,3 +27724,47 @@ async function tryHandleSebastianPublicScoreRequest(norm, raw) {
     return null;
   }
 }
+
+
+// ============================================================================
+// V257 — TECLA ESCAPE NATIVA + PROTECCIÓN DE CRONÓMETRO AL CERRAR
+// ============================================================================
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const dlg = document.getElementById("cadenzaDialogBackdrop");
+  if (dlg && !dlg.classList.contains("hidden")) return;
+
+  const psa = document.getElementById("publicScoreArchiveModal");
+  if (psa && !psa.classList.contains("hidden")) {
+    e.preventDefault();
+    closePublicScoreArchiveModal();
+    return;
+  }
+
+  const sj = document.getElementById("studyJournalOverlay");
+  if (sj && !sj.classList.contains("hidden")) {
+    e.preventDefault();
+    closeStudyJournalFullscreen(false);
+    return;
+  }
+
+  const win = document.getElementById("bachGptWindow");
+  if (win && !win.classList.contains("hidden")) {
+    e.preventDefault();
+    toggleBachGptChat(false);
+  }
+});
+
+window.addEventListener("beforeunload", () => {
+  if (studyJournalTimerState && studyJournalTimerState.intervalId && studyJournalTimerState.startedAt) {
+    const elapsedMin = Math.max(1, Math.round((Date.now() - studyJournalTimerState.startedAt) / 60000));
+    const prevDay = studyJournalState.days?.[studyJournalTimerState.dateIso];
+    const prevSess = prevDay?.sessions?.find((s) => s.id === studyJournalTimerState.sessionId);
+    const prevItem = prevSess?.items?.find((it) => it.id === studyJournalTimerState.itemId);
+    if (prevItem && Date.now() - studyJournalTimerState.startedAt >= 30000) {
+      prevItem.minutes = Math.min(600, (Number(prevItem.minutes) || 0) + elapsedMin);
+      prevDay.updatedAt = Date.now();
+      saveStudyJournalState(studyJournalTimerState.dateIso);
+    }
+  }
+});

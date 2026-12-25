@@ -1,15 +1,15 @@
-// Cadenza Service Worker V256 — Archivo de Dominio Público + Libreta Editorial
-const CACHE_NAME = "cadenza-runtime-v256";
+// Cadenza Service Worker V257 — Auditoría y Pulido Integral de SebastIAn
+const CACHE_NAME = "cadenza-runtime-v257";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=256",
-  "./app.js?v=256",
-  "./cadenza-cloud.js?v=256",
-  "./styles.css?v=256",
-  "./manifest.json?v=256",
-  "./icons/icon-192.png?v=256",
-  "./icons/apple-touch-icon-180.png?v=256"
+  "./i18n.js?v=257",
+  "./app.js?v=257",
+  "./cadenza-cloud.js?v=257",
+  "./styles.css?v=257",
+  "./manifest.json?v=257",
+  "./icons/icon-192.png?v=257",
+  "./icons/apple-touch-icon-180.png?v=257"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

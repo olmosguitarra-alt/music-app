@@ -30340,3 +30340,135 @@ body.theme-dark .study-journal-overlay {
   border: 1px solid var(--glass-border, rgba(150, 105, 43, 0.2));
   background: color-mix(in srgb, var(--bg-canvas) 40%, var(--card-bg));
 }
+
+
+/* ==========================================================================
+   V257 — ARMONÍA DE LAS 5 PALETAS + MODO CONCIERTO + RESPIRACIÓN MÓVIL
+   ========================================================================== */
+
+/* Silencio absoluto en Modo Concierto (escenario) */
+body.mode-concert-active #bpmStandFloatingPill,
+body.mode-concert-active #publicScoreArchiveModal,
+body.mode-concert-active #bachJournalBackdrop {
+  display: none !important;
+}
+
+/* Evitar solapamiento entre pastilla BPM y HUD de voz rápida en el atril */
+body:has(#sebastianVoiceHud:not(.hidden)) #bpmStandFloatingPill {
+  bottom: 132px;
+}
+
+/* Armonización editorial de la Libreta con TODAS las paletas (claro y oscuro) */
+.study-journal-overlay .sj-ribbon-btn {
+  color: var(--sj-ink-soft);
+}
+.study-journal-overlay .sj-ribbon-btn.active {
+  background: var(--sj-ink);
+  color: var(--sj-paper-sheet);
+}
+.study-journal-overlay .sj-compact-btn,
+.study-journal-overlay .sj-sum-ai-pill {
+  color: var(--sj-ink-soft);
+}
+.study-journal-overlay .sj-compact-btn:hover,
+.study-journal-overlay .sj-compact-btn.is-active,
+.study-journal-overlay .sj-sum-ai-pill:hover,
+.study-journal-overlay .sj-sum-ai-pill.is-timely {
+  color: var(--sj-ink);
+}
+
+body.theme-dark .study-journal-overlay,
+body[data-theme="dark"] .study-journal-overlay {
+  --sj-paper: #171512;
+  --sj-paper-sheet: #1d1a16;
+  --sj-rule: rgba(226, 208, 180, 0.09);
+  --sj-ink: #f3ede3;
+  --sj-ink-soft: #b8aea0;
+  --sj-ink-muted: #82796d;
+  --sj-accent: var(--accent, #cfa972);
+  --sj-border: rgba(226, 208, 180, 0.14);
+}
+
+body.palette-henle:not(.theme-light) .study-journal-overlay,
+body.palette-henle.theme-dark .study-journal-overlay,
+body.palette-henle[data-theme="dark"] .study-journal-overlay {
+  --sj-paper: #131922;
+  --sj-paper-sheet: #1a2330;
+  --sj-rule: rgba(185, 208, 235, 0.09);
+  --sj-ink: #eef3f8;
+  --sj-ink-soft: #a4b5c9;
+  --sj-ink-muted: #76899e;
+  --sj-accent: var(--accent, #769ec4);
+  --sj-border: rgba(185, 208, 235, 0.16);
+}
+
+body.palette-linen .study-journal-overlay {
+  --sj-paper: #e6e0d4;
+  --sj-paper-sheet: #faf7f0;
+  --sj-accent: var(--accent, #335244);
+  --sj-border: color-mix(in srgb, var(--accent, #335244) 22%, transparent);
+}
+body.palette-linen.theme-dark .study-journal-overlay,
+body.palette-linen[data-theme="dark"] .study-journal-overlay {
+  --sj-paper: #181a18;
+  --sj-paper-sheet: #202320;
+  --sj-ink: #eef2ee;
+  --sj-ink-soft: #aeb8b0;
+  --sj-ink-muted: #7e8a80;
+  --sj-accent: var(--accent, #7da191);
+}
+
+body.palette-velvet:not(.theme-light) .study-journal-overlay,
+body.palette-velvet.theme-dark .study-journal-overlay,
+body.palette-velvet[data-theme="dark"] .study-journal-overlay {
+  --sj-paper: #16171a;
+  --sj-paper-sheet: #1f2126;
+  --sj-rule: rgba(255, 255, 255, 0.08);
+  --sj-ink: #eef0f4;
+  --sj-ink-soft: #a3a9b3;
+  --sj-ink-muted: #797f8a;
+  --sj-accent: var(--accent, #9bb0a5);
+  --sj-border: rgba(255, 255, 255, 0.13);
+}
+
+body.palette-luthier:not(.theme-light) .study-journal-overlay,
+body.palette-luthier.theme-dark .study-journal-overlay,
+body.palette-luthier[data-theme="dark"] .study-journal-overlay {
+  --sj-paper: #161311;
+  --sj-paper-sheet: #1f1a16;
+  --sj-rule: rgba(226, 208, 180, 0.09);
+  --sj-ink: #f5efe6;
+  --sj-ink-soft: #b8aea0;
+  --sj-ink-muted: #8a8175;
+  --sj-accent: var(--accent, #cfa972);
+  --sj-border: rgba(226, 208, 180, 0.16);
+}
+
+/* Suavizar el recorte visual del PDF en modo oscuro para no deslumbrar de noche */
+body.theme-dark .sj-bpm-crop-banner {
+  background: color-mix(in srgb, var(--sj-paper-sheet) 88%, #2a2621);
+}
+body.theme-dark .sj-bpm-crop-banner img {
+  filter: invert(0.88) hue-rotate(180deg) sepia(0.14) contrast(0.95);
+  opacity: 0.94;
+}
+
+/* Mejor holgura en teléfonos angostos (360px–420px) */
+@media (max-width: 440px) {
+  .sj-topbar {
+    padding: 9px 10px;
+    gap: 4px;
+  }
+  .sj-ribbon-btn {
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+  .sj-date-label {
+    font-size: 14px;
+    min-width: 68px;
+  }
+  .sj-compact-btn {
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+}
