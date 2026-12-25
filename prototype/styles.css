@@ -26133,53 +26133,23 @@ body.mode-concert-active .cadenza-pwa-banner {
 }
 
 @media (min-width: 900px) {
-  /* Transiciones suaves y sincronizadas al anclar o desanclar el panel lateral */
-  #mode-library,
-  #mode-performer {
-    transition: padding-right 0.38s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .floating-hud-top,
-  .performer-top-bar,
-  .lib-unified-row,
-  body .lib-unified-row .view-toggle-pill.view-toggle-single,
-  body .lib-unified-row .glass-search,
-  .top-glass-cintillo,
-  .bottom-glass-cintillo,
-  #mode-performer .perf-bottom-right-switch {
-    transition:
-      right 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-      left 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-      width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-      max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  #bottomNavDock,
-  #bpmStandFloatingPill,
-  #sebastianVoiceHud,
-  #mode-performer .performer-scrubber-bar {
-    transition:
-      left 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-      max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-      bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
+  /* Transición GPU fluida (60 fps): cero animación pesada de layout/reflow en tarjetas o cabeceras */
   #mode-performer .score-viewport {
-    transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 0.18s ease-out;
   }
 
   #mode-performer .score-viewport.is-dock-refitting {
-    opacity: 0.72;
+    opacity: 0.84;
   }
 
   @keyframes bachDockGlideIn {
     from {
-      opacity: 0.75;
-      transform: translateX(18px);
+      opacity: 0;
+      transform: translate3d(24px, 0, 0);
     }
     to {
       opacity: 1;
-      transform: translateX(0);
+      transform: translate3d(0, 0, 0);
     }
   }
 
@@ -26205,7 +26175,8 @@ body.mode-concert-active .cadenza-pwa-banner {
     border-bottom: none !important;
     border-left: 1px solid var(--drawer-card-border, var(--glass-border)) !important;
     box-shadow: -12px 0 36px rgba(0, 0, 0, 0.14) !important;
-    animation: bachDockGlideIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    will-change: transform, opacity;
+    animation: bachDockGlideIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
   }
 
   body.theme-dark.bach-side-docked:not(.mode-concert-active):not(.bach-journal-open) .bachgpt-chat-window:not(.bach-journal-expanded) {

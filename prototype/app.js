@@ -10705,15 +10705,14 @@ function syncBachSideDockUi() {
     if (performerOpen && activeScore) {
       const vp = document.querySelector("#mode-performer .score-viewport");
       if (vp) vp.classList.add("is-dock-refitting");
-      setTimeout(() => {
+      requestAnimationFrame(() => {
         try {
           if (typeof renderPerformerPage === "function") renderPerformerPage(pageNum);
-          window.dispatchEvent(new Event("resize"));
         } catch (_) {}
         setTimeout(() => {
           if (vp) vp.classList.remove("is-dock-refitting");
-        }, 60);
-      }, 320);
+        }, 90);
+      });
     }
   }
 }
@@ -10722,12 +10721,6 @@ function toggleBachSideDock() {
   bachSideDocked = !bachSideDocked;
   saveBachPrefs();
   syncBachSideDockUi();
-  // Reajustar suavemente el lienzo de la partitura al nuevo ancho disponible
-  setTimeout(() => {
-    try {
-      window.dispatchEvent(new Event("resize"));
-    } catch (_) {}
-  }, 180);
 }
 
 function openSebastianUnreadReply() {
