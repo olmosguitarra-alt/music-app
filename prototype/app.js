@@ -9331,11 +9331,23 @@ function formatBachMarkdownSafe(rawText) {
   const out = [];
   let inList = false;
 
-  const formatInline = (line) =>
-    line
+  const formatInline = (line) => {
+    let html = line
       .replace(/`([^`]+)`/g, "<code>$1</code>")
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
+    if (typeof bachContextMode !== "undefined" && bachContextMode === "notebook") {
+      html = html.replace(
+        /[\[\(](?:([^\]\)\|·]{2,55}?)\s*[·|,-]\s*)?(?:P[aá]g\.?|Page|p\.?)\s*(\d{1,4})[\]\)]/gi,
+        (match, bookHint, pg) => {
+          const safeHint = String(bookHint || "").replace(/['"\\<>]/g, "").trim();
+          const lbl = safeHint ? `${safeHint.slice(0, 22)} · Pág. ${pg}` : `Pág. ${pg}`;
+          return `<button type="button" class="nb-cite-pill" onclick="openNotebookCitationPreview(${Number(pg)}, '${safeHint}')">${lbl}</button>`;
+        }
+      );
+    }
+    return html;
+  };
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
@@ -11270,19 +11282,53 @@ function loadLocalNotebookSources() {
   syncActiveTheoryBookFromSelection();
 }
 
+const NB_SELECTED_IDS_KEY = "cadenza_nb_selected_ids_v1";
+let notebookSelectedIds = new Set();
+
+function loadNotebookSelectedIds() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(NB_SELECTED_IDS_KEY) || "[]");
+    if (Array.isArray(raw)) notebookSelectedIds = new Set(raw.map(String));
+  } catch (_) {}
+}
+
+function saveNotebookSelectedIds() {
+  try {
+    localStorage.setItem(NB_SELECTED_IDS_KEY, JSON.stringify([...notebookSelectedIds]));
+  } catch (_) {}
+}
+
 function syncActiveTheoryBookFromSelection() {
   if (!Array.isArray(notebookSourcesLibrary) || notebookSourcesLibrary.length === 0) {
     activeTheoryBook = { loaded: false, title: "", pages: 0, pageChunks: [], extractedText: "" };
     selectedNotebookSourceId = "";
+    notebookSelectedIds.clear();
     renderNotebookSourceSelectorUi();
     return;
   }
 
-  if (selectedNotebookSourceId === "all" && notebookSourcesLibrary.length > 1) {
+  if (notebookSelectedIds.size === 0) {
+    loadNotebookSelectedIds();
+  }
+  const validIds = new Set(notebookSourcesLibrary.map((s) => String(s.id)));
+  notebookSelectedIds = new Set([...notebookSelectedIds].filter((id) => validIds.has(id)));
+  if (notebookSelectedIds.size === 0) {
+    if (selectedNotebookSourceId && selectedNotebookSourceId !== "all" && validIds.has(String(selectedNotebookSourceId))) {
+      notebookSelectedIds.add(String(selectedNotebookSourceId));
+    } else {
+      notebookSourcesLibrary.forEach((s) => notebookSelectedIds.add(String(s.id)));
+    }
+    saveNotebookSelectedIds();
+  }
+
+  const chosenSources = notebookSourcesLibrary.filter((s) => notebookSelectedIds.has(String(s.id)));
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+
+  if (chosenSources.length > 1) {
     const mergedChunks = [];
     let totalPages = 0;
-    for (const src of notebookSourcesLibrary) {
-      totalPages += Number(src.pages) || 0;
+    for (const src of chosenSources) {
+      totalPages += Number(src.pages) || 1;
       const chunks = Array.isArray(src.pageChunks) ? src.pageChunks : [];
       for (const ch of chunks) {
         mergedChunks.push({
@@ -11294,18 +11340,19 @@ function syncActiveTheoryBookFromSelection() {
     }
     activeTheoryBook = {
       loaded: true,
-      title: `Todas mis fuentes (${notebookSourcesLibrary.length} PDFs)`,
+      title: isEn ? `${chosenSources.length} active sources` : `${chosenSources.length} fuentes activas`,
       pages: totalPages,
       pageChunks: mergedChunks,
       extractedText: mergedChunks.map((c) => `[${c.bookTitle} · Pág. ${c.page}]: ${c.text}`).join("\n\n")
     };
   } else {
-    let found = notebookSourcesLibrary.find((s) => s.id === selectedNotebookSourceId);
-    if (!found) {
-      found = notebookSourcesLibrary[0];
-      selectedNotebookSourceId = found.id;
-    }
-    const chunks = Array.isArray(found.pageChunks) ? found.pageChunks : [];
+    const found = chosenSources[0] || notebookSourcesLibrary[0];
+    selectedNotebookSourceId = found.id;
+    const chunks = (Array.isArray(found.pageChunks) ? found.pageChunks : []).map((ch) => ({
+      page: Number(ch.page) || 1,
+      text: String(ch.text || ""),
+      bookTitle: found.title
+    }));
     activeTheoryBook = {
       loaded: true,
       title: found.title,
@@ -11315,6 +11362,86 @@ function syncActiveTheoryBookFromSelection() {
     };
   }
   renderNotebookSourceSelectorUi();
+}
+
+function toggleNotebookSourceCheckbox(sourceId, ev) {
+  if (ev) ev.stopPropagation();
+  const id = String(sourceId);
+  if (notebookSelectedIds.has(id)) {
+    if (notebookSelectedIds.size > 1) notebookSelectedIds.delete(id);
+  } else {
+    notebookSelectedIds.add(id);
+  }
+  saveNotebookSelectedIds();
+  syncActiveTheoryBookFromSelection();
+  updateBachInputPlaceholder();
+  renderNotebookPickerPopoverContents();
+}
+
+function toggleAllNotebookSourcesCheckboxes(ev) {
+  if (ev) ev.stopPropagation();
+  const allChecked = notebookSourcesLibrary.every((s) => notebookSelectedIds.has(String(s.id)));
+  notebookSelectedIds.clear();
+  if (allChecked && notebookSourcesLibrary.length > 0) {
+    notebookSelectedIds.add(String(notebookSourcesLibrary[0].id));
+  } else {
+    notebookSourcesLibrary.forEach((s) => notebookSelectedIds.add(String(s.id)));
+  }
+  saveNotebookSelectedIds();
+  syncActiveTheoryBookFromSelection();
+  updateBachInputPlaceholder();
+  renderNotebookPickerPopoverContents();
+}
+
+function renderNotebookPickerPopoverContents() {
+  const pop = document.getElementById("nbSourcePickerPopover");
+  if (!pop) return;
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+
+  if (notebookSourcesLibrary.length === 0) {
+    pop.innerHTML = `<div class="seb-native-select-empty">${
+      isEn
+        ? "No saved sources yet. Use <strong>＋ PDF</strong> or <strong>＋ Note</strong> to add treatises or study notes."
+        : "Sin fuentes guardadas. Usa <strong>＋ PDF</strong> o <strong>＋ Nota</strong> para agregar tratados o apuntes."
+    }</div>`;
+    return;
+  }
+
+  let html = "";
+  if (notebookSourcesLibrary.length > 1) {
+    const allChecked = notebookSourcesLibrary.every((s) => notebookSelectedIds.has(String(s.id)));
+    html += `
+      <div class="seb-native-select-row${allChecked ? " is-selected" : ""}">
+        <button type="button" class="seb-native-select-opt" onclick="toggleAllNotebookSourcesCheckboxes(event)">
+          <input type="checkbox" class="nb-source-check-box" ${allChecked ? "checked" : ""} tabindex="-1" aria-hidden="true" />
+          <span class="seb-native-select-opt-main">
+            <span class="seb-native-select-opt-title">${isEn ? `All sources (${notebookSourcesLibrary.length})` : `Todas mis fuentes (${notebookSourcesLibrary.length})`}</span>
+            <span class="seb-native-select-opt-meta">${isEn ? "Check or uncheck sources to cross-reference" : "Marca las fuentes que deseas cruzar"}</span>
+          </span>
+        </button>
+      </div>`;
+  }
+  const trashSvg = `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
+  for (const s of notebookSourcesLibrary) {
+    const isChecked = notebookSelectedIds.has(String(s.id));
+    const kindLbl = s.kind === "note" ? (isEn ? "Note" : "Nota") : `${Number(s.pages) || 1} ${isEn ? "pp." : "págs."}`;
+    const meta = `${s.cloudId ? "☁ · " : ""}${kindLbl}`;
+    const safeId = escapeBachHtml(s.id).replace(/'/g, "\\'");
+    html += `
+      <div class="seb-native-select-row${isChecked ? " is-selected" : ""}">
+        <button type="button" class="seb-native-select-opt" role="option" aria-selected="${isChecked ? "true" : "false"}" onclick="toggleNotebookSourceCheckbox('${safeId}', event)">
+          <input type="checkbox" class="nb-source-check-box" ${isChecked ? "checked" : ""} tabindex="-1" aria-hidden="true" />
+          <span class="seb-native-select-opt-main">
+            <span class="seb-native-select-opt-title">${escapeBachHtml(s.title)}</span>
+            <span class="seb-native-select-opt-meta">${meta}</span>
+          </span>
+        </button>
+        <button type="button" class="seb-native-select-del" onclick="deleteNotebookSourceById('${safeId}', event)" title="${isEn ? "Delete source" : "Eliminar fuente"}" aria-label="${isEn ? "Delete source" : "Eliminar fuente"}">
+          ${trashSvg}
+        </button>
+      </div>`;
+  }
+  pop.innerHTML = html;
 }
 
 function toggleNotebookSourcePicker(e) {
@@ -11333,47 +11460,7 @@ function toggleNotebookSourcePicker(e) {
     return;
   }
 
-  if (notebookSourcesLibrary.length === 0) {
-    pop.innerHTML = `<div class="seb-native-select-empty">Sin fuentes PDF guardadas. Usa <strong>＋ Subir PDF</strong> para agregar tus tratados o apuntes.</div>`;
-  } else {
-    let html = "";
-    if (notebookSourcesLibrary.length > 1) {
-      const isAll = selectedNotebookSourceId === "all";
-      html += `
-        <div class="seb-native-select-row${isAll ? " is-selected" : ""}">
-          <button type="button" class="seb-native-select-opt" role="option" aria-selected="${isAll ? "true" : "false"}" onclick="selectNotebookSourceFromPicker('all')">
-            <span class="seb-native-select-opt-main">
-              <span class="seb-native-select-opt-title">Todas mis fuentes (${notebookSourcesLibrary.length})</span>
-              <span class="seb-native-select-opt-meta">Busca en toda tu biblioteca personal</span>
-            </span>
-            ${isAll ? `<span class="seb-native-select-check" aria-hidden="true">✓</span>` : ""}
-          </button>
-        </div>
-      `;
-    }
-    const trashSvg = `<svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
-    for (const s of notebookSourcesLibrary) {
-      const isSel = selectedNotebookSourceId === s.id;
-      const meta = `${s.cloudId ? "☁ Sincronizado · " : ""}${Number(s.pages) || 1} págs.`;
-      const safeId = escapeBachHtml(s.id).replace(/'/g, "\\'");
-      html += `
-        <div class="seb-native-select-row${isSel ? " is-selected" : ""}">
-          <button type="button" class="seb-native-select-opt" role="option" aria-selected="${isSel ? "true" : "false"}" onclick="selectNotebookSourceFromPicker('${safeId}')">
-            <span class="seb-native-select-opt-main">
-              <span class="seb-native-select-opt-title">${escapeBachHtml(s.title)}</span>
-              <span class="seb-native-select-opt-meta">${meta}</span>
-            </span>
-            ${isSel ? `<span class="seb-native-select-check" aria-hidden="true">✓</span>` : ""}
-          </button>
-          <button type="button" class="seb-native-select-del" onclick="deleteNotebookSourceById('${safeId}', event)" title="Eliminar fuente" aria-label="Eliminar fuente">
-            ${trashSvg}
-          </button>
-        </div>
-      `;
-    }
-    pop.innerHTML = html;
-  }
-
+  renderNotebookPickerPopoverContents();
   pop.classList.remove("hidden");
   btn.setAttribute("aria-expanded", "true");
 }
@@ -11470,15 +11557,25 @@ function renderNotebookSourceSelectorUi() {
       sel.innerHTML = opts;
     }
   }
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const addNoteBtn = document.getElementById("btnNbAddTextNote");
+  const upPdfBtn = document.getElementById("btnNbUploadPdf");
+  if (addNoteBtn) addNoteBtn.textContent = isEn ? "＋ Note" : "＋ Nota";
+  if (upPdfBtn) upPdfBtn.textContent = "＋ PDF";
+
   if (lbl) {
     if (notebookSourcesLibrary.length === 0) {
-      lbl.textContent = "Sin fuentes PDF guardadas";
-    } else if (selectedNotebookSourceId === "all") {
-      lbl.textContent = `Todas mis fuentes (${notebookSourcesLibrary.length})`;
+      lbl.textContent = isEn ? "No saved sources" : "Sin fuentes guardadas";
+    } else if (notebookSelectedIds.size > 1) {
+      lbl.textContent = isEn
+        ? `${notebookSelectedIds.size} of ${notebookSourcesLibrary.length} sources`
+        : `${notebookSelectedIds.size} de ${notebookSourcesLibrary.length} fuentes`;
     } else {
-      const cur = notebookSourcesLibrary.find((s) => s.id === selectedNotebookSourceId) || notebookSourcesLibrary[0];
+      const firstId = [...notebookSelectedIds][0];
+      const cur = notebookSourcesLibrary.find((s) => String(s.id) === firstId) || notebookSourcesLibrary[0];
       const cloudMark = cur && cur.cloudId ? "☁ " : "";
-      lbl.textContent = cur ? `${cloudMark}${cur.title} (${Number(cur.pages) || 1} págs.)` : "Seleccionar fuente...";
+      const kindMeta = cur && cur.kind === "note" ? (isEn ? "Note" : "Nota") : `${Number(cur?.pages) || 1} ${isEn ? "pp." : "págs."}`;
+      lbl.textContent = cur ? `${cloudMark}${cur.title} (${kindMeta})` : (isEn ? "Select source…" : "Seleccionar fuente…");
     }
   }
   if (btn) {
@@ -11490,7 +11587,28 @@ function renderNotebookSourceSelectorUi() {
   if (bachContextMode === "notebook" && headerLbl) {
     headerLbl.textContent = activeTheoryBook.loaded
       ? `${activeTheoryBook.title}`
-      : "Notebook Pro · Tus libros y apuntes PDF";
+      : (isEn ? "Sources · Your treatises & notes" : "Fuentes · Tus tratados y apuntes");
+  }
+
+  const quickStrip = document.getElementById("nbQuickActionStrip");
+  if (quickStrip) {
+    if (!activeTheoryBook.loaded) {
+      quickStrip.classList.add("hidden");
+      quickStrip.innerHTML = "";
+    } else {
+      const hasWork = typeof activeScore !== "undefined" && activeScore && activeScore.title;
+      quickStrip.innerHTML = `
+        ${
+          hasWork
+            ? `<button type="button" class="nb-quick-pill is-primary" onclick="askBachNotebook('cross_work')">✦ ${isEn ? "Cross with active score" : "Cruzar con obra en atril"}</button>`
+            : ""
+        }
+        <button type="button" class="nb-quick-pill" onclick="askBachNotebook('summary')">${isEn ? "Summary" : "Resumen"}</button>
+        <button type="button" class="nb-quick-pill" onclick="askBachNotebook('concepts')">${isEn ? "Interpretation" : "Criterios"}</button>
+        <button type="button" class="nb-quick-pill" onclick="askBachNotebook('glossary')">${isEn ? "Glossary" : "Glosario"}</button>
+      `;
+      quickStrip.classList.remove("hidden");
+    }
   }
 }
 
@@ -11606,12 +11724,12 @@ function openBachGptNotebookMode() {
 
   renderBachThreadOrWelcome(
     "notebook",
-    `<div class="bach-empty-title">${isEnNb ? "Notebook Pro · PDF Sources" : "Notebook Pro · Fuentes PDF"}</div>
-     <div class="bach-empty-sub">${isEnNb ? `Save up to ${NOTEBOOK_MAX_SOURCES} treatises or PDF study notes in your account and consult them across your devices.` : `Guarda hasta ${NOTEBOOK_MAX_SOURCES} tratados o apuntes PDF en tu cuenta y consúltalos sincronizados en todos tus dispositivos.`}</div>
+    `<div class="bach-empty-title">${isEnNb ? "Sources" : "Fuentes"}</div>
+     <div class="bach-empty-sub">${isEnNb ? `Save up to ${NOTEBOOK_MAX_SOURCES} treatises, PDFs or study notes in your account and cross-reference them directly with your score.` : `Guarda hasta ${NOTEBOOK_MAX_SOURCES} tratados, PDFs o apuntes de clase en tu cuenta y crúzalos directamente con la partitura de tu atril.`}</div>
      <div class="bach-empty-chips">
-       <button type="button" class="bach-suggest-chip" onclick="document.getElementById('theoryBookPdfInput').click()">${isEnNb ? "＋ Upload PDF book" : "＋ Subir libro PDF"}</button>
+       <button type="button" class="bach-suggest-chip" onclick="document.getElementById('theoryBookPdfInput').click()">${isEnNb ? "＋ Upload PDF" : "＋ Subir PDF"}</button>
+       <button type="button" class="bach-suggest-chip" onclick="openAddNotebookTextNoteModal()">${isEnNb ? "＋ Add text note" : "＋ Añadir nota"}</button>
        <button type="button" class="bach-suggest-chip" onclick="askBachNotebook('summary')">${isEnNb ? "Summary" : "Resumen"}</button>
-       <button type="button" class="bach-suggest-chip" onclick="askBachNotebook('concepts')">${isEnNb ? "Key concepts" : "Conceptos clave"}</button>
      </div>`
   );
 }
@@ -11681,7 +11799,9 @@ async function handleTheoryBookUpload(files) {
   }
 
   selectedNotebookSourceId = newEntry.id;
+  notebookSelectedIds.add(String(newEntry.id));
   saveLocalNotebookSources();
+  saveNotebookSelectedIds();
   syncActiveTheoryBookFromSelection();
   if (inp) inp.value = "";
   updateBachInputPlaceholder();
@@ -11690,10 +11810,13 @@ async function handleTheoryBookUpload(files) {
   if (typeof window.saveCadenzaNotebookSourceCloud === "function" && typeof window.isCadenzaCloudSignedIn === "function" && window.isCadenzaCloudSignedIn()) {
     const saved = await window.saveCadenzaNotebookSourceCloud(newEntry);
     if (saved && saved.id) {
+      notebookSelectedIds.delete(String(newEntry.id));
       newEntry.id = String(saved.id);
       newEntry.cloudId = String(saved.id);
       selectedNotebookSourceId = newEntry.id;
+      notebookSelectedIds.add(String(newEntry.id));
       saveLocalNotebookSources();
+      saveNotebookSelectedIds();
       syncActiveTheoryBookFromSelection();
       cloudSynced = true;
     }
@@ -11726,17 +11849,30 @@ function askBachNotebook(action) {
     return;
   }
   const title = activeTheoryBook.title;
-  if (action === "summary") {
+  if (action === "cross_work" && typeof activeScore !== "undefined" && activeScore) {
+    const workLabel = [activeScore.composer, activeScore.clean || activeScore.title].filter(Boolean).join(" — ");
+    sendPromptToBach(
+      isEn
+        ? `Cross-reference my selected sources ("${title}") with the piece currently open on my stand ("${workLabel}"). What stylistic, articulation, ornamentation, or technical guidelines from these sources apply to this work? Cite exact pages.`
+        : `Cruza mis fuentes seleccionadas ("${title}") con la obra que tengo abierta en el atril ("${workLabel}"). ¿Qué criterios de estilo, articulación, ornamentación o técnica de estas fuentes aplican a esta obra? Cita las páginas exactas.`
+    );
+  } else if (action === "summary") {
     sendPromptToBach(
       isEn
         ? `Write a clear, structured summary of the main ideas in "${title}", citing the available pages.`
-        : `Haz un resumen estructurado y claro de las ideas principales del libro "${title}", citando las páginas disponibles.`
+        : `Haz un resumen estructurado y claro de las ideas principales de "${title}", citando las páginas disponibles.`
     );
   } else if (action === "concepts") {
     sendPromptToBach(
       isEn
-        ? `Extract and explain the most important theoretical and musical concepts in "${title}".`
-        : `Extrae y explica los conceptos teóricos y musicales más importantes presentes en "${title}".`
+        ? `Extract the most important interpretive and technical criteria for a concert performer from "${title}", citing exact pages.`
+        : `Extrae los criterios interpretativos y técnicos más importantes para un concertista presentes en "${title}", citando páginas exactas.`
+    );
+  } else if (action === "glossary") {
+    sendPromptToBach(
+      isEn
+        ? `Build a concise musical glossary of the key terms found in "${title}", citing pages.`
+        : `Elabora un glosario musical conciso con los términos clave presentes en "${title}", citando páginas.`
     );
   } else if (action === "quiz") {
     sendPromptToBach(
@@ -11744,6 +11880,176 @@ function askBachNotebook(action) {
         ? `Create 4 conservatory-level study questions based on "${title}" so I can test my understanding.`
         : `Crea 4 preguntas de estudio de nivel conservatorio basadas en "${title}" para autoevaluar mi comprensión.`
     );
+  }
+}
+
+function openAddNotebookTextNoteModal() {
+  const modal = document.getElementById("nbTextNoteModal");
+  if (!modal) return;
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const tEl = document.getElementById("nbTextNoteModalTitle");
+  const titleIn = document.getElementById("nbTextNoteTitleIn");
+  const bodyIn = document.getElementById("nbTextNoteBodyIn");
+  const cancelBtn = document.getElementById("nbTextNoteCancelBtn");
+  const saveBtn = document.getElementById("nbTextNoteSaveBtn");
+  if (tEl) tEl.textContent = isEn ? "New text note as source" : "Nueva nota como fuente";
+  if (titleIn) {
+    titleIn.value = "";
+    titleIn.placeholder = isEn ? "Title (e.g. Bach masterclass, Program notes…)" : "Título (ej. Clase magistral de Bach, Notas de programa…)";
+  }
+  if (bodyIn) {
+    bodyIn.value = "";
+    bodyIn.placeholder = isEn ? "Paste or write your study notes, quotes or teacher feedback…" : "Pega o escribe aquí tus apuntes, citas o indicaciones de clase…";
+  }
+  if (cancelBtn) cancelBtn.textContent = isEn ? "Cancel" : "Cancelar";
+  if (saveBtn) saveBtn.textContent = isEn ? "Save source" : "Guardar fuente";
+  modal.classList.remove("hidden");
+  setTimeout(() => titleIn?.focus(), 40);
+}
+
+function closeAddNotebookTextNoteModal() {
+  document.getElementById("nbTextNoteModal")?.classList.add("hidden");
+}
+
+async function submitAddNotebookTextNote(ev) {
+  if (ev) ev.preventDefault();
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const title = String(document.getElementById("nbTextNoteTitleIn")?.value || "").trim().slice(0, 80);
+  const body = String(document.getElementById("nbTextNoteBodyIn")?.value || "").trim().slice(0, 16000);
+  if (!title || !body) return;
+
+  if (notebookSourcesLibrary.length >= NOTEBOOK_MAX_SOURCES && !notebookSourcesLibrary.some((s) => s.title.toLowerCase() === title.toLowerCase())) {
+    closeAddNotebookTextNoteModal();
+    appendBachMessage(
+      `<p class="bach-md-p">${
+        isEn
+          ? `You reached the limit of <strong>${NOTEBOOK_MAX_SOURCES} saved sources</strong>. Remove one before adding another.`
+          : `Has alcanzado el límite de <strong>${NOTEBOOK_MAX_SOURCES} fuentes guardadas</strong>. Elimina una antes de añadir otra.`
+      }</p>`,
+      false
+    );
+    return;
+  }
+
+  // Dividir notas largas en páginas de ~1500 caracteres para citas precisas
+  const pageChunks = [];
+  for (let i = 0; i < body.length; i += 1500) {
+    pageChunks.push({ page: pageChunks.length + 1, text: body.slice(i, i + 1500).trim() });
+  }
+
+  const newEntry = {
+    id: `note-${Date.now()}`,
+    kind: "note",
+    title,
+    pages: pageChunks.length || 1,
+    pageChunks,
+    updatedAt: new Date().toISOString()
+  };
+
+  notebookSourcesLibrary = notebookSourcesLibrary.filter((s) => s.title.toLowerCase() !== title.toLowerCase());
+  notebookSourcesLibrary.unshift(newEntry);
+  notebookSelectedIds.add(String(newEntry.id));
+  saveLocalNotebookSources();
+  saveNotebookSelectedIds();
+  syncActiveTheoryBookFromSelection();
+  updateBachInputPlaceholder();
+  closeAddNotebookTextNoteModal();
+
+  if (typeof window.saveCadenzaNotebookSourceCloud === "function" && typeof window.isCadenzaCloudSignedIn === "function" && window.isCadenzaCloudSignedIn()) {
+    try {
+      const saved = await window.saveCadenzaNotebookSourceCloud(newEntry);
+      if (saved && saved.id) {
+        notebookSelectedIds.delete(String(newEntry.id));
+        newEntry.id = String(saved.id);
+        newEntry.cloudId = String(saved.id);
+        notebookSelectedIds.add(String(newEntry.id));
+        saveLocalNotebookSources();
+        saveNotebookSelectedIds();
+        syncActiveTheoryBookFromSelection();
+      }
+    } catch (_) {}
+  }
+
+  appendBachMessage(
+    `<p class="bach-md-p">${
+      isEn
+        ? `✓ Saved text note <strong>"${escapeBachHtml(title)}"</strong> as an active source.`
+        : `✓ Nota <strong>"${escapeBachHtml(title)}"</strong> guardada y activada en tus Fuentes.`
+    }</p>`,
+    false
+  );
+}
+
+function openNotebookCitationPreview(pageNumber, bookHint = "") {
+  const card = document.getElementById("nbCitationCard");
+  if (!card) return;
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const chunks = Array.isArray(activeTheoryBook.pageChunks) ? activeTheoryBook.pageChunks : [];
+  const normHint = String(bookHint || "").toLowerCase().trim();
+
+  let match = chunks.find(
+    (c) =>
+      Number(c.page) === Number(pageNumber) &&
+      (!normHint || String(c.bookTitle || activeTheoryBook.title || "").toLowerCase().includes(normHint))
+  );
+  if (!match) {
+    match = chunks.find((c) => Number(c.page) === Number(pageNumber));
+  }
+
+  const srcTitle = match?.bookTitle || activeTheoryBook.title || (isEn ? "Source" : "Fuente");
+  const excerpt = match?.text
+    ? escapeBachHtml(String(match.text).slice(0, 720)) + (String(match.text).length > 720 ? "…" : "")
+    : isEn
+    ? "Exact text excerpt for this page was not found in the active sources."
+    : "No se encontró el texto literal de esta página en las fuentes activas.";
+
+  card.innerHTML = `
+    <div class="nb-citation-head">
+      <span>${escapeBachHtml(srcTitle)} · ${isEn ? "Page" : "Pág."} ${Number(pageNumber)}</span>
+      <button type="button" class="sj-ghost-btn" onclick="closeNotebookCitationPreview()" aria-label="${isEn ? "Close" : "Cerrar"}">✕</button>
+    </div>
+    <div class="nb-citation-excerpt">“${excerpt}”</div>
+  `;
+  card.classList.remove("hidden");
+}
+
+function closeNotebookCitationPreview() {
+  const card = document.getElementById("nbCitationCard");
+  if (card) {
+    card.classList.add("hidden");
+    card.innerHTML = "";
+  }
+}
+
+function saveBachMessageToStudyJournal(msgIdx, btnEl) {
+  const html = bachSpokenMessagesHistory[msgIdx] || "";
+  if (!html || typeof ensureStudyJournalDay !== "function") return;
+  const tmp = document.createElement("div");
+  tmp.innerHTML = html;
+  const plain = String(tmp.textContent || "").replace(/\s+/g, " ").trim();
+  if (!plain) return;
+
+  const isEn = typeof sjIsEn === "function" ? sjIsEn() : false;
+  const today = sjTodayIso();
+  const day = ensureStudyJournalDay(today);
+  const srcName = activeTheoryBook?.title ? String(activeTheoryBook.title).slice(0, 42) : (isEn ? "Sources" : "Fuentes");
+  const excerpt = plain.slice(0, 175) + (plain.length > 175 ? "…" : "");
+
+  if (!Array.isArray(day.directiveForNext)) day.directiveForNext = [];
+  day.directiveForNext.push({
+    id: `dir-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    text: `[${srcName}] ${excerpt}`,
+    done: false
+  });
+  day.updatedAt = Date.now();
+  saveStudyJournalState(today);
+
+  if (btnEl) {
+    btnEl.textContent = isEn ? "✓ Saved" : "✓ Guardado";
+    btnEl.disabled = true;
+  }
+  if (typeof showPilotBanner === "function") {
+    showPilotBanner(isEn ? "✓ Saved to your Study Journal" : "✓ Guardado en tu Bitácora de Estudio");
   }
 }
 
@@ -11874,6 +12180,10 @@ function appendBachMessage(htmlContent, shouldSpeak = true, recordPlainText = nu
   const msgIdx = bachSpokenMessagesHistory.length;
   bachSpokenMessagesHistory.push(htmlContent);
 
+  const isEnMsg = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const showSaveToJournal =
+    bachContextMode === "notebook" && recordPlainText && String(recordPlainText).trim().length > 20;
+
   const wrap = document.createElement("div");
   wrap.className = "bach-msg-row";
   wrap.innerHTML = `
@@ -11881,6 +12191,11 @@ function appendBachMessage(htmlContent, shouldSpeak = true, recordPlainText = nu
     <div class="chat-bubble bach-bubble">
       <div class="bach-bubble-content">${htmlContent}</div>
       <div class="bach-bubble-actions">
+        ${
+          showSaveToJournal
+            ? `<button type="button" class="nb-save-journal-btn" onclick="saveBachMessageToStudyJournal(${msgIdx}, this)" title="${isEnMsg ? "Save takeaway to Study Journal" : "Guardar síntesis en tu Bitácora"}">＋ ${isEnMsg ? "Journal" : "Bitácora"}</button>`
+            : ""
+        }
         <button type="button" class="bach-mini-action" onclick="copyBachMessageText(${msgIdx}, this)" title="Copiar respuesta" aria-label="Copiar respuesta">
           <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>

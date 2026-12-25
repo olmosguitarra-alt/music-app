@@ -1,15 +1,15 @@
-// Cadenza Service Worker V270 — Bloque C: Metas concierto, marcas BPM en PDF, Escalera y Bitácora
-const CACHE_NAME = "cadenza-runtime-v270";
+// Cadenza Service Worker V271 — Bloque D: Fuentes con casillas, citas clicables, notas y cruce con el atril
+const CACHE_NAME = "cadenza-runtime-v271";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=270",
-  "./app.js?v=270",
-  "./cadenza-cloud.js?v=270",
-  "./styles.css?v=270",
-  "./manifest.json?v=270",
-  "./icons/icon-192.png?v=270",
-  "./icons/apple-touch-icon-180.png?v=270"
+  "./i18n.js?v=271",
+  "./app.js?v=271",
+  "./cadenza-cloud.js?v=271",
+  "./styles.css?v=271",
+  "./manifest.json?v=271",
+  "./icons/icon-192.png?v=271",
+  "./icons/apple-touch-icon-180.png?v=271"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

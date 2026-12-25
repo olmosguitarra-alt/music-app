@@ -30990,3 +30990,122 @@ body.concert-mode-active .pdf-bpm-marker-layer {
   width: min(220px, 54vw);
   outline: none;
 }
+
+/* ==========================================================================
+   V271 — BLOQUE D: FUENTES (CASILLAS, CITAS CLICABLES, NOTAS Y CRUCE CON ATRIL)
+   ========================================================================== */
+.nb-quick-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.nb-quick-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.nb-quick-pill {
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border, rgba(150, 105, 43, 0.24));
+  background: color-mix(in srgb, var(--bg-canvas) 45%, var(--card-bg));
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.nb-quick-pill:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--card-bg));
+}
+
+.nb-quick-pill.is-primary {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.nb-source-check-box {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.nb-cite-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  margin: 0 2px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  vertical-align: baseline;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nb-cite-pill:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.nb-citation-card {
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--card-bg));
+  border-left: 2.5px solid var(--accent);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.nb-citation-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.nb-citation-excerpt {
+  max-height: 120px;
+  overflow-y: auto;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.nb-save-journal-btn {
+  margin-top: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border, rgba(150, 105, 43, 0.24));
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.nb-save-journal-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
