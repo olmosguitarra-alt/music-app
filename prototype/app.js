@@ -11943,7 +11943,7 @@ function openAddNotebookTextNoteModal() {
   }
   if (saveBtn) saveBtn.textContent = isEn ? "Save source" : "Guardar fuente";
   if (orderBtn) orderBtn.textContent = isEn ? "✦ Organize with SebastIAn" : "✦ Ordenar con SebastIAn";
-  if (recLbl && !nbDictationActive) recLbl.textContent = isEn ? "Dictate class" : "Dictar clase";
+  if (recLbl && !nbDictationActive) recLbl.textContent = isEn ? "Take notes" : "Tomar notas";
   if (langBtn) langBtn.textContent = getEffectiveNbDictationLang().startsWith("en") ? "EN" : "ES";
   if (courtesyLbl) {
     courtesyLbl.textContent = isEn
@@ -12008,7 +12008,7 @@ function stopNotebookContinuousDictation() {
   const timerEl = document.getElementById("nbVoiceTimerLbl");
   const interimEl = document.getElementById("nbVoiceInterimLbl");
   if (btn) btn.classList.remove("is-recording");
-  if (lbl) lbl.textContent = isEn ? "Dictate class" : "Dictar clase";
+  if (lbl) lbl.textContent = isEn ? "Take notes" : "Tomar notas";
   if (timerEl) timerEl.classList.add("hidden");
   if (interimEl) {
     interimEl.classList.add("hidden");
@@ -12027,11 +12027,22 @@ function toggleNotebookContinuousDictation() {
     if (typeof showPilotBanner === "function") {
       showPilotBanner(
         isEn
-          ? "Live voice dictation is not supported on this browser."
-          : "El dictado por voz en vivo no está disponible en este navegador."
+          ? "Live voice notes are not supported on this browser. You can use your keyboard's microphone."
+          : "La toma de notas por voz no está disponible en este navegador. Puedes usar el micrófono de tu teclado."
       );
     }
     return;
+  }
+
+  // Liberar cualquier otro recurso de audio/micrófono de Cadenza para evitar bloqueos en Android/iOS
+  if (typeof stopActiveBachAudio === "function") stopActiveBachAudio();
+  if (typeof closeTunerPopoverAndStop === "function") closeTunerPopoverAndStop();
+  if (typeof stopActiveListeningIfRunning === "function") stopActiveListeningIfRunning();
+  if (typeof isBachListeningMic !== "undefined" && isBachListeningMic && bachSpeechRecognition) {
+    try { bachSpeechRecognition.abort(); } catch (_) {}
+  }
+  if (typeof isSebastianQuickListening !== "undefined" && isSebastianQuickListening && sebastianQuickRecognition) {
+    try { sebastianQuickRecognition.abort(); } catch (_) {}
   }
 
   nbDictationActive = true;
@@ -12058,16 +12069,39 @@ function toggleNotebookContinuousDictation() {
     timerEl.textContent = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
   }, 1000);
 
+  const isMobileUa = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  let lastCommittedChunk = "";
+  let consecutiveFastErrors = 0;
+
+  const commitTextToNoteBody = (rawChunk) => {
+    const clean = String(rawChunk || "").replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    if (clean.toLowerCase() === lastCommittedChunk.toLowerCase()) return;
+    lastCommittedChunk = clean;
+    const bodyIn = document.getElementById("nbTextNoteBodyIn");
+    if (!bodyIn) return;
+    const prev = bodyIn.value.trim();
+    bodyIn.value = prev ? `${prev}\n${clean}` : clean;
+    bodyIn.scrollTop = bodyIn.scrollHeight;
+    saveNotebookNoteDraft();
+  };
+
   const startSession = () => {
     if (!nbDictationActive) return;
+    const sessionStartMs = Date.now();
+    let pendingInterim = "";
+    let fatalError = false;
+
     const rec = new SR();
     rec.lang = getEffectiveNbDictationLang();
-    rec.continuous = true;
+    // En móviles/tablets Android, continuous=false con reinicio automático evita duplicar palabras y perder frases
+    rec.continuous = !isMobileUa;
     rec.interimResults = true;
+    rec.maxAlternatives = 1;
     nbDictationRec = rec;
 
     rec.onresult = (event) => {
-      const bodyIn = document.getElementById("nbTextNoteBodyIn");
+      consecutiveFastErrors = 0;
       let interim = "";
       let committed = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -12079,11 +12113,11 @@ function toggleNotebookContinuousDictation() {
           interim += (interim ? " " : "") + chunk;
         }
       }
-      if (committed && bodyIn) {
-        const prev = bodyIn.value.trim();
-        bodyIn.value = prev ? `${prev}\n${committed}` : committed;
-        bodyIn.scrollTop = bodyIn.scrollHeight;
-        saveNotebookNoteDraft();
+      if (committed) {
+        pendingInterim = "";
+        commitTextToNoteBody(committed);
+      } else {
+        pendingInterim = interim;
       }
       if (interimEl) {
         if (interim) {
@@ -12097,20 +12131,64 @@ function toggleNotebookContinuousDictation() {
     };
 
     rec.onerror = (e) => {
-      if (e?.error === "not-allowed" || e?.error === "service-not-allowed") {
+      const code = String(e?.error || "");
+      if (code === "not-allowed" || code === "service-not-allowed") {
+        fatalError = true;
         stopNotebookContinuousDictation();
         if (typeof showPilotBanner === "function") {
           showPilotBanner(isEn ? "Microphone permission was denied." : "Permiso de micrófono denegado.");
+        }
+      } else if (code === "audio-capture") {
+        fatalError = true;
+        stopNotebookContinuousDictation();
+        if (typeof showPilotBanner === "function") {
+          showPilotBanner(
+            isEn ? "Microphone is unavailable or busy in another app." : "El micrófono no está disponible o está ocupado por otra app."
+          );
+        }
+      } else if (code === "network") {
+        fatalError = true;
+        stopNotebookContinuousDictation();
+        if (typeof showPilotBanner === "function") {
+          showPilotBanner(
+            isEn ? "Voice recognition requires an active internet connection." : "El reconocimiento de voz necesita conexión a internet."
+          );
         }
       }
     };
 
     rec.onend = () => {
-      if (nbDictationActive) {
-        setTimeout(() => {
-          if (nbDictationActive) startSession();
-        }, 280);
+      // Confirmar cualquier frase que haya quedado en vista previa antes de cerrar/reiniciar (crítico en Android)
+      if (pendingInterim) {
+        commitTextToNoteBody(pendingInterim);
+        pendingInterim = "";
       }
+      if (interimEl) {
+        interimEl.classList.add("hidden");
+        interimEl.textContent = "";
+      }
+      if (fatalError || !nbDictationActive) return;
+
+      if (Date.now() - sessionStartMs < 900) {
+        consecutiveFastErrors++;
+        if (consecutiveFastErrors >= 3) {
+          stopNotebookContinuousDictation();
+          if (typeof showPilotBanner === "function") {
+            showPilotBanner(
+              isEn
+                ? "Voice capture paused by the browser. Tap Take notes again or use your keyboard mic."
+                : "El navegador pausó el micrófono. Toca Tomar notas de nuevo o usa el micrófono del teclado."
+            );
+          }
+          return;
+        }
+      } else {
+        consecutiveFastErrors = 0;
+      }
+
+      setTimeout(() => {
+        if (nbDictationActive) startSession();
+      }, 260);
     };
 
     try {

@@ -1,15 +1,15 @@
-// Cadenza Service Worker V273 — Fuentes: Ordenar con SebastIAn activo e icono lineal
-const CACHE_NAME = "cadenza-runtime-v273";
+// Cadenza Service Worker V274 — Fuentes: micrófono Tomar notas estabilizado para tablet y móvil
+const CACHE_NAME = "cadenza-runtime-v274";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=273",
-  "./app.js?v=273",
-  "./cadenza-cloud.js?v=273",
-  "./styles.css?v=273",
-  "./manifest.json?v=273",
-  "./icons/icon-192.png?v=273",
-  "./icons/apple-touch-icon-180.png?v=273"
+  "./i18n.js?v=274",
+  "./app.js?v=274",
+  "./cadenza-cloud.js?v=274",
+  "./styles.css?v=274",
+  "./manifest.json?v=274",
+  "./icons/icon-192.png?v=274",
+  "./icons/apple-touch-icon-180.png?v=274"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
