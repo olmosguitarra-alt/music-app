@@ -26047,7 +26047,11 @@ function closeStudyJournalFullscreen(alsoCloseChat = false) {
   document.getElementById("studyJournalOverlay")?.classList.add("hidden");
   document.getElementById("bachGptWindow")?.classList.remove("bach-journal-expanded");
   document.getElementById("bachJournalBackdrop")?.classList.add("hidden");
-  if (alsoCloseChat) toggleBachGptChat(false);
+  if (alsoCloseChat) {
+    toggleBachGptChat(false);
+  } else if (typeof syncBachSideDockUi === "function") {
+    syncBachSideDockUi();
+  }
 }
 
 function switchStudyJournalTab(tab) {

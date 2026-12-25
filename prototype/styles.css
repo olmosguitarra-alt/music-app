@@ -26245,11 +26245,14 @@ body.mode-concert-active .cadenza-pwa-banner {
   }
 
   body.bach-side-docked:not(.mode-concert-active) .lib-unified-row .glass-search {
-    left: 174px !important;
-    right: calc(var(--bach-dock-w, 390px) + 154px) !important;
+    position: fixed !important;
+    left: 204px !important;
+    right: calc(var(--bach-dock-w, 390px) + 164px) !important;
     width: auto !important;
     min-width: 110px !important;
-    max-width: none !important;
+    max-width: 460px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
   }
 
   body.bach-side-docked:not(.mode-concert-active) .lib-unified-row .lib-filter-bar {
