@@ -1,15 +1,15 @@
-// Cadenza Service Worker V278 — Motor interno SebastIAn: rendimiento, caché, intenciones e idioma automático
-const CACHE_NAME = "cadenza-runtime-v278";
+// Cadenza Service Worker V279 — Motor interno SebastIAn: biblioteca, tratados, jurado, docencia y fatiga
+const CACHE_NAME = "cadenza-runtime-v279";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=278",
-  "./app.js?v=278",
-  "./cadenza-cloud.js?v=278",
-  "./styles.css?v=278",
-  "./manifest.json?v=278",
-  "./icons/icon-192.png?v=278",
-  "./icons/apple-touch-icon-180.png?v=278"
+  "./i18n.js?v=279",
+  "./app.js?v=279",
+  "./cadenza-cloud.js?v=279",
+  "./styles.css?v=279",
+  "./manifest.json?v=279",
+  "./icons/icon-192.png?v=279",
+  "./icons/apple-touch-icon-180.png?v=279"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

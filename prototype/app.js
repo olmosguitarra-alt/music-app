@@ -10604,6 +10604,55 @@ function buildCompactBpmAndDirectiveContext(scoreId = null) {
   return parts.join(" | ");
 }
 
+function buildCompactLibraryInventoryForAi(maxItems = 18) {
+  if (!Array.isArray(scores) || scores.length === 0) return "";
+  return scores
+    .slice(0, maxItems)
+    .map((s) => {
+      const title = String(s.clean || s.title || "").slice(0, 48);
+      const comp = String(s.composer || "").split("(")[0].trim().slice(0, 28);
+      const meta = [comp, s.period, s.studyStatus].filter(Boolean).join(" · ");
+      return meta ? `${title} (${meta})` : title;
+    })
+    .join("; ");
+}
+
+function detectBpmPlateausAndNeglectedWorks() {
+  const notes = [];
+  try {
+    const now = Date.now();
+    const grids = Array.isArray(studyJournalState?.bpmGrids) ? studyJournalState.bpmGrids : [];
+    const stalled = grids.filter((g) => {
+      if (!g || !g.updatedAt) return false;
+      const daysIdle = (now - Number(g.updatedAt)) / 86400000;
+      const { best, target } = typeof getBpmGridBestAndTarget === "function" ? getBpmGridBestAndTarget(g) : { best: 0, target: 0 };
+      return target > best && daysIdle >= 3 && daysIdle <= 30;
+    });
+    if (stalled.length > 0) {
+      notes.push(`Cuadrículas en meseta/sin avance reciente: ${stalled.slice(0, 2).map((g) => g.title).join(", ")}`);
+    }
+
+    const linkedId = bachCoachConfig?.programId;
+    const prog = linkedId && programsState?.list?.find((p) => String(p.id) === String(linkedId));
+    if (prog && Array.isArray(prog.scoreIds) && prog.scoreIds.length > 0 && typeof sjTodayIso === "function" && typeof sjShiftIsoDate === "function") {
+      const today = sjTodayIso();
+      const recentBlob = [];
+      for (let i = 0; i < 4; i++) {
+        const day = studyJournalState?.days?.[sjShiftIsoDate(today, -i)];
+        (day?.sessions || []).forEach((s) => (s.items || []).forEach((it) => recentBlob.push(String(it.title || "").toLowerCase())));
+      }
+      const joined = recentBlob.join(" ");
+      const neglected = prog.scoreIds
+        .map((id) => scores.find((s) => Number(s.id) === Number(id)))
+        .filter((s) => s && !joined.includes(String(s.clean || s.title || "").toLowerCase().slice(0, 10)));
+      if (neglected.length > 0) {
+        notes.push(`Obras del programa "${prog.name}" sin registro en los últimos 4 días: ${neglected.slice(0, 3).map((s) => s.clean || s.title).join(", ")}`);
+      }
+    }
+  } catch (_) {}
+  return notes.join(" | ");
+}
+
 function buildInvisibleIntentDirective(userQuestion, lang, profile) {
   const q = String(userQuestion || "").toLowerCase();
   const hints = [];
@@ -10615,6 +10664,116 @@ function buildInvisibleIntentDirective(userQuestion, lang, profile) {
         ? `Always tailor technical advice idiomatically for ${inst}.`
         : `Adapta siempre los consejos técnicos al lenguaje idiomático de ${inst}.`
     );
+  }
+
+  // 5. Tono sereno si el recital/meta es hoy o mañana (evitar cambios drásticos de última hora)
+  if (bachCoachConfig?.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(bachCoachConfig.targetDate)) {
+    const [ty, tm, td] = bachCoachConfig.targetDate.split("-").map(Number);
+    const targetMs = new Date(ty, tm - 1, td).getTime();
+    const now = new Date();
+    const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const diffDays = Math.round((targetMs - todayMs) / 86400000);
+    if (diffDays === 0 || diffDays === 1) {
+      hints.push(
+        lang === "en"
+          ? `The musician's target performance ("${bachCoachConfig.goalTitle || "recital"}") is ${diffDays === 0 ? "TODAY" : "TOMORROW"}: avoid drastic last-minute technical/fingering changes; prioritize consolidation, calm, sound, and stage confidence.`
+          : `El evento meta del músico ("${bachCoachConfig.goalTitle || "recital"}") es ${diffDays === 0 ? "HOY" : "MAÑANA"}: evita sugerir cambios técnicos o digitaciones drásticas de última hora; prioriza consolidación, sonido, calma y confianza escénica.`
+      );
+    }
+  }
+
+  // 7. Cuidado preventivo contra fatiga física según la Bitácora real de hoy
+  if (/\b(?:rutina|plan|practico|estudio|sesi[oó]n|cu[aá]nto\s+m[aá]s|practice|routine|session)\b/i.test(q) && typeof getStudyJournalMinutesForDate === "function" && typeof sjTodayIso === "function") {
+    const todayMins = getStudyJournalMinutesForDate(sjTodayIso());
+    if (todayMins >= 180) {
+      hints.push(
+        lang === "en"
+          ? `The musician already logged ${todayMins} min today (high physical load): prioritize mental score study, singing/phrasing away from the instrument, and ergonomic rest to protect hands and tendons.`
+          : `El músico ya registró ${todayMins} min de estudio hoy (carga física alta): prioriza estudio mental con la partitura, fraseo cantado sin instrumento y pausas ergonómicas para cuidar manos y tendones.`
+      );
+    }
+  }
+
+  // 1. Conciencia de biblioteca completa al hablar de repertorio o armar programas
+  if (/\b(?:mi\s+biblioteca|mis\s+obras|mi\s+repertorio|armar\s+(?:un\s+)?programa|combinar\s+con|qu[eé]\s+obra(?:s)?\s+(?:tengo|combino|toco)|my\s+library|my\s+repertoire|build\s+a\s+program|recital\s+program)\b/i.test(q)) {
+    const inv = buildCompactLibraryInventoryForAi(18);
+    if (inv) {
+      hints.push(
+        lang === "en"
+          ? `Musician's real library inventory: ${inv}. Advise strictly using these works.`
+          : `Inventario real de la biblioteca del músico: ${inv}. Aconseja priorizando estas obras reales.`
+      );
+    }
+  }
+
+  // 3. Detector de mesetas en Cuadrículas BPM y obras olvidadas del recital
+  if (/\b(?:qu[eé]\s+practico|qu[eé]\s+estudio|estancado|meseta|no\s+me\s+sale|trabado|rutina|plan\s+de\s+hoy|what\s+should\s+i\s+practice|stuck|plateau)\b/i.test(q)) {
+    const diag = detectBpmPlateausAndNeglectedWorks();
+    if (diag) hints.push(diag);
+  }
+
+  // 4. Rutina exprés basada en marcadores ★ y pasajes guardados
+  if (/\b(?:\d{1,2}\s*min(?:utos)?|sesi[oó]n\s+r[aá]pida|rutina\s+expr[eé]s|puntos\s+cr[ií]ticos|quick\s+session|express\s+routine)\b/i.test(q)) {
+    hints.push(
+      lang === "en"
+        ? "Design a tight, time-boxed express routine strictly focused on the musician's bookmarked pages, saved passages, and active BPM grids."
+        : "Diseña una rutina exprés cronometrada enfocada estrictamente en las páginas marcadas ★, pasajes guardados y Cuadrículas BPM activas del músico."
+    );
+  }
+
+  // 6. Simulador de jurado, concurso o examen de grado
+  if (/\b(?:jurado|concurso|examen\s+de\s+grado|audici[oó]n\s+simulada|eval[uú]ame|hazme\s+preguntas|jury|competition\s+panel|mock\s+audition|oral\s+exam)\b/i.test(q)) {
+    hints.push(
+      lang === "en"
+        ? "Adopt the role of a rigorous international conservatory jury: ask sharp, concrete questions on form, historical style, editions, and interpretive choices, and give honest constructive critique."
+        : "Adopta el rol de jurado riguroso de conservatorio/concurso internacional: formula preguntas concretas sobre forma, estilo histórico, ediciones y decisiones interpretativas, y ofrece crítica constructiva exigente."
+    );
+  }
+
+  // 8. Enfoque docente automático cuando prepara clases para alumnos
+  if (/\b(?:alumno|alumna|alumnos|estudiante|dar\s+clase|mi\s+clase|ense[ñn]ar|pedagog[ií]a|ejercicios?\s+preparatorios?|student|pupil|teach|lesson|pedagogy)\b/i.test(q)) {
+    hints.push(
+      lang === "en"
+        ? "Switch to master-teacher pedagogy mode: provide progressive preparatory exercises, clear analogies, and a step-by-step teaching sequence tailored for a student."
+        : "Activa el enfoque docente de maestro: ofrece secuencias didácticas progresivas, analogías claras y ejercicios preparatorios paso a paso listos para enseñar a un alumno."
+    );
+  }
+
+  // 9. Guía de escucha crítica para comparar interpretaciones
+  if (/\b(?:comparar\s+(?:grabaciones|versiones|interpretaciones)|escucha\s+cr[ií]tica|en\s+qu[eé]\s+me\s+fijo\s+al\s+escuchar|compare\s+(?:recordings|versions)|critical\s+listening)\b/i.test(q)) {
+    hints.push(
+      lang === "en"
+        ? "Provide a concise 4-point critical listening comparison guide tailored to this work (tempo architecture, articulation, rubato/ornamentation, voice balance)."
+        : "Entrega una guía concisa de escucha comparativa en 4 puntos propios de esta obra (arquitectura de tempo, articulación, rubato/ornamentación y balance de voces)."
+    );
+  }
+
+  // 10. Contraste con el pulso real del metrónomo actual
+  if (/\b(?:este\s+tempo|esta\s+velocidad|a\s+este\s+pulso|c[oó]mo\s+sientes\s+este\s+tempo|this\s+tempo|at\s+this\s+speed)\b/i.test(q) && typeof metroBpm === "number") {
+    hints.push(
+      lang === "en"
+        ? `The stand metronome is currently set to ♩=${metroBpm} BPM. Distinguish whether this is slow study tempo (focus on economy of motion & relaxation) or near concert tempo (focus on phrase arc & harmonic direction).`
+        : `El metrónomo del atril está ahora mismo en ♩=${metroBpm} BPM. Distingue si corresponde a tempo de estudio lento (economía de movimiento y relajación) o a tempo de concierto (arco de frase y dirección armónica).`
+    );
+  }
+
+  // 2. Puente silencioso entre Obra y tratados guardados en Fuentes
+  if (
+    bachContextMode !== "notebook" &&
+    Array.isArray(notebookSourcesLibrary) &&
+    notebookSourcesLibrary.length > 0 &&
+    activeTheoryBook &&
+    activeTheoryBook.loaded &&
+    /\b(?:trino|ornament|articul|estilo|fraseo|barroco|cl[aá]sico|rom[aá]ntico|tratado|armon[ií]a|cadencia|style|articulation|ornamentation|phrasing|treatise|harmony)\b/i.test(q)
+  ) {
+    const srcSnippet = selectRelevantBookExcerpts(userQuestion, 1300);
+    if (srcSnippet && srcSnippet.length > 60) {
+      hints.push(
+        lang === "en"
+          ? `Relevant excerpt from the musician's own Sources library (cite if useful): ${srcSnippet}`
+          : `Extracto relevante de las Fuentes guardadas del músico (cítalo si aporta valor): ${srcSnippet}`
+      );
+    }
   }
 
   if (/\b(?:notas?\s+de\s+programa|program\s+notes|presentaci[oó]n\s+del\s+recital)\b/i.test(q)) {
