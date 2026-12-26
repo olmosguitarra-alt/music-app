@@ -164,6 +164,8 @@
         signIn: "Iniciar sesión",
         createAccount: "Crear cuenta",
         signOut: "Cerrar sesión",
+        deleteAccount: "Eliminar cuenta",
+        privacyPrivateStand: "Privacidad y atril privado",
         editHandle: "Editar @usuario",
         copyHandle: "Copiar tu @usuario",
         changePhoto: "Cambiar foto",
@@ -191,9 +193,9 @@
         receiveScoresDesc: "Permite que otros músicos te envíen PDFs usando tu @usuario.",
         autoSaved: "Guardado automáticamente",
         appAndSebastian: "Aplicación y SebastIAn",
-        appAndSebastianSub: "PWA V282 · Asistente",
+        appAndSebastianSub: "PWA V283 · Asistente",
         pwaInstallable: "Aplicación Instalable (PWA Auto-Actualizable)",
-        pwaActiveVersion: "Versión activa: V282 (Cierre QA pre-beta — WCAG AA, nube, ES/EN y pulido móvil)",
+        pwaActiveVersion: "Versión activa: V283 (Seguridad pre-beta — SRI, privacidad, borrado de cuenta y candados en nube)",
         pwaInstallDevice: "Instalar Cadenza en este dispositivo",
         pwaReloadNow: "↻ Recargar última versión ahora",
         interactiveTours: "Recorridos interactivos",
@@ -1078,10 +1080,10 @@
         openScannerBtn: "Abrir escáner",
         switchToLightTip: "Cambiar a modo claro",
         switchToDarkTip: "Cambiar a modo oscuro",
-        // Version label V282
-        v246Summary: "PWA V282 · Asistente",
-        v246Tag: "Versión activa: V282 (Cierre QA pre-beta — WCAG AA, nube, ES/EN y pulido móvil)",
-        v246Banner: "Versión activa: V282 (Cierre QA pre-beta — WCAG AA, nube, ES/EN y pulido móvil)"
+        // Version label V283
+        v246Summary: "PWA V283 · Asistente",
+        v246Tag: "Versión activa: V283 (Seguridad pre-beta — SRI, privacidad, borrado de cuenta y candados en nube)",
+        v246Banner: "Versión activa: V283 (Seguridad pre-beta — SRI, privacidad, borrado de cuenta y candados en nube)"
       }
     },
 
@@ -1239,6 +1241,8 @@
         signIn: "Sign in",
         createAccount: "Create account",
         signOut: "Sign out",
+        deleteAccount: "Delete account",
+        privacyPrivateStand: "Privacy & private stand",
         editHandle: "Edit @handle",
         copyHandle: "Copy your @handle",
         changePhoto: "Change photo",
@@ -1266,9 +1270,9 @@
         receiveScoresDesc: "Allow other musicians to send you PDFs using your @handle.",
         autoSaved: "Saved automatically",
         appAndSebastian: "App & SebastIAn",
-        appAndSebastianSub: "PWA V282 · Assistant",
+        appAndSebastianSub: "PWA V283 · Assistant",
         pwaInstallable: "Installable App (Auto-Updating PWA)",
-        pwaActiveVersion: "Active version: V282 (Pre-beta QA complete — WCAG AA, cloud, ES/EN & mobile polish)",
+        pwaActiveVersion: "Active version: V283 (Pre-beta security — SRI, privacy, account deletion & cloud locks)",
         pwaInstallDevice: "Install Cadenza on this device",
         pwaReloadNow: "↻ Reload latest version now",
         interactiveTours: "Interactive walkthroughs",
@@ -2153,10 +2157,10 @@
         openScannerBtn: "Open scanner",
         switchToLightTip: "Switch to light mode",
         switchToDarkTip: "Switch to dark mode",
-        // Version label V282
-        v246Summary: "PWA V282 · Assistant",
-        v246Tag: "Active version: V282 (Pre-beta QA complete — WCAG AA, cloud, ES/EN & mobile polish)",
-        v246Banner: "Active version: V282 (Pre-beta QA complete — WCAG AA, cloud, ES/EN & mobile polish)"
+        // Version label V283
+        v246Summary: "PWA V283 · Assistant",
+        v246Tag: "Active version: V283 (Pre-beta security — SRI, privacy, account deletion & cloud locks)",
+        v246Banner: "Active version: V283 (Pre-beta security — SRI, privacy, account deletion & cloud locks)"
       }
     }
   };

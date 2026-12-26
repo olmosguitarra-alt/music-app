@@ -3268,6 +3268,96 @@
     }
   }
 
+  async function getCadenzaCloudAuthHeaders() {
+    const session = await ensureActiveCloudSession(false);
+    if (!session || !session.access_token) return null;
+    return {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: `Bearer ${session.access_token}`
+    };
+  }
+
+  async function deleteCadenzaCloudAccount() {
+    const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+    if (!currentUser) {
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(isEn ? "Sign in first to manage your account." : "Inicia sesión primero para gestionar tu cuenta.");
+      }
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(isEn ? "Internet connection required to delete your account." : "Necesitas conexión a internet para eliminar tu cuenta.");
+      }
+      return;
+    }
+
+    const ask = typeof window.openCadenzaConfirm === "function"
+      ? window.openCadenzaConfirm
+      : async ({ message }) => window.confirm(message);
+
+    const step1 = await ask({
+      title: isEn ? "Delete Cadenza account" : "Eliminar cuenta de Cadenza",
+      message: isEn
+        ? "This permanently deletes your cloud account, profile, SebastIAn cloud memory, Study Journal sync, and pending transfers. Local PDFs on this device will NOT be erased."
+        : "Esto eliminará permanentemente tu cuenta en la nube, perfil, memoria en la nube de SebastIAn, sincronización de Bitácora y envíos pendientes. Tus PDFs guardados en este dispositivo NO se borrarán.",
+      confirmLabel: isEn ? "Continue" : "Continuar",
+      cancelLabel: isEn ? "Cancel" : "Cancelar",
+      danger: true
+    });
+    if (!step1) return;
+
+    const step2 = await ask({
+      title: isEn ? "Final confirmation" : "Confirmación final",
+      message: isEn
+        ? "This action cannot be undone. Are you sure you want to permanently delete your Cadenza account?"
+        : "Esta acción no se puede deshacer. ¿Confirmas que deseas eliminar definitivamente tu cuenta de Cadenza?",
+      confirmLabel: isEn ? "Delete permanently" : "Eliminar definitivamente",
+      cancelLabel: isEn ? "Keep my account" : "Conservar cuenta",
+      danger: true
+    });
+    if (!step2) return;
+
+    try {
+      const headers = await getCadenzaCloudAuthHeaders();
+      if (!headers) {
+        if (typeof showPilotBanner === "function") {
+          showPilotBanner(isEn ? "Session expired. Please sign in again." : "Tu sesión expiró. Vuelve a iniciar sesión.");
+        }
+        return;
+      }
+      const resp = await fetch(`${SUPABASE_URL}/functions/v1/cadenza-delete-account`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify({ confirm: "DELETE_MY_CADENZA_ACCOUNT" })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data?.ok) {
+        if (typeof showPilotBanner === "function") {
+          showPilotBanner(isEn ? "Could not delete account right now. Try again later." : "No fue posible eliminar la cuenta en este momento. Intenta más tarde.");
+        }
+        return;
+      }
+
+      teardownActiveLiveChannel();
+      try {
+        await sb.auth.signOut({ scope: "local" });
+      } catch (_) {}
+      currentUser = null;
+      currentProfile = null;
+      if (typeof renderCloudAccountUI === "function") renderCloudAccountUI();
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(isEn ? "Your Cadenza cloud account has been permanently deleted." : "Tu cuenta de Cadenza en la nube ha sido eliminada definitivamente.");
+      }
+    } catch (_) {
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(isEn ? "Connection error while deleting account." : "Error de conexión al intentar eliminar la cuenta.");
+      }
+    }
+  }
+
+  window.getCadenzaCloudAuthHeaders = getCadenzaCloudAuthHeaders;
+  window.deleteCadenzaCloudAccount = deleteCadenzaCloudAccount;
   window.getCadenzaMusicalProfile = getCadenzaMusicalProfile;
   window.isCadenzaCloudSignedIn = isCadenzaCloudSignedIn;
   window.invokeBachGptCloud = invokeBachGptCloud;

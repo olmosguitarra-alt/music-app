@@ -32,9 +32,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cadenza" />
-  <link rel="manifest" href="./prototype/manifest.json?v=282" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./prototype/icons/icon-192.png?v=282" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./prototype/icons/apple-touch-icon-180.png?v=282" />
+  <link rel="manifest" href="./prototype/manifest.json?v=283" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./prototype/icons/icon-192.png?v=283" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./prototype/icons/apple-touch-icon-180.png?v=283" />
 
   <!-- Instant bypass for returning musicians or installed PWA (unless ?welcome=1 is passed) -->
   <script>
@@ -738,6 +738,15 @@
         <p id="elTipIos"></p>
         <p id="elTipAndroid"></p>
       </div>
+
+      <button type="button" class="install-tip-btn" id="btnPrivacyTip" onclick="togglePrivacyTip()" aria-expanded="false" style="margin-top:2px;font-size:12px;opacity:0.86;">
+        <span id="elPrivacyTipLbl">Privacy &amp; Private Music Stand</span>
+      </button>
+
+      <div class="install-tip-panel" id="privacyTipPanel">
+        <p id="elPrivacyNote1"></p>
+        <p id="elPrivacyNote2"></p>
+      </div>
     </div>
   </main>
 
@@ -756,7 +765,10 @@
         cta: "Enter Cadenza",
         installBtn: "Install as an app on iPad, iPhone or Android",
         tipIos: "<strong>iPad / iPhone (Safari):</strong> First tap <em>Enter Cadenza</em>, then tap the Share button and choose <em>Add to Home Screen</em>.",
-        tipAndroid: "<strong>Android (Chrome):</strong> First tap <em>Enter Cadenza</em>, then tap <em>Install</em> (or open menu ⋮ → <em>Install app</em>)."
+        tipAndroid: "<strong>Android (Chrome):</strong> First tap <em>Enter Cadenza</em>, then tap <em>Install</em> (or open menu ⋮ → <em>Install app</em>).",
+        privacyBtn: "Privacy & Private Music Stand",
+        privacyNote1: "<strong>Your PDFs stay private on your device:</strong> Cadenza acts as your personal digital music stand; your sheet music files are stored locally and never published or indexed. Each musician is responsible for the lawful use of private scores.",
+        privacyNote2: "<strong>Full control:</strong> Optional cloud accounts store only your profile, live rehearsal sync, Study Journal, and SebastIAn preferences. You can permanently delete your cloud account at any time inside Settings → Account."
       },
       es: {
         eyebrow: "Beta Privada",
@@ -771,7 +783,10 @@
         cta: "Entrar a Cadenza",
         installBtn: "Instalar como app en iPad, iPhone o Android",
         tipIos: "<strong>iPad / iPhone (Safari):</strong> Primero toca <em>Entrar a Cadenza</em>, luego pulsa Compartir y elige <em>Añadir a pantalla de inicio</em>.",
-        tipAndroid: "<strong>Android (Chrome):</strong> Primero toca <em>Entrar a Cadenza</em> y luego pulsa <em>Instalar</em> (o menú ⋮ → <em>Instalar aplicación</em>)."
+        tipAndroid: "<strong>Android (Chrome):</strong> Primero toca <em>Entrar a Cadenza</em> y luego pulsa <em>Instalar</em> (o menú ⋮ → <em>Instalar aplicación</em>).",
+        privacyBtn: "Privacidad y Atril Privado",
+        privacyNote1: "<strong>Tus PDFs permanecen privados en tu dispositivo:</strong> Cadenza funciona como tu atril digital personal; tus partituras se guardan localmente y nunca se publican ni indexan. Cada músico es responsable del uso lícito de sus partituras privadas.",
+        privacyNote2: "<strong>Control total:</strong> La cuenta en la nube guarda únicamente tu perfil, sincronización de salas en vivo, Bitácora y preferencias de SebastIAn. Puedes eliminar definitivamente tu cuenta en cualquier momento desde Ajustes → Cuenta."
       }
     };
 
@@ -803,6 +818,9 @@
       document.getElementById("elInstallTipLbl").textContent = c.installBtn;
       document.getElementById("elTipIos").innerHTML = c.tipIos;
       document.getElementById("elTipAndroid").innerHTML = c.tipAndroid;
+      document.getElementById("elPrivacyTipLbl").textContent = c.privacyBtn;
+      document.getElementById("elPrivacyNote1").innerHTML = c.privacyNote1;
+      document.getElementById("elPrivacyNote2").innerHTML = c.privacyNote2;
 
       document.getElementById("btnLangEn").classList.toggle("active", currentWelcomeLang === "en");
       document.getElementById("btnLangEs").classList.toggle("active", currentWelcomeLang === "es");
@@ -815,6 +833,13 @@
       var isOpen = panel.classList.toggle("open");
       btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
       caret.textContent = isOpen ? "▴" : "▾";
+    }
+
+    function togglePrivacyTip() {
+      var panel = document.getElementById("privacyTipPanel");
+      var btn = document.getElementById("btnPrivacyTip");
+      var isOpen = panel.classList.toggle("open");
+      btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
     }
 
     function enterCadenzaBeta() {

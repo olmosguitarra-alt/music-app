@@ -1,15 +1,15 @@
-// Cadenza Service Worker V282 — Cierre QA pre-beta (WCAG AA, nube, ES/EN y pulido móvil)
-const CACHE_NAME = "cadenza-runtime-v282";
+// Cadenza Service Worker V283 — Seguridad pre-beta (SRI, privacidad, borrado de cuenta y candados en nube)
+const CACHE_NAME = "cadenza-runtime-v283";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=282",
-  "./app.js?v=282",
-  "./cadenza-cloud.js?v=282",
-  "./styles.css?v=282",
-  "./manifest.json?v=282",
-  "./icons/icon-192.png?v=282",
-  "./icons/apple-touch-icon-180.png?v=282"
+  "./i18n.js?v=283",
+  "./app.js?v=283",
+  "./cadenza-cloud.js?v=283",
+  "./styles.css?v=283",
+  "./manifest.json?v=283",
+  "./icons/icon-192.png?v=283",
+  "./icons/apple-touch-icon-180.png?v=283"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

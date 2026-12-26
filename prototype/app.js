@@ -26806,7 +26806,7 @@ async function exportCadenzaFullBackup() {
   try {
     const backupPayload = {
       app: "Cadenza",
-      version: "V282",
+      version: "V283",
       exportedAt: new Date().toISOString(),
       annotations: {
         strokes: studyPageStrokes,
@@ -29303,6 +29303,33 @@ function tryHandleStudyJournalVoiceCommand(norm, raw) {
 }
 
 
+function openCadenzaPrivacyModal() {
+  const modal = document.getElementById("cadenzaPrivacyModal");
+  if (!modal) return;
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const titleEl = document.getElementById("cadenzaPrivacyTitle");
+  const bodyEl = document.getElementById("cadenzaPrivacyBody");
+  if (titleEl) titleEl.textContent = isEn ? "Privacy & Private Music Stand" : "Privacidad y Atril Privado";
+  if (bodyEl) {
+    bodyEl.innerHTML = isEn
+      ? `<p><strong>1. Your scores stay on your device:</strong> PDFs you import into Cadenza and your ink annotations are stored locally on your device. Cadenza does not publish, index, or share your personal PDF library.</p>
+         <p><strong>2. Cloud sync &amp; account data:</strong> If you create an account, Cadenza securely stores your email, @username, musical profile, Study Journal sync, and SebastIAn preferences so you can collaborate in live sessions and sync across devices.</p>
+         <p><strong>3. Private music stand &amp; copyright:</strong> Cadenza acts as a personal digital music stand. You are responsible for ensuring you hold the necessary rights or legal permissions for any copyrighted sheet music you import or share in private rehearsal rooms.</p>
+         <p><strong>4. SebastIAn &amp; AI privacy:</strong> When you ask SebastIAn a question, only the relevant musical query and optional excerpt you choose are processed to generate your answer. Temporary visual score crops are never stored.</p>
+         <p><strong>5. Full control &amp; account deletion:</strong> You can export a full backup at any time or permanently delete your cloud account and all cloud data directly from <em>Settings → Account</em>.</p>`
+      : `<p><strong>1. Tus partituras viven en tu dispositivo:</strong> Los PDFs que importas a Cadenza y tus anotaciones se guardan localmente en tu aparato. Cadenza no publica, indexa ni comparte tu biblioteca personal.</p>
+         <p><strong>2. Cuenta y sincronización en la nube:</strong> Si creas una cuenta, Cadenza resguarda tu correo, tu @usuario, perfil musical, sincronización de Bitácora y preferencias de SebastIAn para que puedas usar salas en vivo y sincronizar tus dispositivos.</p>
+         <p><strong>3. Atril privado y derechos de autor:</strong> Cadenza funciona como un atril digital personal. Cada músico es responsable de contar con los derechos o permisos legales correspondientes sobre las partituras privadas que importe o comparta en salas de ensayo.</p>
+         <p><strong>4. Privacidad con SebastIAn:</strong> Al consultar a SebastIAn, únicamente se procesa tu consulta musical y el contexto que decidas enviar para responderte. Los recortes visuales temporales de compases nunca se almacenan.</p>
+         <p><strong>5. Control total y borrado de cuenta:</strong> Puedes exportar una copia de seguridad en cualquier momento o eliminar definitivamente tu cuenta y todos tus datos en la nube desde <em>Ajustes → Cuenta</em>.</p>`;
+  }
+  modal.classList.remove("hidden");
+}
+
+function closeCadenzaPrivacyModal() {
+  document.getElementById("cadenzaPrivacyModal")?.classList.add("hidden");
+}
+
 // ============================================================================
 // V256 — ARCHIVO DE DOMINIO PÚBLICO (ICONO ENLACE + BUSCADOR + SEBASTIAN)
 // ============================================================================
@@ -29378,14 +29405,29 @@ function setPublicScoreFilter(filterKey) {
   renderPublicScoreArchiveResults();
 }
 
+let psaAuthRequired = false;
+
 async function queryCadenzaPublicScores(query, imslpOffset = 0) {
+  const authHeaders = typeof window.getCadenzaCloudAuthHeaders === "function"
+    ? await window.getCadenzaCloudAuthHeaders()
+    : null;
+  if (!authHeaders) {
+    const err = new Error("AUTH_REQUIRED");
+    err.code = "AUTH_REQUIRED";
+    throw err;
+  }
   const payload = { action: "search", query: String(query || "").trim() };
   if (imslpOffset > 0) payload.imslpOffset = imslpOffset;
   const res = await fetch(CADENZA_PUBLIC_SCORES_ENDPOINT, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders },
     body: JSON.stringify(payload)
   });
+  if (res.status === 401) {
+    const err = new Error("AUTH_REQUIRED");
+    err.code = "AUTH_REQUIRED";
+    throw err;
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   const list = Array.isArray(data?.results) ? data.results : [];
@@ -29419,6 +29461,7 @@ async function runPublicScoreArchiveSearch(query) {
     return;
   }
   psaLoading = true;
+  psaAuthRequired = false;
   psaHasMoreImslp = false;
   psaNextImslpOffset = 0;
   psaImslpCatalogUrl = "";
@@ -29429,8 +29472,9 @@ async function runPublicScoreArchiveSearch(query) {
     psaHasMoreImslp = Boolean(data.hasMoreImslp);
     psaNextImslpOffset = Number(data.nextImslpOffset) || 0;
     psaImslpCatalogUrl = String(data.imslpCatalogUrl || "");
-  } catch (_) {
+  } catch (err) {
     psaCurrentResults = [];
+    if (err && err.code === "AUTH_REQUIRED") psaAuthRequired = true;
   } finally {
     psaLoading = false;
     renderPublicScoreArchiveResults();
@@ -29463,6 +29507,15 @@ function renderPublicScoreArchiveResults() {
 
   if (psaLoading) {
     box.innerHTML = `<div class="psa-empty">${isEn ? "Searching public-domain archives…" : "Consultando archivos de dominio público…"}</div>`;
+    return;
+  }
+
+  if (psaAuthRequired) {
+    box.innerHTML = `<div class="psa-empty">${
+      isEn
+        ? 'Sign in to your Cadenza account to search and download public-domain scores.<br><button type="button" class="psa-action-btn" style="margin-top:10px" onclick="closePublicScoreArchiveModal(); if(typeof openCadenzaAuthModal===\'function\') openCadenzaAuthModal(\'signin\');">Sign in</button>'
+        : 'Inicia sesión en tu cuenta de Cadenza para buscar y descargar partituras de dominio público.<br><button type="button" class="psa-action-btn" style="margin-top:10px" onclick="closePublicScoreArchiveModal(); if(typeof openCadenzaAuthModal===\'function\') openCadenzaAuthModal(\'signin\');">Iniciar sesión</button>'
+    }</div>`;
     return;
   }
 
@@ -29553,9 +29606,23 @@ async function importPublicScoreToLibrary(itemId, btnEl) {
   }
 
   try {
+    const authHeaders = typeof window.getCadenzaCloudAuthHeaders === "function"
+      ? await window.getCadenzaCloudAuthHeaders()
+      : null;
+    if (!authHeaders) {
+      if (btnEl) {
+        btnEl.textContent = isEn ? "↓ Add to library" : "↓ Añadir";
+        btnEl.disabled = false;
+        btnEl.dataset.busy = "0";
+      }
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(isEn ? "Sign in to download public-domain scores." : "Inicia sesión para descargar partituras de dominio público.");
+      }
+      return;
+    }
     const res = await fetch(CADENZA_PUBLIC_SCORES_ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...authHeaders },
       body: JSON.stringify({ action: "download", url: item.pdfUrl })
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
