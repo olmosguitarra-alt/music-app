@@ -7195,6 +7195,8 @@ function renderLibrary() {
   const searchEl = document.getElementById("searchInput");
   const rawQ = (searchEl?.value || "").trim();
   const q = rawQ.toLowerCase();
+  const normQ = typeof normalizeSebastianCmdText === "function" ? normalizeSebastianCmdText(rawQ) : q;
+  const qTokens = normQ ? normQ.split(/\s+/).filter(Boolean) : [];
   const clearBtn = document.getElementById("btnClearLibrarySearch");
   if (clearBtn) clearBtn.classList.toggle("hidden", rawQ.length === 0);
 
@@ -7210,14 +7212,22 @@ function renderLibrary() {
     if (currentClassification === "instrumentation" && selectedGroupFilter !== "all") {
       if (s.group !== selectedGroupFilter) return false;
     }
-    return (
+    if (!q) return true;
+    const rawMatch =
       (s.title || "").toLowerCase().includes(q) ||
       (s.clean || "").toLowerCase().includes(q) ||
       (s.composer || "").toLowerCase().includes(q) ||
       (s.period || "").toLowerCase().includes(q) ||
       (s.group || "").toLowerCase().includes(q) ||
-      (s.program || "").toLowerCase().includes(q)
-    );
+      (s.program || "").toLowerCase().includes(q);
+    if (rawMatch) return true;
+    if (qTokens.length > 0 && typeof normalizeSebastianCmdText === "function") {
+      const hayNorm = normalizeSebastianCmdText(
+        `${s.title || ""} ${s.clean || ""} ${s.composer || ""} ${s.period || ""} ${s.group || ""} ${s.program || ""}`
+      );
+      return qTokens.every((tok) => hayNorm.includes(tok));
+    }
+    return false;
   });
 
   if (currentClassification === "recent") {
@@ -8628,33 +8638,110 @@ function promptSebastianLibrarySearch() {
   try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (_) {}
 }
 
+function applyLibrarySearchFromSebastian(queryText, opts = {}) {
+  const q = String(queryText || "").trim();
+  const inp = document.getElementById("searchInput");
+  if (typeof isPerformerViewActive === "function" && isPerformerViewActive() && typeof switchMode === "function") {
+    switchMode("library");
+  }
+  if (currentClassification !== "all" && typeof selectClassification === "function") {
+    const allTab = document.querySelector('.ribbon-tab[data-cls="all"]');
+    selectClassification("all", "Todo", allTab);
+  }
+  if (inp) {
+    inp.value = q;
+  }
+  if (typeof renderLibrary === "function") {
+    renderLibrary();
+  }
+  try {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (_) {}
+  if (opts.closeFloating !== false && typeof closeSebastianFloatingIfNotDocked === "function") {
+    closeSebastianFloatingIfNotDocked(opts.hudSummary || "", opts.undoFn || null);
+  }
+}
+
+function clearLibrarySearchFromSebastian() {
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  applyLibrarySearchFromSebastian("", {
+    closeFloating: true,
+    hudSummary: isEn ? "✓ Library filter cleared" : "✓ Filtro de biblioteca limpiado"
+  });
+}
+
+window.applyLibrarySearchFromSebastian = applyLibrarySearchFromSebastian;
+window.clearLibrarySearchFromSebastian = clearLibrarySearchFromSebastian;
+
 function tryHandleSebastianLibrarianQuery(norm, rawText) {
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+
+  // 0) Limpiar búsqueda / mostrar toda la biblioteca
+  const isClearSearch =
+    /^(limpia|limpiar|borra|borrar|quita|quitar|reinicia|resetear?)\s+(la\s+|el\s+)?(busqueda|filtro)(\s+de\s+(la\s+)?biblioteca)?$/.test(norm) ||
+    /^(muestra|mostrar|ver|ensena|ensename)\s+(toda\s+mi\s+biblioteca|todas\s+mis\s+(obras|partituras|piezas))$/.test(norm) ||
+    /^(clear|reset|remove)\s+(the\s+)?(library\s+)?(search|filter)$/.test(norm) ||
+    /^show\s+(all\s+my\s+(scores|pieces|works)|full\s+library|my\s+whole\s+library)$/.test(norm);
+
+  if (isClearSearch) {
+    const searchEl = document.getElementById("searchInput");
+    const prevVal = searchEl ? searchEl.value : "";
+    const prevCls = currentClassification;
+    applyLibrarySearchFromSebastian("", { closeFloating: false });
+    const undoFn = () => {
+      if (searchEl) searchEl.value = prevVal;
+      if (prevCls && prevCls !== "all" && typeof selectClassification === "function") {
+        const prevBtn = document.querySelector(`.ribbon-tab[data-cls="${prevCls}"]`);
+        selectClassification(prevCls, "", prevBtn);
+      } else if (typeof renderLibrary === "function") {
+        renderLibrary();
+      }
+    };
+    return {
+      html: `<p class="bach-md-p">${isEn ? "✓ Library filter cleared. Showing your full repertoire." : "✓ Búsqueda limpiada. Mostrando toda tu biblioteca."}</p>`,
+      spoken: isEn ? "Library filter cleared." : "Búsqueda limpiada.",
+      hudText: isEn ? "✓ Full library shown" : "✓ Toda tu biblioteca visible",
+      needsChatOpen: false,
+      undoFn
+    };
+  }
+
+  // Guardia: no interceptar búsquedas en internet / IMSLP / grabaciones de YouTube o Spotify
+  if (/\b(imslp|mutopia|cpdl|wikimedia|internet|dominio publico|public domain|youtube|spotify|grabacion|grabaciones|versiones|recordings?)\b/.test(norm)) {
+    return null;
+  }
+
   const isCreateProgram = /^(arma|armame|crea|creame|haz|hazme)\s+(un\s+)?programa\s+(con|de)\s+(.+)$/.test(norm);
   const isSearchQuery =
     isCreateProgram ||
-    /^(que obras|cuales obras|que partituras|que piezas|muestrame mis obras|busca en mi biblioteca|buscar en mi biblioteca|mis obras|mis partituras|mis piezas)\b/.test(norm);
+    /^(que obras|cuales obras|que partituras|que piezas|muestrame mis obras|muestrame obras|muestrame partituras|muestra mis obras|ensename mis obras|busca en mi biblioteca|buscar en mi biblioteca|busca en mis obras|busca en mis partituras|encuentra en mi biblioteca|mis obras|mis partituras|mis piezas)\b/.test(norm) ||
+    /^(tengo\s+(algo|alguna|algunas|obras?|partituras?|piezas?)\s+(de|del|para|con|en|sobre)|hay\s+algo\s+(de|del|para)\s+.+\s+en\s+mi\s+biblioteca|filtra(?:r)?\s+(?:mi\s+biblioteca\s+)?(?:por|de)|muestrame\s+en\s+(?:la\s+|mi\s+)?biblioteca)\b/.test(norm) ||
+    /^(do i have\s+(any|anything|scores?|pieces?|works?)\s+(by|of|from|for)|filter\s+(my\s+library\s+)?(by|for)|search\s+(my\s+)?library\s+(for\s+)?|find\s+in\s+(my\s+)?library|show\s+(my\s+)?(scores|pieces|works)\s+(by|of|from|for)|my\s+(scores|pieces|works)\s+(by|of|from|for))\b/.test(norm);
 
   if (!isSearchQuery) return null;
   if (!Array.isArray(scores) || scores.length === 0) {
     return {
-      html: `<p class="bach-md-p">Tu biblioteca aún no tiene obras cargadas. Puedes importar un PDF con el botón <strong>＋</strong>.</p>`,
-      spoken: "Tu biblioteca aún no tiene obras cargadas."
+      html: `<p class="bach-md-p">${isEn ? "Your library has no scores yet. Tap <strong>＋</strong> to import a PDF." : "Tu biblioteca aún no tiene obras cargadas. Puedes importar un PDF con el botón <strong>＋</strong>."}</p>`,
+      spoken: isEn ? "Your library has no scores yet." : "Tu biblioteca aún no tiene obras cargadas.",
+      needsChatOpen: true
     };
   }
 
   let filterText = norm
     .replace(/^(arma|armame|crea|creame|haz|hazme)\s+(un\s+)?programa\s+(con|de)\s+/, "")
-    .replace(/^(que obras|cuales obras|que partituras|que piezas|muestrame mis obras|busca en mi biblioteca|buscar en mi biblioteca|mis obras|mis partituras|mis piezas)\s*/, "")
-    .replace(/\b(tengo|hay|en mi biblioteca|en cadenza|mis|las|los|de|del|sobre|con|para|obras|partituras|piezas)\b/g, " ")
+    .replace(/^(que obras|cuales obras|que partituras|que piezas|muestrame en (la |mi )?biblioteca|muestrame mis obras|muestrame obras|muestrame partituras|muestra mis obras|ensename mis obras|busca en mi biblioteca|buscar en mi biblioteca|busca en mis obras|busca en mis partituras|encuentra en mi biblioteca|mis obras|mis partituras|mis piezas)\s*/, "")
+    .replace(/^(tengo\s+(algo|alguna|algunas|obras?|partituras?|piezas?)\s+(de|del|para|con|en|sobre)|hay\s+algo\s+(de|del|para)|filtra(?:r)?\s+(?:mi\s+biblioteca\s+)?(?:por|de))\s*/, "")
+    .replace(/^(do i have\s+(any|anything|scores?|pieces?|works?)\s+(by|of|from|for)|filter\s+(my\s+library\s+)?(by|for)|search\s+(my\s+)?library\s+(for\s+)?|find\s+in\s+(my\s+)?library|show\s+(my\s+)?(scores|pieces|works)\s+(by|of|from|for)|my\s+(scores|pieces|works)\s+(by|of|from|for))\s*/, "")
+    .replace(/\b(tengo|hay|en mi biblioteca|en la biblioteca|en cadenza|mis|las|los|de|del|sobre|con|para|por|obras|partituras|piezas|in my library|my library|scores|pieces|works|by|of|from|for)\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 
   const periodAliases = [
-    [/barroc[oa]s?/, "barroco"],
-    [/renacim/, "renacimiento"],
-    [/clasic[oa]s?/, "clasicismo"],
-    [/romantic[oa]s?/, "romanticismo"],
-    [/siglo\s*(xx|20)|contemporane[oa]s?|modern[oa]s?/, "siglo xx"]
+    [/barroc[oa]s?|baroque/, "barroco"],
+    [/renacim|renaissance/, "renacimiento"],
+    [/clasic[oa]s?|classical/, "clasicismo"],
+    [/romantic[oa]s?|romantic/, "romanticismo"],
+    [/siglo\s*(xx|20)|contemporane[oa]s?|modern[oa]s?|contemporary|20th/, "siglo xx"]
   ];
   let matchedPeriod = "";
   for (const [rx, label] of periodAliases) {
@@ -8665,21 +8752,22 @@ function tryHandleSebastianLibrarianQuery(norm, rawText) {
   }
 
   let matchedStatus = "";
-  if (/\b(en estudio|estudiando)\b/.test(norm)) matchedStatus = "en estudio";
-  else if (/\b(dominad[oa]s?|list[oa]s?|concierto)\b/.test(norm)) matchedStatus = "dominada";
-  else if (/\b(pendientes?|por estudiar)\b/.test(norm)) matchedStatus = "pendiente";
+  if (/\b(en estudio|estudiando|studying|in progress)\b/.test(norm)) matchedStatus = "en estudio";
+  else if (/\b(dominad[oa]s?|list[oa]s?|concierto|mastered|concert ready)\b/.test(norm)) matchedStatus = "dominada";
+  else if (/\b(pendientes?|por estudiar|pending|to study)\b/.test(norm)) matchedStatus = "pendiente";
 
   const tokens = filterText
     .split(" ")
-    .filter((t) => t.length >= 2 && !["barroco", "barroca", "barrocas", "barrocos", "clasico", "clasica", "clasicas", "romantico", "romantica", "romanticas", "renacimiento", "estudio", "dominada", "dominadas", "pendiente", "pendientes"].includes(t));
+    .filter((t) => t.length >= 2 && !["barroco", "barroca", "barrocas", "barrocos", "baroque", "clasico", "clasica", "clasicas", "classical", "romantico", "romantica", "romanticas", "romantic", "renacimiento", "renaissance", "estudio", "dominada", "dominadas", "pendiente", "pendientes"].includes(t));
 
   const results = scores.filter((s) => {
     const titleN = normalizeSebastianCmdText(s.title || "");
     const compN = normalizeSebastianCmdText(s.composer || "");
     const perN = normalizeSebastianCmdText(s.period || "");
     const grpN = normalizeSebastianCmdText(s.group || "");
+    const progN = normalizeSebastianCmdText(s.program || "");
     const stN = normalizeSebastianCmdText(s.studyStatus || "");
-    const hay = `${titleN} ${compN} ${perN} ${grpN} ${stN}`;
+    const hay = `${titleN} ${compN} ${perN} ${grpN} ${progN} ${stN}`;
 
     if (matchedPeriod && !perN.includes(matchedPeriod)) return false;
     if (matchedStatus && !stN.includes(matchedStatus)) return false;
@@ -8691,8 +8779,12 @@ function tryHandleSebastianLibrarianQuery(norm, rawText) {
 
   if (results.length === 0) {
     return {
-      html: `<p class="bach-md-p">No encontré obras que coincidan con <strong>"${escapeBachHtml(filterText || rawText)}"</strong> en tu biblioteca (${scores.length} obras en total).</p>`,
-      spoken: "No encontré obras con ese criterio en tu biblioteca."
+      html: `<p class="bach-md-p">${isEn
+        ? `No scores matched <strong>"${escapeBachHtml(filterText || rawText)}"</strong> in your library (${scores.length} total).`
+        : `No encontré obras que coincidan con <strong>"${escapeBachHtml(filterText || rawText)}"</strong> en tu biblioteca (${scores.length} obras en total).`
+      }</p>`,
+      spoken: isEn ? "I did not find matching scores in your library." : "No encontré obras con ese criterio en tu biblioteca.",
+      needsChatOpen: true
     };
   }
 
@@ -8700,19 +8792,69 @@ function tryHandleSebastianLibrarianQuery(norm, rawText) {
     ? filterText.charAt(0).toUpperCase() + filterText.slice(1)
     : matchedPeriod
       ? matchedPeriod.charAt(0).toUpperCase() + matchedPeriod.slice(1)
-      : "Selección SebastIAn";
-  const progName = `Programa · ${labelPretty}`.slice(0, 48);
+      : isEn ? "SebastIAn Selection" : "Selección SebastIAn";
+  const progName = `${isEn ? "Program" : "Programa"} · ${labelPretty}`.slice(0, 48);
   const topIds = results.slice(0, 12).map((s) => Number(s.id));
+  const searchQueryForBar = tokens.length > 0 ? tokens.join(" ") : (matchedPeriod || "");
 
   let autoCreatedMsg = "";
   if (isCreateProgram && typeof ensureAndAttachScoresToProgram === "function") {
     const created = ensureAndAttachScoresToProgram(progName, topIds);
     if (created && created.prog) {
       if (typeof renderProgramsGrid === "function") renderProgramsGrid();
-      autoCreatedMsg = `<p class="bach-md-p">✓ Programa <strong>"${escapeBachHtml(created.prog.name)}"</strong> creado con <strong>${created.prog.scoreIds.length}</strong> obras.</p>`;
+      autoCreatedMsg = `<p class="bach-md-p">✓ ${isEn
+        ? `Program <strong>"${escapeBachHtml(created.prog.name)}"</strong> created with <strong>${created.prog.scoreIds.length}</strong> works.`
+        : `Programa <strong>"${escapeBachHtml(created.prog.name)}"</strong> creado con <strong>${created.prog.scoreIds.length}</strong> obras.`
+      }</p>`;
     }
   }
 
+  // MODO INTELIGENTE SEGÚN CONTEXTO:
+  // Si el músico YA está en la Biblioteca (y no pidió crear programa ni filtrar por estado interno),
+  // filtramos la Biblioteca directamente para que vea sus portadas al instante.
+  const inLibraryView = typeof isPerformerViewActive === "function" ? !isPerformerViewActive() : true;
+  if (inLibraryView && !isCreateProgram && !matchedStatus && searchQueryForBar) {
+    const searchEl = document.getElementById("searchInput");
+    const prevVal = searchEl ? searchEl.value : "";
+    const prevCls = currentClassification;
+    applyLibrarySearchFromSebastian(searchQueryForBar, { closeFloating: false });
+
+    const undoFn = () => {
+      if (searchEl) searchEl.value = prevVal;
+      if (prevCls && prevCls !== "all" && typeof selectClassification === "function") {
+        const prevBtn = document.querySelector(`.ribbon-tab[data-cls="${prevCls}"]`);
+        selectClassification(prevCls, "", prevBtn);
+      } else if (typeof renderLibrary === "function") {
+        renderLibrary();
+      }
+    };
+
+    const countWord = isEn
+      ? (results.length === 1 ? "work" : "works")
+      : (results.length === 1 ? "obra" : "obras");
+
+    return {
+      html: `<p class="bach-md-p">✓ ${isEn
+        ? `Showing <strong>${results.length}</strong> ${countWord} matching <strong>"${escapeBachHtml(labelPretty)}"</strong> in your Library.`
+        : `Mostrando <strong>${results.length}</strong> ${countWord} de <strong>"${escapeBachHtml(labelPretty)}"</strong> en tu Biblioteca.`
+      }</p>
+      <div class="bach-stand-actions">
+        <button type="button" class="bach-stand-action-pill" onclick="clearLibrarySearchFromSebastian()">${isEn ? "✕ Clear filter" : "✕ Limpiar filtro"}</button>
+        <button type="button" class="bach-stand-action-pill" onclick='createProgramFromSebastianSearch(${JSON.stringify(progName)}, ${JSON.stringify(topIds)})'>${isEn ? `＋ Create Program (${topIds.length})` : `＋ Crear Programa (${topIds.length})`}</button>
+      </div>`,
+      spoken: isEn
+        ? `Showing ${results.length} ${countWord} in your library.`
+        : `Mostrando ${results.length} ${countWord} en tu biblioteca.`,
+      hudText: isEn
+        ? `✓ ${results.length} ${countWord} · "${labelPretty}"`
+        : `✓ ${results.length} ${countWord} de "${labelPretty}"`,
+      needsChatOpen: false,
+      undoFn
+    };
+  }
+
+  // Si el músico está leyendo una partitura en el Atril (o pidió crear programa),
+  // mostramos tarjetas compactas dentro de SebastIAn sin interrumpir su obra, con opción discreta de ir a la Biblioteca.
   const cardsHtml = results
     .slice(0, 8)
     .map((s) => {
@@ -8720,24 +8862,40 @@ function tryHandleSebastianLibrarianQuery(norm, rawText) {
       return `
         <button type="button" class="bach-lib-card-btn" onclick="openScoreById(${Number(s.id)}, 'study', 1); closeSebastianFloatingIfNotDocked();">
           <span>
-            <span class="bach-lib-card-title">${escapeBachHtml(s.title || "Obra")}</span>
-            <span class="bach-lib-card-meta">${escapeBachHtml(metaParts || "Biblioteca Cadenza")}</span>
+            <span class="bach-lib-card-title">${escapeBachHtml(s.title || (isEn ? "Score" : "Obra"))}</span>
+            <span class="bach-lib-card-meta">${escapeBachHtml(metaParts || (isEn ? "Cadenza Library" : "Biblioteca Cadenza"))}</span>
           </span>
-          <span class="bach-lib-card-go">Abrir →</span>
+          <span class="bach-lib-card-go">${isEn ? "Open →" : "Abrir →"}</span>
         </button>`;
     })
     .join("");
 
-  const moreTxt = results.length > 8 ? `<p class="bach-md-p"><small>Mostrando 8 de ${results.length} obras encontradas.</small></p>` : "";
+  const moreTxt = results.length > 8
+    ? `<p class="bach-md-p"><small>${isEn ? `Showing 8 of ${results.length} matching works.` : `Mostrando 8 de ${results.length} obras encontradas.`}</small></p>`
+    : "";
+  const viewInLibBtnHtml = searchQueryForBar && !matchedStatus
+    ? `<button type="button" class="bach-stand-action-pill" onclick='applyLibrarySearchFromSebastian(${JSON.stringify(searchQueryForBar)})'>${isEn ? "View in Library →" : "Ver en Biblioteca →"}</button>`
+    : "";
   const createBtnHtml = !isCreateProgram
-    ? `<div class="bach-stand-actions"><button type="button" class="bach-stand-action-pill" onclick='createProgramFromSebastianSearch(${JSON.stringify(progName)}, ${JSON.stringify(topIds)})'>＋ Crear Programa con estas ${topIds.length} obras</button></div>`
+    ? `<button type="button" class="bach-stand-action-pill" onclick='createProgramFromSebastianSearch(${JSON.stringify(progName)}, ${JSON.stringify(topIds)})'>${isEn ? `＋ Create Program (${topIds.length})` : `＋ Crear Programa con estas ${topIds.length} obras`}</button>`
+    : "";
+  const actionsRowHtml = (viewInLibBtnHtml || createBtnHtml)
+    ? `<div class="bach-stand-actions">${viewInLibBtnHtml}${createBtnHtml}</div>`
     : "";
 
+  const countWord = isEn
+    ? (results.length === 1 ? "work" : "works")
+    : (results.length === 1 ? "obra" : "obras");
+
   return {
-    html: `${autoCreatedMsg}<p class="bach-md-p">Encontré <strong>${results.length}</strong> ${results.length === 1 ? "obra" : "obras"} en tu biblioteca:</p><div class="bach-lib-results">${cardsHtml}</div>${moreTxt}${createBtnHtml}`,
+    html: `${autoCreatedMsg}<p class="bach-md-p">${isEn
+      ? `Found <strong>${results.length}</strong> ${countWord} in your library:`
+      : `Encontré <strong>${results.length}</strong> ${countWord} en tu biblioteca:`
+    }</p><div class="bach-lib-results">${cardsHtml}</div>${moreTxt}${actionsRowHtml}`,
     spoken: isCreateProgram
-      ? `Creé el programa ${progName} con ${topIds.length} obras.`
-      : `Encontré ${results.length} obras en tu biblioteca.`
+      ? (isEn ? `Created program ${progName} with ${topIds.length} works.` : `Creé el programa ${progName} con ${topIds.length} obras.`)
+      : (isEn ? `Found ${results.length} ${countWord} in your library.` : `Encontré ${results.length} ${countWord} en tu biblioteca.`),
+    needsChatOpen: true
   };
 }
 
@@ -13407,7 +13565,7 @@ function buildSebastianCommandsHelpHtml() {
       <li><strong>Creación y PDF:</strong> "Abre una hoja en blanco", "Abre el editor de PDF [con obra]", "Abre el escáner", "Importar PDF".</li>
       <li><strong>Vista, apariencia y estilo:</strong> "Modo concierto", "Modo estudio", "Vista de 1/2 páginas", "Modo oscuro/claro", "Papel ocre/textura/mate/blanco/oscuro", "Paleta Atelier/Terracota/Nocturno/Salvia", "Estilo conservatorio/conciso/pedagógico", "Abre configuración".</li>
       <li><strong>Notas dictadas por voz:</strong> "Guarda nota: no acelerar en compás 12", "Ver notas de esta página", "Borra las notas de esta página".</li>
-      <li><strong>Bibliotecario inteligente:</strong> "¿Qué obras barrocas tengo?", "Mis obras de Bach", "Ármame un programa con mis obras de Chopin".</li>
+      <li><strong>Bibliotecario inteligente:</strong> "¿Tengo algo de Bach?", "Filtra por guitarra", "¿Qué obras barrocas tengo?", "Limpia la búsqueda", "Ármame un programa con mis obras de Chopin".</li>
       <li><strong>Bienestar:</strong> "Pausa activa" / "Estiramientos".</li>
       <li><strong>Coach:</strong> "Inicia bloque de estudio".</li>
     </ul>
@@ -13448,7 +13606,7 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
   // 0.1) BIBLIOTECARIO INTELIGENTE (permite preguntas naturales sobre la biblioteca real del usuario)
   const libRes = tryHandleSebastianLibrarianQuery(norm, rawText);
   if (libRes) {
-    libRes.needsChatOpen = true;
+    if (typeof libRes.needsChatOpen !== "boolean") libRes.needsChatOpen = true;
     return libRes;
   }
 

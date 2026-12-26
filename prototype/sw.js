@@ -1,15 +1,15 @@
-// Cadenza Service Worker V288 — Lámina del tour visual 100% limpia sin encabezados ficticios
-const CACHE_NAME = "cadenza-runtime-v288";
+// Cadenza Service Worker V289 — Buscador inteligente de biblioteca desde SebastIAn según contexto
+const CACHE_NAME = "cadenza-runtime-v289";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=288",
-  "./app.js?v=288",
-  "./cadenza-cloud.js?v=288",
-  "./styles.css?v=288",
-  "./manifest.json?v=288",
-  "./icons/icon-192.png?v=288",
-  "./icons/apple-touch-icon-180.png?v=288"
+  "./i18n.js?v=289",
+  "./app.js?v=289",
+  "./cadenza-cloud.js?v=289",
+  "./styles.css?v=289",
+  "./manifest.json?v=289",
+  "./icons/icon-192.png?v=289",
+  "./icons/apple-touch-icon-180.png?v=289"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
