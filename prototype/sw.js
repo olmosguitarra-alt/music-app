@@ -1,15 +1,15 @@
-// Cadenza Service Worker V285 — Anotaciones en vivo: código corto de 6 caracteres y QR
-const CACHE_NAME = "cadenza-runtime-v285";
+// Cadenza Service Worker V286 — Blindaje salas en vivo: QR 100% local, Modo Espectador y rotación de código
+const CACHE_NAME = "cadenza-runtime-v286";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=285",
-  "./app.js?v=285",
-  "./cadenza-cloud.js?v=285",
-  "./styles.css?v=285",
-  "./manifest.json?v=285",
-  "./icons/icon-192.png?v=285",
-  "./icons/apple-touch-icon-180.png?v=285"
+  "./i18n.js?v=286",
+  "./app.js?v=286",
+  "./cadenza-cloud.js?v=286",
+  "./styles.css?v=286",
+  "./manifest.json?v=286",
+  "./icons/icon-192.png?v=286",
+  "./icons/apple-touch-icon-180.png?v=286"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

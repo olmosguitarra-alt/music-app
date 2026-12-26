@@ -977,22 +977,7 @@
     const codeBox = document.getElementById("pdfShareLiveCodeBox");
     if (codeBox) {
       if (isAddingToActiveHostSession && activeLiveSession.joinCode) {
-        const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
-        const codeRaw = String(activeLiveSession.joinCode).toUpperCase();
-        const codeFmt = codeRaw.length === 6 ? `${codeRaw.slice(0, 3)}-${codeRaw.slice(3)}` : codeRaw;
-        const valEl = document.getElementById("pdfShareLiveCodeVal");
-        const headEl = document.getElementById("pdfShareLiveCodeTitle");
-        const copyCodeBtn = document.getElementById("btnCopyLiveCode");
-        const copyLinkBtn = document.getElementById("btnCopyLiveLink");
-        const qrImg = document.getElementById("pdfShareLiveQrImg");
-        if (valEl) valEl.textContent = codeFmt;
-        if (headEl) headEl.textContent = isEn ? "Quick join with code or QR" : "Acceso rápido con código o QR";
-        if (copyCodeBtn) copyCodeBtn.textContent = isEn ? "Copy code" : "Copiar código";
-        if (copyLinkBtn) copyLinkBtn.textContent = isEn ? "Link" : "Enlace";
-        if (qrImg) {
-          const shareLink = `${window.location.origin}${window.location.pathname}?live=${encodeURIComponent(codeRaw)}`;
-          qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent(shareLink)}`;
-        }
+        renderActiveLiveCodeBoxUi();
         codeBox.classList.remove("hidden");
       } else {
         codeBox.classList.add("hidden");
@@ -3597,6 +3582,194 @@
     }
   }
 
+  // Generador QR ISO/IEC 18004 Versión 5-L (37x37, hasta 106 bytes) 100% local en navegador (0 peticiones externas)
+  function buildLocalQrSvgV5L(text) {
+    const bytes = Array.from(new TextEncoder().encode(String(text || ""))).slice(0, 106);
+    const bits = [];
+    const pushBits = (val, len) => {
+      for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
+    };
+    pushBits(0b0100, 4); // Modo Byte
+    pushBits(bytes.length, 8);
+    bytes.forEach((b) => pushBits(b, 8));
+    pushBits(0, Math.min(4, 108 * 8 - bits.length));
+    while (bits.length % 8 !== 0) bits.push(0);
+    const data = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      let v = 0;
+      for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+      data.push(v);
+    }
+    const pads = [0xec, 0x11];
+    let pi = 0;
+    while (data.length < 108) data.push(pads[pi++ % 2]);
+
+    // Reed-Solomon GF(256) (primitivo 0x11d) para 26 codewords de corrección (Versión 5-L)
+    const exp = new Uint8Array(512);
+    const log = new Uint8Array(256);
+    let x = 1;
+    for (let i = 0; i < 255; i++) {
+      exp[i] = x;
+      log[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i++) exp[i] = exp[i - 255];
+    const gfMul = (a, b) => (a === 0 || b === 0 ? 0 : exp[log[a] + log[b]]);
+
+    let gen = [1];
+    for (let i = 0; i < 26; i++) {
+      const next = new Array(gen.length + 1).fill(0);
+      for (let j = 0; j < gen.length; j++) {
+        next[j] ^= gen[j];
+        next[j + 1] ^= gfMul(gen[j], exp[i]);
+      }
+      gen = next;
+    }
+
+    const ec = new Uint8Array(26);
+    for (const d of data) {
+      const factor = d ^ ec[0];
+      for (let i = 0; i < 25; i++) ec[i] = ec[i + 1] ^ gfMul(gen[i + 1], factor);
+      ec[25] = gfMul(gen[26], factor);
+    }
+
+    const fullBytes = [...data, ...ec];
+    const size = 37;
+    const grid = Array.from({ length: size }, () => new Int8Array(size).fill(-1));
+
+    const placeFinder = (r0, c0) => {
+      for (let r = -1; r <= 7; r++) {
+        for (let c = -1; c <= 7; c++) {
+          const rr = r0 + r;
+          const cc = c0 + c;
+          if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+          const inOuter = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+          const border = r === 0 || r === 6 || c === 0 || c === 6;
+          const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+          grid[rr][cc] = inOuter && (border || center) ? 1 : 0;
+        }
+      }
+    };
+    placeFinder(0, 0);
+    placeFinder(0, size - 7);
+    placeFinder(size - 7, 0);
+
+    // Patrón de alineación (30, 30) para Versión 5
+    for (let r = -2; r <= 2; r++) {
+      for (let c = -2; c <= 2; c++) {
+        const d = Math.max(Math.abs(r), Math.abs(c));
+        grid[30 + r][30 + c] = d === 2 || d === 0 ? 1 : 0;
+      }
+    }
+
+    // Líneas de temporización y módulo oscuro
+    for (let i = 8; i < size - 8; i++) {
+      if (grid[6][i] === -1) grid[6][i] = i % 2 === 0 ? 1 : 0;
+      if (grid[i][6] === -1) grid[i][6] = i % 2 === 0 ? 1 : 0;
+    }
+    grid[size - 8][8] = 1;
+
+    // Reservar información de formato (Nivel L, Máscara 0 -> 0x77C4)
+    const fmt = 0x77c4;
+    const setFormat = () => {
+      const coordsA = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+      const coordsB = [[size-1,8],[size-2,8],[size-3,8],[size-4,8],[size-5,8],[size-6,8],[size-7,8],[8,size-8],[8,size-7],[8,size-6],[8,size-5],[8,size-4],[8,size-3],[8,size-2],[8,size-1]];
+      for (let i = 0; i < 15; i++) {
+        const bit = (fmt >> (14 - i)) & 1;
+        grid[coordsA[i][0]][coordsA[i][1]] = bit;
+        grid[coordsB[i][0]][coordsB[i][1]] = bit;
+      }
+    };
+    setFormat();
+
+    // Colocar bits de datos + ECC con máscara 0: (r + c) % 2 === 0
+    let bitIdx = 0;
+    const totalBits = fullBytes.length * 8;
+    let upward = true;
+    for (let col = size - 1; col > 0; col -= 2) {
+      if (col === 6) col--;
+      for (let step = 0; step < size; step++) {
+        const r = upward ? size - 1 - step : step;
+        for (let dx = 0; dx < 2; dx++) {
+          const c = col - dx;
+          if (grid[r][c] !== -1) continue;
+          let bit = 0;
+          if (bitIdx < totalBits) {
+            bit = (fullBytes[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1;
+            bitIdx++;
+          }
+          grid[r][c] = (r + c) % 2 === 0 ? bit ^ 1 : bit;
+        }
+      }
+      upward = !upward;
+    }
+
+    const q = 4;
+    const vb = size + q * 2;
+    let pathD = "";
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (grid[r][c] === 1) pathD += `M${c + q},${r + q}h1v1h-1z`;
+      }
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vb} ${vb}" class="pdf-share-qr-img" shape-rendering="crispEdges"><rect width="${vb}" height="${vb}" fill="#ffffff"/><path d="${pathD}" fill="#1c1a17"/></svg>`;
+  }
+
+  function renderActiveLiveCodeBoxUi() {
+    if (!activeLiveSession?.joinCode) return;
+    const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+    const codeRaw = String(activeLiveSession.joinCode).toUpperCase();
+    const codeFmt = codeRaw.length === 6 ? `${codeRaw.slice(0, 3)}-${codeRaw.slice(3)}` : codeRaw;
+    const valEl = document.getElementById("pdfShareLiveCodeVal");
+    const headEl = document.getElementById("pdfShareLiveCodeTitle");
+    const copyCodeBtn = document.getElementById("btnCopyLiveCode");
+    const copyLinkBtn = document.getElementById("btnCopyLiveLink");
+    const rotateBtn = document.getElementById("btnRotateLiveCode");
+    const qrWrap = document.getElementById("pdfShareLiveQrWrap");
+
+    if (valEl) valEl.textContent = codeFmt;
+    if (headEl) headEl.textContent = isEn ? "Quick join (Viewer by default · Local QR)" : "Acceso rápido (Espectador por defecto · QR local)";
+    if (copyCodeBtn) copyCodeBtn.textContent = isEn ? "Copy code" : "Copiar código";
+    if (copyLinkBtn) copyLinkBtn.textContent = isEn ? "Link" : "Enlace";
+    if (rotateBtn) rotateBtn.title = isEn ? "Generate new code & invalidate old one" : "Generar nuevo código e invalidar el anterior";
+    if (qrWrap) {
+      const shareLink = `${window.location.origin}${window.location.pathname}?live=${encodeURIComponent(codeRaw)}`;
+      qrWrap.innerHTML = buildLocalQrSvgV5L(shareLink);
+    }
+  }
+
+  async function rotateLiveSessionCode() {
+    if (!activeLiveSession || activeLiveSession.role !== "host") return;
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let nextCode = "";
+    for (let i = 0; i < 6; i++) nextCode += alphabet[Math.floor(Math.random() * alphabet.length)];
+
+    try {
+      const { data, error } = await sb.rpc("rotate_live_session_join_code", {
+        p_session_id: activeLiveSession.id,
+        p_new_code: nextCode
+      });
+      if (error || !data || !data.ok) {
+        if (typeof showCadenzaToast === "function") {
+          showCadenzaToast(isEn ? "Could not rotate room code." : "No se pudo cambiar el código.", { duration: 2600 });
+        }
+        return;
+      }
+      activeLiveSession.joinCode = data.join_code || nextCode;
+      renderActiveLiveCodeBoxUi();
+      if (typeof showCadenzaToast === "function") {
+        showCadenzaToast(
+          isEn ? "New code active · previous code invalidated" : "Nuevo código activo · el anterior quedó invalidado",
+          { duration: 3000 }
+        );
+      }
+    } catch (_) {}
+  }
+
   function copyLiveSessionCode() {
     if (!activeLiveSession?.joinCode) return;
     const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
@@ -3650,6 +3823,8 @@
         const msg =
           errCode === "ALREADY_HOST"
             ? (isEn ? "You are already the host of this live room." : "Ya eres el anfitrión de esta sala en vivo.")
+            : errCode === "ROOM_FULL"
+            ? (isEn ? "This live room reached its 25-participant limit." : "Esta sala en vivo alcanzó el límite de 25 participantes.")
             : errCode === "SESSION_NOT_FOUND"
             ? (isEn ? "Live room not found or already ended." : "No se encontró una sala activa con ese código.")
             : (isEn ? "Could not join this live room." : "No se pudo unir a la sala en vivo.");
@@ -3721,6 +3896,7 @@
     }
   }
 
+  window.rotateLiveSessionCode = rotateLiveSessionCode;
   window.copyLiveSessionCode = copyLiveSessionCode;
   window.copyLiveSessionLink = copyLiveSessionLink;
   window.promptJoinLiveSessionByCode = promptJoinLiveSessionByCode;
