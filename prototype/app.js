@@ -10653,9 +10653,63 @@ function detectBpmPlateausAndNeglectedWorks() {
   return notes.join(" | ");
 }
 
+const CADENZA_ARTIST_NOTES_KEY = "cadenza_artist_permanent_notes_v1";
+
+function getCadenzaArtistPermanentNotes() {
+  try {
+    return String(localStorage.getItem(CADENZA_ARTIST_NOTES_KEY) || "").trim().slice(0, 280);
+  } catch (_) {
+    return "";
+  }
+}
+
+function saveCadenzaArtistPermanentNotes() {
+  const inp = document.getElementById("profileArtistNotesInput");
+  if (!inp) return;
+  try {
+    localStorage.setItem(CADENZA_ARTIST_NOTES_KEY, String(inp.value || "").trim().slice(0, 280));
+  } catch (_) {}
+  if (typeof scheduleBachCloudSync === "function") scheduleBachCloudSync();
+}
+
+function syncCadenzaArtistPermanentNotesUi() {
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const inp = document.getElementById("profileArtistNotesInput");
+  const lbl = document.getElementById("profileArtistNotesLbl");
+  const disc = document.getElementById("bachAiDisclaimer");
+  if (inp && document.activeElement !== inp) {
+    inp.value = getCadenzaArtistPermanentNotes();
+    inp.placeholder = isEn
+      ? "e.g. Small hands (avoid wide stretches), A=442 orchestra tuning, prefer ergonomic fingerings…"
+      : "Ej. Mano pequeña (evitar extensiones grandes), afino en La 442, prefiero digitaciones cómodas…";
+  }
+  if (lbl) lbl.textContent = isEn ? "Permanent notes for SebastIAn (optional)" : "Notas permanentes para SebastIAn (opcional)";
+  if (disc) {
+    disc.textContent = isEn
+      ? "AI guidance is advisory · Your PDF scores remain on your device"
+      : "Las sugerencias de IA son orientativas · Tus partituras permanecen en tu dispositivo";
+  }
+}
+
 function buildInvisibleIntentDirective(userQuestion, lang, profile) {
   const q = String(userQuestion || "").toLowerCase();
   const hints = [];
+
+  // Regla permanente de honestidad musical (anti-alucinación)
+  hints.push(
+    lang === "en"
+      ? "Musical honesty rule: never invent exact measure numbers, notes, or citations you cannot see; if exact measure inspection is needed, politely suggest using the visual passage crop. In Sources mode, openly state if a fact is not in the loaded texts."
+      : "Regla de honestidad musical: nunca inventes números de compás, notas o citas que no estés viendo; si se requiere precisión compás a compás, sugiere usar el recorte visual. En Fuentes, dilo con honestidad si un dato no está en los textos cargados."
+  );
+
+  const artistNotes = getCadenzaArtistPermanentNotes();
+  if (artistNotes) {
+    hints.push(
+      lang === "en"
+        ? `Permanent musician profile notes to always respect: ${artistNotes}.`
+        : `Notas artísticas permanentes del músico a respetar siempre: ${artistNotes}.`
+    );
+  }
 
   if (profile && profile.instrument && String(profile.instrument).trim()) {
     const inst = String(profile.instrument).trim();
@@ -10937,6 +10991,7 @@ function initBachGptWidget() {
   }
   syncBachSettingsUi();
   syncBachCoachSummaryUi();
+  syncCadenzaArtistPermanentNotesUi();
   populateBachWorkSelect();
   updateBachCloudStatusIndicators(null);
   scheduleFirstTimeOnboardingIfNeeded();
@@ -12907,6 +12962,13 @@ function appendBachMessage(htmlContent, shouldSpeak = true, recordPlainText = nu
         <button type="button" class="bach-mini-action bach-listen-btn" data-msg-idx="${msgIdx}" onclick="replaySpecificBachMessage(${msgIdx})" title="Escuchar respuesta" aria-label="Escuchar respuesta">
           ${BACH_SPEAKER_ICO_SVG}
         </button>
+        ${
+          recordPlainText && String(recordPlainText).trim().length > 20
+            ? `<button type="button" class="bach-mini-action" onclick="reportBachMessageIssue(${msgIdx}, this)" title="${isEnMsg ? "Report inaccurate answer" : "Reportar respuesta inexacta"}" aria-label="${isEnMsg ? "Report answer" : "Reportar respuesta"}">
+                <svg viewBox="0 0 24 24" class="v-ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+              </button>`
+            : ""
+        }
       </div>
     </div>
   `;
@@ -13374,12 +13436,23 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
           localStorage.setItem("cadenza_deleted_page_note_ids_v1", JSON.stringify(merged));
         } catch (_) {}
       }
-      delete bachPageNotesByKey[getBachPageNoteKey(work.id, p)];
+      const noteKey = getBachPageNoteKey(work.id, p);
+      const prevNotesBackup = Array.isArray(bachPageNotesByKey[noteKey]) ? [...bachPageNotesByKey[noteKey]] : [];
+      delete bachPageNotesByKey[noteKey];
       saveBachPageNotes();
       renderSebastianWorkPageNotesUi(work.id, p);
       return {
         html: `<p class="bach-md-p">✓ Notas de la <strong>página ${p}</strong> eliminadas.</p>`,
-        spoken: `Notas de la página ${p} eliminadas.`
+        spoken: `Notas de la página ${p} eliminadas.`,
+        hudText: `✓ Notas pág. ${p} eliminadas`,
+        undoFn:
+          prevNotesBackup.length > 0
+            ? () => {
+                bachPageNotesByKey[noteKey] = prevNotesBackup;
+                saveBachPageNotes();
+                renderSebastianWorkPageNotesUi(work.id, p);
+              }
+            : null
       };
     }
   }
@@ -29597,6 +29670,34 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     toggleBachGptChat(false);
   }
+});
+
+function reportBachMessageIssue(msgIdx, btnEl) {
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  try {
+    const key = "cadenza_sebastian_reports_v1";
+    const list = JSON.parse(localStorage.getItem(key) || "[]");
+    const html = bachSpokenMessagesHistory[msgIdx] || "";
+    const tmp = document.createElement("div");
+    tmp.innerHTML = html;
+    list.push({ ts: new Date().toISOString(), mode: bachContextMode, snippet: String(tmp.textContent || "").slice(0, 200) });
+    localStorage.setItem(key, JSON.stringify(list.slice(-30)));
+  } catch (_) {}
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.style.opacity = "0.45";
+  }
+  if (typeof showPilotBanner === "function") {
+    showPilotBanner(
+      isEn
+        ? "✓ Feedback noted — thank you for helping refine SebastIAn."
+        : "✓ Aviso registrado — gracias por ayudarnos a perfeccionar a SebastIAn."
+    );
+  }
+}
+
+window.addEventListener("cadenza:langchange", () => {
+  if (typeof syncCadenzaArtistPermanentNotesUi === "function") syncCadenzaArtistPermanentNotesUi();
 });
 
 window.addEventListener("beforeunload", () => {
