@@ -31358,6 +31358,9 @@ body.concert-mode-active .pdf-bpm-marker-layer {
 @media (max-width: 600px) {
   /* Cabecera de Bitácora limpia sin saturar en pantallas estrechas */
   .sj-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     padding: 8px 10px;
     gap: 6px;
     flex-wrap: wrap;
@@ -31386,12 +31389,12 @@ body.concert-mode-active .pdf-bpm-marker-layer {
     max-height: 40vh;
   }
 
-  /* Evitar auto-zoom en iOS al tocar campos de texto */
+  /* Evitar auto-zoom en iOS al tocar campos de texto (>= 16px) */
   .sj-search-input,
   .nb-note-title-in,
   .nb-note-body-in,
   .sj-session-rename-input {
-    font-size: 15px;
+    font-size: 16px;
   }
 
   /* Escalera de Tempo: nota legible en segunda línea si hace falta */

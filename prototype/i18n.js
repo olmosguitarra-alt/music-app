@@ -191,9 +191,9 @@
         receiveScoresDesc: "Permite que otros músicos te envíen PDFs usando tu @usuario.",
         autoSaved: "Guardado automáticamente",
         appAndSebastian: "Aplicación y SebastIAn",
-        appAndSebastianSub: "PWA V281 · Asistente",
+        appAndSebastianSub: "PWA V282 · Asistente",
         pwaInstallable: "Aplicación Instalable (PWA Auto-Actualizable)",
-        pwaActiveVersion: "Versión activa: V281 (Auditoría QA Paquete 1 — blindaje datos, seguridad, SebastIAn y móvil)",
+        pwaActiveVersion: "Versión activa: V282 (Cierre QA pre-beta — WCAG AA, nube, ES/EN y pulido móvil)",
         pwaInstallDevice: "Instalar Cadenza en este dispositivo",
         pwaReloadNow: "↻ Recargar última versión ahora",
         interactiveTours: "Recorridos interactivos",
@@ -1078,10 +1078,10 @@
         openScannerBtn: "Abrir escáner",
         switchToLightTip: "Cambiar a modo claro",
         switchToDarkTip: "Cambiar a modo oscuro",
-        // Version label V281
-        v246Summary: "PWA V281 · Asistente",
-        v246Tag: "Versión activa: V281 (Auditoría QA Paquete 1 — blindaje datos, seguridad, SebastIAn y móvil)",
-        v246Banner: "Versión activa: V281 (Auditoría QA Paquete 1 — blindaje datos, seguridad, SebastIAn y móvil)"
+        // Version label V282
+        v246Summary: "PWA V282 · Asistente",
+        v246Tag: "Versión activa: V282 (Cierre QA pre-beta — WCAG AA, nube, ES/EN y pulido móvil)",
+        v246Banner: "Versión activa: V282 (Cierre QA pre-beta — WCAG AA, nube, ES/EN y pulido móvil)"
       }
     },
 
@@ -1266,9 +1266,9 @@
         receiveScoresDesc: "Allow other musicians to send you PDFs using your @handle.",
         autoSaved: "Saved automatically",
         appAndSebastian: "App & SebastIAn",
-        appAndSebastianSub: "PWA V281 · Assistant",
+        appAndSebastianSub: "PWA V282 · Assistant",
         pwaInstallable: "Installable App (Auto-Updating PWA)",
-        pwaActiveVersion: "Active version: V281 (QA Audit Pack 1 — data, security, SebastIAn & mobile hardening)",
+        pwaActiveVersion: "Active version: V282 (Pre-beta QA complete — WCAG AA, cloud, ES/EN & mobile polish)",
         pwaInstallDevice: "Install Cadenza on this device",
         pwaReloadNow: "↻ Reload latest version now",
         interactiveTours: "Interactive walkthroughs",
@@ -1771,7 +1771,7 @@
         coachReadingPhrasing: "Reading & phrasing",
         coachTechniquePulse: "Technique & pulse",
         coachConcertMemory: "Concert / memory",
-        coachBoard: "Board",
+        coachBoard: "Journal",
         coachContinuation: "Continuation",
         wellnessBanner: "You've practiced 45 min · Take a 2-min active break?",
         stretches: "Stretches",
@@ -2153,10 +2153,10 @@
         openScannerBtn: "Open scanner",
         switchToLightTip: "Switch to light mode",
         switchToDarkTip: "Switch to dark mode",
-        // Version label V281
-        v246Summary: "PWA V281 · Assistant",
-        v246Tag: "Active version: V281 (QA Audit Pack 1 — data, security, SebastIAn & mobile hardening)",
-        v246Banner: "Active version: V281 (QA Audit Pack 1 — data, security, SebastIAn & mobile hardening)"
+        // Version label V282
+        v246Summary: "PWA V282 · Assistant",
+        v246Tag: "Active version: V282 (Pre-beta QA complete — WCAG AA, cloud, ES/EN & mobile polish)",
+        v246Banner: "Active version: V282 (Pre-beta QA complete — WCAG AA, cloud, ES/EN & mobile polish)"
       }
     }
   };
@@ -2320,6 +2320,14 @@
       return pal + " · " + (pMap[pap] || pap);
     }],
     [/^↻ Actualizando versión…$/, "↻ Updating version…"],
+    [/^Archivo de Dominio Público$/, "Public Domain Archive"],
+    [/^Ámbar \/ Dorado$/, "Amber / Gold"],
+    [/^Ciruela$/, "Plum"],
+    [/^Buscar en la Bitácora$/, "Search in Journal"],
+    [/^Exportar o imprimir Bitácora$/, "Export or print Journal"],
+    [/^Volver a SebastIAn$/, "Back to SebastIAn"],
+    [/^Cerrar Bitácora$/, "Close Journal"],
+    [/^✓ Fuente "(.+)" eliminada de tu biblioteca personal\.$/, '✓ Source "$1" removed from your personal library.'],
     [/^Conectado\s*·\s*Nube$/, "Connected · Cloud"],
     [/^Guardando\.\.\.$/, "Saving..."],
     [/^Guardado local ✓$/, "Saved locally ✓"],

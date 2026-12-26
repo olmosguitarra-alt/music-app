@@ -8360,6 +8360,7 @@ function getBachLocalSyncSnapshot() {
       pageNotes: bachPageNotesByKey,
       workProgress: workProgressByScore,
       studyJournal: typeof getPrunedStudyJournalForSync === "function" ? getPrunedStudyJournalForSync() : undefined,
+      artistPermanentNotes: typeof getCadenzaArtistPermanentNotes === "function" ? getCadenzaArtistPermanentNotes() : "",
       feedbackReports: (() => {
         try {
           const arr = JSON.parse(localStorage.getItem("cadenza_sebastian_reports_v1") || "[]");
@@ -8838,6 +8839,15 @@ function applyBachCloudStateFromSupabase(remote) {
       }
       if (remote.prefs.studyJournal && typeof mergeRemoteStudyJournalState === "function") {
         mergeRemoteStudyJournalState(remote.prefs.studyJournal);
+      }
+      if (typeof remote.prefs.artistPermanentNotes === "string" && remote.prefs.artistPermanentNotes.trim()) {
+        const localArtistNotes = typeof getCadenzaArtistPermanentNotes === "function" ? getCadenzaArtistPermanentNotes() : "";
+        if (!localArtistNotes) {
+          try {
+            localStorage.setItem(CADENZA_ARTIST_NOTES_KEY, remote.prefs.artistPermanentNotes.trim().slice(0, 280));
+            if (typeof syncCadenzaArtistPermanentNotesUi === "function") syncCadenzaArtistPermanentNotesUi();
+          } catch (_) {}
+        }
       }
       try {
         localStorage.setItem(
@@ -12752,6 +12762,20 @@ async function submitAddNotebookTextNote(ev) {
     updatedAt: new Date().toISOString()
   };
 
+  const existingSameTitle = notebookSourcesLibrary.find((s) => s.title.toLowerCase() === title.toLowerCase());
+  if (existingSameTitle && existingSameTitle.kind !== "note" && typeof openCadenzaConfirm === "function") {
+    const okReplace = await openCadenzaConfirm({
+      title: isEn ? "Replace existing PDF source?" : "¿Reemplazar tratado PDF existente?",
+      message: isEn
+        ? `You already have a saved PDF source named "${existingSameTitle.title}". Saving this note with the same title will replace it.`
+        : `Ya tienes una fuente PDF guardada con el nombre "${existingSameTitle.title}". Si guardas esta nota con el mismo título, la reemplazará.`,
+      confirmLabel: isEn ? "Replace" : "Reemplazar",
+      cancelLabel: isEn ? "Cancel" : "Cancelar",
+      danger: true
+    });
+    if (!okReplace) return;
+  }
+
   notebookSourcesLibrary = notebookSourcesLibrary.filter((s) => s.title.toLowerCase() !== title.toLowerCase());
   notebookSourcesLibrary.unshift(newEntry);
   notebookSelectedIds.add(String(newEntry.id));
@@ -13490,18 +13514,36 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
       delete bachPageNotesByKey[noteKey];
       saveBachPageNotes();
       renderSebastianWorkPageNotesUi(work.id, p);
+      const undoDeleteNotes =
+        prevNotesBackup.length > 0
+          ? () => {
+              try {
+                const restoredIds = new Set(prevNotesBackup.map((n) => String(n.id)));
+                const prevDel = JSON.parse(localStorage.getItem("cadenza_deleted_page_note_ids_v1") || "[]");
+                if (Array.isArray(prevDel)) {
+                  localStorage.setItem(
+                    "cadenza_deleted_page_note_ids_v1",
+                    JSON.stringify(prevDel.filter((id) => !restoredIds.has(String(id))))
+                  );
+                }
+              } catch (_) {}
+              bachPageNotesByKey[noteKey] = prevNotesBackup;
+              saveBachPageNotes();
+              renderSebastianWorkPageNotesUi(work.id, p);
+            }
+          : null;
+      if (undoDeleteNotes && document.body.classList.contains("bach-side-docked") && typeof showCadenzaToast === "function") {
+        showCadenzaToast(`Notas de la página ${p} eliminadas`, {
+          actionLabel: "Deshacer",
+          duration: 6000,
+          onAction: undoDeleteNotes
+        });
+      }
       return {
         html: `<p class="bach-md-p">✓ Notas de la <strong>página ${p}</strong> eliminadas.</p>`,
         spoken: `Notas de la página ${p} eliminadas.`,
         hudText: `✓ Notas pág. ${p} eliminadas`,
-        undoFn:
-          prevNotesBackup.length > 0
-            ? () => {
-                bachPageNotesByKey[noteKey] = prevNotesBackup;
-                saveBachPageNotes();
-                renderSebastianWorkPageNotesUi(work.id, p);
-              }
-            : null
+        undoFn: undoDeleteNotes
       };
     }
   }
@@ -13618,11 +13660,22 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
   }
 
   if (/^(?:pon|reproduce|inicia|pausa|para|deten|play|pause)\s+(?:el\s+)?audio(?:\s+de\s+referencia)?$/.test(norm)) {
+    const wantsPause = /^(?:pausa|para|deten|pause)\b/.test(norm);
+    if (wantsPause) {
+      if (typeof stopReferenceAudioPlayback === "function") stopReferenceAudioPlayback();
+      markSebastianRecentTool("audio");
+      return {
+        html: `<p class="bach-md-p">✓ Audio de referencia pausado.</p>`,
+        spoken: "Audio pausado.",
+        hudText: "✓ Audio pausado",
+        wantsClose: true
+      };
+    }
     if (typeof toggleReferenceAudioPlay === "function") {
       toggleReferenceAudioPlay();
       markSebastianRecentTool("audio");
       return {
-        html: `<p class="bach-md-p">✓ Audio de referencia alternado.</p>`,
+        html: `<p class="bach-md-p">✓ Audio de referencia iniciado.</p>`,
         spoken: "",
         hudText: "✓ Audio de referencia",
         wantsClose: true
@@ -25593,7 +25646,9 @@ async function consumePwaSharedPdfInbox() {
           if (res.ok) {
             const blob = await res.blob();
             if (blob && blob.size >= 100) {
-              const urlLeaf = decodeURIComponent(sharedUrl.split("?")[0].split("/").pop() || "Partitura");
+              const rawLeaf = sharedUrl.split("?")[0].split("/").pop() || "Partitura";
+              let urlLeaf = rawLeaf;
+              try { urlLeaf = decodeURIComponent(rawLeaf); } catch (_) { urlLeaf = rawLeaf; }
               const cleanedLeaf = urlLeaf
                 .replace(/^IMSLP\d+-PMLP\d+-/i, "")
                 .replace(/^IMSLP\d+-/i, "")
@@ -26751,7 +26806,7 @@ async function exportCadenzaFullBackup() {
   try {
     const backupPayload = {
       app: "Cadenza",
-      version: "V281",
+      version: "V282",
       exportedAt: new Date().toISOString(),
       annotations: {
         strokes: studyPageStrokes,
@@ -26772,7 +26827,7 @@ async function exportCadenzaFullBackup() {
       bachCoachConfig: typeof bachCoachConfig === "object" ? bachCoachConfig : null,
       notebookSources: Array.isArray(notebookSourcesLibrary) ? notebookSourcesLibrary : [],
       bachPageNotes: typeof bachPageNotesByKey === "object" ? bachPageNotesByKey : {},
-      artistPermanentNotes: typeof loadCadenzaArtistPermanentNotes === "function" ? loadCadenzaArtistPermanentNotes() : ""
+      artistPermanentNotes: typeof getCadenzaArtistPermanentNotes === "function" ? getCadenzaArtistPermanentNotes() : ""
     };
 
     const jsonStr = JSON.stringify(backupPayload, null, 2);
@@ -26893,9 +26948,11 @@ async function importCadenzaBackupFile(fileList) {
       if (typeof saveBachPageNotes === "function") saveBachPageNotes();
     }
 
-    if (typeof data.artistPermanentNotes === "string" && data.artistPermanentNotes.trim() && typeof saveCadenzaArtistPermanentNotes === "function") {
-      saveCadenzaArtistPermanentNotes(data.artistPermanentNotes);
-      if (typeof syncCadenzaArtistPermanentNotesUi === "function") syncCadenzaArtistPermanentNotesUi();
+    if (typeof data.artistPermanentNotes === "string" && data.artistPermanentNotes.trim()) {
+      try {
+        localStorage.setItem(CADENZA_ARTIST_NOTES_KEY, data.artistPermanentNotes.trim().slice(0, 280));
+        if (typeof syncCadenzaArtistPermanentNotesUi === "function") syncCadenzaArtistPermanentNotesUi();
+      } catch (_) {}
     }
 
     renderLibrary();
@@ -27600,7 +27657,7 @@ function getPrunedStudyJournalForSync() {
               y: Number(g.cropRegion.y) || 0,
               w: Number(g.cropRegion.w) || 0,
               h: Number(g.cropRegion.h) || 0,
-              pageNum: Number(g.cropRegion.pageNum) || Number(g.pageNum) || 1
+              pdfPageNum: Number(g.cropRegion.pdfPageNum) || Number(g.cropRegion.pageNum) || Number(g.pageNum) || 1
             }
           : undefined,
       updatedAt: Number(g.updatedAt) || Date.now()
@@ -30111,12 +30168,13 @@ function renderPdfBpmMarkersForVisiblePages() {
 
   const coverOffset = typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(activeScore.id) : 0;
   const leftPdfPage = Math.max(1, Number(pageNum) || 1);
-  const leftMusPage = Math.max(1, leftPdfPage - coverOffset);
+  const leftMusPage = leftPdfPage - coverOffset;
 
   const renderForLayer = (layerEl, pdfPg, musPg) => {
     if (!layerEl) return;
     const matched = grids.filter((g) => {
       if (g.cropRegion && Number(g.cropRegion.pdfPageNum) === pdfPg) return true;
+      if (musPg < 1) return false;
       if (!g.cropRegion && Number(g.pageNum) === musPg) return true;
       if (!g.cropRegion && g.pageRange) {
         const m = String(g.pageRange).match(/(\d+)\s*[–-]\s*(\d+)/);

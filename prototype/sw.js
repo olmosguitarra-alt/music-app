@@ -1,15 +1,15 @@
-// Cadenza Service Worker V281 — Auditoría QA Paquete 1 (blindaje datos, seguridad OWASP, SebastIAn y móvil)
-const CACHE_NAME = "cadenza-runtime-v281";
+// Cadenza Service Worker V282 — Cierre QA pre-beta (WCAG AA, nube, ES/EN y pulido móvil)
+const CACHE_NAME = "cadenza-runtime-v282";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=281",
-  "./app.js?v=281",
-  "./cadenza-cloud.js?v=281",
-  "./styles.css?v=281",
-  "./manifest.json?v=281",
-  "./icons/icon-192.png?v=281",
-  "./icons/apple-touch-icon-180.png?v=281"
+  "./i18n.js?v=282",
+  "./app.js?v=282",
+  "./cadenza-cloud.js?v=282",
+  "./styles.css?v=282",
+  "./manifest.json?v=282",
+  "./icons/icon-192.png?v=282",
+  "./icons/apple-touch-icon-180.png?v=282"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
