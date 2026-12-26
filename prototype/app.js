@@ -16152,39 +16152,60 @@ function triggerPdfToast(msg) {
 }
 
 // ==========================================================================
-// GENERADOR SVG DEMO (Para obras sin PDF real)
+// LÁMINA EDITORIAL VECTORIAL ESCALABLE (Para recorrido visual y vista previa sin PDF real)
 // ==========================================================================
-function buildPortraitScoreSvg(activeSys = -1) {
-  const systems = 6;
-  let svg = `<svg viewBox="0 0 820 980" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">`;
+function buildPortraitScoreSvg() {
+  const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+  const subtitle = isEn ? "AI-POWERED MUSIC WORKSTATION" : "ESTACIÓN DE TRABAJO MUSICAL";
+  const hint = isEn
+    ? "Import any PDF score to start studying"
+    : "Importa cualquier partitura PDF para comenzar";
 
-  for (let s = 0; s < systems; s++) {
-    const y0 = 40 + s * 156;
-    if (activeSys === s) {
-      svg += `<rect x="16" y="${y0 - 20}" width="788" height="90" rx="10" fill="rgba(46, 107, 78, 0.14)" stroke="#2e6b4e" stroke-width="1.5"/>`;
-    }
-    for (let l = 0; l < 5; l++) {
-      const y = y0 + l * 12;
-      svg += `<line x1="28" y1="${y}" x2="792" y2="${y}" stroke="currentColor" stroke-width="1.1" opacity="0.82"/>`;
-    }
-    svg += `<text x="34" y="${y0 + 42}" font-size="50" font-family="serif" fill="currentColor">𝄞</text>`;
-    svg += `<text x="72" y="${y0 + 14}" font-size="21" font-family="serif" fill="currentColor">♯</text>`;
-    [290, 540, 792].forEach((xb) => {
-      svg += `<line x1="${xb}" y1="${y0}" x2="${xb}" y2="${y0 + 48}" stroke="currentColor" stroke-width="1.3"/>`;
-    });
-    svg += `<text x="28" y="${y0 - 9}" font-size="10.5" font-style="italic" opacity="0.7" fill="currentColor">${s * 3 + 1}</text>`;
-    if (s % 2 === 0) {
-      svg += `<text x="135" y="${y0 - 10}" font-size="12.5" font-weight="bold" font-family="serif" fill="currentColor">C.VII ────</text>`;
-    }
-    const xs = [115, 155, 195, 240, 330, 375, 425, 480, 580, 635, 690, 745];
-    xs.forEach((nx, i) => {
-      const ny = y0 + 12 + ((i * 7 + s * 5) % 30);
-      svg += `<ellipse cx="${nx}" cy="${ny}" rx="6.3" ry="4.6" transform="rotate(-18 ${nx} ${ny})" fill="currentColor"/>`;
-      svg += `<line x1="${nx + 5.6}" y1="${ny}" x2="${nx + 5.6}" y2="${ny - 29}" stroke="currentColor" stroke-width="1.3"/>`;
-    });
-  }
-  svg += `</svg>`;
-  return svg;
+  return `
+    <svg viewBox="0 0 820 980" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Cadenza">
+      <defs>
+        <linearGradient id="czTourStaffGrad" gradientUnits="userSpaceOnUse" x1="110" y1="0" x2="710" y2="0">
+          <stop offset="0%" stop-color="currentColor" stop-opacity="0"/>
+          <stop offset="22%" stop-color="currentColor" stop-opacity="0.22"/>
+          <stop offset="50%" stop-color="currentColor" stop-opacity="0.34"/>
+          <stop offset="78%" stop-color="currentColor" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="currentColor" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="czTourRuleGrad" gradientUnits="userSpaceOnUse" x1="250" y1="0" x2="570" y2="0">
+          <stop offset="0%" stop-color="var(--accent, #96692b)" stop-opacity="0"/>
+          <stop offset="50%" stop-color="var(--accent, #96692b)" stop-opacity="0.65"/>
+          <stop offset="100%" stop-color="var(--accent, #96692b)" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Marco editorial sutil -->
+      <rect x="44" y="44" width="732" height="892" rx="18" fill="none" stroke="currentColor" stroke-opacity="0.09" stroke-width="1.4"/>
+
+      <!-- Pentagrama editorial desvanecido detrás del monograma -->
+      <g opacity="0.9">
+        <rect x="110" y="346" width="600" height="1.5" fill="url(#czTourStaffGrad)"/>
+        <rect x="110" y="370" width="600" height="1.5" fill="url(#czTourStaffGrad)"/>
+        <rect x="110" y="394" width="600" height="1.5" fill="url(#czTourStaffGrad)"/>
+        <rect x="110" y="418" width="600" height="1.5" fill="url(#czTourStaffGrad)"/>
+        <rect x="110" y="442" width="600" height="1.5" fill="url(#czTourStaffGrad)"/>
+      </g>
+
+      <!-- Monograma oficial de Cadenza centrado y escalable -->
+      <g transform="translate(410 388) scale(4.65) translate(-33 -30.8)">
+        <path d="M41.2 26.2H39.5C38.6 21.8 35.6 18.8 30.8 18.8C24.2 18.8 20.6 24.4 20.6 34C20.6 43.6 24.4 49.2 31.2 49.2C35.8 49.2 38.7 46.5 39.6 41.8H41.3L41 50.6H39.5C39.2 49.6 38.6 49.2 37.6 49.6C35.6 50.5 33.4 51.2 30.5 51.2C21.4 51.2 15.6 44.3 15.6 34C15.6 23.7 21.6 16.8 30.6 16.8C33.4 16.8 35.7 17.5 37.7 18.4C38.6 18.8 39.2 18.4 39.5 17.4H41L41.2 26.2Z" fill="currentColor"/>
+        <path d="M31.2 13.8C35.6 9.8 42.8 9.6 47.4 14.2C50.4 17.2 51.2 21.6 49.8 25.8C49.5 26.5 48.6 26.3 48.7 25.5C49.4 21.8 48.2 18.2 45.4 15.7C41.8 12.5 36.2 12.1 32 14.7C31.2 15.1 30.6 14.3 31.2 13.8Z" fill="var(--accent, #96692b)"/>
+      </g>
+
+      <!-- Tipografía editorial Cadenza -->
+      <text x="410" y="574" text-anchor="middle" font-family="'Cormorant Garamond', 'Playfair Display', Georgia, serif" font-size="88" font-weight="600" letter-spacing="3.5" fill="currentColor">Cadenza</text>
+
+      <!-- Línea dorada separadora -->
+      <rect x="250" y="606" width="320" height="1.6" fill="url(#czTourRuleGrad)"/>
+
+      <!-- Subtítulo y guía discreta -->
+      <text x="410" y="646" text-anchor="middle" font-family="'Inter', system-ui, sans-serif" font-size="17" font-weight="500" letter-spacing="4.2" fill="currentColor" opacity="0.62">${subtitle}</text>
+      <text x="410" y="704" text-anchor="middle" font-family="'Inter', system-ui, sans-serif" font-size="16" font-weight="400" fill="currentColor" opacity="0.46">${hint}</text>
+    </svg>`;
 }
 
 // ==========================================================================
