@@ -1,15 +1,15 @@
-// Cadenza Service Worker V284 — Anotaciones en vivo: puntero láser, capas por músico, alinear página y Bitácora
-const CACHE_NAME = "cadenza-runtime-v284";
+// Cadenza Service Worker V285 — Anotaciones en vivo: código corto de 6 caracteres y QR
+const CACHE_NAME = "cadenza-runtime-v285";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=284",
-  "./app.js?v=284",
-  "./cadenza-cloud.js?v=284",
-  "./styles.css?v=284",
-  "./manifest.json?v=284",
-  "./icons/icon-192.png?v=284",
-  "./icons/apple-touch-icon-180.png?v=284"
+  "./i18n.js?v=285",
+  "./app.js?v=285",
+  "./cadenza-cloud.js?v=285",
+  "./styles.css?v=285",
+  "./manifest.json?v=285",
+  "./icons/icon-192.png?v=285",
+  "./icons/apple-touch-icon-180.png?v=285"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

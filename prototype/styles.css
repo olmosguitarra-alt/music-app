@@ -31627,3 +31627,61 @@ body.live-laser-active .draw-layer {
   width: 15px;
   height: 15px;
 }
+
+/* V285 — Código corto de 6 caracteres y QR en + Invitar de Anotaciones en vivo */
+.pdf-share-live-code-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--glass-border, rgba(150, 105, 43, 0.18));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pdf-share-live-code-head {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pdf-share-live-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pdf-share-code-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 11%, var(--card-bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.pdf-share-code-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pdf-share-qr-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 6px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--glass-border, rgba(150, 105, 43, 0.16));
+  align-self: center;
+}
+
+.pdf-share-qr-img {
+  width: 132px;
+  height: 132px;
+  display: block;
+}

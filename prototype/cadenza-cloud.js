@@ -974,6 +974,30 @@
     if (activeShareCloudAction === "live") {
       setLiveInviteRole(selectedLiveInviteRole || "editor");
     }
+    const codeBox = document.getElementById("pdfShareLiveCodeBox");
+    if (codeBox) {
+      if (isAddingToActiveHostSession && activeLiveSession.joinCode) {
+        const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+        const codeRaw = String(activeLiveSession.joinCode).toUpperCase();
+        const codeFmt = codeRaw.length === 6 ? `${codeRaw.slice(0, 3)}-${codeRaw.slice(3)}` : codeRaw;
+        const valEl = document.getElementById("pdfShareLiveCodeVal");
+        const headEl = document.getElementById("pdfShareLiveCodeTitle");
+        const copyCodeBtn = document.getElementById("btnCopyLiveCode");
+        const copyLinkBtn = document.getElementById("btnCopyLiveLink");
+        const qrImg = document.getElementById("pdfShareLiveQrImg");
+        if (valEl) valEl.textContent = codeFmt;
+        if (headEl) headEl.textContent = isEn ? "Quick join with code or QR" : "Acceso rápido con código o QR";
+        if (copyCodeBtn) copyCodeBtn.textContent = isEn ? "Copy code" : "Copiar código";
+        if (copyLinkBtn) copyLinkBtn.textContent = isEn ? "Link" : "Enlace";
+        if (qrImg) {
+          const shareLink = `${window.location.origin}${window.location.pathname}?live=${encodeURIComponent(codeRaw)}`;
+          qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent(shareLink)}`;
+        }
+        codeBox.classList.remove("hidden");
+      } else {
+        codeBox.classList.add("hidden");
+      }
+    }
     if (submitBtn) {
       submitBtn.textContent =
         activeShareCloudAction === "live"
@@ -2437,6 +2461,12 @@
       throw new Error(uploadErr.message || "No se pudo subir el PDF para la sesión.");
     }
 
+    const joinCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let generatedJoinCode = "";
+    for (let i = 0; i < 6; i++) {
+      generatedJoinCode += joinCodeAlphabet[Math.floor(Math.random() * joinCodeAlphabet.length)];
+    }
+
     const { data: created, error: insertErr } = await sb
       .from("live_sessions")
       .insert({
@@ -2449,6 +2479,7 @@
         page_count: targetScore.pageCount || 1,
         host_color: LIVE_HOST_COLOR,
         guest_color: LIVE_GUEST_COLOR,
+        join_code: generatedJoinCode,
         status: "invited"
       })
       .select("*")
@@ -2483,6 +2514,7 @@
     hiddenLiveAuthorUids.clear();
     activeLiveSession = {
       id: created.id,
+      joinCode: created.join_code || generatedJoinCode,
       startedAt: Date.now(),
       role: "host",
       permission: "editor",
@@ -3565,6 +3597,134 @@
     }
   }
 
+  function copyLiveSessionCode() {
+    if (!activeLiveSession?.joinCode) return;
+    const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+    const code = String(activeLiveSession.joinCode).toUpperCase();
+    navigator.clipboard?.writeText(code).catch(() => {});
+    if (typeof showCadenzaToast === "function") {
+      showCadenzaToast(isEn ? `Room code ${code} copied` : `Código ${code} copiado`, { duration: 2400 });
+    }
+  }
+
+  function copyLiveSessionLink() {
+    if (!activeLiveSession?.joinCode) return;
+    const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+    const code = String(activeLiveSession.joinCode).toUpperCase();
+    const link = `${window.location.origin}${window.location.pathname}?live=${encodeURIComponent(code)}`;
+    navigator.clipboard?.writeText(link).catch(() => {});
+    if (typeof showCadenzaToast === "function") {
+      showCadenzaToast(isEn ? "Live room link copied" : "Enlace de sala en vivo copiado", { duration: 2400 });
+    }
+  }
+
+  async function joinLiveSessionByShortCode(rawCode) {
+    const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+    const clean = String(rawCode || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    if (clean.length !== 6) {
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(isEn ? "Enter a valid 6-character live room code." : "Ingresa un código válido de 6 caracteres.");
+      }
+      return;
+    }
+
+    const sb = getSupabaseClient();
+    const session = await ensureActiveCloudSession(false);
+    if (!sb || !session?.user) {
+      try { sessionStorage.setItem("cadenza_pending_live_code", clean); } catch (_) {}
+      if (typeof openCadenzaAuthModal === "function") openCadenzaAuthModal("login");
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(isEn ? "Sign in to join this live session." : "Inicia sesión para unirte a esta sala en vivo.");
+      }
+      return;
+    }
+
+    if (typeof showPilotBanner === "function") {
+      showPilotBanner(isEn ? `Joining live room ${clean}…` : `Conectando a la sala ${clean}…`, { duration: 5000 });
+    }
+
+    try {
+      const { data, error } = await sb.rpc("join_live_session_by_code", { p_code: clean });
+      if (error || !data || !data.ok || !data.session) {
+        const errCode = data?.error || "";
+        const msg =
+          errCode === "ALREADY_HOST"
+            ? (isEn ? "You are already the host of this live room." : "Ya eres el anfitrión de esta sala en vivo.")
+            : errCode === "SESSION_NOT_FOUND"
+            ? (isEn ? "Live room not found or already ended." : "No se encontró una sala activa con ese código.")
+            : (isEn ? "Could not join this live room." : "No se pudo unir a la sala en vivo.");
+        if (typeof showPilotBanner === "function") showPilotBanner(msg, { duration: 5000 });
+        return;
+      }
+
+      const s = data.session;
+      const queuedItem = {
+        id: s.id,
+        host_id: s.host_id,
+        guest_id: s.guest_id,
+        score_title: s.score_title,
+        composer: s.composer,
+        file_path: s.file_path,
+        file_size: s.file_size,
+        page_count: s.page_count,
+        host_color: s.host_color,
+        guest_color: s.guest_color,
+        status: s.status,
+        _participantId: s.participant_id,
+        _participantRole: s.participant_role || "editor",
+        _participantColor: s.participant_color || LIVE_GUEST_COLOR,
+        _host: { id: s.host_id, username: s.host_username || "anfitrión" }
+      };
+
+      liveInviteQueue = [queuedItem, ...liveInviteQueue.filter((x) => x.id !== queuedItem.id)];
+      await acceptLiveSessionInvite();
+    } catch (_) {
+      if (typeof showPilotBanner === "function") {
+        showPilotBanner(isEn ? "Connection error joining live room." : "Error de conexión al unirte a la sala en vivo.");
+      }
+    }
+  }
+
+  async function promptJoinLiveSessionByCode() {
+    document.getElementById("importPdfMenu")?.classList.add("hidden");
+    const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+    if (typeof openCadenzaPrompt !== "function") return;
+    const code = await openCadenzaPrompt({
+      title: isEn ? "Join live session" : "Unirse a sala en vivo",
+      message: isEn ? "Enter the 6-character code shared by the host:" : "Ingresa el código de 6 caracteres compartido por el anfitrión:",
+      placeholder: "Ej. K7M-4P9",
+      confirmLabel: isEn ? "Join" : "Unirse",
+      cancelLabel: isEn ? "Cancel" : "Cancelar"
+    });
+    if (code) await joinLiveSessionByShortCode(code);
+  }
+
+  function checkPendingLiveCodeFromUrlOrStorage() {
+    let code = "";
+    try {
+      const url = new URL(window.location.href);
+      const q = url.searchParams.get("live");
+      if (q) {
+        code = q.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+        url.searchParams.delete("live");
+        window.history.replaceState({}, "", url.toString());
+      } else {
+        const stored = sessionStorage.getItem("cadenza_pending_live_code");
+        if (stored) {
+          code = stored;
+          sessionStorage.removeItem("cadenza_pending_live_code");
+        }
+      }
+    } catch (_) {}
+    if (code && code.length === 6) {
+      setTimeout(() => joinLiveSessionByShortCode(code), 900);
+    }
+  }
+
+  window.copyLiveSessionCode = copyLiveSessionCode;
+  window.copyLiveSessionLink = copyLiveSessionLink;
+  window.promptJoinLiveSessionByCode = promptJoinLiveSessionByCode;
+  window.joinLiveSessionByShortCode = joinLiveSessionByShortCode;
   window.toggleLiveLaserPointer = toggleLiveLaserPointer;
   window.toggleLiveParticipantLayerVisibility = toggleLiveParticipantLayerVisibility;
   window.summonLiveParticipantsToMyPage = summonLiveParticipantsToMyPage;
@@ -3588,6 +3748,7 @@
 
   window.addEventListener("DOMContentLoaded", () => {
     initCadenzaCloud();
+    checkPendingLiveCodeFromUrlOrStorage();
   });
 
   // Reconexión automática en PWA al volver de segundo plano o recuperar red
