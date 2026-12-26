@@ -1,15 +1,15 @@
-// Cadenza Service Worker V287 — Tour visual con lámina editorial del logotipo de Cadenza
-const CACHE_NAME = "cadenza-runtime-v287";
+// Cadenza Service Worker V288 — Lámina del tour visual 100% limpia sin encabezados ficticios
+const CACHE_NAME = "cadenza-runtime-v288";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=287",
-  "./app.js?v=287",
-  "./cadenza-cloud.js?v=287",
-  "./styles.css?v=287",
-  "./manifest.json?v=287",
-  "./icons/icon-192.png?v=287",
-  "./icons/apple-touch-icon-180.png?v=287"
+  "./i18n.js?v=288",
+  "./app.js?v=288",
+  "./cadenza-cloud.js?v=288",
+  "./styles.css?v=288",
+  "./manifest.json?v=288",
+  "./icons/icon-192.png?v=288",
+  "./icons/apple-touch-icon-180.png?v=288"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

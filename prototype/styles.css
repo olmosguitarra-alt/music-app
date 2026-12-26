@@ -31685,3 +31685,9 @@ body.live-laser-active .draw-layer {
   height: 132px;
   display: block;
 }
+
+/* V288 — Lámina editorial del tour visual 100% limpia (sin cabecera ni pie ficticio) */
+.score-folio.is-brand-plate-mode .folio-header,
+.score-folio.is-brand-plate-mode .folio-footer {
+  display: none !important;
+}

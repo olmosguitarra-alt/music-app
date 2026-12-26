@@ -2108,6 +2108,8 @@ async function renderActiveScorePage(opts = {}) {
   }
 
   if (isRealPdf) {
+    document.getElementById("performerSheet")?.classList.remove("is-brand-plate-mode");
+    document.getElementById("performerSheetRight")?.classList.remove("is-brand-plate-mode");
     const paperSurf = document.getElementById("performerPdfPaperSurface");
     const paperSurfRight = document.getElementById("performerPdfPaperSurfaceRight");
     if (svgEl) svgEl.classList.add("hidden");
@@ -2141,6 +2143,8 @@ async function renderActiveScorePage(opts = {}) {
       console.warn("Error renderizando página PDF:", err);
     }
   } else {
+    document.getElementById("performerSheet")?.classList.add("is-brand-plate-mode");
+    document.getElementById("performerSheetRight")?.classList.add("is-brand-plate-mode");
     if (pdfCanvas) pdfCanvas.classList.add("hidden");
     if (pdfCanvasRight) pdfCanvasRight.classList.add("hidden");
     document.getElementById("performerPdfPaperSurface")?.classList.add("hidden");
