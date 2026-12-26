@@ -30078,7 +30078,7 @@ body.theme-dark .study-journal-overlay {
     font-size: 15px;
     min-width: 82px;
   }
-  .sj-compact-btn span {
+  #sjBtnBackCompactLbl {
     display: none;
   }
   .sj-body {

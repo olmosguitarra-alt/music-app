@@ -3038,8 +3038,8 @@
             Authorization: `Bearer ${accessToken}`
           },
           body: JSON.stringify({
-            ...(payload || {}),
-            lang: typeof window.getCadenzaLang === "function" ? window.getCadenzaLang() : "es"
+            lang: typeof window.getCadenzaLang === "function" ? window.getCadenzaLang() : "es",
+            ...(payload || {})
           }),
           signal: controller ? controller.signal : undefined
         });

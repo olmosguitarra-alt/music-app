@@ -1,15 +1,15 @@
-// Cadenza Service Worker V280 — Blindaje Pre-Beta: seguridad IA, notas permanentes y reporte discreto
-const CACHE_NAME = "cadenza-runtime-v280";
+// Cadenza Service Worker V281 — Auditoría QA Paquete 1 (blindaje datos, seguridad OWASP, SebastIAn y móvil)
+const CACHE_NAME = "cadenza-runtime-v281";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=280",
-  "./app.js?v=280",
-  "./cadenza-cloud.js?v=280",
-  "./styles.css?v=280",
-  "./manifest.json?v=280",
-  "./icons/icon-192.png?v=280",
-  "./icons/apple-touch-icon-180.png?v=280"
+  "./i18n.js?v=281",
+  "./app.js?v=281",
+  "./cadenza-cloud.js?v=281",
+  "./styles.css?v=281",
+  "./manifest.json?v=281",
+  "./icons/icon-192.png?v=281",
+  "./icons/apple-touch-icon-180.png?v=281"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

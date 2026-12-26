@@ -1548,6 +1548,7 @@ function stopPdfLoadingAnimation() {
 let pilotBannerTimer = null;
 
 function showPilotBanner(msg, opts = {}) {
+  if (document.body && document.body.classList.contains("mode-concert-active") && !opts.allowInConcert) return;
   const banner = document.getElementById("pilotStatusBanner");
   if (!banner) return;
   if (pilotBannerTimer) {
@@ -6015,6 +6016,9 @@ function setPerformanceMode(modeState, opts = {}) {
     if (typeof stopReferenceAudioPlayback === "function") {
       stopReferenceAudioPlayback();
     }
+    if (typeof stopNotebookContinuousDictation === "function") {
+      stopNotebookContinuousDictation();
+    }
     if (typeof dismissSmartInkBox === "function") dismissSmartInkBox();
     if (typeof resetFolioZoom === "function") resetFolioZoom();
     if (typeof clearPerformerVisualStage === "function") {
@@ -8355,7 +8359,15 @@ function getBachLocalSyncSnapshot() {
       sideDocked: bachSideDocked,
       pageNotes: bachPageNotesByKey,
       workProgress: workProgressByScore,
-      studyJournal: typeof getPrunedStudyJournalForSync === "function" ? getPrunedStudyJournalForSync() : undefined
+      studyJournal: typeof getPrunedStudyJournalForSync === "function" ? getPrunedStudyJournalForSync() : undefined,
+      feedbackReports: (() => {
+        try {
+          const arr = JSON.parse(localStorage.getItem("cadenza_sebastian_reports_v1") || "[]");
+          return Array.isArray(arr) ? arr.slice(-20) : [];
+        } catch (_) {
+          return [];
+        }
+      })()
     }
   };
 }
@@ -8769,7 +8781,8 @@ function applyBachCloudStateFromSupabase(remote) {
         goalTitle: String(remote.coach_config.goalTitle || bachCoachConfig.goalTitle || "").slice(0, 100),
         targetDate: String(remote.coach_config.targetDate || bachCoachConfig.targetDate || "").slice(0, 20),
         focusArea: String(remote.coach_config.focusArea || bachCoachConfig.focusArea || "Equilibrado (técnica y repertorio)"),
-        recentEvaluation: String(remote.coach_config.recentEvaluation || bachCoachConfig.recentEvaluation || "").slice(0, 400)
+        recentEvaluation: String(remote.coach_config.recentEvaluation || bachCoachConfig.recentEvaluation || "").slice(0, 400),
+        programId: String(remote.coach_config.programId || bachCoachConfig.programId || "").slice(0, 60)
       };
       try { localStorage.setItem(BACH_COACH_STORAGE_KEY, JSON.stringify(bachCoachConfig)); } catch (_) {}
     }
@@ -8964,7 +8977,8 @@ function loadBachPrefs() {
         goalTitle: String(parsedCoach.goalTitle || "").slice(0, 100),
         targetDate: String(parsedCoach.targetDate || "").slice(0, 20),
         focusArea: String(parsedCoach.focusArea || "Equilibrado (técnica y repertorio)"),
-        recentEvaluation: String(parsedCoach.recentEvaluation || "").slice(0, 400)
+        recentEvaluation: String(parsedCoach.recentEvaluation || "").slice(0, 400),
+        programId: String(parsedCoach.programId || "").slice(0, 60)
       };
     }
   } catch (_) {}
@@ -9317,6 +9331,10 @@ let activeTheoryBook = {
 };
 
 // Escape HTML seguro + Markdown editorial limpio (anti-XSS)
+function isSafeExternalHttpUrl(rawUrl) {
+  return /^https?:\/\//i.test(String(rawUrl || "").trim());
+}
+
 function escapeBachHtml(str) {
   return String(str || "")
     .replace(/&/g, "&amp;")
@@ -9341,9 +9359,10 @@ function formatBachMarkdownSafe(rawText) {
       html = html.replace(
         /[\[\(](?:([^\]\)\|·]{2,55}?)\s*[·|,-]\s*)?(?:P[aá]g\.?|Page|p\.?)\s*(\d{1,4})[\]\)]/gi,
         (match, bookHint, pg) => {
-          const safeHint = String(bookHint || "").replace(/['"\\<>]/g, "").trim();
-          const lbl = safeHint ? `${safeHint.slice(0, 22)} · Pág. ${pg}` : `Pág. ${pg}`;
-          return `<button type="button" class="nb-cite-pill" onclick="openNotebookCitationPreview(${Number(pg)}, '${safeHint}')">${lbl}</button>`;
+          const decodedHint = decodeBachHtmlEntities(String(bookHint || "")).replace(/[\r\n<>]/g, "").trim();
+          const safeAttrHint = escapeBachHtml(decodedHint.slice(0, 60));
+          const lbl = decodedHint ? `${escapeBachHtml(decodedHint.slice(0, 22))} · Pág. ${Number(pg)}` : `Pág. ${Number(pg)}`;
+          return `<button type="button" class="nb-cite-pill" data-cite-pg="${Number(pg)}" data-cite-hint="${safeAttrHint}" onclick="openNotebookCitationPreview(Number(this.dataset.citePg), this.dataset.citeHint || '')">${lbl}</button>`;
         }
       );
     }
@@ -9934,6 +9953,7 @@ function toggleBachSpeechRecognition() {
   }
 
   stopActiveBachAudio();
+  if (typeof stopNotebookContinuousDictation === "function") stopNotebookContinuousDictation();
   if (typeof closeTunerPopoverAndStop === "function") closeTunerPopoverAndStop();
   if (typeof stopActiveListeningIfRunning === "function") stopActiveListeningIfRunning();
   if (isSebastianQuickListening && sebastianQuickRecognition) {
@@ -10566,10 +10586,14 @@ function buildCleanAiHistoryForThread(threadKey) {
 }
 
 function detectMessageLanguageForSebastian(text) {
-  const s = String(text || "").toLowerCase();
+  // Normalizar tildes antes de contar coincidencias para que \b funcione igual en español (qué, cómo, compás, digitación)
+  const s = String(text || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
   const appLang = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en" ? "en" : "es";
-  const enHits = (s.match(/\b(?:what|how|why|should|could|would|please|explain|analyze|memorize|program\s+notes|tempo|fingering|bowing|measure|bar|score|piece|this|the|for|with)\b/g) || []).length;
-  const esHits = (s.match(/\b(?:que|qué|como|cómo|por\s+que|por\s+qué|explica|analiza|memorizar|notas\s+de\s+programa|digitaci[oó]n|comp[aá]s|partitura|obra|esta|este|para|con|del|las|los)\b/g) || []).length;
+  const enHits = (s.match(/\b(?:what|how|why|should|could|would|please|explain|analyze|memorize|program\s+notes|fingering|bowing|measure|measures|score|piece|this|the|for|with|practice|rehearsal|play)\b/g) || []).length;
+  const esHits = (s.match(/\b(?:que|como|por\s+que|explica|explicame|analiza|memorizar|notas\s+de\s+programa|digitacion|compas|compases|partitura|obra|esta|este|para|con|del|las|los|debo|puedo|tocar|ensayo)\b/g) || []).length;
   if (enHits >= 2 && enHits > esHits) return "en";
   if (esHits >= 2 && esHits > enHits) return "es";
   return appLang;
@@ -11233,6 +11257,9 @@ function toggleBachGptChat(forceState) {
     closeBachToolsMenu();
     closeBachHistoryPopover();
     stopActiveBachAudio();
+    if (typeof stopNotebookContinuousDictation === "function") {
+      stopNotebookContinuousDictation();
+    }
     if (isBachListeningMic && bachSpeechRecognition) {
       try { bachSpeechRecognition.abort(); } catch (_) {}
       isBachListeningMic = false;
@@ -12624,14 +12651,18 @@ async function structureNotebookDraftWithSebastian() {
   }
 
   try {
+    const prevRawBody = rawBody;
+    const maxChunk = 11500;
+    const bodyToOrganize = rawBody.slice(0, maxChunk);
+    const untouchedTail = rawBody.length > maxChunk ? rawBody.slice(maxChunk).trim() : "";
     const titleHint = String(titleIn?.value || "").trim();
     const profile =
       typeof window.getCadenzaMusicalProfile === "function"
         ? window.getCadenzaMusicalProfile()
         : { displayName: "", username: "", instrument: "", role: "concertista", institution: "" };
     const prompt = isEn
-      ? `Clean up and structure these raw class/lecture notes${titleHint ? ` ("${titleHint}")` : ""} into concise, conservatory-grade study notes with clear sections (Core Ideas, Technical & Interpretive Advice, Works Mentioned, Practice Takeaways). Preserve every musical detail without inventing facts:\n\n${rawBody.slice(0, 7500)}`
-      : `Limpia y estructura estos apuntes en bruto de clase o conferencia${titleHint ? ` ("${titleHint}")` : ""} en notas claras de conservatorio con secciones breves (Ideas centrales, Consejos técnicos e interpretativos, Obras mencionadas, Puntos para estudiar). Conserva cada detalle musical sin inventar información:\n\n${rawBody.slice(0, 7500)}`;
+      ? `Clean up and structure these raw class/lecture notes${titleHint ? ` ("${titleHint}")` : ""} into concise, conservatory-grade study notes with clear sections (Core Ideas, Technical & Interpretive Advice, Works Mentioned, Practice Takeaways). Preserve every musical detail without inventing facts:\n\n${bodyToOrganize}`
+      : `Limpia y estructura estos apuntes en bruto de clase o conferencia${titleHint ? ` ("${titleHint}")` : ""} en notas claras de conservatorio con secciones breves (Ideas centrales, Consejos técnicos e interpretativos, Obras mencionadas, Puntos para estudiar). Conserva cada detalle musical sin inventar información:\n\n${bodyToOrganize}`;
 
     const res = await window.invokeBachGptCloud(
       {
@@ -12646,9 +12677,27 @@ async function structureNotebookDraftWithSebastian() {
     );
 
     if (res && res.ok && res.reply && bodyIn) {
-      bodyIn.value = String(res.reply).trim().slice(0, 16000);
+      const organized = String(res.reply).trim();
+      const combined = untouchedTail
+        ? `${organized}\n\n---\n${isEn ? "[Continued raw notes]" : "[Continuación de apuntes originales]"}\n${untouchedTail}`
+        : organized;
+      bodyIn.value = combined.slice(0, 16000);
       saveNotebookNoteDraft();
-      if (typeof showPilotBanner === "function") {
+      if (typeof showCadenzaToast === "function") {
+        showCadenzaToast(
+          isEn ? "Notes structured — review and tap Save source" : "Apuntes ordenados — revísalos y toca Guardar fuente",
+          {
+            actionLabel: isEn ? "Undo" : "Deshacer",
+            duration: 7000,
+            onAction: () => {
+              if (bodyIn) {
+                bodyIn.value = prevRawBody;
+                saveNotebookNoteDraft();
+              }
+            }
+          }
+        );
+      } else if (typeof showPilotBanner === "function") {
         showPilotBanner(isEn ? "✓ Notes structured — review and tap Save source" : "✓ Apuntes ordenados — revísalos y toca Guardar fuente");
       }
     } else if (typeof showPilotBanner === "function") {
@@ -13490,12 +13539,18 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
   // 0.6) CONTEXTO INMEDIATO CON PRONOMBRES NATURALES ("páralo", "bájale 4 puntos", "súbelo a 92", "más lento")
   const recentTool = getSebastianRecentTool();
   if (/^(?:paralo|detenlo|apagalo|quitalo|silencialo|stop\s+it|pause\s+it|turn\s+it\s+off)$/.test(norm)) {
-    if (recentTool === "tuner" || (typeof tunerIsRunning !== "undefined" && tunerIsRunning)) {
+    const isTunerOn = Boolean(typeof tunerListening !== "undefined" && tunerListening);
+    const isAudioOn = Boolean(
+      (typeof refAudioElement !== "undefined" && refAudioElement && !refAudioElement.paused) ||
+      (typeof refYtActive !== "undefined" && refYtActive) ||
+      (typeof refSynthTimer !== "undefined" && refSynthTimer)
+    );
+    if (isTunerOn || recentTool === "tuner") {
       if (typeof closeTunerPopoverAndStop === "function") closeTunerPopoverAndStop();
       return { html: `<p class="bach-md-p">✓ Afinador detenido.</p>`, spoken: "Afinador detenido.", hudText: "✓ Afinador detenido", wantsClose: true };
     }
-    if (recentTool === "audio" && typeof refAudioEl !== "undefined" && refAudioEl && !refAudioEl.paused && typeof toggleReferenceAudioPlay === "function") {
-      toggleReferenceAudioPlay();
+    if (isAudioOn || recentTool === "audio") {
+      if (typeof stopReferenceAudioPlayback === "function") stopReferenceAudioPlayback();
       return { html: `<p class="bach-md-p">✓ Audio de referencia pausado.</p>`, spoken: "Audio pausado.", hudText: "✓ Audio pausado", wantsClose: true };
     }
     if (typeof metroIsPlaying !== "undefined" && metroIsPlaying && typeof toggleMetronomePlay === "function") {
@@ -14443,11 +14498,16 @@ function getSebastianQaCacheKey(mode, text, lang, style) {
   if (mode !== "general") return "";
   const norm = String(text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
   if (norm.length < 6 || norm.length > 140) return "";
-  // Solo cachear preguntas de referencia/glosario/teoría, no conversación dependiente del turno anterior
-  if (!isSebastianGlossaryQuery(text) && !/^(?:qu[eé]\s+(?:es|son|significa|tonalidad)|cu[aá]l\s+es|qui[eé]n\s+(?:compuso|fue)|what\s+(?:is|are|does)|who\s+composed)\b/i.test(String(text || "").trim())) {
+  // Nunca cachear preguntas que dependen de la obra, página o pasaje abierto actualmente
+  if (/\b(?:esta\s+(?:obra|pieza|partitura|pagina|seccion)|este\s+(?:pasaje|compas|movimiento|acorde)|this\s+(?:piece|work|score|page|passage|bar|measure|movement)|mi\s+(?:obra|partitura|repertorio)|my\s+(?:piece|score|repertoire))\b/.test(norm)) {
     return "";
   }
-  return `${lang}:${style}:${norm}`;
+  // Solo cachear preguntas puras de referencia/glosario/teoría
+  if (!isSebastianGlossaryQuery(text) && !/^(?:qu[eé]\s+(?:es|son|significa)|qui[eé]n\s+(?:compuso|fue)|what\s+(?:is|are|does)|who\s+composed)\b/i.test(String(text || "").trim())) {
+    return "";
+  }
+  const inst = typeof window.getCadenzaMusicalProfile === "function" ? String(window.getCadenzaMusicalProfile()?.instrument || "").toLowerCase().slice(0, 24) : "";
+  return `${lang}:${style}:${inst}:${norm}`;
 }
 
 async function sendPromptToBach(text, opts = {}) {
@@ -24433,6 +24493,12 @@ function toggleTunerPopover(e) {
     if (typeof stopReferenceAudioPlayback === "function") {
       stopReferenceAudioPlayback();
     }
+    if (typeof stopNotebookContinuousDictation === "function") {
+      stopNotebookContinuousDictation();
+    }
+    if (typeof markSebastianRecentTool === "function") {
+      markSebastianRecentTool("tuner");
+    }
     pop.classList.remove("hidden");
     document.getElementById("tunerLiveChip")?.classList.add("active");
     tunerTunedStrings.clear();
@@ -26685,7 +26751,7 @@ async function exportCadenzaFullBackup() {
   try {
     const backupPayload = {
       app: "Cadenza",
-      version: "V122",
+      version: "V281",
       exportedAt: new Date().toISOString(),
       annotations: {
         strokes: studyPageStrokes,
@@ -26701,7 +26767,12 @@ async function exportCadenzaFullBackup() {
       rehearsalSessions: JSON.parse(localStorage.getItem(REHEARSAL_SESSIONS_STORAGE_KEY) || "[]"),
       studyBookmarks: JSON.parse(localStorage.getItem(BOOKMARKS_STORAGE_KEY) || "{}"),
       lastStudied: loadLastStudiedRecord(),
-      lastStudySession: loadLastStudySessionState()
+      lastStudySession: loadLastStudySessionState(),
+      studyJournal: typeof studyJournalState === "object" ? studyJournalState : null,
+      bachCoachConfig: typeof bachCoachConfig === "object" ? bachCoachConfig : null,
+      notebookSources: Array.isArray(notebookSourcesLibrary) ? notebookSourcesLibrary : [],
+      bachPageNotes: typeof bachPageNotesByKey === "object" ? bachPageNotesByKey : {},
+      artistPermanentNotes: typeof loadCadenzaArtistPermanentNotes === "function" ? loadCadenzaArtistPermanentNotes() : ""
     };
 
     const jsonStr = JSON.stringify(backupPayload, null, 2);
@@ -26795,6 +26866,36 @@ async function importCadenzaBackupFile(fileList) {
 
     if (data.lastStudySession) {
       localStorage.setItem(LAST_SESSION_STORAGE_KEY, JSON.stringify(data.lastStudySession));
+    }
+
+    if (data.studyJournal && typeof data.studyJournal === "object" && typeof mergeRemoteStudyJournalState === "function") {
+      mergeRemoteStudyJournalState(data.studyJournal);
+    }
+
+    if (data.bachCoachConfig && typeof data.bachCoachConfig === "object") {
+      bachCoachConfig = { ...bachCoachConfig, ...data.bachCoachConfig };
+      try { localStorage.setItem(BACH_COACH_STORAGE_KEY, JSON.stringify(bachCoachConfig)); } catch (_) {}
+    }
+
+    if (Array.isArray(data.notebookSources) && data.notebookSources.length > 0 && typeof saveLocalNotebookSources === "function") {
+      const existingTitles = new Set(notebookSourcesLibrary.map((s) => String(s.title || "").toLowerCase()));
+      data.notebookSources.forEach((src) => {
+        if (src && src.title && !existingTitles.has(String(src.title).toLowerCase())) {
+          notebookSourcesLibrary.push(src);
+          existingTitles.add(String(src.title).toLowerCase());
+        }
+      });
+      saveLocalNotebookSources();
+    }
+
+    if (data.bachPageNotes && typeof data.bachPageNotes === "object") {
+      Object.assign(bachPageNotesByKey, data.bachPageNotes);
+      if (typeof saveBachPageNotes === "function") saveBachPageNotes();
+    }
+
+    if (typeof data.artistPermanentNotes === "string" && data.artistPermanentNotes.trim() && typeof saveCadenzaArtistPermanentNotes === "function") {
+      saveCadenzaArtistPermanentNotes(data.artistPermanentNotes);
+      if (typeof syncCadenzaArtistPermanentNotesUi === "function") syncCadenzaArtistPermanentNotesUi();
     }
 
     renderLibrary();
@@ -27480,6 +27581,28 @@ function getPrunedStudyJournalForSync() {
       scoreTitle: g.scoreTitle ? String(g.scoreTitle).slice(0, 80) : undefined,
       pageNum: g.pageNum ? Number(g.pageNum) : undefined,
       pageRange: g.pageRange ? String(g.pageRange).slice(0, 24) : undefined,
+      format: g.format === "ladder" ? "ladder" : "grid",
+      startBpm: g.startBpm ? Number(g.startBpm) : undefined,
+      targetBpm: g.targetBpm ? Number(g.targetBpm) : undefined,
+      ladderEntries: Array.isArray(g.ladderEntries)
+        ? g.ladderEntries.slice(-40).map((e) => ({
+            id: String(e.id || ""),
+            date: String(e.date || "").slice(0, 16),
+            bpm: Number(e.bpm) || 60,
+            clean: Boolean(e.clean),
+            note: String(e.note || "").slice(0, 140)
+          }))
+        : undefined,
+      cropRegion:
+        g.cropRegion && typeof g.cropRegion === "object"
+          ? {
+              x: Number(g.cropRegion.x) || 0,
+              y: Number(g.cropRegion.y) || 0,
+              w: Number(g.cropRegion.w) || 0,
+              h: Number(g.cropRegion.h) || 0,
+              pageNum: Number(g.cropRegion.pageNum) || Number(g.pageNum) || 1
+            }
+          : undefined,
       updatedAt: Number(g.updatedAt) || Date.now()
     }));
 
@@ -29313,11 +29436,13 @@ function renderPublicScoreArchiveResults() {
   box.innerHTML = filtered
     .map((it) => {
       const metaParts = [it.composer, it.instrument].filter(Boolean).map(escapeBachHtml).join(" · ");
-      const safeTitleArg = String(it.title || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-      const safeSourceArg = String(it.source || "IMSLP").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+      const safePageUrl = isSafeExternalHttpUrl(it.pageUrl) ? escapeBachHtml(it.pageUrl) : "#";
+      const safeTitleAttr = escapeBachHtml(String(it.title || ""));
+      const safeSourceAttr = escapeBachHtml(String(it.source || "IMSLP"));
+      const safeIdAttr = escapeBachHtml(String(it.id || ""));
       const actionHtml = it.directDownload
-        ? `<button type="button" class="psa-action-btn" onclick="importPublicScoreToLibrary('${String(it.id).replace(/'/g, "")}', this)">↓ ${isEn ? "Add to library" : "Añadir"}</button>`
-        : `<a class="psa-action-btn is-ext" href="${escapeBachHtml(it.pageUrl)}" target="_blank" rel="noopener noreferrer" onclick="showImslpImportHint('${safeTitleArg}', '${safeSourceArg}')">${escapeBachHtml(it.source)} ↗</a>`;
+        ? `<button type="button" class="psa-action-btn" data-psa-id="${safeIdAttr}" onclick="importPublicScoreToLibrary(this.dataset.psaId, this)">↓ ${isEn ? "Add to library" : "Añadir"}</button>`
+        : `<a class="psa-action-btn is-ext" href="${safePageUrl}" target="_blank" rel="noopener noreferrer" data-psa-title="${safeTitleAttr}" data-psa-source="${safeSourceAttr}" onclick="showImslpImportHint(this.dataset.psaTitle || '', this.dataset.psaSource || 'IMSLP')">${safeSourceAttr} ↗</a>`;
 
       return `
         <div class="psa-card">
@@ -29348,7 +29473,7 @@ function renderPublicScoreArchiveResults() {
             : "<span></span>"
         }
         ${
-          showCatalogLink
+          showCatalogLink && isSafeExternalHttpUrl(psaImslpCatalogUrl)
             ? `<a class="psa-catalog-link" href="${escapeBachHtml(psaImslpCatalogUrl)}" target="_blank" rel="noopener noreferrer" onclick="showImslpImportHint('', 'IMSLP')">${
                 isEn ? "Browse full IMSLP catalog ↗" : "Explorar catálogo completo en IMSLP ↗"
               }</a>`
@@ -29471,9 +29596,17 @@ async function tryHandleSebastianPublicScoreRequest(norm, raw) {
   const cleanRaw = String(raw || "").trim();
   const isEn = sjIsEn();
 
+  // No secuestrar preguntas musicales/teóricas sobre una partitura (ej. "¿Qué tonalidad tiene la partitura?")
+  if (
+    cleanRaw.includes("?") ||
+    /^(?:qu[eé]|cu[aá]l(?:es)?|c[oó]mo|por\s+qu[eé]|qui[eé]n|explica|analiza|what|which|how|why|who|explain|analyze)\b/i.test(cleanRaw)
+  ) {
+    return null;
+  }
+
   // Detectar peticiones naturales de partituras en español o inglés
   const scoreRequestRx =
-    /(?:partitura|pdf|sheet\s*music|score)\s+(?:de|del|de\s+la|de\s+los|para|for|of)\s+(.+)|(?:busca|buscar|mu[eé]strame|mostrarme|encuentra|descarga|descargar|consigue|find|search|show\s+me|download)\s+(?:la\s+|el\s+|una\s+|the\s+|a\s+)?(?:partitura|sheet\s*music|score)(?:\s+(?:de|del|de\s+la|for|of))?\s+(.+)/i;
+    /(?:busca|buscar|mu[eé]strame|mostrarme|encuentra|descarga|descargar|consigue|tr[aá]eme|dame|find|search|show\s+me|download|get\s+me)\s+(?:la\s+|el\s+|una\s+|the\s+|a\s+)?(?:partitura|pdf|sheet\s*music|score)(?:\s+(?:de|del|de\s+la|de\s+los|para|for|of))?\s+(.+)|^(?:partitura|pdf|sheet\s*music|score)\s+(?:de|del|de\s+la|de\s+los|para|for|of)\s+(.+)/i;
 
   const m = cleanRaw.match(scoreRequestRx);
   if (!m) return null;
@@ -29484,12 +29617,13 @@ async function tryHandleSebastianPublicScoreRequest(norm, raw) {
   try {
     const data = await queryCadenzaPublicScores(query);
     const list = (data.results || []).slice(0, 6);
+    const safeQueryAttr = escapeBachHtml(query);
     if (list.length === 0) {
       return {
         html: `<p class="bach-md-p">${
           isEn
-            ? `I searched public-domain archives for <strong>${escapeBachHtml(query)}</strong>, but found no direct match. <button type="button" class="bach-inline-link" onclick="openPublicScoreArchiveModal('${escapeBachHtml(query).replace(/'/g, "\\'")}')">Open Public Domain Archive</button>`
-            : `Consulté los archivos de dominio público para <strong>${escapeBachHtml(query)}</strong> sin coincidencias directas. <button type="button" class="bach-inline-link" onclick="openPublicScoreArchiveModal('${escapeBachHtml(query).replace(/'/g, "\\'")}')">Abrir Archivo de Dominio Público</button>`
+            ? `I searched public-domain archives for <strong>${safeQueryAttr}</strong>, but found no direct match. <button type="button" class="bach-inline-link" data-psa-query="${safeQueryAttr}" onclick="openPublicScoreArchiveModal(this.dataset.psaQuery || '')">Open Public Domain Archive</button>`
+            : `Consulté los archivos de dominio público para <strong>${safeQueryAttr}</strong> sin coincidencias directas. <button type="button" class="bach-inline-link" data-psa-query="${safeQueryAttr}" onclick="openPublicScoreArchiveModal(this.dataset.psaQuery || '')">Abrir Archivo de Dominio Público</button>`
         }</p>`,
         hudText: isEn ? "No public-domain match found" : "Sin coincidencias directas",
         needsChatOpen: true
@@ -29499,9 +29633,11 @@ async function tryHandleSebastianPublicScoreRequest(norm, raw) {
     const cardsHtml = list
       .map((it) => {
         const meta = [it.source, it.composer].filter(Boolean).map(escapeBachHtml).join(" · ");
+        const safeUrl = isSafeExternalHttpUrl(it.pageUrl) ? escapeBachHtml(it.pageUrl) : "#";
+        const safeIdAttr = escapeBachHtml(String(it.id || ""));
         const btn = it.directDownload
-          ? `<button type="button" class="psa-action-btn" onclick="importPublicScoreToLibrary('${String(it.id).replace(/'/g, "")}', this)">↓ ${isEn ? "Add" : "Añadir"}</button>`
-          : `<a class="psa-action-btn is-ext" href="${escapeBachHtml(it.pageUrl)}" target="_blank" rel="noopener noreferrer">${escapeBachHtml(it.source)} ↗</a>`;
+          ? `<button type="button" class="psa-action-btn" data-psa-id="${safeIdAttr}" onclick="importPublicScoreToLibrary(this.dataset.psaId, this)">↓ ${isEn ? "Add" : "Añadir"}</button>`
+          : `<a class="psa-action-btn is-ext" href="${safeUrl}" target="_blank" rel="noopener noreferrer">${escapeBachHtml(it.source)} ↗</a>`;
         return `
           <div class="seb-psa-card">
             <div class="psa-card-info">
@@ -29514,8 +29650,8 @@ async function tryHandleSebastianPublicScoreRequest(norm, raw) {
       .join("");
 
     const intro = isEn
-      ? `Public-domain editions found for <strong>${escapeBachHtml(query)}</strong>:`
-      : `Ediciones de dominio público encontradas para <strong>${escapeBachHtml(query)}</strong>:`;
+      ? `Public-domain editions found for <strong>${safeQueryAttr}</strong>:`
+      : `Ediciones de dominio público encontradas para <strong>${safeQueryAttr}</strong>:`;
 
     const hasExternal = list.some((it) => !it.directDownload);
     const imslpTip = hasExternal
@@ -29526,7 +29662,7 @@ async function tryHandleSebastianPublicScoreRequest(norm, raw) {
         }</p>`
       : "";
 
-    const moreBtn = `<div style="margin-top:8px;"><button type="button" class="bach-inline-link" onclick="openPublicScoreArchiveModal('${escapeBachHtml(query).replace(/'/g, "\\'")}')">${isEn ? "See all results in Public Domain Archive →" : "Ver todos los resultados en el Archivo →"}</button></div>`;
+    const moreBtn = `<div style="margin-top:8px;"><button type="button" class="bach-inline-link" data-psa-query="${safeQueryAttr}" onclick="openPublicScoreArchiveModal(this.dataset.psaQuery || '')">${isEn ? "See all results in Public Domain Archive →" : "Ver todos los resultados en el Archivo →"}</button></div>`;
 
     return {
       html: `<p class="bach-md-p">${intro}</p><div class="seb-psa-list">${cardsHtml}</div>${imslpTip}${moreBtn}`,
@@ -29555,13 +29691,20 @@ function tryHandleSebastianRecordingRequest(norm, raw) {
   if (!cleanRaw) return null;
   const isEn = sjIsEn();
 
-  // Evitar interferir con peticiones de partituras en PDF
+  // Evitar interferir con peticiones de partituras en PDF o con preguntas analíticas / Guía de escucha crítica (V279 #9)
   if (/\b(?:partitura|pdf|sheet\s*music|imslp)\b/i.test(cleanRaw)) return null;
+  if (
+    cleanRaw.includes("?") ||
+    /\b(?:c[oó]mo|por\s+qu[eé]|comparar|compara|compare|mejorar|mejoro|improve|analiza|explica|explain|diferencia|difference|criterio|gu[ií]a\s+de\s+escucha|listening\s+guide)\b/i.test(cleanRaw)
+  ) {
+    return null;
+  }
 
-  // Detectar peticiones de grabaciones, versiones, interpretaciones, YouTube o Spotify
+  // Exigir intención explícita de búsqueda/escucha de grabaciones, YouTube, Spotify o discografía
   const hasRecIntent =
-    /\b(?:grabaci[oó]n(?:es)?|version(?:es)?|interpretaci[oó]n(?:es)?|videos?|youtube|spotify|recordings?|performances?|discograf[ií]a|discography)\b/i.test(cleanRaw) ||
-    /\b(?:busca|buscar|encuentra|recomienda|mu[eé]strame|escuchar|find|search|show\s+me|listen\s+to)\b.*\b(?:grabaci[oó]n(?:es)?|version(?:es)?|youtube|spotify|recordings?|performances?)\b/i.test(cleanRaw);
+    /\b(?:youtube|spotify|discograf[ií]a|discography)\b/i.test(cleanRaw) ||
+    /\b(?:busca|buscar|encuentra|recomienda|mu[eé]strame|dame|ponme|escuchar|find|search|show\s+me|listen\s+to|play)\b.*\b(?:grabaci[oó]n(?:es)?|version(?:es)?|interpretaci[oó]n(?:es)?|videos?|recordings?|performances?)\b/i.test(cleanRaw) ||
+    /^(?:grabaci[oó]n(?:es)?|version(?:es)?|videos?|recordings?)\s+(?:de|del|de\s+la|of|for)\b/i.test(cleanRaw);
 
   if (!hasRecIntent) return null;
 
@@ -29682,6 +29825,7 @@ function reportBachMessageIssue(msgIdx, btnEl) {
     tmp.innerHTML = html;
     list.push({ ts: new Date().toISOString(), mode: bachContextMode, snippet: String(tmp.textContent || "").slice(0, 200) });
     localStorage.setItem(key, JSON.stringify(list.slice(-30)));
+    if (typeof scheduleBachCloudSync === "function") scheduleBachCloudSync();
   } catch (_) {}
   if (btnEl) {
     btnEl.disabled = true;
