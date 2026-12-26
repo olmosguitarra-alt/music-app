@@ -1,15 +1,15 @@
-// Cadenza Service Worker V283 — Seguridad pre-beta (SRI, privacidad, borrado de cuenta y candados en nube)
-const CACHE_NAME = "cadenza-runtime-v283";
+// Cadenza Service Worker V284 — Anotaciones en vivo: puntero láser, capas por músico, alinear página y Bitácora
+const CACHE_NAME = "cadenza-runtime-v284";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=283",
-  "./app.js?v=283",
-  "./cadenza-cloud.js?v=283",
-  "./styles.css?v=283",
-  "./manifest.json?v=283",
-  "./icons/icon-192.png?v=283",
-  "./icons/apple-touch-icon-180.png?v=283"
+  "./i18n.js?v=284",
+  "./app.js?v=284",
+  "./cadenza-cloud.js?v=284",
+  "./styles.css?v=284",
+  "./manifest.json?v=284",
+  "./icons/icon-192.png?v=284",
+  "./icons/apple-touch-icon-180.png?v=284"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",

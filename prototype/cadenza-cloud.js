@@ -1576,10 +1576,136 @@
     }
   }
 
+  let hiddenLiveAuthorUids = new Set();
+  let liveLaserMode = false;
+  let liveLaserLastSentAt = 0;
+
+  function setLiveLaserMode(nextOn) {
+    liveLaserMode = Boolean(nextOn) && Boolean(activeLiveSession);
+    document.body.classList.toggle("live-laser-active", liveLaserMode);
+    const btn = document.getElementById("btnLiveLaserPointer");
+    if (btn) btn.classList.toggle("is-active", liveLaserMode);
+  }
+
+  function toggleLiveLaserPointer() {
+    if (!activeLiveSession) return;
+    setLiveLaserMode(!liveLaserMode);
+    if (liveLaserMode && typeof showCadenzaToast === "function") {
+      const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+      showCadenzaToast(
+        isEn ? "Laser pointer active · Tap or slide on the score without drawing" : "Puntero láser activo · Toca o desliza en la partitura sin rayar",
+        { icon: "◎", duration: 2800 }
+      );
+    }
+  }
+
+  function spawnLiveLaserHaloOnPage(targetPage, normX, normY, color, label) {
+    if (typeof pageNum === "undefined") return;
+    const leftPg = Math.max(1, Number(pageNum) || 1);
+    let container = null;
+    if (Number(targetPage) === leftPg) {
+      container = document.getElementById("performerPdfPaperSurface");
+    } else if (Number(targetPage) === leftPg + 1) {
+      const rSurf = document.getElementById("performerPdfPaperSurfaceRight");
+      if (rSurf && !rSurf.classList.contains("hidden")) container = rSurf;
+    }
+    if (!container) return;
+
+    const halo = document.createElement("div");
+    halo.className = "live-laser-halo";
+    halo.style.left = `${(Math.max(0, Math.min(1, Number(normX) || 0)) * 100).toFixed(2)}%`;
+    halo.style.top = `${(Math.max(0, Math.min(1, Number(normY) || 0)) * 100).toFixed(2)}%`;
+    halo.style.setProperty("--laser-color", color || "#b05a32");
+    if (label) {
+      const lbl = document.createElement("span");
+      lbl.className = "live-laser-halo-lbl";
+      lbl.textContent = String(label).slice(0, 18);
+      halo.appendChild(lbl);
+    }
+    container.appendChild(halo);
+    setTimeout(() => halo.remove(), 2200);
+  }
+
+  function handleLiveLaserPointerEvent(ev) {
+    if (!liveLaserMode || !activeLiveSession) return;
+    const surf = ev.target?.closest?.("#performerPdfPaperSurface, #performerPdfPaperSurfaceRight");
+    if (!surf) return;
+    if (ev.type === "pointermove" && ev.buttons === 0) return;
+
+    ev.preventDefault();
+    ev.stopPropagation();
+
+    const now = performance.now();
+    if (ev.type === "pointermove" && now - liveLaserLastSentAt < 90) return;
+    liveLaserLastSentAt = now;
+
+    const rect = surf.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+    const isRight = surf.id === "performerPdfPaperSurfaceRight";
+    const targetPage = Math.max(1, (Number(pageNum) || 1) + (isRight ? 1 : 0));
+    const myColor = activeLiveSession.myColor || LIVE_HOST_COLOR;
+    const myLabel = currentProfile?.username ? `@${currentProfile.username}` : "";
+
+    spawnLiveLaserHaloOnPage(targetPage, x, y, myColor, "");
+
+    if (activeLiveChannel && currentUser) {
+      activeLiveChannel.send({
+        type: "broadcast",
+        event: "laser_ping",
+        payload: {
+          senderId: currentUser.id,
+          username: myLabel,
+          page: targetPage,
+          x: Number(x.toFixed(4)),
+          y: Number(y.toFixed(4)),
+          color: myColor
+        }
+      });
+    }
+  }
+
+  document.addEventListener("pointerdown", handleLiveLaserPointerEvent, true);
+  document.addEventListener("pointermove", handleLiveLaserPointerEvent, true);
+
+  function toggleLiveParticipantLayerVisibility(uid) {
+    const key = String(uid || "");
+    if (!key) return;
+    if (hiddenLiveAuthorUids.has(key)) hiddenLiveAuthorUids.delete(key);
+    else hiddenLiveAuthorUids.add(key);
+    renderLiveParticipantsList();
+    if (typeof redrawStudyCanvas === "function") redrawStudyCanvas();
+    if (typeof renderMoldLayer === "function") renderMoldLayer();
+  }
+
+  function summonLiveParticipantsToMyPage() {
+    if (!activeLiveSession || activeLiveSession.role !== "host" || !activeLiveChannel) return;
+    const curP = Math.max(1, Number(pageNum) || 1);
+    const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+    activeLiveChannel.send({
+      type: "broadcast",
+      event: "summon_page",
+      payload: {
+        senderId: currentUser?.id,
+        username: currentProfile?.username ? `@${currentProfile.username}` : "",
+        page: curP
+      }
+    });
+    toggleLiveParticipantsPopover(false);
+    if (typeof showCadenzaToast === "function") {
+      showCadenzaToast(
+        isEn ? `All stands aligned to Page ${curP}` : `Todos los atriles alineados a la Pág. ${curP}`,
+        { icon: "→", duration: 2800 }
+      );
+    }
+  }
+
   function renderLiveParticipantsList() {
     const listEl = document.getElementById("cadenzaLiveParticipantsList");
     if (!listEl || !activeLiveSession) return;
     const isHost = activeLiveSession.role === "host";
+    const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
     const entries = Array.isArray(activeLiveSession.participants) ? activeLiveSession.participants : [];
 
     const rows = [
@@ -1595,35 +1721,54 @@
       ...entries.filter((p) => p && p.uid !== currentUser?.id)
     ];
 
-    listEl.innerHTML = rows
+    const eyeOnSvg = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>`;
+    const eyeOffSvg = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+
+    const rowsHtml = rows
       .map((p) => {
-        const handle = p.isSelf ? `@${p.username} (Tú)` : `@${p.username || "músico"}`;
+        const layerKey = p.isSelf ? "me" : String(p.uid);
+        const isHidden = hiddenLiveAuthorUids.has(layerKey);
+        const handle = p.isSelf ? `@${p.username} (${isEn ? "You" : "Tú"})` : `@${p.username || (isEn ? "musician" : "músico")}`;
         const roleLabel =
           p.role === "host"
-            ? "Anfitrión"
+            ? (isEn ? "Host" : "Anfitrión")
             : p.permission === "viewer"
-            ? "👁 Espectador"
-            : "✎ Editor";
+            ? (isEn ? "Viewer" : "Espectador")
+            : (isEn ? "Editor" : "Editor");
         const toggleBtn =
           isHost && !p.isSelf
             ? `<button type="button" class="cadenza-live-role-toggle-btn" onclick="toggleParticipantRoleInLive('${p.uid}')">${
-                p.permission === "viewer" ? "Dar edición" : "Solo ver"
+                p.permission === "viewer" ? (isEn ? "Allow edit" : "Dar edición") : (isEn ? "View only" : "Solo ver")
               }</button>`
             : "";
+        const eyeBtn = `<button type="button" class="cadenza-live-eye-btn ${isHidden ? "is-hidden-layer" : ""}" onclick="toggleLiveParticipantLayerVisibility('${layerKey}')" title="${isHidden ? (isEn ? "Show annotations" : "Mostrar anotaciones") : (isEn ? "Hide annotations" : "Ocultar anotaciones")}">${isHidden ? eyeOffSvg : eyeOnSvg}</button>`;
         return `
           <div class="cadenza-live-part-row">
             <div class="cadenza-live-part-id">
               <span class="cadenza-live-part-dot" style="background:${p.color || LIVE_GUEST_COLOR}"></span>
               <div style="min-width:0">
                 <div class="cadenza-live-part-name">${handle}</div>
-                <div class="cadenza-live-part-meta">${roleLabel} · Pág. ${p.page || 1}</div>
+                <div class="cadenza-live-part-meta">${roleLabel} · ${isEn ? "P." : "Pág."} ${p.page || 1}</div>
               </div>
             </div>
-            ${toggleBtn}
+            <div class="cadenza-live-part-actions">
+              ${eyeBtn}
+              ${toggleBtn}
+            </div>
           </div>
         `;
       })
       .join("");
+
+    const summonHtml = isHost
+      ? `<div class="cadenza-live-summon-bar">
+          <button type="button" class="cadenza-live-summon-btn" onclick="summonLiveParticipantsToMyPage()">
+            ${isEn ? `Bring everyone to my page (P. ${typeof pageNum === "number" ? pageNum : 1})` : `Traer a todos a mi página (Pág. ${typeof pageNum === "number" ? pageNum : 1})`}
+          </button>
+        </div>`
+      : "";
+
+    listEl.innerHTML = `${rowsHtml}${summonHtml}`;
   }
 
   function toggleLiveParticipantsPopover(forceState) {
@@ -2018,6 +2163,29 @@
       renderLiveSessionPill();
     });
 
+    ch.on("broadcast", { event: "summon_page" }, ({ payload }) => {
+      if (!activeLiveSession || payload?.senderId === currentUser?.id) return;
+      const nextP = Math.max(1, Number(payload.page) || 1);
+      activeLiveSession.hostPage = nextP;
+      if (typeof pageNum !== "undefined" && typeof renderActiveScorePage === "function") {
+        pageNum = nextP;
+        renderActiveScorePage();
+      }
+      if (typeof showCadenzaToast === "function") {
+        const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+        const who = payload.username || (isEn ? "Host" : "El anfitrión");
+        showCadenzaToast(
+          isEn ? `${who} brought you to Page ${nextP}` : `${who} te llevó a la Pág. ${nextP}`,
+          { icon: "→", duration: 3000 }
+        );
+      }
+    });
+
+    ch.on("broadcast", { event: "laser_ping" }, ({ payload }) => {
+      if (!activeLiveSession || !payload || payload.senderId === currentUser?.id) return;
+      spawnLiveLaserHaloOnPage(payload.page, payload.x, payload.y, payload.color, payload.username || "");
+    });
+
     ch.on("broadcast", { event: "role_change" }, ({ payload }) => {
       if (!activeLiveSession || !payload) return;
       if (payload.targetUserId === currentUser?.id) {
@@ -2312,8 +2480,10 @@
     if (typeof closeSharePdfPopover === "function") closeSharePdfPopover();
 
     const prevColor = typeof inkColor !== "undefined" ? inkColor : "#1b1c1f";
+    hiddenLiveAuthorUids.clear();
     activeLiveSession = {
       id: created.id,
+      startedAt: Date.now(),
       role: "host",
       permission: "editor",
       scoreId: Number(targetScore.id),
@@ -2601,8 +2771,10 @@
 
       const myPerm = item._participantRole === "viewer" ? "viewer" : "editor";
       const prevColor = typeof inkColor !== "undefined" ? inkColor : "#1b1c1f";
+      hiddenLiveAuthorUids.clear();
       activeLiveSession = {
         id: item.id,
+        startedAt: Date.now(),
         role: "guest",
         permission: myPerm,
         participantId: item._participantId || null,
@@ -2692,6 +2864,8 @@
 
   function finalizeLiveSessionLocally(openRetentionDialog = true, customSub = "") {
     const sess = activeLiveSession;
+    setLiveLaserMode(false);
+    hiddenLiveAuthorUids.clear();
     teardownActiveLiveChannel();
     activeLiveSession = null;
     renderLiveSessionPill();
@@ -2708,6 +2882,8 @@
   function openLiveSessionEndModal(customSub = "", sessionOverride = null) {
     const sess = sessionOverride || activeLiveSession;
     if (!sess) return;
+    setLiveLaserMode(false);
+    hiddenLiveAuthorUids.clear();
     if (activeLiveSession && activeLiveSession.id === sess.id) {
       teardownActiveLiveChannel();
       activeLiveSession = null;
@@ -2820,6 +2996,32 @@
     if (typeof redrawStudyCanvas === "function") redrawStudyCanvas();
     if (typeof renderMoldLayer === "function") renderMoldLayer();
 
+    // Punto 5: registrar sesión en vivo en la Bitácora de estudio si el usuario lo dejó marcado
+    const logCheck = document.getElementById("liveEndLogToJournalCheck");
+    if (logCheck && logCheck.checked && typeof ensureStudyJournalDay === "function" && typeof sjTodayIso === "function") {
+      try {
+        const isEn = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en";
+        const today = sjTodayIso();
+        const day = ensureStudyJournalDay(today);
+        const mins = Math.max(5, Math.min(240, Math.round((Date.now() - (Number(sess.startedAt) || Date.now() - 15 * 60000)) / 60000)));
+        const sessTitle = isEn ? "Live class / rehearsal" : "Clase / Ensayo en vivo";
+        let targetSess = (day.sessions || []).find((s) => s.title === sessTitle);
+        if (!targetSess) {
+          targetSess = { id: `s-${Date.now()}`, title: sessTitle, items: [] };
+          day.sessions.push(targetSess);
+        }
+        const partnerTag = sess.partnerProfile?.username ? `@${sess.partnerProfile.username}` : "";
+        targetSess.items.push({
+          id: `it-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          title: String(sess.scoreTitle || (isEn ? "Live score" : "Partitura en vivo")).slice(0, 80),
+          minutes: mins,
+          note: partnerTag ? (isEn ? `With ${partnerTag}` : `Con ${partnerTag}`) : ""
+        });
+        day.updatedAt = Date.now();
+        if (typeof saveStudyJournalState === "function") saveStudyJournalState(today);
+      } catch (_) {}
+    }
+
     const summary =
       mode === "mine"
         ? "✓ Se conservaron solo tus anotaciones."
@@ -2837,6 +3039,13 @@
     isActive: () => Boolean(activeLiveSession),
     isActiveForScore: (scoreId) =>
       Boolean(activeLiveSession && Number(activeLiveSession.scoreId) === Number(scoreId)),
+    isEntryHiddenByLayer: (entry) => {
+      if (!activeLiveSession || !entry || hiddenLiveAuthorUids.size === 0) return false;
+      if (entry.liveSessionId !== activeLiveSession.id) return false;
+      if (entry.liveAuthor === "me" && hiddenLiveAuthorUids.has("me")) return true;
+      if (entry.originalAuthorUid && hiddenLiveAuthorUids.has(String(entry.originalAuthorUid))) return true;
+      return false;
+    },
     getActiveMetaForScore: (scoreId) => {
       if (!activeLiveSession || Number(activeLiveSession.scoreId) !== Number(scoreId)) return null;
       return {
@@ -3356,6 +3565,9 @@
     }
   }
 
+  window.toggleLiveLaserPointer = toggleLiveLaserPointer;
+  window.toggleLiveParticipantLayerVisibility = toggleLiveParticipantLayerVisibility;
+  window.summonLiveParticipantsToMyPage = summonLiveParticipantsToMyPage;
   window.getCadenzaCloudAuthHeaders = getCadenzaCloudAuthHeaders;
   window.deleteCadenzaCloudAccount = deleteCadenzaCloudAccount;
   window.getCadenzaMusicalProfile = getCadenzaMusicalProfile;

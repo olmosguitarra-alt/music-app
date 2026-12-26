@@ -17865,6 +17865,7 @@ function redrawSingleFolioCanvas(pageOffset = 0) {
   const key = getStudyPageKey(pageOffset);
   const list = studyPageStrokes[key] || [];
   for (let i = 0; i < list.length; i++) {
+    if (window.CadenzaLiveSession?.isEntryHiddenByLayer?.(list[i])) continue;
     renderStrokeToCtx(cCtx, getScaledStrokeForViewport(list[i], pdfRect));
   }
 
@@ -17894,6 +17895,7 @@ function renderSingleMoldLayer(pageOffset = 0) {
   const key = getStudyPageKey(pageOffset);
   const items = studyPageMoldItems[key] || [];
   items.forEach((item) => {
+    if (window.CadenzaLiveSession?.isEntryHiddenByLayer?.(item)) return;
     const el = createEditorialMoldElement(item, pageOffset);
     moldLayer.appendChild(el);
   });
