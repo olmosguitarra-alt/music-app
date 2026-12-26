@@ -10472,23 +10472,36 @@ function selectRelevantBookExcerpts(query, maxChars = 6200) {
   const chunks = Array.isArray(activeTheoryBook.pageChunks) ? activeTheoryBook.pageChunks : [];
   if (chunks.length === 0) return String(activeTheoryBook.extractedText || "").slice(0, maxChars);
 
-  const terms = String(query || "")
+  const normQuery = String(query || "")
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "");
+  const rawTerms = normQuery
     .split(/[^a-z0-9]+/)
-    .filter((w) => w.length >= 4);
+    .filter((w) => w.length >= 3 && !/^(que|como|cual|para|con|los|las|del|una|uno|por|este|esta|sobre|the|and|for|with|from|what|how|about)$/.test(w));
 
-  if (terms.length === 0) {
+  if (rawTerms.length === 0) {
     return chunks.map((c) => `[Pág. ${c.page}]: ${c.text}`).join("\n\n").slice(0, maxChars);
   }
 
+  // Raíces flexibles (ignora plurales s/es en palabras largas para mejorar precisión de citas)
+  const stems = Array.from(
+    new Set(rawTerms.map((t) => (t.length >= 5 ? t.replace(/(?:es|s)$/, "") : t)))
+  );
+  const phrase = rawTerms.length >= 2 ? rawTerms.slice(0, 3).join(" ") : "";
+
   const scored = chunks.map((c, idx) => {
     const norm = c.text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    let score = idx < 2 ? 0.5 : 0; // leve prioridad a portada/índice
-    for (const t of terms) {
-      if (norm.includes(t)) score += 2;
+    let score = idx < 2 ? 0.5 : 0;
+    let distinctMatched = 0;
+    for (const st of stems) {
+      if (norm.includes(st)) {
+        score += st.length >= 5 ? 3 : 2;
+        distinctMatched++;
+      }
     }
+    if (distinctMatched >= 2) score += distinctMatched * 1.5;
+    if (phrase && norm.includes(phrase)) score += 6;
     return { ...c, score };
   });
 
@@ -10552,18 +10565,125 @@ function buildCleanAiHistoryForThread(threadKey) {
   return [digestMsg, ...recent];
 }
 
+function detectMessageLanguageForSebastian(text) {
+  const s = String(text || "").toLowerCase();
+  const appLang = typeof window.getCadenzaLang === "function" && window.getCadenzaLang() === "en" ? "en" : "es";
+  const enHits = (s.match(/\b(?:what|how|why|should|could|would|please|explain|analyze|memorize|program\s+notes|tempo|fingering|bowing|measure|bar|score|piece|this|the|for|with)\b/g) || []).length;
+  const esHits = (s.match(/\b(?:que|qué|como|cómo|por\s+que|por\s+qué|explica|analiza|memorizar|notas\s+de\s+programa|digitaci[oó]n|comp[aá]s|partitura|obra|esta|este|para|con|del|las|los)\b/g) || []).length;
+  if (enHits >= 2 && enHits > esHits) return "en";
+  if (esHits >= 2 && esHits > enHits) return "es";
+  return appLang;
+}
+
+function buildCompactBpmAndDirectiveContext(scoreId = null) {
+  const parts = [];
+  try {
+    if (typeof studyJournalState === "object" && studyJournalState) {
+      const grids = (studyJournalState.bpmGrids || []).filter((g) => !scoreId || Number(g.scoreId) === Number(scoreId));
+      if (grids.length > 0 && typeof getBpmGridBestAndTarget === "function") {
+        const gTxt = grids
+          .slice(0, 3)
+          .map((g) => {
+            const { best, target } = getBpmGridBestAndTarget(g);
+            return `${g.title} (♩=${best}→${target}${g.pageRange ? `, Pág. ${g.pageRange}` : ""})`;
+          })
+          .join("; ");
+        parts.push(`Cuadrículas BPM activas: ${gTxt}`);
+      }
+      if (typeof findPreviousDirectiveSource === "function" && typeof sjTodayIso === "function") {
+        const today = sjTodayIso();
+        const todayDirs = (studyJournalState.days?.[today]?.directiveForNext || []).map((d) => d.text).filter(Boolean);
+        const prev = findPreviousDirectiveSource(today);
+        const dirItems = todayDirs.length ? todayDirs : (prev?.items || []).filter((d) => !d.done).map((d) => d.text);
+        if (dirItems.length > 0) {
+          parts.push(`Directriz de Bitácora: ${dirItems.slice(0, 3).join(" · ").slice(0, 220)}`);
+        }
+      }
+    }
+  } catch (_) {}
+  return parts.join(" | ");
+}
+
+function buildInvisibleIntentDirective(userQuestion, lang, profile) {
+  const q = String(userQuestion || "").toLowerCase();
+  const hints = [];
+
+  if (profile && profile.instrument && String(profile.instrument).trim()) {
+    const inst = String(profile.instrument).trim();
+    hints.push(
+      lang === "en"
+        ? `Always tailor technical advice idiomatically for ${inst}.`
+        : `Adapta siempre los consejos técnicos al lenguaje idiomático de ${inst}.`
+    );
+  }
+
+  if (/\b(?:notas?\s+de\s+programa|program\s+notes|presentaci[oó]n\s+del\s+recital)\b/i.test(q)) {
+    let progWorks = "";
+    try {
+      const linkedId = bachCoachConfig?.programId;
+      const prog =
+        (linkedId && programsState?.list?.find((p) => String(p.id) === String(linkedId))) ||
+        (typeof getActiveProgram === "function" ? getActiveProgram() : null);
+      if (prog && Array.isArray(prog.scoreIds) && prog.scoreIds.length > 0) {
+        const names = prog.scoreIds
+          .map((id) => scores.find((s) => Number(s.id) === Number(id)))
+          .filter(Boolean)
+          .map((s) => `${s.clean || s.title}${s.composer ? ` (${s.composer})` : ""}`);
+        if (names.length > 0) progWorks = ` [${prog.name}: ${names.join("; ")}]`;
+      }
+    } catch (_) {}
+    hints.push(
+      lang === "en"
+        ? `Write refined concert-hall program notes${progWorks}.`
+        : `Redacta notas de programa en tono editorial de sala de conciertos${progWorks}.`
+    );
+  } else if (/\b(?:memorizar|de\s+memoria|memorize|memory\s+slip)\b/i.test(q)) {
+    hints.push(
+      lang === "en"
+        ? "Use a structural conservatory memorization protocol (harmonic landmarks, formal checkpoints, mental score recall)."
+        : "Usa un protocolo de memoria estructural de conservatorio (puntos de seguridad armónicos, secciones formales y memoria auditiva/visual)."
+    );
+  } else if (/\b(?:nervios|escenario|recital\s+ma[ñn]ana|audici[oó]n|ensayo\s+general|stage\s+fright|audition)\b/i.test(q)) {
+    const dateInfo = bachCoachConfig?.targetDate ? ` (${bachCoachConfig.goalTitle || "evento"}: ${bachCoachConfig.targetDate})` : "";
+    hints.push(
+      lang === "en"
+        ? `Adopt a calm, focused stage-readiness protocol (breathing, mental run-through, first-measure anchor)${dateInfo}.`
+        : `Adopta un tono sereno de preparación escénica (respiración, anclaje del primer compás y foco mental)${dateInfo}.`
+    );
+  } else if (/\b(?:traduc[ei]|indicaciones?\s+de\s+esta\s+p[aá]gina|translate\s+markings)\b/i.test(q)) {
+    hints.push(
+      lang === "en"
+        ? "Translate and explain all visible musical markings on the current page in a concise list."
+        : "Traduce y explica brevemente las indicaciones musicales visibles en esta página en una lista clara."
+    );
+  }
+
+  return hints.join(" ");
+}
+
 async function buildBachContextPayload(userQuestion) {
   const profile =
     typeof window.getCadenzaMusicalProfile === "function"
       ? window.getCadenzaMusicalProfile()
       : { displayName: "", username: "", instrument: "", role: "concertista", institution: "" };
 
+  const detectedLang = detectMessageLanguageForSebastian(userQuestion);
+  const wordCount = String(userQuestion || "").trim().split(/\s+/).filter(Boolean).length;
+  const isQuickLookup =
+    wordCount <= 9 &&
+    (isSebastianGlossaryQuery(userQuestion) || /^(?:qu[eé]\s+(?:significa|es|tonalidad|tempo)|what\s+(?:does|is|key|tempo))\b/i.test(String(userQuestion || "").trim())) &&
+    !/\b(?:analiza|programa|plan|memoriza|analyze|program|plan|memorize)\b/i.test(String(userQuestion || ""));
+
+  const effectiveStyle = isQuickLookup ? "concise" : normalizeBachResponseStyle(bachResponseStyle);
+  const intentHint = buildInvisibleIntentDirective(userQuestion, detectedLang, profile);
+
   const payload = {
     action: "chat",
     mode: bachContextMode,
-    responseStyle: normalizeBachResponseStyle(bachResponseStyle),
+    lang: detectedLang,
+    responseStyle: effectiveStyle,
     glossaryQuery: isSebastianGlossaryQuery(userQuestion),
-    message: userQuestion,
+    message: intentHint ? `${userQuestion}\n\n[Contexto interno de Cadenza: ${intentHint}]` : userQuestion,
     profile,
     history: buildCleanAiHistoryForThread(getCurrentBachThreadKey())
   };
@@ -10580,6 +10700,8 @@ async function buildBachContextPayload(userQuestion) {
       const passages = (typeof rehearsalPassagesByScore === "object" && rehearsalPassagesByScore[String(work.id)]) || [];
       const pageTextExcerpt = isCurrentActive ? await extractCurrentViewerPageTextExcerpt() : "";
       const pageNotes = getNotesForWorkPage(work.id, displayPage).map((n) => n.text);
+      const journalBridge = buildCompactBpmAndDirectiveContext(work.id);
+      if (journalBridge) pageNotes.push(journalBridge);
 
       payload.scoreContext = {
         title: work.clean || work.title || "",
@@ -10608,9 +10730,10 @@ async function buildBachContextPayload(userQuestion) {
       }));
     const todayEntry = getTodayCoachEntry();
     const trackerSummary = `Progreso real registrado en Cadenza: hoy ${todayEntry.minutes || 0}/${bachCoachConfig.dailyMinutes || 45} min, racha actual ${computeCoachStreakDays()} días, últimos 7 días ${computeCoachWeeklyMinutes()} min.`;
+    const journalBridge = buildCompactBpmAndDirectiveContext(null);
     payload.coachContext = {
       ...bachCoachConfig,
-      recentEvaluation: [trackerSummary, bachCoachConfig.recentEvaluation].filter(Boolean).join(" | "),
+      recentEvaluation: [trackerSummary, journalBridge, bachCoachConfig.recentEvaluation].filter(Boolean).join(" | "),
       activeWorks
     };
   } else if (bachContextMode === "notebook") {
@@ -10623,13 +10746,15 @@ async function buildBachContextPayload(userQuestion) {
     const coverOffset = typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(activeScore.id) : 0;
     const displayPage = Math.max(1, (Number(pageNum) || 1) - coverOffset);
     const totalP = Math.max(1, (activeScore.pageCount || 10) - coverOffset);
+    const journalBridge = buildCompactBpmAndDirectiveContext(activeScore.id);
     payload.scoreContext = {
       title: activeScore.clean || activeScore.title || "",
       composer: activeScore.composer || "",
       period: activeScore.period || "",
       currentPage: displayPage,
       totalPages: totalP,
-      bpm: typeof metroBpm === "number" ? metroBpm : 76
+      bpm: typeof metroBpm === "number" ? metroBpm : 76,
+      pageNotes: journalBridge ? [journalBridge] : []
     };
   }
 
@@ -12627,6 +12752,10 @@ function appendBachMessage(htmlContent, shouldSpeak = true, recordPlainText = nu
     </div>
   `;
   box.appendChild(wrap);
+  // Ahorro de memoria/batería en sesiones largas: mantener máximo 42 burbujas visibles en el DOM
+  while (box.children.length > 42) {
+    box.removeChild(box.firstElementChild);
+  }
   box.scrollTop = box.scrollHeight;
 
   if (recordPlainText !== null) {
@@ -12652,6 +12781,10 @@ function appendBachLoadingBubble() {
     <div class="chat-bubble bach-bubble bach-loading-bubble"><em>Analizando en tu atril...</em></div>
   `;
   box.appendChild(wrap);
+  // Ahorro de memoria/batería en sesiones largas: mantener máximo 42 burbujas visibles en el DOM
+  while (box.children.length > 42) {
+    box.removeChild(box.firstElementChild);
+  }
   box.scrollTop = box.scrollHeight;
   return wrap;
 }
@@ -14069,9 +14202,30 @@ function notifySebastianBgReplyReady(originMode, originWorkId) {
   });
 }
 
+const SEB_QA_CACHE_MAX = 30;
+const SEB_QA_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const sebastianQaMemoryCache = new Map();
+let sebastianLastSentGuard = { text: "", ts: 0 };
+
+function getSebastianQaCacheKey(mode, text, lang, style) {
+  if (mode !== "general") return "";
+  const norm = String(text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+  if (norm.length < 6 || norm.length > 140) return "";
+  // Solo cachear preguntas de referencia/glosario/teoría, no conversación dependiente del turno anterior
+  if (!isSebastianGlossaryQuery(text) && !/^(?:qu[eé]\s+(?:es|son|significa|tonalidad)|cu[aá]l\s+es|qui[eé]n\s+(?:compuso|fue)|what\s+(?:is|are|does)|who\s+composed)\b/i.test(String(text || "").trim())) {
+    return "";
+  }
+  return `${lang}:${style}:${norm}`;
+}
+
 async function sendPromptToBach(text, opts = {}) {
   const clean = String(text || "").trim();
   if (!clean) return;
+  // Blindaje contra doble toque accidental (< 1.8 s con la misma frase)
+  const nowMs = Date.now();
+  if (sebastianLastSentGuard.text === clean && nowMs - sebastianLastSentGuard.ts < 1800) return;
+  sebastianLastSentGuard = { text: clean, ts: nowMs };
+
   if (bachVoiceEnabled) unlockSebastianAudioPlayer();
   appendUserMessage(clean, true);
 
@@ -14139,12 +14293,38 @@ async function sendPromptToBach(text, opts = {}) {
 
   try {
     const payload = await buildBachContextPayload(clean);
+
+    // Caché rápida local para preguntas de referencia/teoría repetidas ($0 consumo IA)
+    const qaKey = getSebastianQaCacheKey(originMode, clean, payload.lang || "es", payload.responseStyle || "concise");
+    if (qaKey && sebastianQaMemoryCache.has(qaKey)) {
+      const hit = sebastianQaMemoryCache.get(qaKey);
+      if (hit && Date.now() - hit.ts < SEB_QA_CACHE_TTL_MS) {
+        if (loadingEl) loadingEl.remove();
+        if (bachActiveLoadingEl === loadingEl) bachActiveLoadingEl = null;
+        const formatted = formatBachMarkdownSafe(hit.reply);
+        const standActionsHtml = buildBachStandActionsHtml(hit.reply);
+        deliverReplyToOrigin(`${formatted}${standActionsHtml}${extraLinksHtml}`, hit.reply, true);
+        return;
+      }
+      sebastianQaMemoryCache.delete(qaKey);
+    }
+
     let cloudRes = null;
-    if (typeof window.invokeBachGptCloud === "function") {
+    if (navigator.onLine !== false && typeof window.invokeBachGptCloud === "function") {
       cloudRes = await window.invokeBachGptCloud(payload, {
         signal: myController.signal,
         timeoutMs: 26000
       });
+      // Reintento silencioso automático ante microcorte breve de Wi-Fi
+      if (cloudRes && !cloudRes.ok && cloudRes.code === "NETWORK_ERROR" && !myController.signal.aborted && navigator.onLine !== false) {
+        await new Promise((r) => setTimeout(r, 850));
+        if (!myController.signal.aborted) {
+          cloudRes = await window.invokeBachGptCloud(payload, {
+            signal: myController.signal,
+            timeoutMs: 26000
+          });
+        }
+      }
     }
 
     if (loadingEl) loadingEl.remove();
@@ -14155,6 +14335,13 @@ async function sendPromptToBach(text, opts = {}) {
     }
 
     if (cloudRes && cloudRes.ok && cloudRes.reply) {
+      if (qaKey) {
+        if (sebastianQaMemoryCache.size >= SEB_QA_CACHE_MAX) {
+          const oldest = sebastianQaMemoryCache.keys().next().value;
+          if (oldest) sebastianQaMemoryCache.delete(oldest);
+        }
+        sebastianQaMemoryCache.set(qaKey, { reply: cloudRes.reply, ts: Date.now() });
+      }
       updateBachCloudStatusIndicators({
         ok: true,
         configured: true,

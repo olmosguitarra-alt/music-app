@@ -1,15 +1,15 @@
-// Cadenza Service Worker V277 — Voz natural en atril: contexto, fonética musical y nuevas órdenes
-const CACHE_NAME = "cadenza-runtime-v277";
+// Cadenza Service Worker V278 — Motor interno SebastIAn: rendimiento, caché, intenciones e idioma automático
+const CACHE_NAME = "cadenza-runtime-v278";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=277",
-  "./app.js?v=277",
-  "./cadenza-cloud.js?v=277",
-  "./styles.css?v=277",
-  "./manifest.json?v=277",
-  "./icons/icon-192.png?v=277",
-  "./icons/apple-touch-icon-180.png?v=277"
+  "./i18n.js?v=278",
+  "./app.js?v=278",
+  "./cadenza-cloud.js?v=278",
+  "./styles.css?v=278",
+  "./manifest.json?v=278",
+  "./icons/icon-192.png?v=278",
+  "./icons/apple-touch-icon-180.png?v=278"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
