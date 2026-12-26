@@ -8287,13 +8287,13 @@ function loadBachThreadsFromStorage() {
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === "object") {
       bachThreadMessages = {
-        general: Array.isArray(parsed.general) ? parsed.general.slice(-20) : [],
-        coach: Array.isArray(parsed.coach) ? parsed.coach.slice(-20) : [],
-        notebook: Array.isArray(parsed.notebook) ? parsed.notebook.slice(-20) : []
+        general: Array.isArray(parsed.general) ? parsed.general.slice(-28) : [],
+        coach: Array.isArray(parsed.coach) ? parsed.coach.slice(-28) : [],
+        notebook: Array.isArray(parsed.notebook) ? parsed.notebook.slice(-28) : []
       };
       Object.keys(parsed).forEach((k) => {
         if (k.startsWith("work:") && Array.isArray(parsed[k])) {
-          bachThreadMessages[k] = parsed[k].slice(-20);
+          bachThreadMessages[k] = parsed[k].slice(-28);
         }
       });
     }
@@ -8305,12 +8305,13 @@ function saveBachThreadsToStorage() {
     const pruned = {};
     const keys = Object.keys(bachThreadMessages);
     for (const k of keys) {
-      const arr = Array.isArray(bachThreadMessages[k]) ? bachThreadMessages[k].slice(-18) : [];
+      const arr = Array.isArray(bachThreadMessages[k]) ? bachThreadMessages[k].slice(-28) : [];
       if (arr.length > 0) {
         pruned[k] = arr.map((m) => ({
           role: m.role === "assistant" ? "assistant" : "user",
           content: String(m.content || "").slice(0, 3200),
-          html: m.html ? String(m.html).slice(0, 5200) : undefined
+          html: m.html ? String(m.html).slice(0, 5200) : undefined,
+          isLocalCmd: m.isLocalCmd ? true : undefined
         }));
       }
     }
@@ -10519,6 +10520,38 @@ async function extractCurrentViewerPageTextExcerpt() {
   }
 }
 
+function buildCleanAiHistoryForThread(threadKey) {
+  const rawArr = getBachThreadArray(threadKey);
+  if (!Array.isArray(rawArr) || rawArr.length === 0) return [];
+
+  // Filtrar confirmaciones de comandos mecánicos locales para que no desperdicien memoria conversacional
+  const clean = [];
+  for (let i = 0; i < rawArr.length; i++) {
+    const m = rawArr[i];
+    if (!m || m.isLocalCmd) continue;
+    const text = String(m.content || "").trim();
+    if (!text) continue;
+    if (m.role === "assistant" && /^(?:✓\s|Metrónomo (?:en|iniciado|detenido)|Página \d+|Abriendo |Afinador |Modo (?:oscuro|claro|Concierto|Estudio))/i.test(text) && text.length < 110) {
+      continue;
+    }
+    clean.push({ role: m.role === "assistant" ? "assistant" : "user", content: text });
+  }
+
+  // Quitar el último mensaje del usuario si coincide con el que acaba de agregarse (va en payload.message)
+  const prior = clean.length > 0 && clean[clean.length - 1].role === "user" ? clean.slice(0, -1) : clean;
+  if (prior.length <= 6) return prior;
+
+  // Compactar turnos anteriores (hasta 14 mensajes atrás) en un bloque breve + mantener los últimos 5 mensajes íntegros
+  const recent = prior.slice(-5);
+  const older = prior.slice(-14, -5);
+  const digestLines = older.map((m) => `${m.role === "user" ? "Músico" : "SebastIAn"}: ${m.content.replace(/\s+/g, " ").slice(0, 115)}`);
+  const digestMsg = {
+    role: "assistant",
+    content: `[Resumen previo de esta misma conversación para mantener el hilo] ${digestLines.join(" | ")}`.slice(0, 1150)
+  };
+  return [digestMsg, ...recent];
+}
+
 async function buildBachContextPayload(userQuestion) {
   const profile =
     typeof window.getCadenzaMusicalProfile === "function"
@@ -10532,7 +10565,7 @@ async function buildBachContextPayload(userQuestion) {
     glossaryQuery: isSebastianGlossaryQuery(userQuestion),
     message: userQuestion,
     profile,
-    history: getBachThreadArray(getCurrentBachThreadKey()).slice(-6)
+    history: buildCleanAiHistoryForThread(getCurrentBachThreadKey())
   };
 
   if (bachContextMode === "work") {
@@ -13051,8 +13084,8 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
 
   // 1) METRÓNOMO — BPM específico (anclado para no interceptar preguntas o frases sobre tempo)
   const metroSetMatch = norm.match(
-    /^(?:pon|pone|ponme|ajusta|fija|cambia|coloca|inicia|enciende|prende|activa|arranca|toca)?\s*(?:el\s+)?(?:metronomo|tempo|pulso|bpm)\s*(?:a|en)?\s*(\d{2,3})\s*(?:bpm)?$/
-  ) || norm.match(/^(\d{2,3})\s*bpm$/);
+    /^(?:me\s+)?(?:pon|pone|pones|ponme|ponlo|ajusta|fija|cambia|coloca|inicia|enciende|prende|activa|arranca|toca)?\s*(?:el\s+)?(?:metronomo|tempo|pulso|bpm)\s*(?:a|en)?\s*(\d{2,3})\s*(?:bpm)?$/
+  ) || norm.match(/^(?:a|en)\s+(\d{2,3})\s*(?:bpm|de\s+(?:metronomo|tempo|pulso))$/) || norm.match(/^(\d{2,3})\s*bpm$/);
   if (metroSetMatch) {
     const prevBpm = typeof metroBpm === "number" ? metroBpm : 76;
     const wasPlaying = Boolean(metroIsPlaying);
@@ -13339,7 +13372,7 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
     };
   }
 
-  const pageJumpMatch = norm.match(/^(?:ve a|ir a|salta a|pasa a|abre)?\s*(?:la\s+)?pagina\s+(\d{1,4})$/);
+  const pageJumpMatch = norm.match(/^(?:ve a|ir a|salta a|pasa a|abre|en|a)?\s*(?:la\s+)?pagina\s+(\d{1,4})$/);
   if (pageJumpMatch) {
     if (!isPerformerViewActive() || !activeScore) {
       return { html: `<p class="bach-md-p">Abre primero una partitura para ir a una página específica.</p>`, spoken: "Abre primero una partitura." };
@@ -13514,17 +13547,27 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
     };
   }
 
-  // 7) ABRIR OBRA POR NOMBRE / COMPOSITOR
+  // 7) ABRIR OBRA POR NOMBRE / COMPOSITOR (soporta "abre Libertango en la página 2")
   const openScoreMatch = norm.match(/^(?:abre|abrir|pon|ponme|carga|cargar|muestra)\s+(?:la\s+obra\s+|la\s+partitura\s+|el\s+pdf\s+)?(.+)$/);
   if (openScoreMatch) {
-    const query = openScoreMatch[1].trim();
+    let query = openScoreMatch[1].trim();
+    let targetOpenPage = 1;
+    const inlinePageMatch = query.match(/\b(?:en\s+)?(?:la\s+)?pagina\s+(\d{1,4})\b/i);
+    if (inlinePageMatch) {
+      targetOpenPage = Math.max(1, parseInt(inlinePageMatch[1], 10));
+      query = query.replace(/\b(?:en\s+)?(?:la\s+)?pagina\s+\d{1,4}\b/gi, "").replace(/\s+/g, " ").trim();
+    }
     const matched = findScoreByVoiceQuery(query);
     if (matched && typeof openScoreById === "function") {
-      await openScoreById(matched.id, "study", 1);
+      await openScoreById(matched.id, "study", targetOpenPage);
+      if (targetOpenPage > 1 && pageNum !== targetOpenPage && typeof jumpToPage === "function") {
+        await jumpToPage(targetOpenPage);
+      }
       maybeClose();
+      const pageTxt = targetOpenPage > 1 ? ` (Pág. ${targetOpenPage})` : "";
       return {
-        html: `<p class="bach-md-p">✓ Abriendo <strong>${escapeBachHtml(matched.title)}</strong>${matched.composer ? ` (${escapeBachHtml(matched.composer)})` : ""} en Modo Estudio.</p>`,
-        spoken: `Abriendo ${matched.title}.`,
+        html: `<p class="bach-md-p">✓ Abriendo <strong>${escapeBachHtml(matched.title)}</strong>${matched.composer ? ` (${escapeBachHtml(matched.composer)})` : ""}${pageTxt} en Modo Estudio.</p>`,
+        spoken: `Abriendo ${matched.title}${targetOpenPage > 1 ? ` en la página ${targetOpenPage}` : ""}.`,
         wantsClose: true
       };
     }
@@ -13639,6 +13682,22 @@ function localizeSebastianLocalResult(res) {
   };
 }
 
+function looksLikeActionClause(clauseNorm) {
+  const c = stripSebastianPoliteFillers(normalizeSebastianCmdText(clauseNorm));
+  if (!c || c.length < 3) return false;
+  return (
+    /\b(?:metronomo|tempo|pulso|bpm|afinador|diapason|pagina|concierto|estudio|oscuro|claro|biblioteca|marcador|estrella|papel|paleta|nota|hoja|escaner|configuracion)\b/i.test(c) ||
+    /^(?:abre|abrir|pon|pone|ponme|ponlo|carga|cargar|muestra|ve|ir|salta|pasa|en|sube|baja|para|deten|inicia|enciende|cierra|marca|vuelve)\b/i.test(c)
+  );
+}
+
+function splitCompoundSebastianClauses(norm) {
+  return String(norm || "")
+    .split(/\s*(?:,|;|\b(?:y|luego|despues|tambien|and|then|also)\b)\s+/i)
+    .map((c) => c.trim())
+    .filter((c) => c.length >= 3);
+}
+
 async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
   const raw = String(rawText || "").trim();
   const norm = translateEnglishSebastianCmd(normalizeSebastianCmdText(raw));
@@ -13668,39 +13727,62 @@ async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
     if (recRes) return recRes;
   }
 
-  // Primero intentar como orden simple completa (evita partir títulos como "Preludio y Fuga")
-  const singleRaw = await tryHandleSingleSebastianCommand(norm, raw, { deferClose: fromQuickVoice, fromQuickVoice });
-  const single = localizeSebastianLocalResult(singleRaw);
-  if (single) {
-    if (!fromQuickVoice && !single.needsChatOpen) {
-      const summary = single.hudText || extractPlainHudSummaryFromHtml(single.html, "Acción ejecutada");
-      if (single.wantsForceClose && typeof toggleBachGptChat === "function") {
-        setTimeout(() => toggleBachGptChat(false), 300);
-      } else {
-        closeSebastianFloatingIfNotDocked(summary, single.undoFn || null);
+  // V276: detectar órdenes compuestas ANTES de intentar abrir obra con toda la frase
+  // (ej. "abre la obra Libertango, en la página 2 y pone metrónomo a 86")
+  const preClauses = !raw.includes("?") && !isSebastianGlossaryQuery(raw) ? splitCompoundSebastianClauses(norm) : [];
+  const isClearCompound =
+    preClauses.length >= 2 &&
+    preClauses.length <= 5 &&
+    preClauses.filter((c) => looksLikeActionClause(c)).length >= 2 &&
+    preClauses.slice(1).some((c) => /\b(?:metronomo|tempo|pulso|bpm|pagina|afinador|diapason|concierto|estudio|oscuro|claro|marcador|nota)\b/i.test(c));
+
+  if (!isClearCompound) {
+    // Intentar como orden simple completa (evita partir títulos como "Preludio y Fuga")
+    const singleRaw = await tryHandleSingleSebastianCommand(norm, raw, { deferClose: fromQuickVoice, fromQuickVoice });
+    const single = localizeSebastianLocalResult(singleRaw);
+    if (single) {
+      if (!fromQuickVoice && !single.needsChatOpen) {
+        const summary = single.hudText || extractPlainHudSummaryFromHtml(single.html, "Acción ejecutada");
+        if (single.wantsForceClose && typeof toggleBachGptChat === "function") {
+          setTimeout(() => toggleBachGptChat(false), 300);
+        } else {
+          closeSebastianFloatingIfNotDocked(summary, single.undoFn || null);
+        }
       }
+      return single;
     }
-    return single;
   }
 
   // Guardia: si es una pregunta musical o de diccionario, no intentar partir en comandos compuestos
   if (raw.includes("?") || isSebastianGlossaryQuery(raw)) return null;
 
   // Órdenes compuestas en una sola frase (usando norm ya convertido de palabras a dígitos para no partir "setenta y dos")
-  const rawClauses = norm
-    .split(/\s*(?:,|;|\b(?:y|luego|despues|tambien|and|then|also)\b)\s+/i)
-    .map((c) => c.trim())
-    .filter((c) => c.length >= 3);
+  const rawClauses = preClauses.length >= 2 ? preClauses : splitCompoundSebastianClauses(norm);
 
   if (rawClauses.length < 2 || rawClauses.length > 5) return null;
+
+  // Ordenar ejecución inteligente: 1) abrir obra, 2) saltar de página, 3) metrónomo/controles al final
+  const prioritized = rawClauses
+    .map((clause, idx) => {
+      const cNorm = normalizeSebastianCmdText(clause);
+      let prio = 2;
+      if (/^(?:abre|abrir|carga|cargar|muestra)\s+(?:la\s+obra|la\s+partitura|el\s+pdf)?/i.test(cNorm) && !/\b(?:afinador|escaner|configuracion|hoja|pagina)\b/i.test(cNorm)) {
+        prio = 0;
+      } else if (/\bpagina\b/i.test(cNorm)) {
+        prio = 1;
+      } else if (/\b(?:metronomo|tempo|pulso|bpm)\b/i.test(cNorm)) {
+        prio = 3;
+      }
+      return { clause, cNorm, idx, prio };
+    })
+    .sort((a, b) => a.prio - b.prio || a.idx - b.idx);
 
   const executed = [];
   let wantsForceClose = false;
   let needsChatOpen = false;
 
-  for (const clause of rawClauses) {
-    const cNorm = normalizeSebastianCmdText(clause);
-    const res = await tryHandleSingleSebastianCommand(cNorm, clause, { deferClose: true, fromQuickVoice });
+  for (const item of prioritized) {
+    const res = await tryHandleSingleSebastianCommand(item.cNorm, item.clause, { deferClose: true, fromQuickVoice });
     if (res) {
       executed.push(res);
       if (res.wantsForceClose) wantsForceClose = true;
@@ -13806,7 +13888,15 @@ async function sendPromptToBach(text, opts = {}) {
     try {
       const localCmd = await tryHandleSebastianLocalCommand(clean);
       if (localCmd && localCmd.html) {
+        const curArr = getBachThreadArray(getCurrentBachThreadKey());
+        if (curArr.length > 0 && curArr[curArr.length - 1].role === "user") {
+          curArr[curArr.length - 1].isLocalCmd = true;
+        }
         appendBachMessage(localCmd.html, true, localCmd.spoken || "");
+        if (curArr.length > 0 && curArr[curArr.length - 1].role === "assistant") {
+          curArr[curArr.length - 1].isLocalCmd = true;
+          saveBachThreadsToStorage();
+        }
         return;
       }
     } catch (_) {}
@@ -13857,11 +13947,6 @@ async function sendPromptToBach(text, opts = {}) {
 
   try {
     const payload = await buildBachContextPayload(clean);
-    // Quitar el último mensaje de history porque ya va en payload.message
-    if (Array.isArray(payload.history) && payload.history.length > 0) {
-      payload.history = payload.history.slice(0, -1);
-    }
-
     let cloudRes = null;
     if (typeof window.invokeBachGptCloud === "function") {
       cloudRes = await window.invokeBachGptCloud(payload, {
@@ -28720,6 +28805,57 @@ async function importPublicScoreToLibrary(itemId, btnEl) {
   }
 }
 
+function extractCleanMusicalSearchQuery(rawText, kind = "recordings") {
+  let q = String(rawText || "")
+    .trim()
+    .replace(/^[¿¡"'«]+|[?!."»']+$/g, "")
+    .replace(/\s+/g, " ");
+
+  // 1. Quitar vocativos y frases conversacionales de apertura (repetido por si se encadenan varias)
+  const leadRx =
+    /^(?:hola|oye|hey|sebasti[aá]n|maestro|por\s+favor|please|me\s+puedes|me\s+podr[ií]as|podr[ií]as|puedes|quiero\s+que\s+me|quisiera\s+que\s+me|necesito\s+que\s+me|necesito|ay[uú]dame\s+a|d[oó]nde\s+puedo|c[oó]mo\s+puedo|can\s+you|could\s+you|would\s+you|i\s+want\s+to|i\s+would\s+like\s+to|help\s+me)\b[\s,:-]*/i;
+  for (let i = 0; i < 4; i++) {
+    const next = q.replace(leadRx, "").trim();
+    if (next === q) break;
+    q = next;
+  }
+
+  // 2. Quitar verbos de búsqueda/acción iniciales
+  const verbRx =
+    /^(?:busca(?:r|me)?|encuentra(?:me)?|mu[eé]stra(?:me)?|mostrar(?:me)?|recomienda(?:me)?|sugiere(?:me)?|dame|pon(?:me)?|escuchar|o[ií]r|ver|descarga(?:r)?|consigue(?:me)?|find(?:\s+me)?|search(?:\s+for)?|show\s+me|recommend(?:\s+me)?|give\s+me|listen\s+to|play|download)\b[\s,:-]*/i;
+  for (let i = 0; i < 3; i++) {
+    const next = q.replace(verbRx, "").trim();
+    if (next === q) break;
+    q = next;
+  }
+
+  // 3. Quitar sustantivos/frases de intención (grabaciones, versiones, enlaces, partituras, plataformas)
+  const intentRx =
+    kind === "score"
+      ? /\b(?:algunas?|unas?|una|unos|la|el|las|los|some|the|a|an)?\s*(?:buenas?|mejores?|en\s+pdf|para\s+descargar|para\s+imprimir|de\s+dominio\s+p[uú]blico)?\s*(?:partituras?|edici[oó]n(?:es)?|sheet\s*music|scores?|pdf)\b/gi
+      : /\b(?:algunas?|unas?|una|unos|algunos|varias?|varios|las|los|some|a\s+few|good|best|great|reference)?\s*(?:buenas?|mejores?|de\s+referencia)?\s*(?:grabaci[oó]n(?:es)?|version(?:es)?|interpretaci[oó]n(?:es)?|videos?|enlaces?|links?|audios?|recordings?|performances?|discograf[ií]a|discography)\b/gi;
+
+  q = q
+    .replace(intentRx, " ")
+    .replace(/\b(?:para\s+(?:escuchar|o[ií]r|estudiar|comparar|ver|tocar)|to\s+(?:listen(?:\s+to)?|hear|study|compare))\b/gi, " ")
+    .replace(/\b(?:en|on|por|desde|from|in)?\s*(?:youtube\s*(?:o|y|or|and)\s*spotify|spotify\s*(?:o|y|or|and)\s*youtube|youtube|spotify|imslp|mutopia|internet|la\s+web)\b/gi, " ")
+    .replace(/\b(?:por\s+favor|muchas\s+gracias|gracias|please|thanks?|thank\s+you|en\s+pdf|in\s+pdf)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // 4. Limpiar preposiciones/artículos huérfanos al inicio o al final
+  for (let i = 0; i < 3; i++) {
+    const next = q
+      .replace(/^(?:de\s+la|de\s+los|de\s+las|del|de|sobre|para|con|la|el|las|los|un|una|unos|unas|algunos|algunas|of\s+the|of|for|about|some|the|a|an)\b[\s,:-]*/i, "")
+      .replace(/[\s,:-]*\b(?:de|del|para|en|por|con|y|o|of|for|on|in|and|or)$/i, "")
+      .trim();
+    if (next === q) break;
+    q = next;
+  }
+
+  return q.replace(/\s+/g, " ").trim();
+}
+
 async function tryHandleSebastianPublicScoreRequest(norm, raw) {
   const cleanRaw = String(raw || "").trim();
   const isEn = sjIsEn();
@@ -28731,11 +28867,7 @@ async function tryHandleSebastianPublicScoreRequest(norm, raw) {
   const m = cleanRaw.match(scoreRequestRx);
   if (!m) return null;
 
-  let query = String(m[1] || m[2] || "")
-    .replace(/[?¿!¡.]+$/g, "")
-    .replace(/\b(?:por\s+favor|please|en\s+pdf|in\s+pdf)\b/gi, "")
-    .trim();
-
+  const query = extractCleanMusicalSearchQuery(m[1] || m[2] || cleanRaw, "score");
   if (query.length < 3) return null;
 
   try {
@@ -28822,23 +28954,8 @@ function tryHandleSebastianRecordingRequest(norm, raw) {
 
   if (!hasRecIntent) return null;
 
-  // Extraer el título/compositor de la obra solicitada
-  let query = cleanRaw
-    .replace(/^[¿¡]+|[?!.]+$/g, "")
-    .replace(
-      /^(?:sebasti[aá]n[,\s]+)?(?:por\s+favor[,\s]+|please[,\s]+)?(?:me\s+puedes\s+|puedes\s+|can\s+you\s+|could\s+you\s+)?(?:busca(?:r|me)?|encuentra(?:me)?|mu[eé]strame|recomi[eé]ndame|recomienda|quiero\s+escuchar|escuchar|dame|ponme|find|search(?:\s+for)?|show\s+me|recommend|listen\s+to)\s+/i,
-      ""
-    )
-    .replace(
-      /^(?:algunas?\s+|unas?\s+|las?\s+|los?\s+|el\s+|la\s+|some\s+|the\s+|a\s+)?(?:buenas?\s+|mejores?\s+|best\s+|good\s+|reference\s+)?(?:grabaci[oó]n(?:es)?|version(?:es)?|interpretaci[oó]n(?:es)?|videos?|enlaces?|links?|recordings?|performances?|discograf[ií]a|discography)\s*/i,
-      ""
-    )
-    .replace(/^(?:en\s+|on\s+|de\s+|del\s+|of\s+|for\s+|para\s+)?(?:youtube\s*(?:o|y|or|and)\s*spotify|spotify\s*(?:o|y|or|and)\s*youtube|youtube|spotify)\s*/i, "")
-    .replace(/^(?:de\s+la\s+|de\s+los\s+|de\s+las\s+|del\s+|de\s+|of\s+the\s+|of\s+|for\s+)/i, "")
-    .replace(/\b(?:en\s+|on\s+)?(?:youtube\s*(?:o|y|or|and)\s*spotify|spotify\s*(?:o|y|or|and)\s*youtube|youtube|spotify)\b/gi, "")
-    .replace(/\b(?:por\s+favor|please)\b/gi, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  // Extraer únicamente el título de la obra, catálogo, compositor e instrumento
+  let query = extractCleanMusicalSearchQuery(cleanRaw, "recordings");
 
   const refersToCurrentWork =
     !query ||

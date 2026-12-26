@@ -1,15 +1,15 @@
-// Cadenza Service Worker V275 — Pulido responsive multi-dispositivo (celular, tablet y PC)
-const CACHE_NAME = "cadenza-runtime-v275";
+// Cadenza Service Worker V276 — Memoria ampliada SebastIAn, búsqueda limpia YouTube/Spotify y órdenes compuestas
+const CACHE_NAME = "cadenza-runtime-v276";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=275",
-  "./app.js?v=275",
-  "./cadenza-cloud.js?v=275",
-  "./styles.css?v=275",
-  "./manifest.json?v=275",
-  "./icons/icon-192.png?v=275",
-  "./icons/apple-touch-icon-180.png?v=275"
+  "./i18n.js?v=276",
+  "./app.js?v=276",
+  "./cadenza-cloud.js?v=276",
+  "./styles.css?v=276",
+  "./manifest.json?v=276",
+  "./icons/icon-192.png?v=276",
+  "./icons/apple-touch-icon-180.png?v=276"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
