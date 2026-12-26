@@ -10619,6 +10619,18 @@ async function buildBachContextPayload(userQuestion) {
       pages: activeTheoryBook.pages || 0,
       excerpt: selectRelevantBookExcerpts(userQuestion, 6200)
     };
+  } else if (bachContextMode === "general" && typeof activeScore !== "undefined" && activeScore && activeScore.title) {
+    const coverOffset = typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(activeScore.id) : 0;
+    const displayPage = Math.max(1, (Number(pageNum) || 1) - coverOffset);
+    const totalP = Math.max(1, (activeScore.pageCount || 10) - coverOffset);
+    payload.scoreContext = {
+      title: activeScore.clean || activeScore.title || "",
+      composer: activeScore.composer || "",
+      period: activeScore.period || "",
+      currentPage: displayPage,
+      totalPages: totalP,
+      bpm: typeof metroBpm === "number" ? metroBpm : 76
+    };
   }
 
   return payload;
@@ -12800,6 +12812,22 @@ function stripSebastianPoliteFillers(norm) {
   return s.trim();
 }
 
+function applyMusicalPhoneticFixes(str) {
+  return String(str || "")
+    .replace(/\bmetro\s+gnomo\b|\bmetronome\b/g, "metronomo")
+    .replace(/\bdia\s+paso\b|\bdiapazon\b/g, "diapason")
+    .replace(/\bcon\s+paz\b|\bcompaz\b/g, "compas")
+    .replace(/\bb\s+w\s+v\b|\bb\s+doble\s+u\s+v\b|\bb\s+doble\s+v\b/g, "bwv")
+    .replace(/\bbivaldi\b/g, "vivaldi")
+    .replace(/\b(?:piatsola|piasola|piazola)\b/g, "piazzolla")
+    .replace(/\b(?:chopen|shopen)\b/g, "chopin")
+    .replace(/\b(?:debussi|debisy)\b/g, "debussy")
+    .replace(/\b(?:beethoben|betoben)\b/g, "beethoven")
+    .replace(/\bmozar\b/g, "mozart")
+    .replace(/\btarega\b/g, "tarrega")
+    .replace(/\b(?:brouer|brauer)\b/g, "brouwer");
+}
+
 function normalizeSebastianCmdText(str) {
   const base = String(str || "")
     .toLowerCase()
@@ -12808,7 +12836,19 @@ function normalizeSebastianCmdText(str) {
     .replace(/[¡!¿?.,;:"'()]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return spanishWordsToDigits(base);
+  return applyMusicalPhoneticFixes(spanishWordsToDigits(base));
+}
+
+let sebastianLastToolContext = { tool: "", ts: 0 };
+
+function markSebastianRecentTool(toolName) {
+  sebastianLastToolContext = { tool: String(toolName || ""), ts: Date.now() };
+}
+
+function getSebastianRecentTool() {
+  if (!sebastianLastToolContext.tool) return "";
+  if (Date.now() - sebastianLastToolContext.ts > 6 * 60 * 1000) return "";
+  return sebastianLastToolContext.tool;
 }
 
 function findScoreByVoiceQuery(rawQuery) {
@@ -13082,6 +13122,142 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
     };
   }
 
+  // 0.6) CONTEXTO INMEDIATO CON PRONOMBRES NATURALES ("páralo", "bájale 4 puntos", "súbelo a 92", "más lento")
+  const recentTool = getSebastianRecentTool();
+  if (/^(?:paralo|detenlo|apagalo|quitalo|silencialo|stop\s+it|pause\s+it|turn\s+it\s+off)$/.test(norm)) {
+    if (recentTool === "tuner" || (typeof tunerIsRunning !== "undefined" && tunerIsRunning)) {
+      if (typeof closeTunerPopoverAndStop === "function") closeTunerPopoverAndStop();
+      return { html: `<p class="bach-md-p">✓ Afinador detenido.</p>`, spoken: "Afinador detenido.", hudText: "✓ Afinador detenido", wantsClose: true };
+    }
+    if (recentTool === "audio" && typeof refAudioEl !== "undefined" && refAudioEl && !refAudioEl.paused && typeof toggleReferenceAudioPlay === "function") {
+      toggleReferenceAudioPlay();
+      return { html: `<p class="bach-md-p">✓ Audio de referencia pausado.</p>`, spoken: "Audio pausado.", hudText: "✓ Audio pausado", wantsClose: true };
+    }
+    if (typeof metroIsPlaying !== "undefined" && metroIsPlaying && typeof toggleMetronomePlay === "function") {
+      toggleMetronomePlay();
+      return { html: `<p class="bach-md-p">✓ Metrónomo detenido.</p>`, spoken: "Metrónomo detenido.", hudText: "✓ Metrónomo detenido", wantsClose: true };
+    }
+  }
+
+  const ctxBpmExact = norm.match(/^(?:subelo|bajalo|ponlo|dejalo|cambialo|set\s+it)\s+(?:a|en|to|at)\s+(\d{2,3})$/);
+  if (ctxBpmExact && (recentTool === "metronome" || (typeof metroIsPlaying !== "undefined" && metroIsPlaying))) {
+    const prevBpm = typeof metroBpm === "number" ? metroBpm : 76;
+    const nextBpm = Math.max(30, Math.min(240, parseInt(ctxBpmExact[1], 10)));
+    if (typeof setMetronomeBpm === "function") setMetronomeBpm(nextBpm);
+    markSebastianRecentTool("metronome");
+    return {
+      html: `<p class="bach-md-p">✓ Metrónomo en <strong>${nextBpm} BPM</strong>.</p>`,
+      spoken: `Metrónomo en ${nextBpm}.`,
+      hudText: `✓ ♩=${nextBpm}`,
+      wantsClose: true,
+      undoFn: () => { if (typeof setMetronomeBpm === "function") setMetronomeBpm(prevBpm); }
+    };
+  }
+
+  const ctxDeltaMatch = norm.match(
+    /^(?:(subelo|subele|mas\s+rapido|un\s+poco\s+mas\s+rapido|aceleralo|faster)|(bajalo|bajale|mas\s+lento|un\s+poco\s+mas\s+lento|mas\s+despacio|slower))(?:\s+(?:un\s+poco|(\d{1,2})\s*(?:puntos?|bpm)?))?$/
+  );
+  if (ctxDeltaMatch && (recentTool === "metronome" || (typeof metroIsPlaying !== "undefined" && metroIsPlaying))) {
+    const isUp = Boolean(ctxDeltaMatch[1]);
+    const delta = ctxDeltaMatch[3] ? parseInt(ctxDeltaMatch[3], 10) : 4;
+    const prevBpm = typeof metroBpm === "number" ? metroBpm : 76;
+    const nextBpm = Math.max(30, Math.min(240, prevBpm + (isUp ? delta : -delta)));
+    if (typeof setMetronomeBpm === "function") setMetronomeBpm(nextBpm);
+    markSebastianRecentTool("metronome");
+    return {
+      html: `<p class="bach-md-p">✓ Metrónomo en <strong>${nextBpm} BPM</strong>.</p>`,
+      spoken: `${nextBpm} BPM.`,
+      hudText: `✓ ♩=${nextBpm}`,
+      wantsClose: true,
+      undoFn: () => { if (typeof setMetronomeBpm === "function") setMetronomeBpm(prevBpm); }
+    };
+  }
+
+  // 0.7) NUEVAS ÓRDENES NATURALES DE ATRIL: DESHACER TRAZO, AUDIO DE REFERENCIA Y CUADRÍCULA BPM POR VOZ
+  if (/^(?:deshaz|deshacer|borra|quita|undo)\s+(?:el\s+|la\s+|my\s+|last\s+)?(?:ultimo\s+)?(?:trazo|linea|anotacion|marca|stroke)$/.test(norm)) {
+    if (typeof undoStudyAction === "function") undoStudyAction();
+    return {
+      html: `<p class="bach-md-p">✓ Último trazo deshecho.</p>`,
+      spoken: "Último trazo deshecho.",
+      hudText: "✓ Trazo deshecho",
+      wantsClose: true
+    };
+  }
+
+  const refAudioSpeedMatch = norm.match(/^(?:pon|ajusta|cambia)?\s*(?:la\s+velocidad\s+del\s+|el\s+)?audio(?:\s+de\s+referencia)?\s+(?:al|a|en)\s+(\d{2,3})\s*%?$/);
+  if (refAudioSpeedMatch && typeof setReferenceAudioSpeed === "function") {
+    const pct = Math.max(50, Math.min(125, parseInt(refAudioSpeedMatch[1], 10)));
+    setReferenceAudioSpeed(Number((pct / 100).toFixed(2)));
+    markSebastianRecentTool("audio");
+    return {
+      html: `<p class="bach-md-p">✓ Velocidad del audio de referencia al <strong>${pct}%</strong>.</p>`,
+      spoken: `Audio al ${pct} por ciento.`,
+      hudText: `✓ Audio ${pct}%`,
+      wantsClose: true
+    };
+  }
+
+  if (/^(?:pon|reproduce|inicia|pausa|para|deten|play|pause)\s+(?:el\s+)?audio(?:\s+de\s+referencia)?$/.test(norm)) {
+    if (typeof toggleReferenceAudioPlay === "function") {
+      toggleReferenceAudioPlay();
+      markSebastianRecentTool("audio");
+      return {
+        html: `<p class="bach-md-p">✓ Audio de referencia alternado.</p>`,
+        spoken: "",
+        hudText: "✓ Audio de referencia",
+        wantsClose: true
+      };
+    }
+  }
+
+  const voiceBpmGridMatch = norm.match(
+    /^(?:crea|crear|nueva|abre|haz|hazme)\s+(?:una\s+)?(cuadricula(?:\s+bpm)?|escalera(?:\s+de\s+tempo)?)\s+(?:de\s+esta\s+pagina\s+)?(?:de|desde)\s+(\d{2,3})\s+(?:a|hasta)\s+(\d{2,3})(?:\s+(?:de|cada)\s+(\d{1,2}))?$/
+  );
+  if (voiceBpmGridMatch && typeof studyJournalState === "object") {
+    const isLadder = voiceBpmGridMatch[1].includes("escalera");
+    const startBpm = Math.max(30, Math.min(230, parseInt(voiceBpmGridMatch[2], 10)));
+    const targetBpm = Math.max(startBpm + 2, Math.min(240, parseInt(voiceBpmGridMatch[3], 10)));
+    const step = voiceBpmGridMatch[4] ? Math.max(1, Math.min(20, parseInt(voiceBpmGridMatch[4], 10))) : 2;
+    const gridId = `g-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const rowId = `r-${Date.now()}`;
+    const bpms = typeof buildBpmColumnArray === "function" ? buildBpmColumnArray(startBpm, targetBpm, step) : [startBpm, targetBpm];
+    const coverOffset = activeScore && typeof getScoreCoverOffset === "function" ? getScoreCoverOffset(activeScore.id) : 0;
+    const curMusPage = activeScore ? Math.max(1, (pageNum || 1) - coverOffset) : undefined;
+    const title = activeScore
+      ? `${String(activeScore.clean || activeScore.title).slice(0, 46)} · Pág. ${curMusPage}`
+      : `${isLadder ? "Escalera" : "Cuadrícula"} ${startBpm}–${targetBpm}`;
+    const newGrid = {
+      id: gridId,
+      title,
+      format: isLadder ? "ladder" : "classic",
+      startBpm,
+      targetBpm,
+      step,
+      targetReps: 5,
+      strictMode: false,
+      bpms,
+      rows: [{ id: rowId, label: sjFormatShortDate(sjTodayIso()), counts: {} }],
+      ladderEntries: isLadder ? [{ id: `le-${Date.now()}`, dateIso: sjTodayIso(), bpm: startBpm, note: "" }] : [],
+      scoreId: activeScore ? Number(activeScore.id) : undefined,
+      scoreTitle: activeScore ? String(activeScore.clean || activeScore.title || "").slice(0, 80) : undefined,
+      pageNum: curMusPage,
+      pageRange: curMusPage ? String(curMusPage) : undefined,
+      updatedAt: Date.now()
+    };
+    if (!Array.isArray(studyJournalState.bpmGrids)) studyJournalState.bpmGrids = [];
+    studyJournalState.bpmGrids.unshift(newGrid);
+    bpmGridSelectedId = gridId;
+    saveStudyJournalState();
+    if (typeof renderPdfBpmMarkersForVisiblePages === "function") renderPdfBpmMarkersForVisiblePages();
+    if (typeof openStudyJournalFullscreen === "function") openStudyJournalFullscreen("bpm", gridId);
+    return {
+      html: `<p class="bach-md-p">✓ ${isLadder ? "Escalera de Tempo" : "Cuadrícula BPM"} creada: <strong>${escapeBachHtml(title)}</strong> (♩=${startBpm}→${targetBpm}).</p>`,
+      spoken: `${isLadder ? "Escalera de tempo" : "Cuadrícula"} creada de ${startBpm} a ${targetBpm}.`,
+      hudText: `✓ ♩=${startBpm}→${targetBpm}`,
+      needsChatOpen: false
+    };
+  }
+
   // 1) METRÓNOMO — BPM específico (anclado para no interceptar preguntas o frases sobre tempo)
   const metroSetMatch = norm.match(
     /^(?:me\s+)?(?:pon|pone|pones|ponme|ponlo|ajusta|fija|cambia|coloca|inicia|enciende|prende|activa|arranca|toca)?\s*(?:el\s+)?(?:metronomo|tempo|pulso|bpm)\s*(?:a|en)?\s*(\d{2,3})\s*(?:bpm)?$/
@@ -13091,6 +13267,7 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
     const wasPlaying = Boolean(metroIsPlaying);
     const bpm = Math.max(30, Math.min(240, parseInt(metroSetMatch[1], 10)));
     if (typeof setMetronomeBpm === "function") setMetronomeBpm(bpm);
+    markSebastianRecentTool("metronome");
     const onlyAdjust = /\b(ajusta|fija|cambia|coloca)\b/.test(norm);
     if (!onlyAdjust && !metroIsPlaying && typeof toggleMetronomePlay === "function") {
       toggleMetronomePlay();
@@ -13568,6 +13745,7 @@ async function tryHandleSingleSebastianCommand(normRaw, rawText, opts = {}) {
       return {
         html: `<p class="bach-md-p">✓ Abriendo <strong>${escapeBachHtml(matched.title)}</strong>${matched.composer ? ` (${escapeBachHtml(matched.composer)})` : ""}${pageTxt} en Modo Estudio.</p>`,
         spoken: `Abriendo ${matched.title}${targetOpenPage > 1 ? ` en la página ${targetOpenPage}` : ""}.`,
+        hudText: `${matched.title}${targetOpenPage > 1 ? ` · Pág. ${targetOpenPage}` : ""}`,
         wantsClose: true
       };
     }
@@ -13803,11 +13981,25 @@ async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
 
   const combinedHtml = executed.map((r) => r.html).join("");
   const combinedSpoken = executed.map((r) => r.spoken).filter(Boolean).join(" ");
-  const combinedHud = `✓ ${executed.length} acciones ejecutadas`;
+  const hudParts = executed
+    .map((r) => String(r.hudText || extractPlainHudSummaryFromHtml(r.html, "")).replace(/^✓\s*/, "").trim())
+    .filter(Boolean);
+  const combinedHud = hudParts.length > 0 ? `✓ ${hudParts.join(" · ").slice(0, 76)}` : `✓ ${executed.length} acciones ejecutadas`;
+  const undoFns = executed.map((r) => r.undoFn).filter((fn) => typeof fn === "function");
+  const combinedUndo =
+    undoFns.length > 0
+      ? () => {
+          undoFns.slice().reverse().forEach((fn) => {
+            try { fn(); } catch (_) {}
+          });
+        }
+      : null;
+
   const localizedCombined = localizeSebastianLocalResult({
     html: combinedHtml,
     spoken: combinedSpoken,
     hudText: combinedHud,
+    undoFn: combinedUndo,
     needsChatOpen
   });
 
@@ -13815,7 +14007,7 @@ async function tryHandleSebastianLocalCommand(rawText, opts = {}) {
     if (wantsForceClose && typeof toggleBachGptChat === "function") {
       setTimeout(() => toggleBachGptChat(false), 320);
     } else {
-      closeSebastianFloatingIfNotDocked(localizedCombined.hudText, null);
+      closeSebastianFloatingIfNotDocked(localizedCombined.hudText, combinedUndo);
     }
   }
 

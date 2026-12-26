@@ -1,15 +1,15 @@
-// Cadenza Service Worker V276 — Memoria ampliada SebastIAn, búsqueda limpia YouTube/Spotify y órdenes compuestas
-const CACHE_NAME = "cadenza-runtime-v276";
+// Cadenza Service Worker V277 — Voz natural en atril: contexto, fonética musical y nuevas órdenes
+const CACHE_NAME = "cadenza-runtime-v277";
 const SHARE_INBOX_CACHE = "cadenza-share-inbox-v1";
 const CORE_SHELL = [
   "./index.html",
-  "./i18n.js?v=276",
-  "./app.js?v=276",
-  "./cadenza-cloud.js?v=276",
-  "./styles.css?v=276",
-  "./manifest.json?v=276",
-  "./icons/icon-192.png?v=276",
-  "./icons/apple-touch-icon-180.png?v=276"
+  "./i18n.js?v=277",
+  "./app.js?v=277",
+  "./cadenza-cloud.js?v=277",
+  "./styles.css?v=277",
+  "./manifest.json?v=277",
+  "./icons/icon-192.png?v=277",
+  "./icons/apple-touch-icon-180.png?v=277"
 ];
 const VENDOR_ASSETS = [
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
